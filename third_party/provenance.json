@@ -12,7 +12,8 @@
         "tools/*",
         "skills/frontend-design/references/interface/interface.md",
         "skills/frontend-design/references/interface/engines.md",
-        "skills/frontend-design/references/interface/SOURCES.md"
+        "skills/frontend-design/references/interface/SOURCES.md",
+        "skills/frontend-design/references/interface/scroll-media.md"
       ],
       "notes": "Mifal's own: the workflow, the team lead, the Herdr adapter, the review snapshot tool and the local interface branch of frontend-design.",
       "licence_file": "LICENSE",
