@@ -134,12 +134,19 @@ Settle these before choosing an effect [C: scroll-craft
   [MDN Autoplay](https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay)].
 - A never-played video can accept a seek and never paint, so prime each clip
   after `loadedmetadata`: hold the seek loop, call a muted `play()`, `pause()`
-  on `playing`, seek to the current scroll position and lift the poster when that
-  seek lands; treat `NotAllowedError` as blocked [C: scroll-craft and
-  scroll-animation prime this way; I for these exact steps]. scroll-craft also
-  retries on later touch, pointer, click and scroll events [C: scrollcraft.js].
-  Do not count `touchstart` or `scroll` as unlocks: neither is an activating
-  event [P: [HTML](https://html.spec.whatwg.org/multipage/interaction.html#activation-triggering-input-event)].
+  on `playing`, seek to the current scroll position and lift the poster when
+  that seek lands; treat `NotAllowedError` as blocked [C: scroll-craft and
+  scroll-animation prime this way; I for these exact steps]. iOS may leave a
+  refused `play()` pending for good, so never wait only for it to settle: with
+  no `playing` after about 2 s, mark the clip blocked too; a late `playing`
+  still finishes the steps [C:
+  [scrollcraft.js](https://github.com/nateherkai/scroll-craft/blob/75d81f74e83692add18cd7a8a8e078b8a887a579/plugins/nateherk-design/skills/scroll-craft/engine/scrollcraft.js#L1095)
+  releases on a 2 s timer,
+  [video-controller.ts](https://github.com/gabros20/scroll-animation-skill/blob/d9178e3817e21d5224f330a72c3658bc49b43540/skills/scroll-animation/assets/media/video-controller.ts#L618);
+  I]. scroll-craft also retries on later touch, pointer, click and scroll events
+  [C: scrollcraft.js]. Do not count `touchstart` or `scroll` as unlocks: neither
+  is an activating event [P:
+  [HTML](https://html.spec.whatwg.org/multipage/interaction.html#activation-triggering-input-event)].
 - Whenever the seek loop is released, here or below, first set both its target
   and its eased value to the current scroll position, or it glides back from the
   stale time [I].
@@ -151,20 +158,24 @@ Settle these before choosing an effect [C: scroll-craft
   Thermal mitigation has the same rule. This is source behaviour, not tied to an
   iOS release and not tried on a device here.
 - So keep the poster and static layout able to carry the page, mark a refused
-  clip as blocked so the page can invite a tap, and unlock on a real one. In the
-  touchend, click or keydown handler, synchronously for each blocked clip: call
-  `load()`, then a muted `play()`; on `playing`, `pause()` and seek to the
-  current scroll position; lift the poster when that seek lands. Hold the seek
-  loop meanwhile, ignore a touch that moved, and never retry a refusal from a
-  timer [C: [scroll-animation video](https://github.com/gabros20/scroll-animation-skill/blob/d9178e3817e21d5224f330a72c3658bc49b43540/skills/scroll-animation/references/video.md); I].
+  clip as blocked so the page can invite a tap, and unlock on a real one. Arm
+  touchend, click and keydown handlers before the first `play()`. In the
+  handler, synchronously for each clip that is blocked or has a source but has
+  shown no frame: call `load()`, then a muted `play()`; on `playing`, `pause()`
+  and seek to the current scroll position; lift the poster when that seek lands.
+  Hold the seek loop meanwhile, ignore a touch that moved, and never retry a
+  refusal from a timer [C: [scroll-animation
+  video](https://github.com/gabros20/scroll-animation-skill/blob/d9178e3817e21d5224f330a72c3658bc49b43540/skills/scroll-animation/references/video.md);
+  I].
 - Resuming needs more than a seek. After a 1-2 s iPhone lock its author saw
-  seeks land and `currentTime` follow scroll while the screen kept the old frame,
-  with nothing for script to detect. On hide, cover with the poster. On every
-  return (tab shown, back/forward-cache restore), behind the poster and without
-  waiting for a symptom: wait two animation frames, `play()`, wait for
-  `playing`, `pause()`, seek to the current scroll position, lift when it lands.
-  If `playing` does not come within about 300 ms, `load()` and try once more,
-  then fall back to the blocked state [C: scroll-animation video, one author's iPhone observations].
+  seeks land and `currentTime` follow scroll while the screen kept the old
+  frame, with nothing for script to detect. On hide, cover with the poster. On
+  every return (tab shown, back/forward-cache restore), behind the poster and
+  without waiting for a symptom: hold the seek loop, wait two animation frames,
+  `play()`, wait for `playing`, `pause()`, seek to the current scroll position,
+  lift when it lands and release the loop. If `playing` does not come within
+  about 300 ms, `load()` and try once more, then fall back to the blocked state
+  [C: scroll-animation video, one author's iPhone observations].
 - `ScrollTrigger.normalizeScroll(true)` is experimental and does not fix the
   latest iOS portrait address bar; use `ScrollTrigger.config({ ignoreMobileResize: true })`
   [P: [normalizeScroll](https://gsap.com/docs/v3/Plugins/ScrollTrigger/static.normalizeScroll()/)].
