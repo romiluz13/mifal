@@ -15,6 +15,9 @@ ROOT_VARIABLES = ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR", "FAC
 # OpenCode config inputs that can add instruction files; a test never sets them.
 OPENCODE_CONFIG_INPUTS = ("OPENCODE_CONFIG", "OPENCODE_CONFIG_CONTENT")
 MANIFEST = ".agents/mifal/install-manifest.json"
+# Git's detached auto maintenance rewrites objects while a test is cloning the repository it has just committed to.
+NO_GIT_MAINTENANCE = {"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false",
+                      "GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0"}
 
 
 class RefusedEnvironment(Exception):
@@ -91,6 +94,7 @@ class Sandbox(unittest.TestCase):
             "HOME": str(self.home),
             "PATH": os.pathsep.join([str(self.fakebin), "/usr/bin", "/bin"]),
             "LANG": "C",
+            **NO_GIT_MAINTENANCE,
         }
         env.update(extra)
         for name in OPENCODE_CONFIG_INPUTS:

@@ -28,7 +28,9 @@ stub() { printf '#!/bin/sh\n[ "$1" = "--version" ] && echo "%s"\n' "$2" >"$home/
 stub herdr "herdr 0.9.5"
 for agent in claude codex droid pi opencode; do stub "$agent" "$agent 1.0.0"; done
 run() { env -i HOME="$home" TMPDIR="$home/tmp" PATH="$home/stub:/usr/bin:/bin" \
-  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null LANG=en_US.UTF-8 TERM=dumb "$@"; }
+  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null LANG=en_US.UTF-8 TERM=dumb \
+  GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false \
+  GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0 "$@"; }
 git() { run /usr/bin/git "$@"; }
 python3() { run "$home/stub/python3" -B "$@"; }
 python3 -I -c '
