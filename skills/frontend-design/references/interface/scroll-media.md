@@ -1,14 +1,15 @@
 # Scroll-driven media
 
-Read for scroll-scrubbed video, pinned scroll stories, looping scene video or
-a WebGL media hero. Written by Mifal from the sources linked inline (research
-of 2026-12-02, corrected after source audits on 2026-12-03); no third-party
-prose or code is copied. Tags: [P] spec, official docs or engine source, [C]
-community or shipped third-party code (evidence, not authority), [M] measured
-by Mifal with the stated limits, [I] inference, untested here. Accessibility and
-performance gates below outrank the effect, and [Motion craft](motion.md) still
-applies. Check the project's lockfile first; versions seen on 2026-12-02 were
-gsap 3.15.1 and astro 7.4.14.
+Read for scroll-scrubbed video, pinned scroll stories, looping scene video or a
+WebGL media hero. Written by Mifal from the sources linked inline (research of
+2026-12-02, corrected after source audits on 2026-12-03); no third-party prose
+or code is copied apart from the ffmpeg flag set credited to scroll-craft below.
+Tags: [P] spec, official docs or engine source, [C] community or shipped
+third-party code (evidence, not authority), [M] measured by Mifal with the
+stated limits, [I] inference, untested here. Accessibility and performance gates
+below outrank the effect, and [Motion craft](motion.md) still applies. Check the
+project's lockfile first; versions seen on 2026-12-02 were gsap 3.15.1 and astro
+7.4.14.
 
 ## Plan the scroll story
 
@@ -78,12 +79,14 @@ Settle these before choosing an effect [C: scroll-craft
   largest rendered size; the scale filter above upscales a smaller source, so
   lower it then.
 - Check every clip. The first command prints keyframe times, some lines ending
-  in a comma: fail the asset if any gap, including last keyframe to end, exceeds
-  GOP / fps seconds by more than half a frame (times are rounded). The second
-  must print nothing (no audio stream) [M: both run with ffmpeg 9.0.2].
+  in a comma, and the second the duration: fail the asset if any gap, including
+  last keyframe to end, exceeds GOP / fps seconds by more than half a frame
+  (times are rounded). The third must print nothing (no audio stream) [M: run
+  with ffmpeg 9.0.2].
 
   ```sh
   ffprobe -v error -select_streams v:0 -skip_frame nokey -show_entries frame=pts_time -of csv=p=0 out.mp4
+  ffprobe -v error -show_entries format=duration -of csv=p=0 out.mp4
   ffprobe -v error -select_streams a -show_entries stream=codec_type -of csv=p=0 out.mp4
   ```
 
@@ -290,8 +293,9 @@ For a page with several scenes add [C: [scroll-animation verification](https://g
   difference means state kept in script instead of derived from scroll.
 - Judge text over video at its worst frame: hide the text, capture the same
   frame and measure contrast against what sat behind it.
-- For a phone-only bug, ship a small on-page diagnostic with the first fix and
-  list every difference between a working and a failing case before theorising.
+- For a phone-only bug, include a small on-page diagnostic with the first fix
+  and list every difference between a working and a failing case before
+  theorising.
 
 A screenshot proves layout, not seek smoothness, and headless runs cannot prove
 iOS behaviour: smoothness, unlock and resume need a real mid-range phone and

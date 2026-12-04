@@ -43,7 +43,7 @@ does not authorize publishing or a dependency migration.
   its verification tools load `playwright` from the current directory. Code
   faults to fix before copying: a loop video treats any rejected `play()`,
   including one cut off by a pause, as blocked until the reader acts; one
-  throwing entrance stalls the page's start queue. Its docs are stale on
+  throwing queued start callback stalls the page's start queue. Its docs are stale on
   Firefox scroll timelines, wrong that all CSS animation runs off the main
   thread and that Chromium interpolates unregistered custom properties, and its
   per-visit loop cap can pass the WCAG 2.2.2 five seconds. Ignore its ledger

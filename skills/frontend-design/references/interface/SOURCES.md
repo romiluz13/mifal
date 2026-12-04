@@ -30,8 +30,9 @@ The local prose adapts selected reviewed guidance, with these sources:
 - 2026-12-02 scroll-media review: scroll-media.md is Mifal-written from the
   sources linked inline (WHATWG, MDN, gsap.com, Astro, WebKit, web.dev, W3C,
   ffmpeg, Khronos, Apple, Archibald and the community sources it tags); no
-  third-party prose or code was copied, so no licence text is added and the
-  file is listed under Mifal's own provenance entry. Pointers pinned in engines.md, all
+  third-party prose was copied, and the only borrowed code is the ffmpeg flag
+  set credited inline to scroll-craft (MIT), too small to carry a licence text,
+  so the file is listed under Mifal's own provenance entry. Pointers pinned in engines.md, all
   MIT unless stated: gsap-skills `aed9cfd3277740755f6bfc1155c7aa645403b760` (unchanged),
   scroll-animation `d9178e3817e21d5224f330a72c3658bc49b43540`, scroll-craft
   `75d81f74e83692add18cd7a8a8e078b8a887a579`, mengto/skills
