@@ -188,8 +188,8 @@ Settle these before choosing an effect [C: scroll-craft
 - Pin the trigger, animate its children, never the pinned element. Use `scrub`
   or `toggleActions`, not both [C: [gsap-scrolltrigger](https://github.com/greensock/gsap-skills/blob/aed9cfd3277740755f6bfc1155c7aa645403b760/skills/gsap-scrolltrigger/SKILL.md)].
   Do not put ScrollTrigger on a child tween of a timeline. Call
-  `ScrollTrigger.refresh()` after fonts, images or video metadata change layout. Create triggers top to bottom or set `refreshPriority` (higher
-  refreshes first) [P: [ScrollTrigger docs](https://gsap.com/docs/v3/Plugins/ScrollTrigger/)].
+  `ScrollTrigger.refresh()` after fonts, images or video metadata change layout.
+  Create triggers top to bottom or set `refreshPriority` (higher refreshes first) [P: [ScrollTrigger docs](https://gsap.com/docs/v3/Plugins/ScrollTrigger/)].
 - A callback is not proof anyone saw the item. By default a reload or jump fires
   `onEnter` for every trigger passed [P: [config](https://gsap.com/docs/v3/Plugins/ScrollTrigger/static.config()/)].
   Set `limitCallbacks: true`, or check the item is on screen before a once-only
@@ -272,11 +272,14 @@ Settle these before choosing an effect [C: scroll-craft
 
 ## Evidence before acceptance
 
-Capture the static design at desktop and mobile before motion, then screenshots
-at scroll start, middle and end, and one with reduced motion emulated. Read the
-console. Run both clip checks on every scrubbed clip and the 206 check on the
-deployed or preview URL when one exists. After an Astro navigation confirm the
-trigger count.
+These add to the capture and fresh motion review in [Motion craft](motion.md) and,
+for new or substantially redesigned pages, to the visual judge in
+[UX acceptance](../../../team-lead/references/ux-acceptance.md). With
+agent-browser or an equivalent, capture the static design at desktop and mobile
+before motion, then screenshots at scroll start, middle and end, and one with
+reduced motion emulated. Read the console. Run both clip checks on every
+scrubbed clip and the 206 check on the deployed or preview URL when one exists.
+After an Astro navigation confirm the trigger count.
 
 For a page with several scenes add [C: [scroll-animation verification](https://github.com/gabros20/scroll-animation-skill/blob/d9178e3817e21d5224f330a72c3658bc49b43540/skills/scroll-animation/references/verification.md),
 [scroll-craft verify](https://github.com/nateherkai/scroll-craft/blob/75d81f74e83692add18cd7a8a8e078b8a887a579/plugins/nateherk-design/skills/scroll-craft/references/verify.md)]:
