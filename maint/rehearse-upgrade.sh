@@ -88,6 +88,7 @@ if [ -d "$repo" ] && [ -n "$(git -C "$repo" status --porcelain)" ]; then
   echo "NOTE candidate uses committed HEAD; dirty worktree edits are excluded"
 fi
 git clone -q --bare --no-hardlinks "$repo" "$home/origin.git"
+git -C "$home/origin.git" config receive.autogc false
 if ! start="$(git -C "$home/origin.git" rev-parse -q --verify "refs/tags/$from^{commit}")"; then
   case "$from" in
     v0.1.0) version_commit=f71698a19a33a1dd53a0e7e6eb9c134f06accbce ;;

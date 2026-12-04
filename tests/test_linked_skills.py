@@ -25,6 +25,7 @@ class HistoricalLinks(Sandbox):
                     self.setUp()
                     origin, old, candidate = self.root / "origin.git", self.root / "old", self.root / "candidate"
                     self.git(REPO, "clone", "-q", "--bare", "--no-hardlinks", REPO, origin)
+                    self.git(origin, "config", "receive.autogc", "false")
                     start = self.git(origin, "rev-parse", tag + "^{commit}")
                     self.git(origin, "symbolic-ref", "HEAD", "refs/heads/main")
                     self.git(self.root, "clone", "-q", origin, candidate)

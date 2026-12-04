@@ -32,6 +32,7 @@ class Upstream(unittest.TestCase):
         self.base = self.commit("first")
         self.remote = self.root / "remotes" / "acme" / "skills.git"
         self.git(self.root, "clone", "-q", "--bare", self.work, self.remote)
+        self.git(self.remote, "config", "receive.autogc", "false")
         self.git(self.work, "remote", "add", "origin", self.remote)
         self.mifal = self.root / "mifal"
         local = SKILL.replace("Step one.", "Step one, as Mifal says it.")
