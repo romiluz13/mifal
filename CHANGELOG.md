@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.1
+
+**The design guidance learns scroll-driven media: planning a scroll story, encoding video that scrubs, iPhone video behaviour, GSAP scene rules and the evidence such a page needs before acceptance.**
+
+Design (`frontend-design`'s interface references and the team lead's UX acceptance)
+- New `scroll-media.md`, loaded only for scroll-scrubbed or looping scene video, pinned scroll stories and WebGL media heroes. Its claims are tagged as spec or official source, community code, measured by Mifal, or inference.
+- The interface router and UX acceptance both select it, so a lead or a solo agent meets its gates: reduced motion fetches no clip, byte-range answers for iOS, a poster layer, copy readable without script, and a real phone for iOS video claims.
+- `engines.md` adds pinned reading pointers: two scroll skills audited by reading, to read and not install, with their install and spending risks listed; two more references labelled unaudited; plain Three.js textures and shaders.
+- A test holds that every interface reference is linked from the router and that UX acceptance selects scroll media.
+
+Tests and the upgrade rehearsal
+- Git's detached background maintenance could rewrite objects while a test cloned the repository it had just committed to, failing the clone at random. Whether it started depended on the content of the files the fixtures copy, and this release's changes set it off. The fixtures that clone the whole repository and `maint/rehearse-upgrade.sh` now turn it off, on both sides of their local pushes; installed Mifal runs Git as before.
+
+Not measured
+- Nothing was tried on a real iPhone: priming, unlock, resume and Low Power Mode come from WebKit source, official docs, community reports and inference, and the exact step sequences are untested. The Astro lifecycle pattern and the seek loop under ScrollTrigger are untested. The encode and seek measurements ran in headless Chrome on a Mac. No agent's pages were compared with and without the guide.
+
+**After updating, reload changed skills.** frontend-design and team-lead changed.
+
 ## 0.5.0
 
 **The agent sits in the human's seat of Matt Pocock's flow: it chooses the path and starts instead of asking, a solo request reads less than half of what it read before, and Team Lead decides first whether a team is worth its cost.**

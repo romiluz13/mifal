@@ -375,6 +375,25 @@ SCAR_NAMES = {"693b286515bd1dd0", "e12ce8285efc67c6"}
 SCAR = re.compile(r"^<!-- scar: \d{4}-\d{2}-\d{2} — .+ -->$")
 
 
+class InterfaceReferenceRouting(unittest.TestCase):
+    FOLDER = "skills/frontend-design/references/interface"
+
+    def links(self, rel):
+        text = FENCE.sub("", (REPO / rel).read_text(encoding="utf-8"))
+        return {((REPO / rel).parent / t.split("#", 1)[0]).resolve() for t in LINK.findall(text)
+                if "://" not in t and t.split("#", 1)[0]}
+
+    def test_the_interface_router_links_every_reference_beside_it(self):
+        reachable = self.links(f"{self.FOLDER}/interface.md")
+        orphans = sorted(p.name for p in (REPO / self.FOLDER).glob("*.md")
+                         if p.name != "interface.md" and p.resolve() not in reachable)
+        self.assertEqual(orphans, [])
+
+    def test_ux_acceptance_selects_the_scroll_media_reference(self):
+        self.assertIn((REPO / self.FOLDER / "scroll-media.md").resolve(),
+                      self.links("skills/team-lead/references/ux-acceptance.md"))
+
+
 class AgentNeutralText(unittest.TestCase):
     def guide(self):
         return " ".join((REPO / "guide/AGENTS.md").read_text(encoding="utf-8").split())

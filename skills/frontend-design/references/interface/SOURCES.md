@@ -27,6 +27,31 @@ The local prose adapts selected reviewed guidance, with these sources:
   The 2026-11-18 review of the changes since found only a handoff to the
   hosted Creator MCP for file exports; engines.md lists it as an explicit
   choice, and no prose was adopted.
+- 2026-12-02 scroll-media review: scroll-media.md is Mifal-written from the
+  sources linked inline (WHATWG, MDN, gsap.com, Astro, WebKit, web.dev, W3C,
+  ffmpeg, Khronos, Apple, Archibald and the community sources it tags); no
+  third-party prose was copied, and the only borrowed code is the ffmpeg flag
+  set credited inline to scroll-craft (MIT), too small to carry a licence text,
+  so the file is listed under Mifal's own provenance entry. Pointers pinned in engines.md, all
+  MIT unless stated: gsap-skills `aed9cfd3277740755f6bfc1155c7aa645403b760` (unchanged),
+  scroll-animation `d9178e3817e21d5224f330a72c3658bc49b43540`, scroll-craft
+  `75d81f74e83692add18cd7a8a8e078b8a887a579`, mengto/skills
+  `7663ebfa9e663caf1b5e82952a8ae66fa8ede287`, scrolly-video
+  `164a40cd0507ddc83b4294dd831f36524a2f392f`, threejs-skills
+  `0e181866f095b5f06d005133876e926515390d95`. Found and
+  not adopted: Impeccable (already adapted above), unslop, Emil Kowalski's skill,
+  an image-sequence skill and a three.js template pack. The other community
+  material found was not relied on beyond what scroll-media.md tags and links.
+- 2026-12-03 audit of the two scroll pointers at those pins, by reading only,
+  with nothing from either repository run: scroll-craft's 31 text files; and
+  scroll-animation's 30 markdown and agent files and 99 other files, of which the
+  comments in 30 were only pattern-scanned. Its root lockfile was only searched;
+  five other root markdown files and its examples, site, docs, tests and evals
+  were not read. Findings are in engines.md. The audit corrected scroll-media.md
+  on priming, reduced-motion easing, clip weight, `fetchpriority` and Low Power
+  Mode. Design-process and verification ideas from both (MIT) are restated in
+  Mifal's words and credited inline. WebKit source was read at
+  `404b744c3766ac48be04d27c7ccd656892cbca99`.
 - Official runtime sources and their scope boundaries are linked in engines.md.
 
 Changes are intentional: existing task/context instead of a second lifecycle;

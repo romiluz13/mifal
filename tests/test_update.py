@@ -17,6 +17,17 @@ CLONE_NOTE = ("note 1 item(s) of yours from your Mifal clone are saved in ~/.age
               "clone makes the clone's tracked file differ")
 
 
+class FixtureGit(Sandbox):
+    def test_a_fixture_commit_starts_no_background_maintenance(self):
+        repo = self.root / "repo"
+        env = dict(self.env(), GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
+        subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True, capture_output=True)
+        traced = subprocess.run(["git", "-C", str(repo), "commit", "-q", "--allow-empty", "-m", "c"],
+                                env=dict(env, GIT_TRACE="1"), check=True, capture_output=True, text=True)
+        self.assertNotIn("maintenance run", traced.stderr)
+
+
 class Update(Sandbox):
     """A clone with a local bare repo as its origin, installed from."""
 
@@ -27,6 +38,8 @@ class Update(Sandbox):
         self.git(self.clone, "add", "-A")
         self.git(self.clone, "commit", "-q", "-m", "release 0.1.0")
         self.git(self.root, "clone", "-q", "--bare", self.clone, self.origin)
+        # git-receive-pack drops GIT_CONFIG_COUNT, so the receiving side needs its own setting.
+        self.git(self.origin, "config", "receive.autogc", "false")
         self.git(self.clone, "remote", "add", "origin", self.origin)
         self.git(self.clone, "fetch", "-q", "origin")
         self.git(self.clone, "branch", "-q", "--set-upstream-to=origin/main")
@@ -75,6 +88,15 @@ class Update(Sandbox):
 
     def update_in_terminal(self, answer, *args):
         return self.run_in_terminal("/bin/bash", self.home / ".local/bin/mifal", "update", *args, answer=answer)
+
+
+class FixtureOrigin(Update):
+    def test_a_push_to_the_fixture_origin_starts_no_background_maintenance(self):
+        self.git(self.work, "commit", "-q", "--allow-empty", "-m", "c")
+        env = dict(self.env(), GIT_CONFIG_NOSYSTEM="1", GIT_TRACE="1")
+        traced = subprocess.run(["git", "-C", str(self.work), "push", "-q", "origin", "main"], env=env, check=True,
+                                capture_output=True, text=True)
+        self.assertNotRegex(traced.stderr, r"maintenance run|gc --auto")
 
 
 class Preview(Update):

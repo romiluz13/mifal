@@ -11,6 +11,7 @@ existing plan.
 | New interface, redesign, journey or interaction changes | [Design and UX](design.md) |
 | Behavior-only form, navigation, loading, error or recovery repair | [Design and UX](design.md), only affected UX sections; preserve the established visual direction |
 | Purposeful animation, motion identity or interaction timing | [Motion craft](motion.md), then the actual runtime's version-matched docs |
+| Scroll-scrubbed or looping scene video, pinned scroll story, WebGL media hero | [Scroll media](scroll-media.md), then [Motion craft](motion.md) and the matching branch of [Creative engines](engines.md) |
 | Procedural illustration, interactive drawn art, 3D scene or rendered film | [Creative engines](engines.md), only the matching branch |
 | Accepting changed user-visible behavior | [UX acceptance](../../../team-lead/references/ux-acceptance.md) and the checks selected in the existing plan |
 

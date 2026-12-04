@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from support import PYTHON, REPO
+from support import NO_GIT_MAINTENANCE, PYTHON, REPO
 
 
 class RehearsalFixture:
@@ -26,6 +26,7 @@ class RehearsalFixture:
             "LANG": "C",
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_GLOBAL": "/dev/null",
+            **NO_GIT_MAINTENANCE,
         }
         self.repo = self.root / "candidate"
         self.git(REPO, "clone", "-q", "--no-hardlinks", REPO, self.repo)

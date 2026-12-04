@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from support import REPO
+from support import NO_GIT_MAINTENANCE, REPO
 
 TOOL = REPO / "maint" / "upstream.py"
 SKILL = "---\nname: foo\n---\n# Foo\n\nStep one.\nStep two.\nStep three.\n"
@@ -22,7 +22,7 @@ class Upstream(unittest.TestCase):
         self.root = Path(temp.name)
         self.env = {"PATH": "/usr/bin:/bin", "HOME": str(self.root / "home"), "GIT_CONFIG_NOSYSTEM": "1",
                     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
-                    "GIT_COMMITTER_EMAIL": "t@example.com",
+                    "GIT_COMMITTER_EMAIL": "t@example.com", **NO_GIT_MAINTENANCE,
                     "MIFAL_UPSTREAM_BASE": str(self.root / "remotes"), "MIFAL_UPSTREAM_CACHE": str(self.root / "cache")}
         (self.root / "home").mkdir()
         self.work = self.root / "upstream-work"
@@ -32,6 +32,7 @@ class Upstream(unittest.TestCase):
         self.base = self.commit("first")
         self.remote = self.root / "remotes" / "acme" / "skills.git"
         self.git(self.root, "clone", "-q", "--bare", self.work, self.remote)
+        self.git(self.remote, "config", "receive.autogc", "false")
         self.git(self.work, "remote", "add", "origin", self.remote)
         self.mifal = self.root / "mifal"
         local = SKILL.replace("Step one.", "Step one, as Mifal says it.")

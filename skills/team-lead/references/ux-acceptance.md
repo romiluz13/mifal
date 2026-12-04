@@ -22,6 +22,7 @@ in its existing task plan; no Team Lead session or fleet is required.
 | New UI or a substantial visual redesign | The shared `frontend-design` Matt interface branch, plus the relevant UX checks below | Competing full design packages; motion libraries without a task need |
 | Form, navigation, loading, error or recovery behavior | This reference, [the affected design/UX sections](../../frontend-design/references/interface/design.md) in the `frontend-design` Matt branch and the selected build/debug procedure | A visual redesign for a behavior-only repair |
 | Purposeful animation or complex interaction | `frontend-design` motion guidance, relevant UX checks and DDD's official documentation for the actual installed library/platform | A new animation library or skill merely for polish |
+| Scroll-scrubbed or looping scene video, pinned scroll story, WebGL media hero | The `frontend-design` [scroll media](../../frontend-design/references/interface/scroll-media.md) reference with motion guidance, including its gates and evidence; a real phone for iOS video claims | A second scroll engine or a paid asset service the task did not choose |
 | Design-stage accessibility review | An applicable audit if exposed to this worker and permitted | Treating a static design audit as runtime accessibility proof |
 
 Use the repository's design system and accepted visual direction. Preserve

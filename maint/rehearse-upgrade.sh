@@ -28,7 +28,9 @@ stub() { printf '#!/bin/sh\n[ "$1" = "--version" ] && echo "%s"\n' "$2" >"$home/
 stub herdr "herdr 0.9.5"
 for agent in claude codex droid pi opencode; do stub "$agent" "$agent 1.0.0"; done
 run() { env -i HOME="$home" TMPDIR="$home/tmp" PATH="$home/stub:/usr/bin:/bin" \
-  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null LANG=en_US.UTF-8 TERM=dumb "$@"; }
+  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null LANG=en_US.UTF-8 TERM=dumb \
+  GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false \
+  GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0 "$@"; }
 git() { run /usr/bin/git "$@"; }
 python3() { run "$home/stub/python3" -B "$@"; }
 python3 -I -c '
@@ -86,6 +88,7 @@ if [ -d "$repo" ] && [ -n "$(git -C "$repo" status --porcelain)" ]; then
   echo "NOTE candidate uses committed HEAD; dirty worktree edits are excluded"
 fi
 git clone -q --bare --no-hardlinks "$repo" "$home/origin.git"
+git -C "$home/origin.git" config receive.autogc false
 if ! start="$(git -C "$home/origin.git" rev-parse -q --verify "refs/tags/$from^{commit}")"; then
   case "$from" in
     v0.1.0) version_commit=f71698a19a33a1dd53a0e7e6eb9c134f06accbce ;;
