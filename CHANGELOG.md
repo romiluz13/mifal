@@ -11,7 +11,7 @@ Design (`frontend-design`'s interface references and the team lead's UX acceptan
 - A test holds that every interface reference is linked from the router and that UX acceptance selects scroll media.
 
 Tests and the upgrade rehearsal
-- Git's detached background maintenance could rewrite objects while a test cloned the repository it had just committed to, failing the clone at random. Whether it started depended on the content of the shipped files, and this release's content set it off. The fixtures that clone the whole repository and `maint/rehearse-upgrade.sh` now turn it off, on both sides of their local pushes; installed Mifal runs Git as before.
+- Git's detached background maintenance could rewrite objects while a test cloned the repository it had just committed to, failing the clone at random. Whether it started depended on the content of the files the fixtures copy, and this release's changes set it off. The fixtures that clone the whole repository and `maint/rehearse-upgrade.sh` now turn it off, on both sides of their local pushes; installed Mifal runs Git as before.
 
 Not measured
 - Nothing was tried on a real iPhone: priming, unlock, resume and Low Power Mode come from WebKit source, official docs, community reports and inference, and the exact step sequences are untested. The Astro lifecycle pattern and the seek loop under ScrollTrigger are untested. The encode and seek measurements ran in headless Chrome on a Mac. No agent's pages were compared with and without the guide.
