@@ -1,8 +1,8 @@
 # Design and UX
 
 Read for the affected surface; scale the work to the task. This is the primary
-Matt interface guidance, adapted from reviewed Impeccable 4.8.0 and 4.9.2
-material.
+Matt interface guidance, adapted from reviewed Impeccable 4.8.0, 4.9.2 and
+4.13.1 material.
 
 ## Ground the direction
 
@@ -46,7 +46,8 @@ loading, empty, success, error, disabled and permission states.
 Plan recovery: preserve useful input, explain the specific problem, give a
 next action, and handle back/cancel or repeated submission where relevant.
 Avoid inventing capabilities, claims, testimonials, prices, customers,
-metrics, addresses or phone numbers. Illustrative content a visitor could
+metrics, addresses or phone numbers, and ask before replacing factual copy
+the product already states. Illustrative content a visitor could
 mistake for real is labeled as a placeholder and listed for the user to
 replace. An assumption about what users understand remains an assumption
 until user validation.

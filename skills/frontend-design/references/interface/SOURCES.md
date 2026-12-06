@@ -4,10 +4,11 @@ This is Mifal's local interface specialist, not an upstream Impeccable or
 LottieFiles plugin installation. Matt's upstream methodology is unchanged.
 The local prose adapts selected reviewed guidance, with these sources:
 
-- Impeccable 4.9.2, copyright Paul Bakaus and contributors, Apache-2.0,
-  revision `d41d9860b0094dcb68030657da63461212835aaa` (untagged; its manifests
-  read 4.9.2): entry, shape, operate, craft-floor and animate, first adapted
-  at 4.8.0 revision `4f956490f0056ae1ff5ea80372cf56e83c001d3c`. [Repository](https://github.com/pbakaus/impeccable/tree/d41d9860b0094dcb68030657da63461212835aaa).
+- Impeccable 4.13.1, copyright Paul Bakaus and contributors, Apache-2.0,
+  revision `2c8eadfe116fd49e53ac8bc7e0b90495758335e5` (the repository's
+  package.json at that revision; the last full review of text was at the untagged
+  revision `d41d9860b0094dcb68030657da63461212835aaa`, 4.9.2): entry, shape, operate, craft-floor and animate, first adapted
+  at 4.8.0 revision `4f956490f0056ae1ff5ea80372cf56e83c001d3c`. [Repository](https://github.com/pbakaus/impeccable/tree/2c8eadfe116fd49e53ac8bc7e0b90495758335e5).
   The 2026-11-01 review of changes since `bbcb29d9dee6c94915d760bcfc36818ad5be66ad`
   adopted mode-scaled ambition and driving each interactive state; it declined
   the craft-floor exception that keeps marked bans above a pinned brief.
@@ -20,13 +21,25 @@ The local prose adapts selected reviewed guidance, with these sources:
   motion capture (agent-browser captures instead) and Nielsen scoring. The
   visual judge, static-before-motion order and prototype token controls are
   Mifal's own, from its 2026-11 research on design agents.
+  The 2026-12-06 review of changes since `d41d986` (1289 commits; the
+  repository's package.json reads 4.13.1 at that revision) read the changed reference files, the release
+  notes and the commit subjects, not the engine source. Most of the change is
+  tooling Mifal excludes (shot, measure, first-viewport and font-fetch verbs,
+  saved critique reports, site checks, loop and MCP) and rule compaction. It
+  adopted one rule, to ask before replacing factual copy the product already
+  states. It declined the new side-stripe and loaded-symbol bans as categorical
+  visual bans, and the verify-from-goldens, per-surface mode and critique
+  numbering changes as already covered or tooling.
 - LottieFiles motion-design 1.0.0, copyright LottieFiles, MIT, revision
-  `2e1f3c052dd70c60b598413e2fc5d7704d9e9896`: main, context-adaptation and
+  `d77a9fc8cb371cab1ba5420df5bfd232cd14c9bb`: main, context-adaptation and
   quality-checklist, adapted at `f9a8a041b85185ee4881b3471d3415e939aac772`.
-  [Repository](https://github.com/LottieFiles/motion-design-skill/tree/2e1f3c052dd70c60b598413e2fc5d7704d9e9896).
+  [Repository](https://github.com/LottieFiles/motion-design-skill/tree/d77a9fc8cb371cab1ba5420df5bfd232cd14c9bb).
   The 2026-11-18 review of the changes since found only a handoff to the
   hosted Creator MCP for file exports; engines.md lists it as an explicit
-  choice, and no prose was adopted.
+  choice, and no prose was adopted. The 2026-12-06 review of the two later
+  commits (`4cc6b0d`, `d77a9fc`, revision `d77a9fc8cb371cab1ba5420df5bfd232cd14c9bb`)
+  found only per-client install commands for that same handoff; no prose was
+  adopted.
 - 2026-12-02 scroll-media review: scroll-media.md is Mifal-written from the
   sources linked inline (WHATWG, MDN, gsap.com, Astro, WebKit, web.dev, W3C,
   ffmpeg, Khronos, Apple, Archibald and the community sources it tags); no

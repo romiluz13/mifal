@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.5.2
+
+**Matt's skills catch up with upstream, and the entry follows his flow where it used to differ: his own commits, his interview, and a retro on every build.**
+
+Matt's skills (all 14 that had moved, taken as Matt wrote them; Mifal's only edit, the removed invocation blocker, is kept)
+- `ask-matt`, `code-review`, `domain-modeling`, `grilling`, `handoff`, `implement`, `implement-spec`, `improve-codebase-architecture`, `prototype`, `retro`, `setup-matt-pocock-skills`, `to-tickets`, `wayfinder` and `wizard` now match mattpocock/skills at `f72828b` (5 December 2026). Among the changes: `implement` commits before `code-review`, `code-review` reviews uncommitted work, `implement-spec` delegates all hands-on work and rewrites the pull request body, `grilling` no longer asks the rest of the frontier while a sub-agent explores, `handoff` dates its document, and `to-tickets` names its parent issue.
+- The workflow map's pinned `ask-matt` digest is updated. Without it the doctor and every Matt gate refuse the new body.
+- Nothing new is shipped. `ask-matt` routes only to skills Mifal already has, and the unshipped ones (`git-guardrails-claude-code`, `migrate-to-shoehorn`, `scaffold-exercises` and the in-progress group) are outside Matt's own plugin or edit settings and hooks, which Mifal never does.
+
+The entry follows Matt where it differed
+- Commits: the human keeps commits other than the local ones Matt's skills make on the task's own branch. Push, publish, release and merge are still the human's.
+- A solo agent loads `grill-with-docs` and runs it with the human when they can answer, so the glossary and ADRs get written; the written decision list is the form when they are away.
+- The retro runs on every build and fix. The sampled retro and its "skipped, smooth build" line are gone.
+- The workflow map carries the step rules where each skill runs: a fresh context for each ticket, the review snapshot pinned again after a commit, `implement-spec`'s pull request steps (opening it still waits for the human's push), triage's comments to reporters, one wayfinder ticket per fresh session, and a sub-agent or worktree as the prototype's fresh session.
+- After compaction the agent re-shows its Entry and `Path:` lines and reloads every skill still in use.
+- One protection sentence is narrower: Team Lead's "the team never posts to the pull request" now ends "in answer to feedback", so `implement-spec`'s own comment of its review reports and its ready mark are allowed when a pull request exists or is requested. Replying to reviewers is still never done by the team.
+- On the default branch, the agent creates the task's own branch before Matt's skills commit.
+
+Design
+- Impeccable is pinned at 4.13.1 and LottieFiles at its latest commit, with the review recorded in `SOURCES.md`. One rule is adopted in Mifal's own words: ask before replacing factual copy the product already states. The new side-stripe and loaded-symbol bans are declined, as bounded craft was chosen over categorical bans.
+- The `frontend-design` description now also names user journeys, forms, interaction states, animation, motion and scroll-driven media, so a request about those loads it on its own.
+
+Not changed, and still different from Matt
+- Where Matt's skills ask the human to confirm (`tdd`, `to-spec`, `to-tickets`), the entry still lets the agent settle what the request, the repository and the agreement settle and continue.
+- Recorded team work still requires that a design was grilled by someone other than the executor, which a wayfinder map or a triaged ticket does not satisfy by itself.
+- `implement-spec`'s parallel run still needs the request's or the agreement's word, because it spends.
+
+Tests
+- Before the entry fixes, a plain bump of the 14 skills failed 111 of 638 tests. With them the full selection passes under both Pythons.
+
+**After updating, reload changed skills.** Most of the pool and the entry changed.
+
 ## 0.5.1
 
 **The design guidance learns scroll-driven media: planning a scroll story, encoding video that scrubs, iPhone video behaviour, GSAP scene rules and the evidence such a page needs before acceptance.**

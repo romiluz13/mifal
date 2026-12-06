@@ -231,7 +231,7 @@ class SoloEntry(unittest.TestCase):
         self.assertIn("existing failing test", row)
         self.assertIn("diagnosis-only", row)
 
-    def test_the_solo_form_carries_the_path_the_decision_list_the_review_and_the_sampled_retro(self):
+    def test_the_solo_form_carries_the_path_the_decision_list_the_review_and_the_retro_on_every_build(self):
         text = " ".join(self.workflow().split())
         self.assertIn("**Solo form.**", text)
         form = text.split("**Solo form.**", 1)[1].split("- Complete a phase only when", 1)[0]
@@ -239,7 +239,7 @@ class SoloEntry(unittest.TestCase):
                        "a public interface, data or a schema, removed behaviour, security, a new dependency",
                        "states the behaviour concretely", "review-snapshot.py", "self-review", "independent review",
                        "the session's record", "`retro`", "`writing-for-agents`", "before the final answer",
-                       "`Retro: skipped, smooth build`"):
+                       "Retro* runs on every build and fix", "`grill-with-docs`"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, form)
         self.assertNotIn(self.RETIRED_QUESTION, form)
@@ -249,7 +249,7 @@ class SoloEntry(unittest.TestCase):
         self.assertIn("## You are the driver", text)
         section = text.split("## You are the driver", 1)[1].split("## Required entry", 1)[0]
         for needle in ("push, publish, deploy, release and merge", "outside the team", "installs",
-                       "destructive operations, spending and access", "commits unless the request grants them",
+                       "destructive operations, spending and access", "make on the task's own branch",
                        "a cut of a workflow step", "have not said they are away", "An irreversible choice waits",
                        "three tries without progress", "decision-ready brief",
                        "A human reads the pull request before it merges"):
@@ -259,7 +259,8 @@ class SoloEntry(unittest.TestCase):
     def test_the_ordered_phases_paragraph_lets_the_driver_choose_the_path_and_keeps_the_cut_human(self):
         text = " ".join(self.workflow().split())
         self.assertIn("You choose the path with Ask Matt's branches, show it and start", text)
-        self.assertIn("The solo form's sampled retro is the one recorded exception", text)
+        self.assertNotIn("sampled retro", text)
+        self.assertNotIn("Retro: skipped", text)
         self.assertIn("Only the human cuts a step", text)
         self.assertIn("silence is not a cut", text)
 
@@ -286,8 +287,7 @@ class SoloEntry(unittest.TestCase):
     def test_the_solo_overrides_of_matts_procedures_are_recorded_with_their_source(self):
         text = " ".join(self.workflow().split())
         bullet = text.split("Local overrides of Matt's procedures", 1)[1].split(" - ", 1)[0]
-        for needle in ("under Team Lead, the grilled user is the lead", "written decision list", "the retro is sampled",
-                       "docs/engineering/retro.md", "the shipped `retro` body has no such rule"):
+        for needle in ("under Team Lead, the grilled user is the lead",):
             with self.subTest(needle=needle):
                 self.assertIn(needle, bullet)
 

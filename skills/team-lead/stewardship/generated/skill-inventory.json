@@ -1,7 +1,7 @@
 {
   "spec": "0001",
   "ticket": "02-stewardship-registries",
-  "generatedAt": "2026-12-04T13:39:05Z",
+  "generatedAt": "2026-12-06T16:51:26Z",
   "sources": {
     "pool": "~/.agents/skills",
     "lock": "~/.agents/.skill-lock.json",
@@ -308,7 +308,7 @@
       }
     },
     "frontend-design": {
-      "description": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.",
+      "description": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults. Also covers user journeys, forms, interaction states, animation, motion and scroll-driven media.",
       "origin": {
         "type": "local",
         "source": null

@@ -1,6 +1,6 @@
 ---
 name: frontend-design
-description: Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.
+description: Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults. Also covers user journeys, forms, interaction states, animation, motion and scroll-driven media.
 license: Complete terms in LICENSE.txt
 ---
 
@@ -85,4 +85,4 @@ Impeccable/LottieFiles plugin installation. Their automation and blanket
 motion rules are excluded; [provenance and update policy](references/interface/SOURCES.md)
 records the reviewed sources and compatibility choices.
 
-<!-- Modified by Mifal: Mifal added the local interface appendix. Upstream, revision and licence: third_party/provenance.json. -->
+<!-- Modified by Mifal: Mifal widened the description and added the local interface appendix. Upstream, revision and licence: third_party/provenance.json. -->
