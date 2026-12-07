@@ -81,7 +81,7 @@ stamped after its step's start Check is late and is refused.
 |---|---|
 | The path is chosen | `Route decision: multi-session: no; reason: <why> at:<UTC>`, or the `yes` form naming the spec and tickets |
 | The human cuts a step | `Cut: <steps> | <the human's words> | <where they said it>` |
-| The plan is grilled | `Grilling: accepted: sha256:<digest> | <plan>`; the plan has `## Accepted scope`, and `## Design decisions` with a `Griller:` line |
+| The plan is grilled | `Grilling: accepted: sha256:<digest> | <plan>`; the plan has `## Accepted scope`, and `## Design decisions` with a `Griller:` line, or a `Human-grilled:` line when the human settled them |
 | You coordinate and others write | `Implement: n/a: coordination: <what workers own> at:<UTC>` |
 | Before review | `Snapshot: <review JSON from review-snapshot.py>`, or `sha256:<digest> | <artifact>` for work outside Git |
 | After a build or fix | `Retro: sha256:<digest> | <retrospective file>` and `Check: retro | passed | <evidence>` |

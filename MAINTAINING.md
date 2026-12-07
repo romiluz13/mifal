@@ -74,6 +74,7 @@ One maintainer, several agents. Production is `main`; everything else is short-l
 4. **Release on purpose.** Follow Releasing below. For tag-following installs, only a pushed `vX.Y.Z` tag publishes a release; older or branch-following installs and fresh `main` clones receive `main` directly. Production release tags are treated as immutable, so a bad release is fixed by the next one.
 5. **Weekly cleanup.** `git fetch --prune`, `git worktree prune`, and `git branch --merged main`; delete a branch only after checking that it holds no commit `main` lacks (`git log main..<branch>`). Remove the worktrees of merged branches.
 6. **Never:** force-push, push to `main`, delete a tag, or edit a shipped file inside an installed copy.
+7. **Stopping a suite run:** `tests/run.sh` leaves its `unittest discover` child running when you stop the script, so stop that child by its exact pid too (its working folder is `tests/`).
 
 What publishes what: merging a pull request that changes `site/` triggers the Pages deployment; confirm the deployment succeeded before saying the site is live. Only a pushed `vX.Y.Z` tag gives users a new version, if they updated to 0.2.0 or later. Installs on 0.1.x still follow the tip of `main`, and so does any update run with `--branch` or from a clone whose remote has no release tag; a fresh install follows release tags otherwise. Keep `main` releasable.
 

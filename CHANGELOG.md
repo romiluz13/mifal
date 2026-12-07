@@ -22,9 +22,18 @@ Design
 - Impeccable is pinned at 4.13.1 and LottieFiles at its latest commit, with the review recorded in `SOURCES.md`. One rule is adopted in Mifal's own words: ask before replacing factual copy the product already states. The new side-stripe and loaded-symbol bans are declined, as bounded craft was chosen over categorical bans.
 - The `frontend-design` description now also names user journeys, forms, interaction states, animation, motion and scroll-driven media, so a request about those loads it on its own.
 
-Not changed, and still different from Matt
-- Where Matt's skills ask the human to confirm (`tdd`, `to-spec`, `to-tickets`), the entry still lets the agent settle what the request, the repository and the agreement settle and continue.
-- Recorded team work still requires that a design was grilled by someone other than the executor, which a wayfinder map or a triaged ticket does not satisfy by itself.
+Recorded work accepts a design Matt's interview skills settled with the human
+- `## Design decisions` may carry one `Human-grilled: <skill> <id> | <source> | sha256:<design digest>` line, where the skill is `grill-with-docs`, `grill-me`, `triage` or `wayfinder`, in place of a second agent's `Griller:`. A design the human settled in a wayfinder human-in-the-loop ticket, a triage interview or a grilling session no longer needs a second interview. The source must be a web address or an existing file other than the plan, and the digest ties the line to the design, so editing the design afterwards is refused. A plan with neither line is still refused, and so is an `Accepted:` line in the design.
+- This is weaker than a griller: the checker proves the form, the source and the digest, not that the human was interviewed. The lead verifies that, as it does for the scope's `Accepted:` line.
+
+Maintenance
+- `maint/upstream.py pull` now prints the digest to set when the workflow map pins another Ask Matt body, which a plain bump had left to the failing tests.
+- A test holds that the interface `SOURCES.md` names the revisions `provenance.json` pins for Impeccable and LottieFiles.
+- `MAINTAINING.md` says how to stop a suite run cleanly.
+- The weekly upstream check closes its "Upstream changes waiting" issue once nothing is behind; it only ever opened or refreshed it before, so issue 14 stayed open for weeks.
+
+Deliberately different from Matt
+- Where Matt's skills ask the human to confirm (`tdd`, `to-spec`, `to-tickets`), the agent settles what the request, the repository and the agreement settle and continues: full autonomy is Mifal's choice, and Matt's confirmation steps are decisions the agent takes for the human and reports in its final brief.
 - `implement-spec`'s parallel run still needs the request's or the agreement's word, because it spends.
 
 Tests

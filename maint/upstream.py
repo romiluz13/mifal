@@ -11,6 +11,7 @@ git into ~/.cache/mifal-upstream (MIFAL_UPSTREAM_CACHE); MIFAL_UPSTREAM_BASE rep
 """
 import argparse
 import difflib
+import hashlib
 import json
 import os
 import subprocess
@@ -227,11 +228,23 @@ def pull(repo: Path, names) -> int:
         s.update(commit=head, tree=now, modified=modified(files_on_disk(folder), theirs))
         print(f"{name}: now at {component['repo']} {head[:12]}")
     save(repo, data)
+    ask_matt_pin(repo)
     if conflicts:
         print(f"{plural(conflicts, 'conflict')} to resolve. Then follow MAINTAINING.md: inventory, tests, review.")
         return 1
     print("Next: review the diff, then follow MAINTAINING.md: inventory, tests, review.")
     return 0
+
+
+def ask_matt_pin(repo: Path):
+    """The workflow map pins the Ask Matt body it was reviewed against, and every Matt gate refuses another body."""
+    body, workflow_map = repo / "skills/ask-matt/SKILL.md", repo / "skills/engineering-workflow/references/workflow-map.md"
+    if not body.is_file() or not workflow_map.is_file():
+        return
+    digest = hashlib.sha256(body.read_bytes()).hexdigest()
+    if f"Ask Matt body: sha256:{digest}" not in workflow_map.read_text(encoding="utf-8"):
+        print(f"The workflow map pins another Ask Matt body. Read skills/ask-matt/SKILL.md against the map's rows, fix "
+              f"any row that no longer matches, then set its 'Ask Matt body:' line to sha256:{digest}.")
 
 
 def merge(ours: bytes, base: bytes, theirs: bytes):

@@ -33,3 +33,11 @@ jobs:
           body="$(printf 'From the weekly upstream check (%s).\n\nTake them with `python3 maint/upstream.py pull SKILL`, as MAINTAINING.md describes.\n\n```\n%s\n```\n' "$(date -u +%F)" "$(cat status.txt)")"
           number="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')"
           if [ -n "$number" ]; then gh issue edit "$number" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
+      - name: Close that issue once nothing is behind
+        if: steps.status.outputs.code == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Upstream changes waiting"
+          number="$(gh issue list --state open --search "in:title \"$title\"" --json number,title --jq "[.[] | select(.title == \"$title\")][0].number // empty")"
+          if [ -n "$number" ]; then gh issue close "$number" --comment "Everything is current with upstream as of $(date -u +%F)."; fi

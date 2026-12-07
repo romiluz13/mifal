@@ -671,7 +671,7 @@ def quote_has_source(value):
 def design_parts(text):
     """(digest, unclosed): the sha256 over a plan's design decisions and whether a comment or fence left open inside
     one makes its end unreadable. The digest covers every '## Design decisions*' section (heading and lines) with each
-    visible `Griller:` line removed, so the griller's own pin cannot make the hash circular. Line endings and trailing
+    visible `Griller:` and `Human-grilled:` line removed, so their own pins cannot make the hash circular. Line endings and trailing
     whitespace are normalised and a section's closing blank lines dropped; everything else, fenced and commented text
     included, stays significant. The digest is None when the text has no such section."""
     rows, unclosed, opened = scan_markdown(text)
@@ -686,7 +686,7 @@ def design_parts(text):
                     blocks.append(block)
         if block is not None:
             inside.add(number)
-            if row.fenced or row.in_comment or not re.match(r"(?i)Griller:", line):
+            if row.fenced or row.in_comment or not re.match(r"(?i)(?:Griller|Human-grilled):", line):
                 block.append(line)
     if not blocks:
         return None, False
@@ -703,13 +703,64 @@ def design_digest(text):
     return design_parts(text)[0]
 
 
+HUMAN_GRILLERS = ("grill-with-docs", "grill-me", "triage", "wayfinder")
+
+
+def human_pointer_problem(pointer, evidence):
+    """The source of a Human-grilled: line is a web address or a file that exists and is not the plan itself."""
+    if re.fullmatch(r"https?://\S+", pointer):
+        return None
+    if not workflow_value(pointer) or re.search(r"\s", pointer):
+        return f"its source '{pointer[:60]}' is no web address or file path"
+    target = Path(pointer).expanduser()
+    target = target if target.is_absolute() else Path(evidence).parent / target
+    if not target.is_file():
+        return f"its source {pointer} is no existing file"
+    if target.resolve() == Path(evidence).resolve():
+        return "its source is the plan itself"
+    return None
+
+
+def human_grilled_errors(values, raw, evidence, design, ours_digest):
+    """A design settled with the human by one of Matt's interview skills (a grilling session, a wayfinder
+    human-in-the-loop ticket, a triage grilling) names it in one
+    `Human-grilled: <skill> <id> | <source> | sha256:<design digest>` line. The checker proves the form, that the
+    source is a web address or an existing file, and that the design is the one the line was written for; the lead
+    verifies that the human interview happened, as for the scope's Accepted: line."""
+    problems = []
+    if design_parts(raw)[1]:
+        problems.append("Grilling evidence: " + UNCLOSED_MESSAGE.format(evidence))
+    if re.search(r"(?mi)^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?Accepted:", design):
+        problems.append("Grilling evidence puts an Accepted: line in Design decisions; the human's quote covers "
+                        "scope only, so design decisions rest on a Griller: or a Human-grilled: line")
+    if len(values) != 1:
+        return problems + [f"Design decisions carry one Human-grilled: line, found {len(values)}"]
+    shape = "'<grill-with-docs|grill-me|triage|wayfinder> <id> | <web address or file> | sha256:<design digest>'"
+    match = re.fullmatch(r"(%s)\s+(\S.*?)\s+\|\s+(\S.*?)\s+\|\s+sha256:([0-9a-f]{64})" % "|".join(HUMAN_GRILLERS),
+                         values[0].strip(), re.I)
+    if not match or not workflow_value(match.group(2)):
+        return problems + [f"Human-grilled needs {shape}, found '{values[0].strip()[:80]}'"]
+    pointer = human_pointer_problem(match.group(3).strip(), evidence)
+    if pointer:
+        problems.append(f"Human-grilled: {pointer}")
+    if ours_digest and match.group(4) != ours_digest:
+        problems.append("Human-grilled: the design decisions changed after the human interview: it recorded "
+                        f"sha256:{match.group(4)}, these hash to sha256:{ours_digest} (print it with "
+                        "`validate_contracts.py design-digest <plan>` once the human has seen this design)")
+    return problems
+
+
 def griller_errors(accepted, raw, evidence, executors, parent_problem, read_text, body_digest):
     """Accepted means grilled by someone else: the design decisions must name a griller task that holds up."""
     design = "\n".join(block for heading, block in sections(accepted, 2) if heading.lower().startswith("design decisions"))
     named = re.findall(r"(?mi)^Griller:[ \t]*(\S.*)$", design)
+    humans = re.findall(r"(?mi)^Human-grilled:[ \t]*(\S.*)$", design)
+    if not named and humans:
+        return human_grilled_errors(humans, raw, evidence, design, ours_digest=design_parts(raw)[0])
     if not named:
         return ["Grilling evidence needs a Griller: line in Design decisions: accepted means grilled by an agent "
-                "other than the executor, and a plan only the lead wrote names none"]
+                "other than the executor, and a plan only the lead wrote names none; a design Matt's own interview "
+                "skills settled with the human names a Human-grilled: line instead"]
     problems = [parent_problem] if parent_problem else []
     ours, ambiguous = design_parts(raw)
     if ambiguous:

@@ -284,6 +284,14 @@ class SoloEntry(unittest.TestCase):
             with self.subTest(file=name):
                 self.assertNotRegex(text, r"(?i)push, publish, deploy")
 
+    def test_the_interface_sources_page_names_the_revisions_the_provenance_pins(self):
+        sources = (REPO / "skills/frontend-design/references/interface/SOURCES.md").read_text(encoding="utf-8")
+        components = json.loads((REPO / "third_party/provenance.json").read_text())["components"]
+        for component in components:
+            if component["name"] in ("impeccable", "lottiefiles-motion-design"):
+                with self.subTest(component=component["name"]):
+                    self.assertIn(component["revision"], sources)
+
     def test_the_solo_overrides_of_matts_procedures_are_recorded_with_their_source(self):
         text = " ".join(self.workflow().split())
         bullet = text.split("Local overrides of Matt's procedures", 1)[1].split(" - ", 1)[0]

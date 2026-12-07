@@ -97,7 +97,8 @@ path or a message location), and an `Accepted:` line inside any
 or as a list item, is refused. The design decisions rest on a griller:
 `## Design decisions` carries at least one
 `Griller: sha256:<digest> | <griller task file>` line (a relative path resolves
-from the evidence artifact). The named task must hold up on every point:
+from the evidence artifact), or one `Human-grilled:` line (below). The named
+griller task must hold up on every point:
 
 - the file still hashes to the pinned digest;
 - its latest return passes `receipt --matt`, and none of the claims in that
@@ -145,6 +146,19 @@ comment. A comment or fence left open inside a `## Design decisions*` section, o
 anywhere in a griller's latest return, is refused with "unclosed comment or
 fence in <file>; the gate cannot tell what is visible", because the gate cannot
 tell what a reader sees.
+
+A design that Matt's own interview skills settled with the human needs no second
+griller: `## Design decisions` carries exactly one
+`Human-grilled: <skill> <id> | <source> | sha256:<design digest>` line, where the
+skill is `grill-with-docs`, `grill-me`, `triage` or `wayfinder`, and counts only for
+what the human answered (a grilling session, a wayfinder human-in-the-loop ticket,
+a triage interview, not a brief or map the agent wrote alone). The source is a web
+address or an existing file other than the plan, and the digest is the design
+digest (`validate_contracts.py design-digest <plan>`), so a design edited after the
+interview is refused until the human has seen it. This is weaker than a griller:
+the checker proves the form, the source and the digest, not that the interview
+happened, as for `Accepted:`; the lead verifies that, and the lead's reviewer reads
+the source. An `Accepted:` line in the design stays refused.
 
 One passing griller is enough; when none passes, the refusal lists why each
 failed. The checker proves this structure, not that the named task was a real

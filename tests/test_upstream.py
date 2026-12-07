@@ -1,4 +1,5 @@
 """maint/upstream.py: see what changed upstream, take it without losing Mifal's changes, offer Mifal's back."""
+import hashlib
 import json
 import os
 import stat
@@ -129,6 +130,31 @@ class Pull(Upstream):
         self.assertEqual(self.foo()["commit"], head)
         self.assertEqual(self.foo()["tree"], self.git(self.work, "rev-parse", f"{head}:skills/engineering/foo"))
         self.assertEqual(self.foo()["modified"], {"changed": ["SKILL.md"]})
+
+    MAP = "skills/engineering-workflow/references/workflow-map.md"
+
+    def pin_ask_matt(self, digest):
+        self.write(self.mifal / "skills/ask-matt/SKILL.md", "---\nname: ask-matt\n---\nthe router\n")
+        self.write(self.mifal / self.MAP, f"# Workflow map\n\nAsk Matt body: sha256:{digest}\n")
+        return hashlib.sha256((self.mifal / "skills/ask-matt/SKILL.md").read_bytes()).hexdigest()
+
+    def test_a_pull_says_when_the_workflow_map_pins_another_ask_matt_body(self):
+        actual = self.pin_ask_matt("0" * 64)
+        self.publish("tighten step three", {
+            "skills/engineering/foo/SKILL.md": SKILL.replace("Step three.", "Step three, tightened.")})
+        result = self.tool("pull", "foo")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Ask Matt body", result.stdout)
+        self.assertIn(f"sha256:{actual}", result.stdout)
+
+    def test_a_pull_stays_quiet_when_the_workflow_map_pins_the_current_ask_matt_body(self):
+        actual = self.pin_ask_matt("0" * 64)
+        self.write(self.mifal / self.MAP, f"# Workflow map\n\nAsk Matt body: sha256:{actual}\n")
+        self.publish("tighten step three", {
+            "skills/engineering/foo/SKILL.md": SKILL.replace("Step three.", "Step three, tightened.")})
+        result = self.tool("pull", "foo")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("Ask Matt body", result.stdout)
 
     def test_when_upstream_takes_mifals_change_the_skill_is_recorded_as_unmodified(self):
         self.publish("take Mifal's wording", {

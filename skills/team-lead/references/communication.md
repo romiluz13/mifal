@@ -159,7 +159,8 @@ Write the Return in this file (`Closes: <n>`), then ring `DONE <n> <record root>
 The checker proves the structure, not that the rounds were a real interview:
 the lead's reviewer reads them. The plan then names the griller's task as
 `Griller: sha256:<digest> | <task file>`, and the gate holds that its owner is
-not the lead.
+not the lead. A design the human settled with `grill-with-docs`, `grill-me`, `triage`
+or `wayfinder` names `Human-grilled:` instead (phase-record.md).
 
 ## Acceptance evidence
 

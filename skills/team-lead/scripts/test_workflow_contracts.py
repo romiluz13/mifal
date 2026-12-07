@@ -193,6 +193,63 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("Griller needs 'sha256:<digest> | <griller task file>'", result.stderr)
 
+    def human_line(self, skill="wayfinder", ident="map-42", pointer="https://tracker.example/map/42", digest=None):
+        """A Human-grilled: line; the digest is the plan's design digest, which the line must carry."""
+        digest = digest or self.design_hash(self.DECISIONS)
+        return f"Human-grilled: {skill} {ident} | {pointer} | sha256:{digest}"
+
+    def human_check(self, line):
+        record = self.accept_with(self.plan_text(decisions=f"{self.DECISIONS}\n{line}"))
+        return self.run_check("workflow", record, "--gate", "entry")
+
+    def test_a_design_the_human_grilled_with_a_matt_skill_is_accepted_without_a_griller(self):
+        notes = self.root / "issue-07.md"
+        notes.write_text("the agent brief the human agreed\n")
+        for skill, ident, pointer in (("wayfinder", "map-42", "https://tracker.example/map/42"),
+                                      ("triage", "issue-7", str(notes)),
+                                      ("grill-with-docs", "session-3", "issue-07.md")):
+            with self.subTest(skill=skill):
+                result = self.human_check(self.human_line(skill, ident, pointer))
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_human_grilled_line_must_name_a_matt_interview_skill_an_id_a_source_and_the_design_digest(self):
+        for label, line in (("an unknown skill", self.human_line(skill="me")),
+                            ("no source", self.human_line(pointer="")),
+                            ("a placeholder source", self.human_line(pointer="pending")),
+                            ("a source that is no URL and no file", self.human_line(pointer="somewhere vague")),
+                            ("a missing file", self.human_line(pointer=str(self.root / "nope.md"))),
+                            ("the plan itself", self.human_line(pointer=str(self.accepted_plan))),
+                            ("no id", "Human-grilled: wayfinder | https://tracker.example/m | sha256:" + "a" * 64),
+                            ("no digest", "Human-grilled: triage issue-7 | https://tracker.example/7"),
+                            ("two lines", self.human_line() + "\n" + self.human_line(ident="map-43"))):
+            with self.subTest(label):
+                result = self.human_check(line)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("Human-grilled", result.stderr)
+
+    def test_a_human_grilled_line_binds_the_design_it_was_given_for(self):
+        stale = self.human_line(digest="b" * 64)
+        result = self.human_check(stale)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("design decisions changed after the human interview", result.stderr)
+        edited = self.accept_with(self.plan_text(decisions=f"{self.DECISIONS}\nAdded later.\n{self.human_line()}"))
+        result = self.run_check("workflow", edited, "--gate", "entry")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("design decisions changed after the human interview", result.stderr)
+
+    def test_a_human_grilled_line_outside_the_design_decisions_is_not_evidence(self):
+        plan = self.plan_text(scope='Accepted: "approved" | decisions.md#fixture\n' + self.human_line())
+        result = self.run_check("workflow", self.accept_with(plan), "--gate", "entry")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("needs a Griller:", result.stderr)
+
+    def test_a_human_grilled_line_hidden_in_a_comment_or_fence_is_not_evidence(self):
+        for label, wrap in (("comment", "<!--\n{}\n-->"), ("fence", "```\n{}\n```")):
+            with self.subTest(label):
+                result = self.human_check(wrap.format(self.human_line()))
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("needs a Griller:", result.stderr)
+
     def test_the_human_quote_needs_a_source_pointer(self):
         griller = self.pin(self.griller_task())
         for scope in ('Accepted: "user-approved fixture ticket"', 'Accepted: "user-approved fixture ticket" |',
