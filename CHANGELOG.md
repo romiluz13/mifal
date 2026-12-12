@@ -15,7 +15,7 @@ Design
 Maintenance
 - Most test fixtures that build repositories now share one Git helper: a failure shows Git's error text, background maintenance is off, and every bare origin it creates gets `receive.autogc` turned off.
 - `python3 -m unittest tests.test_content` runs one test file from the repository root.
-- `MAINTAINING.md` asks for the CHANGELOG entry to be reviewed before a release pull request's first push.
+- `MAINTAINING.md` asks for the CHANGELOG entry to be reviewed before the push that first carries it.
 
 **After updating, reload changed skills.**
 
