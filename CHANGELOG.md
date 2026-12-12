@@ -5,7 +5,7 @@
 **Matt's skills catch up with upstream again, and a test whose Git command fails now says why.**
 
 Matt's skills (the six that moved since 0.5.2, taken as Matt wrote them; Mifal's only edit, the removed invocation blocker, is kept)
-- `ask-matt`, `grilling`, `setup-matt-pocock-skills`, `tdd`, `teach` and `wayfinder` now match mattpocock/skills at `8497ce4` (12 December 2026): `grilling` is done only once every fact is looked up, `tdd` names mock drift as an anti-pattern, `wayfinder` and the tracker templates put each decision under the map's `Decisions so far` heading, `teach` drops a glossary format file it no longer used, and `ask-matt` counts three on-ramps.
+- `ask-matt`, `grilling`, `setup-matt-pocock-skills`, `tdd`, `teach` and `wayfinder` now match mattpocock/skills at `8497ce4` (12 December 2026): `grilling` is done only once every fact is looked up, `tdd` names mock drift as an anti-pattern, `wayfinder` and the tracker templates put each decision under the map's `Decisions so far` heading, `setup-matt-pocock-skills` no longer tells the agent to keep quiet about the pull-request flag, `teach` drops a glossary format file it no longer used, and `ask-matt` counts three on-ramps.
 - The workflow map's pinned `ask-matt` digest is updated.
 - Nothing new is shipped: every skill in Matt's engineering and productivity folders is already here, and the in-progress drafts and the other misc skills stay out, as in 0.5.2.
 
@@ -13,7 +13,7 @@ Design
 - Impeccable reviewed at 4.13.8; nothing adopted, and the review is recorded in `SOURCES.md`.
 
 Maintenance
-- Test fixtures run Git through one helper that shows Git's error text, turns background maintenance off and sets `receive.autogc` on each bare fixture origin it creates.
+- The test fixtures that build repositories now share one Git helper: a failure shows Git's error text, background maintenance is off, and every bare origin it creates gets `receive.autogc` turned off.
 - `python3 -m unittest tests.test_content` runs one test file from the repository root.
 - `MAINTAINING.md` asks for the CHANGELOG entry to be reviewed before a release pull request's first push.
 

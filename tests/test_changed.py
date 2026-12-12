@@ -377,8 +377,7 @@ class RunChanged(Disposable):
 
     def test_a_bad_base_stops_before_any_interpreter_starts(self):
         tree = self.git("rev-parse", "HEAD:tests")
-        unrelated = subprocess.run(["git", "-C", str(self.repo), "commit-tree", tree, "-m", "orphan"],
-                                   capture_output=True, text=True, check=True).stdout.strip()
+        unrelated = self.git("commit-tree", tree, "-m", "orphan")
         for base in ("no-such-ref", "", "--output=x", "-q", "HEAD:tests", tree, unrelated):
             with self.subTest(base=base):
                 result, calls = self.interpreters_recorded("--changed", base)

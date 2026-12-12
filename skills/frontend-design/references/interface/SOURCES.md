@@ -32,9 +32,9 @@ The local prose adapts selected reviewed guidance, with these sources:
   numbering changes as already covered or tooling.
   The 2026-12-12 review of 4.13.1 to 4.13.8 (`d5d8b752`) read the
   changed reference files and adopted nothing: the changes are rule compaction,
-  tooling and live mode, plus a three-layout choice round for a new page and
-  checking committed screenshots when the app cannot run, both declined. No
-  adapted rule was removed or reversed.
+  tooling and live mode, plus a three-layout choice round for a new page, a step
+  for a named catalog world and checking committed screenshots when the app
+  cannot run, all declined. No adapted rule was removed or reversed.
 - LottieFiles motion-design 1.0.0, copyright LottieFiles, MIT, revision
   `d77a9fc8cb371cab1ba5420df5bfd232cd14c9bb`: main, context-adaptation and
   quality-checklist, adapted at `f9a8a041b85185ee4881b3471d3415e939aac772`.

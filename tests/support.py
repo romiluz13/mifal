@@ -29,8 +29,7 @@ def git(command, check=True, env=None, **options):
         raise AssertionError(f"{' '.join(command)} exited {result.returncode}: {result.stderr.strip()}")
     if "--bare" in command and not result.returncode:
         # git-receive-pack drops GIT_CONFIG_COUNT, so a bare origin needs the setting in its own config.
-        subprocess.run([command[0], "-C", command[-1], "config", "receive.autogc", "false"], env=env, check=True,
-                       capture_output=True)
+        git([command[0], "-C", command[-1], "config", "receive.autogc", "false"], env=env)
     return result
 
 
