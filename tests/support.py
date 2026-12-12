@@ -20,6 +20,20 @@ NO_GIT_MAINTENANCE = {"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "maintenance.
                       "GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0"}
 
 
+def git(command, check=True, env=None, **options):
+    """Run a fixture's Git command with background maintenance off; a failure shows what Git said."""
+    command = [str(part) for part in command]
+    env = dict(os.environ if env is None else env, **NO_GIT_MAINTENANCE)
+    result = subprocess.run(command, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, **options)
+    if check and result.returncode:
+        raise AssertionError(f"{' '.join(command)} exited {result.returncode}: {result.stderr.strip()}")
+    if "--bare" in command and not result.returncode:
+        # git-receive-pack drops GIT_CONFIG_COUNT, so a bare origin needs the setting in its own config.
+        subprocess.run([command[0], "-C", command[-1], "config", "receive.autogc", "false"], env=env, check=True,
+                       capture_output=True)
+    return result
+
+
 class RefusedEnvironment(Exception):
     pass
 

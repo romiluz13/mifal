@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from support import PYTHON, REPO
+from support import PYTHON, REPO, git
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import changed_tests  # noqa: E402
@@ -30,8 +30,7 @@ class Disposable(unittest.TestCase):
         self.addCleanup(patch.stop)
 
     def git(self, *args):
-        return subprocess.run(["git", "-C", str(self.repo), *args], capture_output=True, check=True,
-                              text=True).stdout.strip()
+        return git(["git", "-C", self.repo, *args]).stdout.strip()
 
     def write(self, rel, text="x\n"):
         path = self.repo / rel
@@ -50,7 +49,7 @@ class ChangeSet(Disposable):
     def setUp(self):
         super().setUp()
         self.repo = self.root / "repo"
-        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        git(["git", "init", "-q", self.repo])
         self.write("kept.txt")
         self.write("old.txt", "a file long enough to be seen as the same file after a rename\n" * 4)
         self.write("gone.txt")
@@ -135,7 +134,7 @@ class Selection(unittest.TestCase):
         (repo / "tests").mkdir()
         (repo / "tests" / "test_readme.py").write_text("")
         for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "--no-verify", "-m", "c"]):
-            subprocess.run(["git", "-C", str(repo), *args], env={**os.environ, **GIT_ENV}, check=True)
+            git(["git", "-C", repo, *args], env={**os.environ, **GIT_ENV})
         return repo
 
     def test_no_changes_still_runs_the_readme_and_content_tests(self):
@@ -245,7 +244,7 @@ class NotPlain(Disposable):
     def setUp(self):
         super().setUp()
         self.repo = self.root / "repo"
-        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        git(["git", "init", "-q", self.repo])
         for name in ("tests/test_readme.py", "tests/test_content.py", "lib/code.py", "docs/adr/a.md"):
             self.write(name)
 
@@ -298,10 +297,10 @@ class NotPlain(Disposable):
 
     def test_a_change_inside_a_submodule_git_is_told_to_ignore_runs_everything(self):
         sub = self.root / "sub"
-        subprocess.run(["git", "init", "-q", str(sub)], check=True)
+        git(["git", "init", "-q", sub])
         (sub / "input.txt").write_text("good\n")
-        subprocess.run(["git", "-C", str(sub), "add", "-A"], check=True)
-        subprocess.run(["git", "-C", str(sub), "commit", "-q", "-m", "s"], check=True)
+        git(["git", "-C", sub, "add", "-A"])
+        git(["git", "-C", sub, "commit", "-q", "-m", "s"])
         self.git("-c", "protocol.file.allow=always", "submodule", "add", "-q", str(sub), "vendor")
         base = self.commit()
         (self.repo / "vendor" / "input.txt").write_text("bad\n")
@@ -335,7 +334,7 @@ class RunChanged(Disposable):
         super().setUp()
         self.repo = self.root / "repo"
         self.log = self.root / "ran.log"
-        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        git(["git", "init", "-q", self.repo])
         (self.repo / "tests").mkdir()
         for name in ("run.sh", "changed_tests.py"):
             shutil.copy2(REPO / "tests" / name, self.repo / "tests" / name)

@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import unittest
 
-from support import Sandbox, changed, snapshot
+from support import Sandbox, changed, snapshot, PYTHON, REPO, git as fixture_git
 from test_lifecycle import normalized, planned_paths
 
 SKILL_NOTE = ("note 1 skill folder(s) or link(s) of yours are saved in ~/.agents/mifal/backup: a release took their "
@@ -27,6 +27,21 @@ class FixtureGit(Sandbox):
                                 env=dict(env, GIT_TRACE="1"), check=True, capture_output=True, text=True)
         self.assertNotIn("maintenance run", traced.stderr)
 
+    def test_a_failing_fixture_command_shows_what_git_said(self):
+        with self.assertRaisesRegex(AssertionError, "not a git repository"):
+            fixture_git(["git", "-C", self.root, "rev-parse", "HEAD"], env=self.env())
+
+    def test_a_bare_fixture_clone_starts_no_maintenance_on_a_push(self):
+        source, origin = self.root / "source", self.root / "origin.git"
+        fixture_git(["git", "init", "-q", source], env=self.env())
+        fixture_git(["git", "clone", "-q", "--bare", source, origin], env=self.env())
+        self.assertEqual(fixture_git(["git", "-C", origin, "config", "receive.autogc"],
+                                     env=self.env()).stdout.strip(), "false")
+
+    def test_one_test_file_runs_from_the_repository_root(self):
+        self.run_cmd(PYTHON, "-B", "-c", "import os, sys, unittest; os.chdir(sys.argv[1]); sys.path.insert(0, '.'); "
+                     "unittest.main(module=None, argv=['unittest', 'tests.test_content.InterfaceReferenceRouting'])", REPO)
+
 
 class Update(Sandbox):
     """A clone with a local bare repo as its origin, installed from."""
@@ -39,7 +54,6 @@ class Update(Sandbox):
         self.git(self.clone, "commit", "-q", "-m", "release 0.1.0")
         self.git(self.root, "clone", "-q", "--bare", self.clone, self.origin)
         # git-receive-pack drops GIT_CONFIG_COUNT, so the receiving side needs its own setting.
-        self.git(self.origin, "config", "receive.autogc", "false")
         self.git(self.clone, "remote", "add", "origin", self.origin)
         self.git(self.clone, "fetch", "-q", "origin")
         self.git(self.clone, "branch", "-q", "--set-upstream-to=origin/main")
@@ -52,8 +66,7 @@ class Update(Sandbox):
     def git(self, cwd, *args):
         env = dict(self.env(), GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
                    GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
-        return subprocess.run(["git", "-C", str(cwd), *map(str, args)], env=env, capture_output=True, text=True,
-                              check=True, stdin=subprocess.DEVNULL).stdout.strip()
+        return fixture_git(["git", "-C", cwd, *args], env=env).stdout.strip()
 
     def head(self, repo=None):
         return self.git(repo or self.clone, "rev-parse", "HEAD")

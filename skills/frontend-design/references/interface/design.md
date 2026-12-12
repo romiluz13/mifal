@@ -2,7 +2,7 @@
 
 Read for the affected surface; scale the work to the task. This is the primary
 Matt interface guidance, adapted from reviewed Impeccable 4.8.0, 4.9.2 and
-4.13.1 material.
+4.13.8 material.
 
 ## Ground the direction
 

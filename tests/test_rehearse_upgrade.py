@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from support import NO_GIT_MAINTENANCE, PYTHON, REPO
+from support import NO_GIT_MAINTENANCE, PYTHON, REPO, git
 
 
 class RehearsalFixture:
@@ -36,10 +36,8 @@ class RehearsalFixture:
         self.candidate = self.git(self.repo, "rev-parse", "HEAD").stdout.strip()
 
     def git(self, repo, *args, check=True):
-        return subprocess.run(
-            ["/usr/bin/git", "-C", str(repo), "-c", "user.name=rehearsal",
-             "-c", "user.email=rehearsal@example.com", *map(str, args)],
-            env=self.env, capture_output=True, text=True, check=check)
+        return git(["/usr/bin/git", "-C", repo, "-c", "user.name=rehearsal",
+                    "-c", "user.email=rehearsal@example.com", *args], env=self.env, check=check)
 
     def rehearse(self, tag, *prefix):
         self.assertFalse(Path(self.env["HOME"]).exists())
