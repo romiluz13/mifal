@@ -1,6 +1,6 @@
 # Workflow map
 
-Ask Matt body: sha256:46c622939dae9ff7ae71972a698015b5b98eb3518f51b0454acc4baa0617aa38
+Ask Matt body: sha256:9a09d9820b3c758ae687cd938d20358a106169144def985c850d51e0bc403319
 
 A hand-written table of the shipped skills: where each one runs, who invokes it, by what path, what it needs and what evidence shows it ran. It is not a router. Ask Matt (`skills/ask-matt/SKILL.md`) stays the only branch map, no row here decides a branch, and none of Matt's text is copied. `validate_contracts.py` reads this file at every Matt gate.
 

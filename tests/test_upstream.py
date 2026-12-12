@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from support import NO_GIT_MAINTENANCE, REPO
+from support import NO_GIT_MAINTENANCE, REPO, git
 
 TOOL = REPO / "maint" / "upstream.py"
 SKILL = "---\nname: foo\n---\n# Foo\n\nStep one.\nStep two.\nStep three.\n"
@@ -33,7 +33,6 @@ class Upstream(unittest.TestCase):
         self.base = self.commit("first")
         self.remote = self.root / "remotes" / "acme" / "skills.git"
         self.git(self.root, "clone", "-q", "--bare", self.work, self.remote)
-        self.git(self.remote, "config", "receive.autogc", "false")
         self.git(self.work, "remote", "add", "origin", self.remote)
         self.mifal = self.root / "mifal"
         local = SKILL.replace("Step one.", "Step one, as Mifal says it.")
@@ -48,8 +47,7 @@ class Upstream(unittest.TestCase):
              "paths": ["skills/frontend/guide.md"], "adaptations": "adapted into local prose"}]})
 
     def git(self, cwd, *args):
-        return subprocess.run(["git", "-C", str(cwd), *map(str, args)], env=self.env, capture_output=True,
-                              text=True, check=True).stdout.strip()
+        return git(["git", "-C", cwd, *args], env=self.env).stdout.strip()
 
     def write(self, path, text):
         path.parent.mkdir(parents=True, exist_ok=True)

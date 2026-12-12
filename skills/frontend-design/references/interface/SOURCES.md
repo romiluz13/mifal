@@ -4,11 +4,11 @@ This is Mifal's local interface specialist, not an upstream Impeccable or
 LottieFiles plugin installation. Matt's upstream methodology is unchanged.
 The local prose adapts selected reviewed guidance, with these sources:
 
-- Impeccable 4.13.1, copyright Paul Bakaus and contributors, Apache-2.0,
-  revision `2c8eadfe116fd49e53ac8bc7e0b90495758335e5` (the repository's
+- Impeccable 4.13.8, copyright Paul Bakaus and contributors, Apache-2.0,
+  revision `d5d8b7526ed8818e8715ae446ed60dc3d949c900` (the repository's
   package.json at that revision; the last full review of text was at the untagged
   revision `d41d9860b0094dcb68030657da63461212835aaa`, 4.9.2): entry, shape, operate, craft-floor and animate, first adapted
-  at 4.8.0 revision `4f956490f0056ae1ff5ea80372cf56e83c001d3c`. [Repository](https://github.com/pbakaus/impeccable/tree/2c8eadfe116fd49e53ac8bc7e0b90495758335e5).
+  at 4.8.0 revision `4f956490f0056ae1ff5ea80372cf56e83c001d3c`. [Repository](https://github.com/pbakaus/impeccable/tree/d5d8b7526ed8818e8715ae446ed60dc3d949c900).
   The 2026-11-01 review of changes since `bbcb29d9dee6c94915d760bcfc36818ad5be66ad`
   adopted mode-scaled ambition and driving each interactive state; it declined
   the craft-floor exception that keeps marked bans above a pinned brief.
@@ -30,6 +30,11 @@ The local prose adapts selected reviewed guidance, with these sources:
   states. It declined the new side-stripe and loaded-symbol bans as categorical
   visual bans, and the verify-from-goldens, per-surface mode and critique
   numbering changes as already covered or tooling.
+  The 2026-12-12 review of 4.13.1 to 4.13.8 (`d5d8b752`) read the
+  changed reference files and adopted nothing: the changes are rule compaction,
+  tooling and live mode, plus a three-layout choice round for a new page, a step
+  for a named catalog world and checking committed screenshots when the app
+  cannot run, all declined. No adapted rule was removed or reversed.
 - LottieFiles motion-design 1.0.0, copyright LottieFiles, MIT, revision
   `d77a9fc8cb371cab1ba5420df5bfd232cd14c9bb`: main, context-adaptation and
   quality-checklist, adapted at `f9a8a041b85185ee4881b3471d3415e939aac772`.

@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from support import REPO, Sandbox, changed, snapshot
+from support import REPO, Sandbox, changed, snapshot, git
 from test_content import denied, tracked
 from test_lifecycle import planned_paths
 
@@ -54,11 +54,11 @@ class Readme(Sandbox):
         url = URL.search(text()).group(1)
         origin = self.root / "origin.git"
         env = dict(self.env(), GIT_CONFIG_NOSYSTEM="1")
-        git = ["git", "-C", str(self.clone), "-c", "user.name=t", "-c", "user.email=t@example.com"]
-        for args in (["git", "init", "-q", "-b", "main", str(self.clone)], git + ["add", "-A"],
-                     git + ["commit", "-q", "-m", "release"],
+        commit = ["git", "-C", str(self.clone), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        for args in (["git", "init", "-q", "-b", "main", str(self.clone)], commit + ["add", "-A"],
+                     commit + ["commit", "-q", "-m", "release"],
                      ["git", "clone", "-q", "--bare", str(self.clone), str(origin)]):
-            subprocess.run(args, check=True, env=env, capture_output=True)
+            git(args, env=env)
         (self.home / ".gitconfig").write_text(f'[url "{origin}"]\n\tinsteadOf = {url}\n')
         self.fake("brew", "")
         script = "set -eu\n" + "\n".join(blocks)

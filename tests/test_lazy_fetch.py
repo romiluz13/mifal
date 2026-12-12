@@ -2,11 +2,10 @@
 missing trees into the clone's object store; it reports that completeness could not be checked."""
 
 import json
-import subprocess
 import unittest
 
 import test_update
-from support import snapshot
+from support import git, snapshot
 
 
 class PartialClone(test_update.Update):
@@ -15,9 +14,8 @@ class PartialClone(test_update.Update):
         self.git(self.origin, "config", "uploadpack.allowFilter", "true")
         self.git(self.origin, "config", "uploadpack.allowAnySHA1InWant", "true")
         self.partial = self.root / "partial"
-        subprocess.run(["git", "clone", "-q", "--filter=tree:0", "--no-checkout", f"file://{self.origin}", str(self.partial)],
-                       env=dict(self.env(), GIT_ALLOW_PROTOCOL="file", GIT_CONFIG_NOSYSTEM="1"), check=True,
-                       capture_output=True, stdin=subprocess.DEVNULL)
+        git(["git", "clone", "-q", "--filter=tree:0", "--no-checkout", f"file://{self.origin}", self.partial],
+            env=dict(self.env(), GIT_ALLOW_PROTOCOL="file", GIT_CONFIG_NOSYSTEM="1"))
         path = self.home / ".agents/mifal/install-manifest.json"
         data = json.loads(path.read_text())
         data["source"].update(path=str(self.partial), revision=self.head(self.partial))
