@@ -13,7 +13,7 @@ Design
 - Impeccable reviewed at 4.13.8; nothing adopted, and the review is recorded in `SOURCES.md`.
 
 Maintenance
-- The test fixtures that build repositories now share one Git helper: a failure shows Git's error text, background maintenance is off, and every bare origin it creates gets `receive.autogc` turned off.
+- Most test fixtures that build repositories now share one Git helper: a failure shows Git's error text, background maintenance is off, and every bare origin it creates gets `receive.autogc` turned off.
 - `python3 -m unittest tests.test_content` runs one test file from the repository root.
 - `MAINTAINING.md` asks for the CHANGELOG entry to be reviewed before a release pull request's first push.
 

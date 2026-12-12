@@ -38,10 +38,12 @@ class FixtureGit(Sandbox):
         self.assertEqual(fixture_git(["git", "-C", origin, "config", "receive.autogc"],
                                      env=self.env()).stdout.strip(), "false")
 
+
 class OneTestFile(Sandbox):
     def test_one_test_file_runs_from_the_repository_root(self):
         run = subprocess.run([PYTHON, "-B", "-m", "unittest", "tests.test_content.InterfaceReferenceRouting"],
-                             cwd=REPO, env=self.env(), capture_output=True, text=True)
+                             cwd=REPO, env=self.env(), capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                             timeout=120)
         self.assertEqual(run.returncode, 0, run.stderr)
 
 
