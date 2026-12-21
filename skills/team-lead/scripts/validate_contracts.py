@@ -1603,7 +1603,7 @@ WORKFLOW_MAP_TABLES = (
         "receiving-code-review", "ddd", "ddd-scope", "ddd-ground", "ddd-verify",
         "frontend-design", "agent-browser")),
     ("Factory section", "Factory core", "Skill", "factory", (
-        "engineering-workflow", "team-lead", "herdr-adapter", "validate-contracts", "setup-pre-commit")),
+        "engineering-workflow", "team-lead", "herdr-adapter", "validate-contracts", "software-factory")),
     ("Factory section", "Starts Ask Matt does not cover", "Start", "factory", (
         "operational or one-off task", "team coordination")),
 )

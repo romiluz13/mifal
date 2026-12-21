@@ -74,7 +74,7 @@ Starts and parts that Ask Matt does not name. Nothing here claims an Ask Matt br
 | team-lead | all: coordination (assign, dispatch, accept) | lead | Skill tool (lead); `Implement: n/a: coordination:` requires its `Loaded:` line | herdr-adapter, validate-contracts, and the herdr skill when Herdr is the channel | the `Implement:` line; `Loaded:` line; one brief and one receipt per task | factory: team coordination |
 | herdr-adapter | all: dispatch, resume and acceptance of Matt tasks | lead | the `tools/herdr_adapter` command line; its task JSON carries the Workflow keys into the brief | validate-contracts | its journal and task state, the doorbell lines and a receipt per attempt | factory: team coordination |
 | validate-contracts | all: the entry, review and accept gates, and the brief and receipt checks | lead and worker | `python3 ~/.agents/skills/team-lead/scripts/validate_contracts.py` with brief, receipt or workflow; the adapter loads it as a module | no dependencies | the exit code and stderr of each run, recorded as `Check:` lines | factory: the gates |
-| setup-pre-commit | build: implement (a one-off repository setup, on explicit request) | lead | Skill tool (lead), on request | no dependencies | the hook files in the repository and a passing commit-time run | factory: a Matt skill that Ask Matt does not place |
+| software-factory | plan: resolve (design vocabulary when the work is a software factory) | lead | model-invoked, or Skill tool (lead) | no dependencies | the design with every service slot filled and every task's questions answered | factory: experimental (beta upstream); a Matt skill that Ask Matt does not place |
 
 ### Starts Ask Matt does not cover
 
