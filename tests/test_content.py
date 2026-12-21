@@ -22,7 +22,7 @@ ASK_MATT = (
     "wait-what", "teach", "writing-for-agents", "setup-matt-pocock-skills")
 SHIPPED = set(ASK_MATT) | {
     "receiving-code-review", "ddd", "ddd-scope", "ddd-ground", "ddd-verify", "frontend-design", "agent-browser",
-    "engineering-workflow", "team-lead", "setup-pre-commit", "herdr", "herdr-core"}
+    "engineering-workflow", "team-lead", "software-factory", "herdr", "herdr-core"}
 # Skills that exist elsewhere and do not ship; a shipped body must not depend on them.
 UNSHIPPED = (
     "cloudflare", "codebase-hygiene", "commit", "compact-safe", "deploy-to-vercel", "diff-driven-docs",
@@ -102,6 +102,18 @@ class ShippedSet(unittest.TestCase):
         carrying = [p for p in tracked() if p.startswith(("skills/", "third_party/")) or p == "NOTICE"
                     if "self-improvement" in (REPO / p).read_text(encoding="utf-8", errors="replace").lower()]
         self.assertEqual(carrying, [])
+
+    def test_no_shipped_skill_blocks_model_invocation(self):
+        blocked = [p for p in tracked() if p.startswith("skills/") and p.endswith(("SKILL.md", "openai.yaml"))
+                   and re.search(r"(?m)^\s*(disable-model-invocation: true|allow_implicit_invocation: false)",
+                                 (REPO / p).read_text(encoding="utf-8"))]
+        self.assertEqual(blocked, [])
+
+    def test_the_workflow_map_marks_software_factory_experimental(self):
+        rows = (REPO / "skills/engineering-workflow/references/workflow-map.md").read_text(encoding="utf-8")
+        row = [line for line in rows.splitlines() if line.startswith("| software-factory |")]
+        self.assertEqual(len(row), 1)
+        self.assertIn("experimental", row[0])
 
     def test_left_out_parts_of_team_lead_are_absent(self):
         self.assertEqual([p for p in LEFT_OUT if (REPO / p).exists()], [])
@@ -302,12 +314,28 @@ class SoloEntry(unittest.TestCase):
     def test_the_entry_gives_matts_on_ramps_the_boundary_decision_and_the_brakes_a_place(self):
         text = " ".join(self.workflow().split())
         for needle in ("`triage`", "`wayfinder`", "`handoff`", "continue, clear, handoff, subagent, compact",
-                       "Brakes first", "types, lint, tests", "`setup-pre-commit`", "One agent is the default",
+                       "Brakes first", "types, lint, tests", "One agent is the default",
                        "its human-in-the-loop tickets stay the human's",
                        "Yours without asking: reading, creating branches and worktrees, tests and builds, a sub-agent for a read, a fresh check or a scoped task",
                        "parallel writers when the request or the agreement says so"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
+
+    def test_the_entry_names_matts_three_on_ramps_and_his_context_and_reading_rules(self):
+        text = " ".join(self.workflow().split())
+        ramps = text.split("Ask Matt's three on-ramps", 1)[-1].split("At each phase transition", 1)[0]
+        for needle in ("`triage`", "`diagnosing-bugs`", "`wayfinder`",
+                       "no good seam", "`improve-codebase-architecture`",
+                       "`implement` only if the effort proved small"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, ramps)
+        for needle in ("one unbroken context window", "150k", "Read a skill's SKILL.md before saying what it does"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+    def test_a_repository_without_checks_is_offered_its_own_check_command(self):
+        text = " ".join(self.workflow().split())
+        self.assertIn("propose the repository's own check command, installing nothing unasked", text)
 
     def test_no_text_still_teaches_the_retired_question(self):
         self.assertIn("`Path:` line", " ".join((REPO / "README.md").read_text(encoding="utf-8").split()))

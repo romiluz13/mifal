@@ -38,8 +38,8 @@
         },
         "code-review": {
           "upstream": "skills/engineering/code-review",
-          "commit": "f72828b1963140a33111a18bb3c4c64ebac305bc",
-          "tree": "6d6cf9478ad19b95ad74071570d8298edc748fcc",
+          "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+          "tree": "a9a6c457e738cf5761263878fb5a85c80b464b62",
           "modified": {}
         },
         "codebase-design": {
@@ -101,8 +101,8 @@
         },
         "implement": {
           "upstream": "skills/engineering/implement",
-          "commit": "f72828b1963140a33111a18bb3c4c64ebac305bc",
-          "tree": "32be9fae74e687e927c5ed2c7ebe72e8ba40180b",
+          "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+          "tree": "13f634ff0bde6f39cc7dc02bd775e9b685b70178",
           "modified": {
             "changed": [
               "SKILL.md",
@@ -123,8 +123,8 @@
         },
         "improve-codebase-architecture": {
           "upstream": "skills/engineering/improve-codebase-architecture",
-          "commit": "f72828b1963140a33111a18bb3c4c64ebac305bc",
-          "tree": "008e786d49ce1d7deac4d74ca3c39e95741d44a9",
+          "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+          "tree": "613f044467ff738b3478f4bf1cdd876f34db7f74",
           "modified": {
             "changed": [
               "SKILL.md",
@@ -162,8 +162,8 @@
         },
         "setup-matt-pocock-skills": {
           "upstream": "skills/engineering/setup-matt-pocock-skills",
-          "commit": "8497ce434abe59d36dc159ef47d46b4f84912c4f",
-          "tree": "d14c4967adc140222e740cacb0080c1e1bad83b3",
+          "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+          "tree": "6127a96e3b4cb8bdb3a5f088d3a549c20863c3e0",
           "modified": {
             "changed": [
               "SKILL.md",
@@ -171,11 +171,18 @@
             ]
           }
         },
-        "setup-pre-commit": {
-          "upstream": "skills/misc/setup-pre-commit",
-          "commit": "49dd158d1076134a641b33efb035946536778336",
-          "tree": "5b63f9f665bacc9be04cae51982e9ef1469d6699",
-          "modified": {}
+        "software-factory": {
+          "upstream": "skills/in-progress/software-factory",
+          "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+          "tree": "6562f61d6af157b109e7e1f61f670966d62218de",
+          "modified": {
+            "changed": [
+              "SKILL.md"
+            ],
+            "added": [
+              "agents/openai.yaml"
+            ]
+          }
         },
         "tdd": {
           "upstream": "skills/engineering/tdd",
@@ -185,8 +192,8 @@
         },
         "teach": {
           "upstream": "skills/productivity/teach",
-          "commit": "8497ce434abe59d36dc159ef47d46b4f84912c4f",
-          "tree": "d4df5a54aa4c4d5f105c0822446896f296d23867",
+          "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+          "tree": "7ae07617979cbb2ad1a90bc4668c2f4f60538e30",
           "modified": {
             "changed": [
               "SKILL.md",
@@ -251,8 +258,8 @@
         },
         "wayfinder": {
           "upstream": "skills/engineering/wayfinder",
-          "commit": "8497ce434abe59d36dc159ef47d46b4f84912c4f",
-          "tree": "1ff04a2f61432554ac7cac676c0b01e682474dd6",
+          "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+          "tree": "d1a09107256c675ba10ad0947ca14f348e68accd",
           "modified": {
             "changed": [
               "SKILL.md",
@@ -262,8 +269,8 @@
         },
         "wizard": {
           "upstream": "skills/engineering/wizard",
-          "commit": "f72828b1963140a33111a18bb3c4c64ebac305bc",
-          "tree": "937925e7d23471881ab9cdd0c04cc61af9c36a4d",
+          "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+          "tree": "911dd23e736b0e9446790281d29c69e4413c7113",
           "modified": {}
         },
         "writing-for-agents": {
@@ -291,7 +298,7 @@
         "skills/research/*",
         "skills/retro/*",
         "skills/setup-matt-pocock-skills/*",
-        "skills/setup-pre-commit/*",
+        "skills/software-factory/*",
         "skills/tdd/*",
         "skills/teach/*",
         "skills/to-questionnaire/*",
@@ -393,8 +400,8 @@
       "skills": {
         "agent-browser": {
           "upstream": "skills/agent-browser",
-          "commit": "b06e2533ba9b3823b8a96c859d455cb55f4d7893",
-          "tree": "d75a393c9a371295c6d6be46c34938e76ef21184",
+          "commit": "04a1760c08d130cb8d2da1073d1f9cb5a7b6503d",
+          "tree": "e1c4aba8ccbebe60881bd234b1bd11dce01e4cc2",
           "modified": {}
         }
       },
