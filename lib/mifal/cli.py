@@ -250,7 +250,11 @@ def main(argv) -> int:
     print(f"Installed Mifal {version()}: {len(lines)} change(s).")
     bindir = str(h.home / ".local" / "bin")
     if bindir not in os.environ.get("PATH", "").split(os.pathsep):
-        print(f"Add {bindir} to your PATH to run mifal, for example: echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.zprofile")
+        profile = "~/.zprofile"
+        if sys.platform != "darwin":
+            shell = os.path.basename(os.environ.get("SHELL", ""))
+            profile = {"bash": "~/.bashrc", "zsh": "~/.zshrc"}.get(shell, "~/.profile")
+        print(f"Add {bindir} to your PATH to run mifal, for example: echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> {profile}")
     if first:
         print("Next: run `mifal doctor`, then start a session in any wired agent and ask for engineering work.")
     return 0

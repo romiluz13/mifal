@@ -788,7 +788,10 @@ class ResumeTest(unittest.TestCase):
                             else:
                                 conn.sendall(b"x" * 10001)  # No newline: do not wait for the remainder.
                                 conn.settimeout(0.5)
-                                if conn.recv(1) == b"":
+                                try:
+                                    if conn.recv(1) == b"":
+                                        closed.set()
+                                except ConnectionResetError:  # Linux: closing with a byte unread resets.
                                     closed.set()
                                 release.wait(2)
             except Exception as error:

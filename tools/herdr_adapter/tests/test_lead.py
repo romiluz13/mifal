@@ -2331,6 +2331,17 @@ class LeadTest(unittest.TestCase):
                                   "worktree": "not collected: Git content comparison can run "
                                               "repository helpers"})
 
+    def test_git_evidence_from_a_git_too_old_names_the_minimum(self):
+        sys.path.insert(0, str(CLI.parent))
+        import lead
+        fake = Path(tempfile.mkdtemp(prefix="old-git-"))
+        self.addCleanup(shutil.rmtree, fake, True)
+        (fake / "git").write_text('#!/bin/sh\necho "unknown option: --no-lazy-fetch" >&2\nexit 129\n')
+        (fake / "git").chmod(0o755)
+        with unittest.mock.patch.dict(os.environ, PATH=str(fake)):
+            evidence = lead.git_head(str(fake))
+        self.assertIn("Git 2.45 or later", evidence)
+
     def test_git_evidence_never_lazily_fetches_through_a_member_remote(self):
         sys.path.insert(0, str(CLI.parent))
         import lead
