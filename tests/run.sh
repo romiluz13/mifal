@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run the suite under the system Python (3.9 on macOS; MIFAL_SYSTEM_PYTHON names another) and under the current
-# python3. Both must pass; where they are one interpreter it runs once.
+# python3. Both must pass.
 # Any argument goes to unittest for tests/ only and skips the shipped suites; the run says so when it ends.
 # --changed BASE instead runs the tests that tests/changed_tests.py picks for the changes since BASE.
 # The shipped suites read ~/.agents, so they run in a disposable HOME whose Pool and tools are this tree's.
@@ -42,8 +42,6 @@ shipped() {
 }
 
 system="${MIFAL_SYSTEM_PYTHON:-/usr/bin/python3}"
-pythons=("$system")
-[ "$(command -v python3)" -ef "$system" ] || pythons+=("$(command -v python3)")
 status=0
 if [ -n "$changed" ]; then
     plan="$(/usr/bin/python3 -B "$here/changed_tests.py" "$repo" "$base")" || exit 2
@@ -77,7 +75,7 @@ if [ -n "$changed" ]; then
         (cd "$repo" && env -i HOME="$home" PATH=/usr/bin:/bin TERM=dumb LANG=en_US.UTF-8 \
             "$1" -B "$here/changed_tests.py" --suite "$3" discover -s "$2" -p 'test_*.py')
     }
-    for py in "${pythons[@]}"; do
+    for py in "$system" "$(command -v python3)"; do
         echo "== $("$py" --version 2>&1) ($py), $(/bin/bash --version | head -1)"
         if [ "$modules" = all ]; then
             completed tests/ in_tests "$py" discover -s . -p 'test_*.py' || status=1
@@ -92,7 +90,7 @@ if [ -n "$changed" ]; then
         "a release needs the full MIFAL_RELEASE_REHEARSAL=1 tests/run.sh." >&2
     exit $status
 fi
-for py in "${pythons[@]}"; do
+for py in "$system" "$(command -v python3)"; do
     echo "== $("$py" --version 2>&1) ($py), $(/bin/bash --version | head -1)"
     (cd "$here" && MIFAL_TEST_PYTHON="$py" "$py" -B -m unittest discover -s . -p 'test_*.py' "$@") || status=1
     if [ $# -eq 0 ]; then
