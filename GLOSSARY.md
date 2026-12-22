@@ -19,3 +19,15 @@
 **Pool**: the shared folder of Agent Skills that every Harness reads, directly or through links.
 
 **Personal layer**: a developer's own rules, kept outside Mifal's Marked block in each Harness's regular rules file. Mifal never writes through a linked rules file to reach it; a Codex Home that links to it is served through a marked key in its own `config.toml` (ADR 0005).
+
+**Flow record**: a task's record made by `mifal flow` and marked as such. Each ticked step in it must have evidence that can be checked.
+
+**Hand-kept record**: a task's record without that mark. Its ticks are the writer's word, and the gates say so.
+
+**Offer**: a skill shown at a step under a condition. It is never owed, unlike a step.
+
+**Self-settled**: design decisions a solo agent took while the human was away, each with its source or reason, its cost if wrong and whether it can be reversed.
+
+**Ruling**: the one decision on a review finding: upheld, rejected or later.
+
+**Boundary**: the recorded decision about context between two steps, such as continue or start fresh.
