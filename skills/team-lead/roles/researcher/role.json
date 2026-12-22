@@ -5,7 +5,7 @@
   "kind": "research",
   "skills": ["research"],
   "toolsExpected": ["web fetch/search", "local file read/search"],
-  "toolsCheck": "python3 stewardship/steward.py ledger show --record .team",
+  "toolsCheck": "python3 ~/.agents/skills/team-lead/stewardship/steward.py ledger show --record .team",
   "readFirst": [
     "references/contracts/doorbell.md",
     "references/contracts/brief.md",

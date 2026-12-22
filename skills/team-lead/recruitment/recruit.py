@@ -51,6 +51,7 @@ resolve_role.py as subprocesses for the write paths they own.
 
 import argparse
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -88,6 +89,12 @@ def gaps_ledger():
 
 def record_flag():
     return f"--record {steward.RECORD.parent}" if steward.RECORD else "--record TEAM-FOLDER"
+
+
+def command(name, *args):
+    """A command line to copy into a shell."""
+    flag = ["--record", str(steward.RECORD.parent) if steward.RECORD else "TEAM-FOLDER"]
+    return shlex.join(["python3", str(Path(__file__).resolve()), name, *map(str, args), *flag])
 
 
 def as_dict(value):
@@ -379,8 +386,8 @@ Only the human edits the three frontmatter lines at the top of this file:
 The tooling reads the decision from this file only, never from a flag. After
 deciding, tell the lead (or run yourself):
 
-- approved: `python3 {Path(__file__).resolve()} onboard {pitch_file} {record_flag()}`
-- declined: `python3 {Path(__file__).resolve()} record {pitch_file} {record_flag()}`
+- approved: `{command("onboard", pitch_file)}`
+- declined: `{command("record", pitch_file)}`
 """
     return "\n".join(fm) + body
 
@@ -480,8 +487,7 @@ def cmd_gaps(args):
     print()
     if gaps:
         print(f"{len(gaps)} gap(s): {', '.join(gaps)}")
-        print(f"next: `python3 {Path(__file__).resolve()} pitch --mission "
-              f"{mission['path']} {record_flag()}`")
+        print(f"next: `{command('pitch', '--mission', mission['path'])}`")
     else:
         print("the fleet covers this mission — nothing to pitch")
     return 0
@@ -549,7 +555,7 @@ def cmd_onboard(args):
         return 1
     if pitch["decision"] == "declined":
         print(f"REFUSED: the human declined pitch {pid}. Record it instead: "
-              f"`python3 {Path(__file__).resolve()} record {pitch['_path']} {record_flag()}`",
+              f"`{command('record', pitch['_path'])}`",
               file=sys.stderr)
         return 1
     decided_by = pitch.get("decided-by", "").strip()
@@ -671,7 +677,7 @@ def cmd_record(args):
         return 1
     if pitch["decision"] == "approved":
         print(f"REFUSED: the human APPROVED pitch {pid}. Onboard instead: "
-              f"`python3 {Path(__file__).resolve()} onboard {pitch['_path']} {record_flag()}`",
+              f"`{command('onboard', pitch['_path'])}`",
               file=sys.stderr)
         return 1
     reason = pitch.get("decision-reason", "").strip()
@@ -728,6 +734,8 @@ def main():
     steward.use_record(args.record)
     if getattr(args, "out", None) and not args.record:
         parser.error("--out needs --record: without it nothing is written")
+    if getattr(args, "out", None):
+        steward.refuse_inside_skill(args.out)
     if args.command == "gaps":
         sys.exit(cmd_gaps(args))
     if args.command == "pitch":

@@ -144,6 +144,38 @@ class StewardWriteTests(RecruitCase):
         self.steward("ledger", "verify", "kai", "chrome", record=False, code=1)
 
 
+class InsideTheSkillTests(RecruitCase):
+    def test_a_record_inside_the_skill_is_refused(self):
+        alias = self.home / "alias"
+        alias.symlink_to(self.skill)
+        for folder in (self.skill, self.skill / "roles", alias):
+            with self.subTest(folder=folder):
+                for script, args in (("stewardship/steward.py", ("ledger", "add", "kai", "chrome")),
+                                     ("stewardship/steward.py", ("build",)),
+                                     ("recruitment/recruit.py", ("pitch", "--mission", self.mission("zorbing-maps")))):
+                    result = self.run_tool(script, *args, "--record", str(folder), code=2)
+                    self.assertIn("inside the installed skill", result.stderr)
+
+    def test_an_output_folder_inside_the_skill_is_refused(self):
+        pitch = self.pitch("zorbing-maps")["zorbing-maps"]
+        self.approve(pitch)
+        result = self.recruit("onboard", str(pitch), "--out", str(self.skill / "roles/implementer"), code=2)
+        self.assertIn("inside the installed skill", result.stderr)
+
+    def test_the_committed_gate_without_a_record_asks_for_one(self):
+        result = self.steward("check", record=False, code=1)
+        self.assertIn("pass --record", result.stderr)
+
+    def test_a_printed_command_runs_with_a_space_in_the_team_folder(self):
+        self.record = self.home / "my project/.team"
+        self.record.mkdir(parents=True)
+        pitch = self.pitch("zorbing-maps")["zorbing-maps"]
+        self.approve(pitch, "declined")
+        command = re.search(r"- declined: `(.*)`", pitch.read_text()).group(1)
+        subprocess.run(["bash", "-c", command], env=dict(os.environ, HOME=str(self.home)),
+                       check=True, capture_output=True, timeout=60)
+
+
 class EarlierWritesTests(RecruitCase):
     """Files an earlier release left inside the skill are still read, and never rewritten."""
 

@@ -73,9 +73,22 @@ NO_RECORD = "pass --record TEAM-FOLDER to keep it"
 RECORD = None
 
 
+def refuse_inside_skill(path):
+    skill = Path(__file__).resolve().parent.parent
+    target = Path(path).resolve()
+    if target == skill or skill in target.parents:
+        print(f"error: {path} is inside the installed skill, which the tools do not write to; "
+              f"name a folder of the project", file=sys.stderr)
+        sys.exit(2)
+
+
 def use_record(team_folder):
     global RECORD
-    RECORD = Path(team_folder).resolve() / "stewardship" if team_folder else None
+    RECORD = None
+    if team_folder:
+        RECORD = Path(team_folder).resolve() / "stewardship"
+        refuse_inside_skill(team_folder)
+        refuse_inside_skill(RECORD)
 
 
 def inventory_file():
@@ -639,6 +652,10 @@ def committed_inventory():
     The drift gate compares against HEAD, not the working copy, so a
     rebuilt-but-never-committed inventory cannot pass.
     """
+    if not RECORD:
+        print("FAIL: the committed gate reads the team folder's repository; pass --record TEAM-FOLDER, "
+              "or --working-tree", file=sys.stderr)
+        sys.exit(1)
     path = inventory_file()
     try:
         out = subprocess.run(
