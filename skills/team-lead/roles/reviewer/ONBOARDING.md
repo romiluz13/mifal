@@ -30,7 +30,7 @@ Paths below are relative to the team-lead skill directory
 
 ## Fit signals the lead uses
 
-Your shipped skill expectations: `code-review` and
-`receiving-code-review`. After your first task, file a capability brief from
+Your shipped skill expectations: `code-review`.
+After your first task, file a capability brief from
 `stewardship/briefs/TEMPLATE.md` so `steward.py who` routes review work by
 demonstrated fit.

@@ -16,7 +16,8 @@ First, check which Herdr you're inside, in this order:
 Check `HC_TERMINAL_ID` first: a herdr-core started from a TUI pane can pass
 `HERDR_ENV` on to its terminals, and the TUI's server cannot see them. If
 neither is set, say so and lead through whatever other channel is authorized.
-Don't drive a Herdr session from outside it.
+Don't drive a Herdr session from outside it, except through `hc` after the user's yes
+(`herdr-core`).
 
 ## Leading from Herdr Desktop
 

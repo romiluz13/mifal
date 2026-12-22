@@ -1600,7 +1600,7 @@ WORKFLOW_MAP_TABLES = (
         "diagnosing-bugs", "wayfinder", "improve-codebase-architecture", "codebase-design", "research",
         "to-questionnaire", "wizard", "wait-what", "teach", "writing-for-agents", "setup-matt-pocock-skills")),
     ("Local attachments", None, "Skill", "attaches", (
-        "receiving-code-review", "ddd", "ddd-scope", "ddd-ground", "ddd-verify",
+        "ddd", "ddd-scope", "ddd-ground", "ddd-verify",
         "frontend-design", "agent-browser")),
     ("Factory section", "Factory core", "Skill", "factory", (
         "engineering-workflow", "team-lead", "herdr-adapter", "validate-contracts", "herdr", "herdr-core")),

@@ -68,10 +68,8 @@ specific. Small tasks get small messages.
 
 ## In the human's seat
 
-Matt's flow assumes a human who starts each skill, answers the interview,
-decides at each phase boundary and reads the result. On this team that is
-you; the entry's "You are the driver" has the rule and the one list of what
-stays human.
+On this team you are the human Matt's flow assumes; the entry's "You are the
+driver" has the rule and the one list of what stays human.
 
 - **Start each phase.** Load the skill Ask Matt names and run it or brief it.
 - **Answer the interview from sources**: the request, the repository, the
@@ -399,12 +397,12 @@ output is one rule with a trigger, an owner, and a changed artifact.
 **Record:** `lessons.md` as "When <trigger>, do <rule>"; a scar comment if
 it's durable.
 
-### M8. Milestone and retro
+### M8. Milestone and team reflection
 
 **When:** a milestone lands, a consequential contradiction, a teammate
 change, or a long stretch without new evidence.
 
-First check whether the last retro's changes happened. Then ask how the
+First check whether the last reflection's changes happened. Then ask how the
 environment could change so the next run needs less of you: a check, a
 pointer, a sharper brief template. Then: where did my briefs cost you time?
 What can we stop doing? Are we still solving the right problem? Sample about
@@ -413,14 +411,15 @@ teach. Keep at most two changes, each with an owner and a check on the next
 relevant task. Guide:
 [development](references/development.md).
 
-On a multi-ticket build, the whole-branch review is a milestone: start it at
+On a multi-ticket build outside `implement-spec`, whose own final review
+covers it, the whole-branch review is a milestone: start it at
 the first merge that brings the merged tickets to two thirds of the total,
 ceil(2N/3) of N (3 of 4, 4 of 6), on a pinned snapshot with no merge under
 it. It doesn't cover what merges after it: each later merge or fix gets a
 fresh bounded review of its diff and the seams it touches, or a whole review
 where a seam warrants it, before final verification.
 
-A retro is complete only when it names the asset it produced (a rule, a
+A reflection is complete only when it names the asset it produced (a rule, a
 check, a test or an eval), or says "none needed" and why. Ask the blameless
 system question: what in the setup or brief made this failure likely? The action item names the brief or setup, not the model. A lesson
 enters `lessons.md` dated, with its evidence; it becomes a rule after it held

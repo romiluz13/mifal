@@ -50,7 +50,7 @@ def name(path):
 def is_self_policy(path, lines):
     p = path.lower()
     return (name(path) in {"codeowners", "review-routing.md", "route_risk.py", "test_route_risk.py"} or
-            "fixtures/routing/" in p or "/receiving-code-review/" in "/" + p or "/security-review/" in "/" + p)
+            "fixtures/routing/" in p or p.endswith("team-lead/references/communication.md") or "/security-review/" in "/" + p)
 
 
 def is_auth_path(path, lines):

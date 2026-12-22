@@ -1,9 +1,9 @@
 ---
 name: ddd-scope
 description: >
-  Discover the documentation needed for a coding task's behavior and constraints.
-  Use for documentation discovery only, including relevant language rules and
-  interactions between technologies.
+  DDD's documentation discovery, only when the user asks for DDD or the
+  engineering entry selects it: find the sources a change depends on, including
+  language rules and interactions between technologies.
 license: MIT
 compatibility: Install together with sibling skills ddd, ddd-scope, ddd-ground, and ddd-verify; the main procedure is referenced at ../ddd/SKILL.md.
 metadata:
@@ -26,5 +26,5 @@ authorized the whole task, continue through DDD.
 Use [where to look](references/stack-detection.md) and
 [source retrieval](references/adapters.md) when needed. No CLI setup is required.
 
-Find the documentation entry point and relevant application explanations during
+Find relevant application explanations during
 inspection; check applicability before expanding research.
