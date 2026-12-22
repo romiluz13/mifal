@@ -807,6 +807,18 @@ class Harmony(unittest.TestCase):
             with self.subTest(rule=rule):
                 self.assertIn(rule, text)
 
+    def test_whoever_applies_a_finding_checks_it_first(self):
+        rule = ("Check each finding against the code before applying it, one at a time; settle an unclear one from "
+                "sources, else ask the lead or the human.")
+        for rel in ("skills/engineering-workflow/SKILL.md", "skills/team-lead/roles/implementer/brief-template.md"):
+            with self.subTest(file=rel):
+                self.assertEqual(flat(rel).count(rule), 1)
+
+    def test_the_entry_reserves_one_merge(self):
+        text = flat("skills/engineering-workflow/SKILL.md")
+        self.assertIn("push and merge into the default branch stay the human's", text)
+        self.assertNotIn("push and merge stay the human's", text)
+
     def test_each_audited_conflict_reads_one_way(self):
         entry, lead = "skills/engineering-workflow/SKILL.md", SKILL_MD
         wanted = (
