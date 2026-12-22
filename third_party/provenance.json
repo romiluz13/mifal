@@ -311,8 +311,9 @@
         "skills/in-progress/writing-beats": "not engineering: article writing",
         "skills/in-progress/writing-fragments": "not engineering: article writing",
         "skills/in-progress/writing-shape": "not engineering: article writing",
-        "skills/in-progress/perfect-docs": "Mifal ships finished skills plus software-factory; this one is in progress",
-        "skills/in-progress/setup-ts-deep-modules": "Mifal ships finished skills plus software-factory; this one is in progress",
+        "skills/in-progress/software-factory": "beta upstream, not placed by Ask Matt, bans terms Matt's finished skills use; reconsider if it graduates",
+        "skills/in-progress/perfect-docs": "Mifal ships finished skills only; this one is in progress",
+        "skills/in-progress/setup-ts-deep-modules": "Mifal ships finished skills only; this one is in progress",
         "skills/misc/git-guardrails-claude-code": "frozen upstream, Claude Code only, known bypass and fail-open",
         "skills/misc/migrate-to-shoehorn": "frozen upstream, specific to one library",
         "skills/misc/scaffold-exercises": "frozen upstream, tooling for Matt's courses"

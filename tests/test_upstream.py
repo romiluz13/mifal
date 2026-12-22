@@ -548,7 +548,7 @@ class RealProvenance(unittest.TestCase):
         data = json.loads((REPO / "third_party/provenance.json").read_text())
         components = {c["name"]: c for c in data["components"]}
         self.assertIn("skills/in-progress", components["mattpocock-skills"]["watch"])
-        for name in ("perfect-docs", "setup-ts-deep-modules", "ea"):
+        for name in ("perfect-docs", "setup-ts-deep-modules", "ea", "software-factory"):
             self.assertIn(f"skills/in-progress/{name}", components["mattpocock-skills"]["skipped"])
         for c in data["components"]:
             shipped = {s["upstream"] for s in c.get("skills", {}).values()}
