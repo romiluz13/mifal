@@ -7,12 +7,13 @@ Mifal stands on things that move: other people's skills, Herdr, and five agents'
 `third_party/provenance.json` records, for every vendored skill, its upstream repo and folder, the commit it was taken from, that folder's tree, and the files Mifal changed. `maint/upstream.py` works from that record.
 
 ```sh
-python3 maint/upstream.py status          # what changed upstream since each recorded commit (exit 1 when anything did)
+python3 maint/upstream.py status          # what changed upstream (exit 1 when a vendored skill is behind)
 python3 maint/upstream.py pull tdd grill-me
+python3 maint/upstream.py pull --all --clean
 python3 maint/upstream.py diff tdd        # Mifal's own changes to tdd, against the upstream it came from
 ```
 
-`pull` merges each file three ways: the recorded upstream commit is the base, `skills/NAME` is Mifal's side, the upstream head is theirs. A file only upstream changed takes upstream's version; a file only Mifal changed stays; a file both changed is merged by `git merge-file`, and overlapping edits are left as conflict markers, listed, with exit 1. Upstream additions and deletions apply where Mifal did not touch the file; a file deleted on one side and changed on the other is kept as it is in Mifal and listed. `pull` then rewrites the skill's commit, tree and changed-file list. It never commits. It copies regular files only, with upstream's executable bit: a symlink in `skills/NAME` or among upstream's files stops it before it writes anything, and that skill is taken by hand.
+`pull` merges each file three ways: the recorded upstream commit is the base, `skills/NAME` is Mifal's side, the upstream head is theirs. A file only upstream changed takes upstream's version; a file only Mifal changed stays; a file both changed is merged by `git merge-file`, and overlapping edits are left as conflict markers, listed, with exit 1. Upstream additions and deletions apply where Mifal did not touch the file; a file deleted on one side and changed on the other is kept as it is in Mifal and listed. `pull` then rewrites the skill's commit, tree and changed-file list. It never commits. It copies regular files only, with upstream's executable bit: a symlink in `skills/NAME` or among upstream's files stops it before it writes anything, and that skill is taken by hand. A skill removed or renamed upstream is named and left out, the others are still pulled, and the exit code is 1. `--all` takes every skill that is behind, leaving out one upstream symlinks; with `--clean` a skill that would conflict is left untouched as well, so no markers are written.
 
 After a pull:
 
@@ -21,11 +22,15 @@ After a pull:
 3. `/bin/bash tests/run.sh -q`, then the full `MIFAL_RELEASE_REHEARSAL=1 /bin/bash tests/run.sh` before a release.
 4. Review the diff as any change, commit, release.
 
-`status` also lists skills that sit next to a vendored one upstream but are not shipped, so a new upstream skill is seen. Taking one in is a decision, not a sync: copy the folder, add its record to `provenance.json` (`"repo"`, `"upstream"`, `"commit"`, `"tree"`, `"modified"`), and add it to `SHIPPED` in `tests/test_content.py`.
+`status` also lists upstream skills that are new: not shipped and not skipped. It looks beside every vendored skill and in the folders a component's `"watch"` names. A renamed skill is named with both paths. A skill we decided not to take goes in the component's `"skipped"`, folder to reason, and stays quiet; `status` says when a skipped folder has left upstream. Taking one in is a decision, not a sync: copy the folder, add its record to `provenance.json` (`"repo"`, `"upstream"`, `"commit"`, `"tree"`, `"modified"`), and add it to `SHIPPED` in `tests/test_content.py`.
 
-Impeccable and LottieFiles were adapted into `skills/frontend-design/references/interface/` by hand, so `status` reports their new upstream commits and they are read and adapted by hand. Update the component's `revision` when you have.
+Impeccable and LottieFiles were adapted into `skills/frontend-design/references/interface/` by hand, so `status` reports their new upstream commits, without counting them in its exit code, and they are read and adapted by hand. Update the component's `revision` when you have.
 
-The weekly `upstream` workflow runs `status` on GitHub and keeps one issue open while anything is behind.
+The weekly `upstream` workflow runs `status` and `pull --all --clean`, rebuilds the inventory, runs `tests/run.sh` on macOS and opens or refreshes one pull request from `upstream/weekly` with the results. It never merges or tags. Anything that needs a person (a skill left out, a new or renamed skill, `ask-matt` changed, a pull request it could not open) keeps one issue open. A commit of yours on `upstream/weekly` stops the job from overwriting the branch.
+
+- The upstream pull and the tests run in a job whose token can only read; a second job, which runs no upstream file, commits the patch.
+- The repository setting *Settings, Actions, General, Allow GitHub Actions to create and approve pull requests* must be on. While it is off, the issue carries a link that opens the pull request.
+- GitHub holds the `pull_request` checks of a pull request a workflow opened until someone with write access selects *Approve workflows to run* ([GitHub's `GITHUB_TOKEN` page](https://docs.github.com/en/actions/concepts/security/github_token)). The results in the pull request come from the weekly job itself and are macOS only.
 
 ## Offering a change upstream
 

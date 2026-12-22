@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Keep the vendored skills current with their upstreams, and offer Mifal's changes back.
 
-    python3 maint/upstream.py status          what changed upstream since each recorded commit; exit 1 if any did
+    python3 maint/upstream.py status          what changed upstream; exit 1 if a vendored skill is behind
     python3 maint/upstream.py pull SKILL...   three-way merge the upstream head into skills/SKILL; exit 1 on a conflict
+                                              or a skill left out. --all takes every one behind; --clean never
+                                              leaves a conflict marker
     python3 maint/upstream.py diff SKILL      Mifal's changes to SKILL against its recorded upstream, as a patch
 
 third_party/provenance.json is the record: per skill, the upstream folder, the commit it was taken from and that
@@ -78,6 +80,25 @@ def files_at(git_dir, commit, path, executable=None):
     return files
 
 
+def renamed_to(git_dir, commit, head, path):
+    """The skill folder path's SKILL.md moved to between commit and head, or None when it was removed."""
+    out = git(git_dir, "diff-tree", "-r", "-z", "-M", "--name-status", commit, head).stdout.split("\0")
+    fields = iter(filter(None, out))
+    for code in fields:
+        old = next(fields)
+        new = next(fields) if code[0] in "RC" else None
+        if code[0] == "R" and old == f"{path}/SKILL.md" and new.endswith("/SKILL.md"):
+            return new[:-len("/SKILL.md")]
+    return None
+
+
+def gone(git_dir, head, record, repo_name):
+    new = renamed_to(git_dir, record["commit"], head, record["upstream"])
+    if new:
+        return f"{record['upstream']} was renamed to {new} upstream in {repo_name}", new
+    return f"{record['upstream']} is gone upstream in {repo_name}", None
+
+
 def refuse_links(repo: Path, name):
     """pull writes only regular files inside the checkout, so a link on the way to any of them stops it."""
     folder = repo / "skills" / name
@@ -120,14 +141,17 @@ def plural(n, word):
 
 
 def status(repo: Path) -> int:
-    data, behind, shipped = load(repo), 0, {}
+    data, behind, shipped, renamed = load(repo), 0, {}, set()
     for component, name, s in skills(data):
         shipped.setdefault(component["repo"], set()).add(s["upstream"])
         git_dir, head = fetch(component["repo"])
         now = tree_of(git_dir, head, s["upstream"])
         if now is None:
             behind += 1
-            print(f"{name}: {s['upstream']} is gone upstream in {component['repo']}; find where it moved")
+            message, new = gone(git_dir, head, s, component["repo"])
+            if new:
+                renamed.add((component["repo"], new))
+            print(f"{name}: {message}")
             continue
         if now == s["tree"]:
             print(f"{name}: up to date")
@@ -142,27 +166,35 @@ def status(repo: Path) -> int:
         for line in diff:
             code, rel = line.split("\t", 1)
             print(f"    {verbs.get(code[0], code)} {rel}")
-    for repo_name, paths in sorted(shipped.items()):
+    for component in data["components"]:
+        repo_name, paths = component["repo"], shipped.get(component["repo"])
+        if "skills" not in component:
+            continue
         git_dir, head = fetch(repo_name)
-        parents = sorted({str(Path(p).parent) for p in paths})
-        for parent in parents:
+        skipped = component.get("skipped", {})
+        parents = {str(Path(s["upstream"]).parent) for s in component["skills"].values()}
+        for parent in sorted(parents | set(component.get("watch", []))):
             listing = git(git_dir, "ls-tree", "-d", "--name-only", f"{head}:{parent}", check=False).stdout.split()
             for child in listing:
                 path = f"{parent}/{child}"
-                if path not in paths and tree_of(git_dir, head, f"{path}/SKILL.md"):
-                    print(f"{repo_name}: not shipped: {path}")
+                if (path not in paths and path not in skipped and (repo_name, path) not in renamed
+                        and tree_of(git_dir, head, f"{path}/SKILL.md")):
+                    print(f"{repo_name}: new, not shipped: {path}")
+        for path in skipped:
+            if not tree_of(git_dir, head, f"{path}/SKILL.md"):
+                print(f"{repo_name}: skipped {path} is gone upstream; drop it from provenance.json")
     for component in data["components"]:
         if "skills" in component or not _commit(component.get("revision", "")):
             continue
         git_dir, head = fetch(component["repo"])
         count = int(git(git_dir, "rev-list", "--count", f"{component['revision']}..{head}").stdout)
         if count:
-            behind += 1
             print(f"{component['name']}: {plural(count, 'new upstream commit')} since the adapted revision; "
                   f"read them and adapt by hand ({component.get('adaptations', 'adapted')})")
         else:
             print(f"{component['name']}: up to date")
-    print(f"{plural(behind, 'item')} behind upstream." if behind else "Everything is current with upstream.")
+    print(f"{plural(behind, 'vendored skill')} behind upstream." if behind
+          else "Every vendored skill is current with upstream.")
     return 1 if behind else 0
 
 
@@ -178,53 +210,51 @@ def find(data, name):
     raise SystemExit(2)
 
 
-def pull(repo: Path, names) -> int:
-    data, conflicts, planned = load(repo), 0, []
+def pull(repo: Path, names, every=False, clean=False) -> int:
+    data, conflicts, left_out, planned = load(repo), 0, 0, []
+    if every:
+        names = [name for _, name, _ in skills(data)]
     for name in names:
         component, s = find(data, name)
         refuse_links(repo, name)
         git_dir, head = fetch(component["repo"])
         now = tree_of(git_dir, head, s["upstream"])
         if now is None:
-            raise Failed(f"{s['upstream']} is gone upstream in {component['repo']}; nothing pulled")
+            left_out += 1
+            print(f"{name}: {gone(git_dir, head, s, component['repo'])[0]}; not pulled")
+            continue
         if now == s["tree"]:
-            print(f"{name}: up to date")
+            if not every:
+                print(f"{name}: up to date")
             continue
         executable = set()
-        planned.append((name, component, s, head, now, files_at(git_dir, s["commit"], s["upstream"]),
-                        files_at(git_dir, head, s["upstream"], executable), executable))
+        try:
+            base = files_at(git_dir, s["commit"], s["upstream"])
+            theirs = files_at(git_dir, head, s["upstream"], executable)
+        except Failed as e:
+            if not every:
+                raise
+            left_out += 1
+            print(f"{name}: left out: {e}")
+            continue
+        planned.append((name, component, s, head, now, base, theirs, executable))
     for name, component, s, head, now, base, theirs, executable in planned:
         folder = repo / "skills" / name
-        ours = files_on_disk(folder)
-        for rel in sorted(set(base) | set(theirs) | set(ours)):
-            b, t, o = base.get(rel), theirs.get(rel), ours.get(rel)
-            shown = f"skills/{name}/{rel}"
-            if o == t or b == t:
-                continue
-            if o == b:
-                if t is None:
-                    (folder / rel).unlink()
-                    print(f"remove {shown}")
-                else:
-                    (folder / rel).parent.mkdir(parents=True, exist_ok=True)
-                    (folder / rel).write_bytes(t)
-                    (folder / rel).chmod(0o755 if rel in executable else 0o644)
-                    print(f"{'update' if o is not None else 'add'} {shown}")
-            elif t is None:
-                conflicts += 1
-                print(f"conflict {shown}: deleted upstream, changed by Mifal; kept Mifal's")
-            elif o is None:
-                conflicts += 1
-                print(f"conflict {shown}: deleted by Mifal, changed upstream; left deleted")
+        writes, notes, clashes = plan_merge(name, base, theirs, files_on_disk(folder))
+        if clean and clashes:
+            left_out += 1
+            print(f"{name}: left out: conflict in {', '.join(clashes)}; run `python3 maint/upstream.py pull {name}`")
+            continue
+        conflicts += len(clashes)
+        for rel, content in writes.items():
+            if content is None:
+                (folder / rel).unlink()
             else:
-                merged, clean = merge(o, b or b"", t)
-                (folder / rel).write_bytes(merged)
+                (folder / rel).parent.mkdir(parents=True, exist_ok=True)
+                (folder / rel).write_bytes(content)
                 (folder / rel).chmod(0o755 if rel in executable else 0o644)
-                if clean:
-                    print(f"merge {shown}")
-                else:
-                    conflicts += 1
-                    print(f"conflict {shown}: both changed the same lines; resolve the markers")
+        for note in notes:
+            print(note)
         s.update(commit=head, tree=now, modified=modified(files_on_disk(folder), theirs))
         print(f"{name}: now at {component['repo']} {head[:12]}")
     save(repo, data)
@@ -233,7 +263,33 @@ def pull(repo: Path, names) -> int:
         print(f"{plural(conflicts, 'conflict')} to resolve. Then follow MAINTAINING.md: inventory, tests, review.")
         return 1
     print("Next: review the diff, then follow MAINTAINING.md: inventory, tests, review.")
-    return 0
+    return 1 if left_out else 0
+
+
+def plan_merge(name, base, theirs, ours):
+    """What merging theirs into ours would write (None removes a file), say, and fail to merge; nothing is written."""
+    writes, notes, clashes = {}, [], []
+    for rel in sorted(set(base) | set(theirs) | set(ours)):
+        b, t, o = base.get(rel), theirs.get(rel), ours.get(rel)
+        shown = f"skills/{name}/{rel}"
+        if o == t or b == t:
+            continue
+        if o == b:
+            writes[rel] = t
+            notes.append(f"{'remove' if t is None else 'update' if o is not None else 'add'} {shown}")
+            continue
+        if t is None:
+            notes.append(f"conflict {shown}: deleted upstream, changed by Mifal; kept Mifal's")
+        elif o is None:
+            notes.append(f"conflict {shown}: deleted by Mifal, changed upstream; left deleted")
+        else:
+            writes[rel], merged = merge(o, b or b"", t)
+            if merged:
+                notes.append(f"merge {shown}")
+                continue
+            notes.append(f"conflict {shown}: both changed the same lines; resolve the markers")
+        clashes.append(shown)
+    return writes, notes, clashes
 
 
 def ask_matt_pin(repo: Path):
@@ -282,14 +338,19 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="upstream.py", description=(__doc__ or "").split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("status", parents=[common])
-    sub.add_parser("pull", parents=[common]).add_argument("skills", nargs="+")
+    pulling = sub.add_parser("pull", parents=[common])
+    pulling.add_argument("skills", nargs="*")
+    pulling.add_argument("--all", action="store_true", help="every vendored skill that is behind")
+    pulling.add_argument("--clean", action="store_true", help="leave a skill that would conflict untouched")
     sub.add_parser("diff", parents=[common]).add_argument("skill")
     args = parser.parse_args(argv)
     try:
         if args.command == "status":
             return status(args.repo)
         if args.command == "pull":
-            return pull(args.repo, args.skills)
+            if bool(args.skills) == args.all:
+                parser.error("pull takes skill names or --all")
+            return pull(args.repo, args.skills, args.all, args.clean)
         return diff(args.repo, args.skill)
     except Failed as e:
         print(f"upstream.py: {e}", file=sys.stderr)
