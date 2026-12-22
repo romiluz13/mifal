@@ -17,7 +17,7 @@ MINE = {"claude": "MY CLAUDE RULES\n", "codex": "MY CODEX RULES\n", "config": 'm
 # write, with half of it on disk. It prints how many it made. With MIFAL_TEST_WATCH, every one of those moments is
 # also checked for a copy of config.toml that others can read, and these are printed too.
 KILLED = """
-import atexit, builtins, io, os, shutil, sys
+import atexit, builtins, io, os, pathlib, shutil, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from mifal import journal, manifest as mf
@@ -48,8 +48,13 @@ def counted(real):
         tick()
         return real(*args, **kw)
     return op
+# Before Python 3.11, pathlib calls its own references to these functions.
+accessor = getattr(pathlib, "_NormalAccessor", object)
 for name in ("remove", "rename", "replace", "link", "unlink", "mkdir", "rmdir", "symlink", "chmod", "utime"):
-    setattr(os, name, counted(getattr(os, name)))
+    real = getattr(os, name)
+    setattr(os, name, counted(real))
+    if vars(accessor).get(name) is real:
+        setattr(accessor, name, staticmethod(getattr(os, name)))
 class Halved:
     def __init__(self, file):
         self.file = file

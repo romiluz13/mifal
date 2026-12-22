@@ -3,6 +3,7 @@ Usage: audited_doctor.py LOG ENGINE_LIB [DECLARED_SETTINGS_FILE ...]"""
 import json
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -28,7 +29,7 @@ announced = None
 def hook(event, args):
     global announced
     # On Linux, Python 3.13+ starts an allowed subprocess call with os.posix_spawn. Only the spawn that is the very
-    # next event after that call, running the same command, passes.
+    # next event after that call, running the same command, passes. Elsewhere no spawn follows, so none is expected.
     spawn, announced = announced, None
     if event == "open" and isinstance(args[0], (str, bytes)):
         path = os.fsdecode(args[0])
@@ -48,7 +49,8 @@ def hook(event, args):
         log.flush()
         if args[0] != args[1][0] or tuple(args[1]) not in allowed_processes:
             raise RuntimeError("forbidden process")
-        announced = (args[0], tuple(args[1]))
+        if getattr(subprocess, "_HAVE_POSIX_SPAWN_CLOSEFROM", False):
+            announced = (args[0], tuple(args[1]))
     elif event == "os.posix_spawn" and spawn == (args[0], tuple(args[1])):
         pass
     elif event.startswith("socket."):
