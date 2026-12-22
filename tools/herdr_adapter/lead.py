@@ -1391,7 +1391,10 @@ def git_unavailable(error):
     detail = getattr(error, "stderr", None) or str(error)
     if isinstance(detail, bytes):  # TimeoutExpired keeps raw bytes even with text=True.
         detail = detail.decode(errors="replace")
-    return "unavailable: " + detail.strip()[:200]
+    detail = detail.strip()
+    if "no-lazy-fetch" in detail:
+        detail = "Git 2.45 or later is required: " + detail
+    return "unavailable: " + detail[:200]
 
 
 def git_head(project):

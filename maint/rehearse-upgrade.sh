@@ -32,6 +32,16 @@ run() { env -i HOME="$home" TMPDIR="$home/tmp" PATH="$home/stub:/usr/bin:/bin" \
   GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false \
   GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0 "$@"; }
 git() { run /usr/bin/git "$@"; }
+# Releases from before Linux support refuse it in install.sh only, and tags cannot change: off macOS, the
+# installer behind that guard runs for them.
+install_clone() {
+  if [ "$(uname -s)" != Darwin ] && grep -q 'supports macOS only' "$home/clone/install.sh"; then
+    echo "NOTE this release's install.sh is macOS only; running its bin/mifal install"
+    run /bin/bash "$home/clone/bin/mifal" install "$@"
+  else
+    run /bin/bash "$home/clone/install.sh" "$@"
+  fi
+}
 python3() { run "$home/stub/python3" -B "$@"; }
 python3 -I -c '
 import os, sys, tempfile
@@ -122,7 +132,7 @@ for entry in $rules; do
   mkdir -p "$(dirname "$home/${entry#*:}")"
   echo "my own ${entry%%:*} rule" >"$home/${entry#*:}"
 done
-run /bin/bash "$home/clone/install.sh" $all >"$home/install.log" 2>&1 || { cat "$home/install.log"; fail "install of $from"; }
+install_clone $all >"$home/install.log" 2>&1 || { cat "$home/install.log"; fail "install of $from"; }
 cat "$home/install.log"
 
 mkdir -p "$home/.agents/skills/my-own-skill"
@@ -343,7 +353,7 @@ verdict e "uninstall leaves my rules lines and my skills" "$rc"
 
 echo "-- a fresh install of the candidate"
 git -C "$home/clone" checkout -q -B main "$candidate"
-rc=0; out="$(run /bin/bash "$home/clone/install.sh" $all 2>&1)" || rc=$?
+rc=0; out="$(install_clone $all 2>&1)" || rc=$?
 echo "$out"
 [ "$rc" -eq 0 ] || problem "the fresh install exited $rc"
 [ -f "$opencode" ] || problem "$opencode was not written"
@@ -360,7 +370,7 @@ done
 rc=0; run /bin/bash "$mifal" uninstall >"$home/uninstall-rollback.log" 2>&1 || rc=$?
 [ "$rc" -eq 0 ] || problem "the uninstall before the rollback exited $rc"
 git -C "$home/clone" checkout -q -B main "$start"
-rc=0; run /bin/bash "$home/clone/install.sh" $served >"$home/rollback.log" 2>&1 || rc=$?
+rc=0; install_clone $served >"$home/rollback.log" 2>&1 || rc=$?
 cat "$home/rollback.log"
 [ "$rc" -eq 0 ] || problem "the install of $from exited $rc"
 [ "$(run /bin/bash "$mifal" version)" = "mifal ${from#v}" ] || problem "the installed version is not $from"
@@ -505,7 +515,7 @@ mh_expected() {
 
 echo "-- negative control: the multi-Home check must fail when one Home is not wired"
 git -C "$home/clone" checkout -q -B main "$candidate"
-rc=0; run /bin/bash "$home/clone/install.sh" --harness claude --harness codex \
+rc=0; install_clone --harness claude --harness codex \
   --home "claude=$home/.claude-work" --home "codex=$home/.codex-work" --home "codex=$home/.codex-second" \
   >"$home/install-control.log" 2>&1 || rc=$?
 cat "$home/install-control.log"
@@ -535,7 +545,7 @@ verdict h "the multi-Home check fails when one Home is not wired" "$rc"
 
 echo "-- a fresh multi-Home install of the candidate"
 mh_snap .claude-work .claude-second .codex-work .codex-second .ai .codex-stray >"$home/mh-before.txt"
-rc=0; out="$(run /bin/bash "$home/clone/install.sh" --harness claude --harness codex \
+rc=0; out="$(install_clone --harness claude --harness codex \
   --home "claude=$home/.claude-work" --home "claude=$home/.claude-second" \
   --home "codex=$home/.codex-work" --home "codex=$home/.codex-second" 2>&1)" || rc=$?
 echo "$out"
@@ -576,7 +586,7 @@ verdict k "mifal uninstall leaves every Home byte for byte as before the install
 
 echo "-- finish installed at the candidate tree"
 git -C "$home/clone" checkout -q -B main "$candidate"
-run /bin/bash "$home/clone/install.sh" $all || fail "final candidate install"
+install_clone $all || fail "final candidate install"
 audit "$candidate" --complete || fail "final candidate payload"
 python3 -I -c '
 import json, sys
