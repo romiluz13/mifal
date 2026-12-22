@@ -8,7 +8,7 @@ skills/frontend-design/references/interface/licenses/. The exact upstream
 commit, folder tree and the files Mifal changed for every vendored skill are
 recorded in third_party/provenance.json.
 
-- Matt Pocock's skills (github.com/mattpocock/skills): 28 skills. MIT,
+- Matt Pocock's skills (github.com/mattpocock/skills): 27 skills. MIT,
   Copyright (c) 2026 Matt Pocock.
 - DDD (github.com/romiluz13/ddd): ddd, ddd-scope, ddd-ground, ddd-verify. MIT,
   Copyright (c) 2026 DDD Methodology.

@@ -1,7 +1,7 @@
 {
   "spec": "0001",
   "ticket": "02-stewardship-registries",
-  "generatedAt": "2026-12-21T22:53:27Z",
+  "generatedAt": "2026-12-22T00:03:06Z",
   "sources": {
     "pool": "~/.agents/skills",
     "lock": "~/.agents/.skill-lock.json",
@@ -12,7 +12,7 @@
     "briefs": "~/.agents/skills/team-lead/stewardship/briefs"
   },
   "reconciliation": {
-    "poolSkills": 39,
+    "poolSkills": 38,
     "lockEntries": 0,
     "lockedNotOnDisk": [],
     "onDiskNotLocked": [
@@ -43,7 +43,6 @@
       "research",
       "retro",
       "setup-matt-pocock-skills",
-      "software-factory",
       "tdd",
       "teach",
       "team-lead",
@@ -637,27 +636,6 @@
       "mirrors": "all",
       "automaticPolicy": true,
       "resolvedBody": "~/.agents/skills/setup-matt-pocock-skills/SKILL.md",
-      "declaredInvocation": {
-        "claudeDisableModelInvocation": null,
-        "codexAllowImplicitInvocation": true,
-        "claudeAutomaticEligible": true,
-        "codexAutomaticEligible": true
-      },
-      "runtimeDiscovery": "unverified",
-      "dependencies": [],
-      "catalog": null
-    },
-    "software-factory": {
-      "description": "\"Shared language for designing a software factory: the tasks it runs and the services it plugs into.\"",
-      "origin": {
-        "type": "local",
-        "source": null
-      },
-      "owner": "local",
-      "maturity": "local",
-      "mirrors": "all",
-      "automaticPolicy": true,
-      "resolvedBody": "~/.agents/skills/software-factory/SKILL.md",
       "declaredInvocation": {
         "claudeDisableModelInvocation": null,
         "codexAllowImplicitInvocation": true,

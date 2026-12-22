@@ -22,7 +22,7 @@ ASK_MATT = (
     "wait-what", "teach", "writing-for-agents", "setup-matt-pocock-skills")
 SHIPPED = set(ASK_MATT) | {
     "receiving-code-review", "ddd", "ddd-scope", "ddd-ground", "ddd-verify", "frontend-design", "agent-browser",
-    "engineering-workflow", "team-lead", "software-factory", "herdr", "herdr-core"}
+    "engineering-workflow", "team-lead", "herdr", "herdr-core"}
 # Skills that exist elsewhere and do not ship; a shipped body must not depend on them.
 UNSHIPPED = (
     "cloudflare", "codebase-hygiene", "commit", "compact-safe", "deploy-to-vercel", "diff-driven-docs",
@@ -69,8 +69,6 @@ CREDIT_FILES = {"LICENSE", "NOTICE", "third_party/provenance.json", "skills/team
                 "lib/mifal/update.py", "README.md"}
 CREDIT_LINE = re.compile(r'Copyright|"copyright"|^\s*author:|github\.com/|"repo":')
 TOKEN = re.compile(r"[a-z0-9_-]+")
-# Shipped by plan D9 but not rows of the workflow map: the lead uses them.
-OUTSIDE_THE_MAP = {"herdr", "herdr-core"}
 
 
 def tracked():
@@ -96,7 +94,7 @@ class ShippedSet(unittest.TestCase):
     def test_exactly_the_planned_skills_ship(self):
         folders = {p.name for p in (REPO / "skills").iterdir() if p.is_dir() and p.name != "__pycache__"}
         self.assertEqual(folders, SHIPPED)
-        self.assertEqual(len(folders), 39)
+        self.assertEqual(len(folders), 38)
 
     def test_no_vendored_skill_carries_mifals_self_improvement_block(self):
         carrying = [p for p in tracked() if p.startswith(("skills/", "third_party/")) or p == "NOTICE"
@@ -109,12 +107,6 @@ class ShippedSet(unittest.TestCase):
                                  (REPO / p).read_text(encoding="utf-8"))]
         self.assertEqual(blocked, [])
 
-    def test_the_workflow_map_marks_software_factory_experimental(self):
-        rows = (REPO / "skills/engineering-workflow/references/workflow-map.md").read_text(encoding="utf-8")
-        row = [line for line in rows.splitlines() if line.startswith("| software-factory |")]
-        self.assertEqual(len(row), 1)
-        self.assertIn("experimental", row[0])
-
     def test_left_out_parts_of_team_lead_are_absent(self):
         self.assertEqual([p for p in LEFT_OUT if (REPO / p).exists()], [])
 
@@ -123,7 +115,7 @@ class ShippedSet(unittest.TestCase):
                  for n in shipped]
         missing = [n for n in names if not (REPO / SHIPPED_PATHS.get(n, "skills/" + n)).exists()]
         self.assertEqual(missing, [])
-        self.assertEqual(set(names) - set(SHIPPED_PATHS), SHIPPED - OUTSIDE_THE_MAP)
+        self.assertEqual(set(names) - set(SHIPPED_PATHS), SHIPPED)
 
     def test_the_workflow_map_matches_the_shipped_set(self):
         v = validator()

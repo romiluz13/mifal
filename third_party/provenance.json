@@ -171,19 +171,6 @@
             ]
           }
         },
-        "software-factory": {
-          "upstream": "skills/in-progress/software-factory",
-          "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
-          "tree": "6562f61d6af157b109e7e1f61f670966d62218de",
-          "modified": {
-            "changed": [
-              "SKILL.md"
-            ],
-            "added": [
-              "agents/openai.yaml"
-            ]
-          }
-        },
         "tdd": {
           "upstream": "skills/engineering/tdd",
           "commit": "8497ce434abe59d36dc159ef47d46b4f84912c4f",
@@ -298,7 +285,6 @@
         "skills/research/*",
         "skills/retro/*",
         "skills/setup-matt-pocock-skills/*",
-        "skills/software-factory/*",
         "skills/tdd/*",
         "skills/teach/*",
         "skills/to-questionnaire/*",
