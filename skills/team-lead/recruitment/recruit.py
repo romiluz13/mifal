@@ -18,7 +18,8 @@ onboarding step reads the decision from that file — never from a flag.
   onboard PITCH [--project DIR] [--out DIR] [--task N]
                            Approval-gated hire. Refuses unless the pitch's
                            frontmatter decision is `approved` (written by the
-                           human). On approval: onboards the member through
+                           human) and its skill is in the pool. On approval:
+                           onboards the member through
                            scripts/resolve_role.py (role defaults + project
                            overrides, RESOLUTION.md) and installs the member's
                            capability brief via `steward.py brief add`.
@@ -56,7 +57,8 @@ sys.path.insert(0, str(STEWARDSHIP))
 # Module reuse of ticket 02's steward.py: this imports the on-disk version at
 # runtime (not a vendored copy), so we are coupled to these symbols:
 # now_iso, read_frontmatter, tokenize, load_json, load_briefs, load_ledger,
-# iter_ledger_tools, MEMBER_NAME_RE. A steward.py refactor must keep them.
+# iter_ledger_tools, scan_pool, POOL, MEMBER_NAME_RE. A steward.py refactor must
+# keep them.
 import steward  # noqa: E402  (team-lead stewardship CLI, ticket 02)
 
 INVENTORY_JSON = STEWARDSHIP / "generated" / "skill-inventory.json"
@@ -238,7 +240,7 @@ def slugify(text):
 
 
 def render_pitch(pitch_id, mission, gap, member, role, candidate, candidates,
-                 skill, covered):
+                 skill, covered, gaps):
     created = steward.now_iso()
     origin = as_dict(skill.get("origin"))
     if origin.get("type") == "github-lock":
@@ -268,6 +270,15 @@ def render_pitch(pitch_id, mission, gap, member, role, candidate, candidates,
     covered_lines = "\n".join(
         f"- `{cap}` — covered by {', '.join(members)} ({kind})"
         for cap, (kind, _name, members) in covered) or "- (none)"
+    others = ", ".join(f"`{g}`" for g in gaps if g != gap)
+    if others:
+        effect = (f"Hiring {member} puts `{gap}` on the roster. Mission "
+                  f"\"{mission['title']}\" has still uncovered: {others}.")
+    else:
+        effect = (f"Hiring {member} puts `{gap}` on the roster, closing the "
+                  f"last uncovered\ncapability of mission \"{mission['title']}\" "
+                  f"— the mission goes from blocked on\nstaffing to fully "
+                  f"assignable through the normal `steward.py who` path.")
     fm = [
         "---",
         f"pitch: {pitch_id}",
@@ -313,9 +324,7 @@ pool: the pool having the skill is exactly why a hire can fix it.
 
 ## What it enables
 
-Hiring {member} puts `{gap}` on the roster, closing the last uncovered
-capability of mission "{mission['title']}" — the mission goes from blocked on
-staffing to fully assignable through the normal `steward.py who` path.
+{effect}
 
 ## Cost
 
@@ -352,7 +361,8 @@ deciding, tell the lead (or run yourself):
     return "\n".join(fm) + body
 
 
-def write_pitch(mission, gap, member, role, candidate, candidates, skill, covered):
+def write_pitch(mission, gap, member, role, candidate, candidates, skill,
+                covered, gaps):
     date = steward.now_iso()[:10]
     base = f"p-{date}-{slugify(gap)}"
     pitch_id, n = base, 2
@@ -362,7 +372,7 @@ def write_pitch(mission, gap, member, role, candidate, candidates, skill, covere
     path = PITCHES_DIR / f"{pitch_id}.md"
     path.write_text(
         render_pitch(pitch_id, mission, gap, member, role, candidate,
-                     candidates, skill, covered),
+                     candidates, skill, covered, gaps),
         encoding="utf-8")
     return pitch_id, path
 
@@ -472,7 +482,7 @@ def cmd_pitch(args):
             return 1
         pitch_id, path = write_pitch(
             mission, gap, member, mission["role"], candidate, candidates,
-            skills[candidate], covered)
+            skills[candidate], covered, gaps)
         ledger_append(date, mission["title"], gap, pitch_id,
                       "pitched — awaiting human decision")
         wrote += 1
@@ -512,6 +522,14 @@ def cmd_onboard(args):
         return 1
 
     member, role, gap = pitch["proposed-member"], pitch["role"], pitch["gap"]
+    skill = pitch["candidate-skill"]
+    # read the pool itself: the inventory may be older than the disk
+    if skill not in steward.scan_pool():
+        print(f"REFUSED: pitch {pid} names skill {skill!r}, which is not in "
+              f"the pool at {steward.POOL}; restore it, or run `pitch` again "
+              f"for a skill that is there. Nothing was recorded.",
+              file=sys.stderr)
+        return 1
     if not ROLE_NAME_RE.fullmatch(role):
         print(f"error: pitch {pid} has invalid role {role!r} (must match "
               f"{ROLE_NAME_RE.pattern} — a bare role-folder name, never a "

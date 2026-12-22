@@ -68,7 +68,9 @@ pitch is `undecided`; `onboard` refuses a declined pitch and points at
 `record`, and vice versa; a settled pitch (`hired`/`declined`) cannot be
 re-run. `record` additionally refuses a reason-less decline: the gap stays on
 the ledger WITH the human's reason attached. An approval also requires a
-non-empty `decided-by:` — the record names the human who approved.
+non-empty `decided-by:` — the record names the human who approved. `onboard`
+also refuses a `candidate-skill` that is not in the pool at that moment, and
+records nothing.
 
 Trust boundary: the gate guarantees that an explicit approval exists in the
 pitch file and that no flag can decide in the human's place. It cannot
