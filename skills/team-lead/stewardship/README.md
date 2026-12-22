@@ -19,9 +19,8 @@ against it; it never forks it into a second hand-maintained registry:
 
 ## Layout
 
-The installed skill is read-only: what a run writes goes to the project's team
-folder, named with `--record`, under its `stewardship/`. Without `--record` a
-writing command prints the result and writes nothing.
+Runs write only to the team folder named with `--record`, under its
+`stewardship/`; without it they print and write nothing.
 
 In the skill:
 
@@ -45,16 +44,16 @@ from `briefs/TEMPLATE.md` first.
 
 ```sh
 steward=~/.agents/skills/team-lead/stewardship/steward.py
-python3 "$steward" brief add .team/kai-brief.md --record .team    # install a member self-report
+python3 "$steward" brief add .team/kai-brief.md --record .team    # install a self-report
 python3 "$steward" briefs --record .team                          # list briefs
 python3 "$steward" ledger add kai chrome-devtools --kind mcp --record .team
-python3 "$steward" ledger verify kai chrome-devtools --record .team  # refresh verification date
-python3 "$steward" ledger show --record .team                     # ledger with staleness flags
-python3 "$steward" build --record .team                           # reconcile + write generated/
-python3 "$steward" check --working-tree --record .team            # preparation gate
+python3 "$steward" ledger verify kai chrome-devtools --record .team
+python3 "$steward" ledger show --record .team                     # flags stale entries
+python3 "$steward" build --record .team                           # writes generated/
+python3 "$steward" check --working-tree --record .team
 git add .team/stewardship && git commit -qm "Stewardship inventory"
-python3 "$steward" check --record .team                           # drift gate: HEAD blob == real tree
-python3 "$steward" who database indexing --record .team           # candidates, claims, tools
+python3 "$steward" check --record .team                           # drift gate
+python3 "$steward" who database indexing --record .team
 ```
 
 ## Merge rules (sources stay distinguishable)
@@ -72,13 +71,10 @@ python3 "$steward" who database indexing --record .team           # candidates, 
 ## Stewardship workflow
 
 1. Curate: install briefs with `brief add`; record tools with `ledger add`.
-2. `steward.py build`, review the diff, commit when authorized — stewardship
-   edits are commits, not silent edits.
+2. `steward.py build`, review the diff, commit when authorized.
 3. `steward.py check` before relying on the inventory: it compares a fresh
-   reconcile against the **committed blob at HEAD** of the team folder's
-   repository, so a rebuilt-but-never-committed inventory fails the gate.
-   `check --working-tree` verifies the working copy; passing it does not
-   establish committed freshness.
+   reconcile against the **committed blob at HEAD**; `--working-tree` checks
+   the uncommitted copy and does not establish committed freshness.
 4. At entry and when scope or technology changes, inspect the complete inventory's descriptions, scopes and declared eligibility. Before briefing a task, use `who <need>` for candidate discovery (case-insensitive), then read the selected bodies. A keyword match is not demonstrated worker fit. Use `ledger show` when the task needs recorded tools.
 
 `automaticPolicy` is local policy intent. `declaredInvocation` reports the
