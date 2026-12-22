@@ -13,6 +13,7 @@ Your edits
 - A file you change while Mifal is installing or updating is no longer overwritten: the run stops, keeps it and asks you to run again.
 - Recovering an interrupted install keeps a saved copy or backup you edited, and saves an edited file an older version had moved aside to `~/.agents/mifal-saved`.
 - A release that turns a folder into a file no longer deletes your own files in that folder: the run stops.
+- If an install, update or uninstall fails or is stopped part-way, your rules files and `config.toml` are restored in one step, also from another disk, and no backup is deleted until what it holds is back or saved. In 0.5.3 and earlier, a rollback that failed or was stopped at the wrong moment could delete them.
 - The update to 0.6.0 from 0.5.x is run by the 0.5.x code you have installed, so these protections, and the three installer fixes below, start with the next run.
 
 Installer fixes
