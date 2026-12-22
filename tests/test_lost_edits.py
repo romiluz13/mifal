@@ -309,7 +309,7 @@ class CopyFailsPartway(Late):
                  "os.link = link")
         result = self.run_late(taken, *flags)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        [copy] = list((self.home / ".agents/mifal/backup").rglob("config.toml"))
+        [copy] = list((self.home / ".agents/mifal-saved").rglob("config.toml"))
         self.assertEqual(copy.read_text(), "an earlier copy\n")
         self.assertEqual(config.read_text(), self.BIG)
 
@@ -371,10 +371,11 @@ class Rollback(Sandbox):
         self.crash("--home", f"codex={root}")
         [copy] = self.copies()
         copy.write_text("my notes\n")
-        self.recover(copy, "my notes\n")
+        self.clone_mifal("uninstall")
+        [saved] = list((self.home / ".agents/mifal-saved").rglob("config.toml"))
+        self.assertEqual(saved.read_text(), "my notes\n")
         self.assertEqual((root / "config.toml").read_text(), 'model = "x"\n')
-        again = self.install("--home", f"codex={root}", check=False)
-        self.assertIn("Move it aside and run the installer again", again.stdout + again.stderr)
+        self.install("--home", f"codex={root}")
 
     def test_an_edited_saved_rules_file_survives_recovery(self):
         self.harness_fakes("claude")

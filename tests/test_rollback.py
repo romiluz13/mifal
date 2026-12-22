@@ -3,6 +3,7 @@ the file on another filesystem than Mifal's journal. In a disposable HOME."""
 
 import os
 import shutil
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,25 +13,75 @@ from support import Sandbox, snapshot
 SHM = Path("/dev/shm")
 MINE = {"claude": "MY CLAUDE RULES\n", "codex": "MY CODEX RULES\n", "config": 'model = "MY SETTINGS"\n',
         "skill": "MY OWN SKILL\n"}
-# The command line's own recovery, killed just before its Nth file operation. It prints how many it made.
+# The command line's own recovery, or the command given, killed at its Nth file operation: just before it, or for a
+# write, with half of it on disk. It prints how many it made. With MIFAL_TEST_WATCH, every one of those moments is
+# also checked for a copy of config.toml that others can read, and these are printed too.
 KILLED = """
-import atexit, os, sys
+import atexit, builtins, io, os, shutil, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from mifal import journal, manifest as mf
 at, made = int(sys.argv[2]), [0]
+watch, open_to_others = os.environ.get("MIFAL_TEST_WATCH"), set()
+engine = os.path.expanduser("~/.agents/mifal")
+def look():
+    if not watch:
+        return
+    config = Path(watch).read_bytes()
+    private = os.stat(watch).st_mode & 0o077 == 0
+    for folder, _, files in os.walk(engine):
+        for name in files:
+            path = os.path.join(folder, name)
+            if not path.endswith(".json") and config.startswith(Path(path).read_bytes() or b"-"):
+                closed = os.stat(os.path.join(engine, ".txn")).st_mode & 0o077 == 0 if "/.txn/" in path else False
+                if os.stat(path).st_mode & 0o077 and (private or not closed):
+                    open_to_others.add(os.path.relpath(path, engine))
+def tick(half=None):
+    made[0] += 1
+    if half:
+        half()
+    look()
+    if made[0] == at:
+        os._exit(70)
 def counted(real):
     def op(*args, **kw):
-        made[0] += 1
-        if made[0] == at:
-            os._exit(70)
+        tick()
         return real(*args, **kw)
     return op
-for name in ("remove", "rename", "replace", "link", "unlink", "mkdir", "rmdir", "symlink"):
+for name in ("remove", "rename", "replace", "link", "unlink", "mkdir", "rmdir", "symlink", "chmod", "utime"):
     setattr(os, name, counted(getattr(os, name)))
+class Halved:
+    def __init__(self, file):
+        self.file = file
+    def __getattr__(self, name):
+        return getattr(self.file, name)
+    def __enter__(self):
+        return self
+    def __exit__(self, *error):
+        self.file.close()
+    def write(self, data):
+        middle = len(data) // 2
+        def half():
+            self.file.write(data[:middle])
+            self.file.flush()
+        tick(half)
+        self.file.write(data[middle:])
+        return len(data)
+def halved(real):
+    def opened(file, mode="r", *args, **kw):
+        found = real(file, mode, *args, **kw)
+        return Halved(found) if set(mode) & set("wax+") else found
+    return opened
+io.open, builtins.open = halved(io.open), halved(builtins.open)
+# A copy made inside the kernel would be one operation; make it a write like any other.
+shutil._USE_CP_SENDFILE = shutil._USE_CP_COPY_FILE_RANGE = False
 h = mf.Home(Path.home())
+def report():
+    look()
+    print(*sorted(open_to_others))
+    print(made[0])
 if sys.argv[3:]:
-    atexit.register(lambda: print(made[0]))
+    atexit.register(report)
     from mifal import cli
     sys.exit(cli.main(sys.argv[3:]))
 loaded = mf.load(h)
@@ -38,7 +89,7 @@ if loaded and loaded[0]["state"] == "installing":
     journal.rollback(h, loaded[0], journal.Fs(False, lambda line: None))
 else:
     journal.tidy(h)
-print(made[0])
+report()
 """
 
 
@@ -108,6 +159,18 @@ class Interrupted(Sandbox):
     def crash(self, *args):
         result = self.install(*self.flags, *args, check=False, MIFAL_TEST_FAIL_AT="before-publication:exit")
         self.assertEqual(result.returncode, 70, result.stdout + result.stderr)
+
+    def contents(self):
+        """The bytes of each rules file and config.toml that exists."""
+        paths = dict(self.rules(), shared=self.home / ".ai/AGENTS.md", work=self.home / ".codex-work/AGENTS.md")
+        return {name: path.read_bytes() for name, path in paths.items() if path.is_file()}
+
+    def assert_intact(self, before, original):
+        """Each file that was there is there, whole: as it was before this run, or as it is to be again."""
+        now = self.contents()
+        for name, was in before.items():
+            self.assertIn(name, now, f"{name} is absent after the kill")
+            self.assertIn(now[name], (was, original[name]), f"{name} is neither of its two whole states after the kill")
 
     def rules(self):
         return {"claude": self.home / ".claude/CLAUDE.md", "codex": self.home / ".codex/AGENTS.md",
@@ -211,6 +274,84 @@ class Restore(Interrupted):
         self.clone_mifal("uninstall")
         self.assertEqual(self.lost(), [])
 
+    def partial_copies(self, keep):
+        """An upgrade over your own config and edited rules block, cut short, with each copy made of them cut to the
+        part a released version leaves when it is killed while writing it in place."""
+        self.seed()
+        claude = self.rules()["claude"]
+        self.install(*self.flags)
+        claude.write_text(claude.read_text().replace("<!-- mifal:end", "my line\n<!-- mifal:end"))
+        self.release("9.9.9")
+        self.crash("--overwrite-edits")
+        copies = [Path(s["to"]) for s in self.manifest()["steps"] if s["op"] == "copy"]
+        self.assertTrue(copies)
+        for copy in copies:
+            copy.write_bytes(copy.read_bytes()[:keep])
+        result = self.clone_mifal("uninstall")
+        return copies, result
+
+    def test_a_partial_copy_of_an_unchanged_file_is_removed(self):
+        for keep in (0, 5):
+            with self.subTest(keep=keep):
+                self.setUp()
+                copies, result = self.partial_copies(keep)
+                self.assertNotIn("changed after", result.stdout)
+                self.assertEqual([c for c in copies if c.exists()], [], result.stdout)
+                self.assertFalse((self.home / ".agents/mifal-saved").exists(), result.stdout)
+                self.assertEqual(self.lost(), [])
+
+    def test_a_partial_config_backup_does_not_block_the_next_install(self):
+        self.seed()
+        self.crash()
+        [backup] = [Path(s["to"]) for s in self.manifest()["steps"] if s["op"] == "copy"]
+        backup.write_bytes(backup.read_bytes()[:5])
+        self.clone_mifal("uninstall")
+        self.install(*self.flags)
+
+    def test_a_copy_that_is_not_a_partial_one_is_saved_out_of_the_engine_folder(self):
+        self.seed()
+        self.crash()
+        [backup] = [Path(s["to"]) for s in self.manifest()["steps"] if s["op"] == "copy"]
+        backup.write_text("something else\n")
+        self.clone_mifal("uninstall")
+        [saved] = list((self.home / ".agents/mifal-saved").rglob("config.toml"))
+        self.assertEqual(saved.read_text(), "something else\n")
+        self.install(*self.flags)
+
+    def test_a_manifest_left_half_saved_does_not_block_a_first_install(self):
+        self.seed()
+        stray = self.home / ".agents/mifal/.install-manifest.json.k3j9x0qa.mifal-tmp"
+        stray.parent.mkdir(parents=True)
+        stray.write_text('{"state": ')
+        self.install(*self.flags)
+
+    def test_anything_else_in_the_engine_folder_still_blocks_a_first_install(self):
+        self.seed()
+        engine = self.home / ".agents/mifal"
+        for name in ("notes.txt", "sub/.install-manifest.json.k3j9x0qa.mifal-tmp", ".other.k3j9x0qa.mifal-tmp"):
+            with self.subTest(name):
+                (engine / name).parent.mkdir(parents=True, exist_ok=True)
+                (engine / name).write_text("mine\n")
+                result = self.install(*self.flags, check=False)
+                self.assertIn("holds no Manifest", result.stderr, result.stdout)
+                (engine / name).unlink()
+
+    def test_no_copy_of_config_toml_is_ever_readable_by_others(self):
+        for mode in (0o600, 0o644):
+            with self.subTest(mode=oct(mode)):
+                self.setUp()
+                self.seed()
+                config = self.rules()["config"]
+                config.chmod(mode)
+                seen = self.root / "seen"
+                seen.write_bytes(config.read_bytes())
+                seen.chmod(mode)
+                result = self.run_cmd(self.fakebin / "python3", "-B", "-c", KILLED, self.clone / "lib", 0, "install",
+                                      *self.flags, MIFAL_TEST_WATCH=str(seen), check=False)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(result.stdout.splitlines()[-2], "", "readable by others")
+                self.assertEqual(stat.S_IMODE(config.stat().st_mode), mode)
+
     def test_a_temporary_file_that_is_not_this_runs_is_left_alone(self):
         self.seed()
         planted = self.root / "planted"
@@ -228,6 +369,8 @@ def stat(path, *args, **kw):
     fields[2] += 1
     return os.stat_result(fields)
 def planted(src, dst, private, tmp):
+    if not private:
+        return copy(src, dst, private, tmp)
     mine = dst.with_name("." + dst.name + ".mifal-tmp")
     mine.write_text("not yours\\n")
     Path({str(planted)!r}).write_text(str(mine))
@@ -258,18 +401,19 @@ class KilledAtEveryOperation(Interrupted):
     def recover(self, at):
         return self.run_cmd(self.fakebin / "python3", "-B", "-c", KILLED, self.clone / "lib", at, check=False)
 
-    def sweep(self, expected, *retry_args):
-        put_back = self.keep()
+    def sweep(self, expected, original, *retry_args):
+        put_back, before = self.keep(), self.contents()
         clean = self.recover(0)
         self.assertEqual(clean.returncode, 0, clean.stderr)
         self.assertEqual(self.state(), expected)
-        operations = int(clean.stdout)
+        operations = int(clean.stdout.split()[-1])
         self.assertGreater(operations, 10)
         print(f"{self.id().rsplit('.', 1)[1]}: killed at each of {operations} file operations")
         for at in range(1, operations + 1):
             with self.subTest(killed_before_operation=at):
                 put_back()
                 self.assertEqual(self.recover(at).returncode, 70)
+                self.assert_intact(before, original)
                 self.assertEqual(self.lost(), [], "after the kill")
                 again = self.recover(0)
                 self.assertEqual(again.returncode, 0, again.stderr)
@@ -280,9 +424,9 @@ class KilledAtEveryOperation(Interrupted):
     def first_install(self, elsewhere=None):
         self.trim()
         self.seed(elsewhere)
-        before = self.state()
+        before, original = self.state(), self.contents()
         self.crash()
-        self.sweep(before)
+        self.sweep(before, original)
 
     def upgrade(self, elsewhere=None):
         self.trim()
@@ -290,17 +434,17 @@ class KilledAtEveryOperation(Interrupted):
         self.install(*self.flags)
         for rules in (self.rules()["claude"], self.rules()["codex"]):
             rules.write_text(rules.read_text().replace("<!-- mifal:end", "my line\n<!-- mifal:end"))
-        installed = self.state()
+        installed, original = self.state(), self.contents()
         self.release("9.9.9", **{"SKILL.md": "grilling 9.9.9\n"})
         self.crash("--overwrite-edits")
-        self.sweep(installed, "--overwrite-edits")
+        self.sweep(installed, original, "--overwrite-edits")
 
     def uninstall_sweep(self, elsewhere=None):
         self.trim()
         self.seed(elsewhere)
-        before = self.state()
+        before, original = self.state(), self.contents()
         self.install(*self.flags)
-        put_back = self.keep()
+        put_back, installed = self.keep(), self.contents()
         run = lambda at: self.run_cmd(self.fakebin / "python3", "-B", "-c", KILLED, self.clone / "lib", at,
                                       "uninstall", check=False)
         clean = run(0)
@@ -312,6 +456,7 @@ class KilledAtEveryOperation(Interrupted):
             with self.subTest(killed_before_operation=at):
                 put_back()
                 self.assertEqual(run(at).returncode, 70)
+                self.assert_intact(installed, original)
                 self.assertEqual(self.lost(), [], "after the kill")
                 if (self.home / ".agents/mifal/install-manifest.json").exists():
                     self.clone_mifal("uninstall")
