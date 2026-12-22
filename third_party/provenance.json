@@ -330,7 +330,10 @@
           "commit": "d65c26b912e6182385a47af061aded58d9748273",
           "tree": "54313c4ae9443835ee28b7451ab51d55d8a7f22c",
           "modified": {
-            "added": [
+            "changed": [
+       "SKILL.md"
+      ],
+      "added": [
               "agents/openai.yaml"
             ]
           }
@@ -377,45 +380,6 @@
       "skipped": {
         "skills/ddd-book": "Mifal takes only the four ddd workflow skills from this repository",
         "skills/ddd-exception": "Mifal takes only the four ddd workflow skills from this repository"
-      }
-    },
-    {
-      "name": "superpowers",
-      "repo": "obra/superpowers",
-      "licence": "MIT",
-      "revision": "per skill: the upstream commit whose folder tree matched the skill lock",
-      "paths": [
-        "skills/receiving-code-review/*"
-      ],
-      "licence_file": "third_party/licenses/superpowers.txt",
-      "copyright": "Copyright (c) 2025 Jesse Vincent",
-      "skills": {
-        "receiving-code-review": {
-          "upstream": "skills/receiving-code-review",
-          "commit": "3fb75974186ea7fada621d8ab77b3b02169baf57",
-          "tree": "b5e154fc3ec7a6a0b1e710eebacc2168620cc428",
-          "modified": {
-            "changed": [
-              "SKILL.md"
-            ]
-          }
-        }
-      },
-      "skipped": {
-        "skills/brainstorming": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
-        "skills/diagnosing-superpowers": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
-        "skills/dispatching-parallel-agents": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
-        "skills/executing-plans": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
-        "skills/finishing-a-development-branch": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
-        "skills/requesting-code-review": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
-        "skills/subagent-driven-development": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
-        "skills/systematic-debugging": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
-        "skills/test-driven-development": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
-        "skills/using-git-worktrees": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
-        "skills/using-superpowers": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
-        "skills/verification-before-completion": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
-        "skills/writing-plans": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
-        "skills/writing-skills": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow"
       }
     },
     {

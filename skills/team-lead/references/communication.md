@@ -129,7 +129,7 @@ return: <record root>/tasks/<n>.md
 - binding: the Return names the plan and its design digest, says Frontier: empty once, and `receipt --matt` on it exits 0
 
 ## How you work
-You are a bounded worker: follow this brief's phase; do not restart the parent workflow or recruit more workers. A read made after the work began cannot establish that a procedure was followed, so load each procedure the brief names before its work. After a compaction, load them again. A `Loaded:` line records the sha256 of the body you read (`validate_contracts.py read <path>` prints it).
+You are a bounded worker: follow this brief's phase; do not restart the parent workflow; recruit no workers beyond the sub-agents your listed procedures call for. A read made after the work began cannot establish that a procedure was followed, so load each procedure the brief names before its work. After a compaction, load them again. A `Loaded:` line records the sha256 of the body you read (`validate_contracts.py read <path>` prints it).
 
 ## Reserved
 <the agreement's Reserved text, unchanged>
@@ -257,11 +257,14 @@ or rebutting it with stated grounds; user requirements and accepted project
 decisions outrank a reviewer's preference. At the cap with findings open,
 stop and report.
 
-A rebuttal stands on a reproducible check, a cited source contract, or an
-authoritative decision record that the reviewer can open
-([receiving-code-review](../../receiving-code-review/SKILL.md)); prose
-disagreement does not. A genuine judgment that none of these settles goes
-to the lead, not to whoever argues harder.
+Check each finding against the code before applying it, one at a time. A
+rebuttal stands on a reproducible check, a cited source contract, or an
+authoritative decision record that the reviewer can open; prose disagreement
+does not. Open every citation: a line that does not say what the rebuttal
+claims is no ground. A genuine judgment that none of these settles goes to the
+lead, not to whoever argues harder. An implementer's stated rationale never
+lowers a finding's severity.
+<!-- scar: 2026-10-16 — a command-only dispute rule could not carry a recorded decision or a source contract against a reviewer's preference -->
 
 Every re-review after a fix is a new reviewer session, even when the first
 reviewer is still available, so the second judgment is not anchored on the
@@ -376,7 +379,8 @@ brief it. An unavailable owner is replaced by a re-brief from the record.
 
 ## Handoffs
 
-A handoff file has four headings, in this order: **Situation** (what is
+A member leaving its task writes a handoff file with four headings, in this order
+(`/handoff` follows its own skill): **Situation** (what is
 happening now and what is blocked), **Background** (what led here; what is on
 disk and what is session-only), **Assessment** (what you believe is true and
 how sure you are; "not sure" is a valid entry), **Recommendation** (the

@@ -121,7 +121,7 @@ class WorkerRulesTests(unittest.TestCase):
     """The worker rules that lived only in the entry reach the worker in every brief template, since a worker under a
     routed parent State no longer loads the entry."""
     COMMUNICATION = ROLES.parent / "references" / "communication.md"
-    RULES = ("follow this brief's phase; do not restart the parent workflow or recruit more workers",
+    RULES = ("follow this brief's phase; do not restart the parent workflow; recruit no workers beyond the sub-agents your listed procedures call for",
              "A read made after the work began cannot establish that a procedure was followed",
              "After a compaction, load them again",
              "A `Loaded:` line records the sha256 of the body you read")

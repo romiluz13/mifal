@@ -1,7 +1,7 @@
 {
   "spec": "0001",
   "ticket": "02-stewardship-registries",
-  "generatedAt": "2026-12-22T00:03:06Z",
+  "generatedAt": "2026-12-22T01:56:08Z",
   "sources": {
     "pool": "~/.agents/skills",
     "lock": "~/.agents/.skill-lock.json",
@@ -12,7 +12,7 @@
     "briefs": "~/.agents/skills/team-lead/stewardship/briefs"
   },
   "reconciliation": {
-    "poolSkills": 38,
+    "poolSkills": 37,
     "lockEntries": 0,
     "lockedNotOnDisk": [],
     "onDiskNotLocked": [
@@ -39,7 +39,6 @@
       "improve-codebase-architecture",
       "pr",
       "prototype",
-      "receiving-code-review",
       "research",
       "retro",
       "setup-matt-pocock-skills",
@@ -152,7 +151,7 @@
       "catalog": null
     },
     "ddd": {
-      "description": "Use DDD for coding tasks: discover the official documentation needed for the requested behavior, maintain application knowledge, plan with cited decisions, implement, and compare code and explanations against the sources. Also use when resuming work or debugging unexpected behavior that challenges an implementation assumption.",
+      "description": "Documentation check inside the current Matt phase, only when the user asks for DDD or the engineering entry selects it: verify the consequential assumptions of a change against official documentation, and cite them.",
       "origin": {
         "type": "local",
         "source": null
@@ -173,7 +172,7 @@
       "catalog": null
     },
     "ddd-ground": {
-      "description": "Produce a documentation-grounded plan with cited decisions and useful snippets, save its research, or continue an authorized implementation.",
+      "description": "DDD's cited plan, only when the user asks for DDD or the engineering entry selects it: ground each decision in documentation and save the research.",
       "origin": {
         "type": "local",
         "source": null
@@ -194,7 +193,7 @@
       "catalog": null
     },
     "ddd-scope": {
-      "description": "Discover the documentation needed for a coding task's behavior and constraints. Use for documentation discovery only, including relevant language rules and interactions between technologies.",
+      "description": "DDD's documentation discovery, only when the user asks for DDD or the engineering entry selects it: find the sources a change depends on, including language rules and interactions between technologies.",
       "origin": {
         "type": "local",
         "source": null
@@ -215,7 +214,7 @@
       "catalog": null
     },
     "ddd-verify": {
-      "description": "Compare finished code against requirements and applicable official docs, research unexplained discrepancies, correct authorized changes, and run affected checks. Use for verification or review of an implementation.",
+      "description": "DDD's comparison of finished code with its documentation, only when the user asks for DDD or the engineering entry selects it.",
       "origin": {
         "type": "local",
         "source": null
@@ -437,7 +436,7 @@
       }
     },
     "herdr-core": {
-      "description": "\"Use herdr-core (its CLI is hc) when $HC_TERMINAL_ID is set, which means you run in a Herdr Desktop or herdr-core terminal, or when the user mentions Herdr Desktop, herdr-core or hc: to start or coordinate other agents, run background tasks or servers, run long-running commands, read or control terminals, or work on another machine; also to show or arrange things in the Herdr window or build Herdr mods and layouts. There, prefer it over your own sub-agent tool, shell '&', nohup or tmux.\"",
+      "description": "\"Use herdr-core (its CLI is hc) when $HC_TERMINAL_ID is set, which means you run in a Herdr Desktop or herdr-core terminal, or when the user mentions Herdr Desktop, herdr-core or hc: to start or coordinate a team's agents, run background tasks or servers, run long-running commands, read or control terminals, or work on another machine; also to show or arrange things in the Herdr window or build Herdr mods and layouts.\"",
       "origin": {
         "type": "local",
         "source": null
@@ -552,27 +551,6 @@
       "mirrors": "all",
       "automaticPolicy": true,
       "resolvedBody": "~/.agents/skills/prototype/SKILL.md",
-      "declaredInvocation": {
-        "claudeDisableModelInvocation": null,
-        "codexAllowImplicitInvocation": null,
-        "claudeAutomaticEligible": true,
-        "codexAutomaticEligible": true
-      },
-      "runtimeDiscovery": "unverified",
-      "dependencies": [],
-      "catalog": null
-    },
-    "receiving-code-review": {
-      "description": "Use when receiving code review feedback, before implementing suggestions, especially if feedback seems unclear or technically questionable - requires technical rigor and verification, not performative agreement or blind implementation",
-      "origin": {
-        "type": "local",
-        "source": null
-      },
-      "owner": "local",
-      "maturity": "local",
-      "mirrors": "all",
-      "automaticPolicy": true,
-      "resolvedBody": "~/.agents/skills/receiving-code-review/SKILL.md",
       "declaredInvocation": {
         "claudeDisableModelInvocation": null,
         "codexAllowImplicitInvocation": null,

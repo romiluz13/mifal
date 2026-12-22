@@ -37,12 +37,3 @@ small peer exchanges can remain inline. Neither path makes idle a completion pro
   ledger, pitches pool-skill specialists as durable pitch files, and onboards approved
   hires through `resolve_role.py` + `steward.py brief add`; it writes `pitches/`, `gaps.md`
   (append-only gap ledger) and `onboarded/` as it runs
-
-## Version control
-
-Skill content (everything under `skills/`) is versioned by the skills pool repository —
-`skills/.git` — not by the agency repository at `~/.agents`. Stewardship edits to this
-skill — spec, ticket, ADR, glossary, registry changes — are commits in the skills repo.
-Agency-level config (scripts, lock file, invocation policy) commits in the `~/.agents`
-repository. Never commit another author's in-flight changes alongside your own: stage
-explicit paths.
