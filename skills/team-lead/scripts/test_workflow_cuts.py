@@ -1002,5 +1002,79 @@ class BriefPinTests(StepFixture):
         self.assertNotIn("pinned", result.stderr)
 
 
+class MidStepReadTests(ReadRuleTests.__bases__[0]):
+    """A read with no Procedure line, of a body no step requires, was reached mid-step: recorded, never late."""
+    LATE = "2026-10-17T12:00:00Z"
+    COORDINATED = "Implement: n/a: coordination: implementers build the tickets at:2026-10-17T09:30:00Z\n"
+    start = staticmethod(ReadRuleTests.start)
+    pool_body = ReadRuleTests.pool_body
+    rec = ReadRuleTests.rec
+    EARLY, STAMPED = ReadRuleTests.EARLY, ReadRuleTests.STAMPED
+    STARTS = (("scope", "2026-10-17T10:00:00Z"), ("implement", "2026-10-17T11:00:00Z"))
+
+    def starts(self):
+        return [self.start(step, when) for step, when in self.STARTS]
+
+    def mid_step(self, text, path, when, digest=None):
+        digest = digest or hashlib.sha256(path.read_bytes()).hexdigest()
+        line = f"Loaded: {path} | worker: sha256:{digest} read event mid-step at:{when}\n"
+        return text.replace("\nDDD:", f"\n{line}DDD:", 1)
+
+    def test_a_body_reached_mid_step_is_recorded_and_never_late(self):
+        pool = Path.home() / ".agents" / "skills"
+        bodies = [pool / name / "SKILL.md" for name in
+                  ("setup-matt-pocock-skills", "codebase-design", "wizard", "handoff", "wait-what", "prototype",
+                   "to-questionnaire")] + [pool / "team-lead" / "references" / "herdr.md"]
+        for body in bodies:
+            with self.subTest(body.parent.name + "/" + body.name):
+                self.passes(self.mid_step(self.rec({}, self.starts()), body.resolve(), self.LATE))
+
+    def test_a_workers_mid_step_read_passes_its_receipt(self):
+        path, digest = self.pool_body("codebase-design")
+        text = self.rec({}, self.starts())
+        loads = [line for line in text.splitlines() if line.startswith("Loaded:")]
+        loads.append(f"Loaded: {path} | worker: sha256:{digest} read event mid-step at:{self.LATE}")
+        receipt = ("\n## Return\nCloses: 1\n### Result\nBuilt the fixture.\n### Claims\n"
+                   "- behavior: passed at the fixture digest\n### Evidence\nTest trace.\n" + "\n".join(loads) + "\n")
+        text = "".join(l + "\n" for l in text.splitlines() if not l.startswith("Loaded:"))
+        check = self.f.run_check("receipt", self.f.brief() + text + receipt, "--matt")
+        self.assertEqual(check.returncode, 0, check.stderr)
+
+    def test_a_mid_step_read_with_a_bad_stamp_is_refused(self):
+        path = self.pool_body("codebase-design")[0]
+        self.refused(self.mid_step(self.rec({}, self.starts()), path, "10:30"), "ISO-8601")
+
+    def test_a_promised_body_read_late_is_refused(self):
+        for name, step in (("codebase-design", "implement"), ("setup-matt-pocock-skills", "scope"),
+                           ("diagnosing-bugs", "reproduce")):
+            with self.subTest(name):
+                starts = self.starts() + [self.start("reproduce", "2026-10-17T11:00:00Z")]
+                self.refused(self.rec({}, starts, extra_bodies={name: [self.LATE]}), name, f"'{step}'", "after")
+
+    def test_a_governed_body_read_late_is_refused_without_a_procedure_line(self):
+        for name, step in (("domain-modeling", "grilling"), ("to-spec", "to-spec")):
+            with self.subTest(name):
+                path = self.pool_body(name)[0]
+                text = self.rec({}, [self.start(step, "2026-10-17T10:00:00Z")])
+                self.refused(self.mid_step(text, path, self.LATE), name, f"'{step}'", "after")
+
+    def test_an_entry_body_read_late_is_refused(self):
+        for name in ("ask-matt", "engineering-workflow"):
+            with self.subTest(name):
+                self.refused(self.rec({f"/{name}/": [self.LATE]}, self.starts()), name, "'scope'", "after")
+
+    def coordinated(self, when):
+        text = self.rec({}, self.starts(), extra_bodies={"team-lead": [when]})
+        return text.replace("\nDDD:", "\n" + self.COORDINATED + "DDD:", 1)
+
+    def test_a_lead_may_take_on_workers_after_its_first_step(self):
+        self.passes(self.coordinated("2026-10-17T10:30:00Z"))
+
+    def test_a_team_lead_read_after_start_implement_is_refused(self):
+        self.refused(self.coordinated(self.LATE), "team-lead", "'implement'", "after")
+        path = self.pool_body("team-lead")[0]
+        self.refused(self.mid_step(self.rec({}, self.starts()), path, self.LATE), "team-lead", "'implement'")
+
+
 if __name__ == "__main__":
     unittest.main()

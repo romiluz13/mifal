@@ -279,7 +279,7 @@ class Restore(Interrupted):
         self.clone_mifal("uninstall")
         self.assertEqual(self.lost(), [])
 
-    def partial_copies(self, keep):
+    def partial_copies(self, keep, edit=False):
         """An upgrade over your own config and edited rules block, cut short, with each copy made of them cut to the
         part a released version leaves when it is killed while writing it in place."""
         self.seed()
@@ -292,6 +292,9 @@ class Restore(Interrupted):
         self.assertTrue(copies)
         for copy in copies:
             copy.write_bytes(copy.read_bytes()[:keep])
+        for step in self.manifest()["steps"] if edit else ():
+            if step["op"] == "copy":
+                Path(step["from"]).write_text("edited after the crash\n")
         result = self.clone_mifal("uninstall")
         return copies, result
 
@@ -304,6 +307,12 @@ class Restore(Interrupted):
                 self.assertEqual([c for c in copies if c.exists()], [], result.stdout)
                 self.assertFalse((self.home / ".agents/mifal-saved").exists(), result.stdout)
                 self.assertEqual(self.lost(), [])
+
+    def test_a_partial_copy_of_an_edited_file_is_not_called_your_original(self):
+        copies, result = self.partial_copies(5, edit=True)
+        self.assertNotIn("as it was before the install", result.stdout)
+        self.assertIn("changed after the interrupted install", result.stdout)
+        self.assertTrue(all(c.exists() for c in copies), result.stdout)
 
     def test_a_partial_config_backup_does_not_block_the_next_install(self):
         self.seed()

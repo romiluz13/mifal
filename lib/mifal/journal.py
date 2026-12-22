@@ -358,7 +358,8 @@ def _undo(h, op: dict, planned: dict, fs: Fs, through=()) -> None:
         if unchanged and (fs.state(dst) == want or _partial(dst, src)):
             fs.remove(dst)
         elif h.saved in dst.parents:
-            why = "changed after the interrupted install" if unchanged else f"{h.show(src)} as it was before the install"
+            why = (f"{h.show(src)} as it was before the install" if fs.state(dst) == want
+                   else "changed after the interrupted install")
             fs.out(f"kept {h.show(dst)}: {why}")
         else:
             save_aside(h, dst, src, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"), fs)

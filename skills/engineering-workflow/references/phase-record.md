@@ -80,14 +80,16 @@ For build work, record `Grilling: interview: <unsettled decisions>` while planni
 and select/load Matt's grilling wrapper and dependencies in the planning phase.
 Before implementation, replace it with
 `Grilling: accepted: sha256:<digest> | <existing plan/ticket artifact>`.
-The evidence contains one nonempty `## Accepted scope` with
+The evidence contains one `## Accepted scope` that describes the accepted work
+in its own words, plus
 `Accepted: <actual user approval or accepted-ticket id> | <source pointer>`, and one nonempty
 `## Design decisions`. Both a completed interview and a pre-agreed ticket use
 this evidence; calling work concrete does not establish acceptance. Keep it in
 the existing plan, not a new tracker. The checker verifies the current bytes
 and required sections; the lead verifies the approval, decisions and task fit.
-The same evidence is required when a debug task starts a fix. A worker inherits
-the parent's evidence rather than conducting another interview. Matt adapter
+The same evidence is required when a debug task starts a fix. A worker brief copies
+the parent's `Grilling:` line (it is not read from `State:`) rather than
+conducting another interview. Matt adapter
 task JSON forwards the optional `workflow.grilling` value into the brief.
 
 Accepted means grilled by someone else. The human's quote covers scope only:
@@ -163,7 +165,8 @@ the source. An `Accepted:` line in the design stays refused.
 One passing griller is enough; when none passes, the refusal lists why each
 failed. The checker proves this structure, not that the named task was a real
 interview of the lead: the lead's reviewer reads the griller's rounds. A griller
-brief therefore tells the griller to list and load `grilling`, to write
+brief therefore tells the griller to list and load the bodies in the
+[griller template](../../team-lead/references/communication.md#the-grillers-brief), to write
 `Plan path:`, `Design digest:` and `Frontier: empty` in its latest return's
 Result, and to pass its own claims.
 
@@ -201,7 +204,8 @@ Check (see below).
 
 `yes` names both outputs, once each, before they exist. Pin each when it is
 made, as `sha256:<digest> | <path>`; one digest covers one file, so name the
-tickets index or artifact, not a folder. `no` states a reason, and neither a
+tickets index or artifact, not a folder (the local tracker has none: write one
+that lists each ticket file and its sha256). `no` states a reason, and neither a
 placeholder nor punctuation alone is one: it needs a letter or digit. The gate
 checks only what the proposed next action needs, read from `Phase` and the
 selected `Procedure` bodies, so a producer is legal while its own output is
@@ -407,16 +411,23 @@ appends `Check: <value> at:<UTC now>` as the last line of the record's
 `## Workflow` section and prints it. It refuses a value that is not a passed
 Check or already carries an `at:`.
 
-A body is on time when at least one `Loaded:` line for it is stamped no later
+A read is held when the work promised it: the body has a `Procedure:` line in
+the record or brief, or it is `ask-matt`, `engineering-workflow` or a body with
+a step listed below. Any other body with a `Loaded:` line was reached mid-step:
+it is recorded and never refused as late, though a malformed stamp still is. A
+held body is on time when at least one `Loaded:` line for it is stamped no later
 than the earliest start Check of the step its row governs. A later reload never
 makes an earlier on-time read late; a late read is refused only when no read of
 that body is on time, and it stays refused after the record's `Phase` moves on.
 The steps: grilling, grill-with-docs and domain-modeling govern `grilling`;
 to-spec governs `to-spec`; to-tickets governs `to-tickets`; implement governs
 `implement`; tdd governs `implement`, and `fix` on the debug route (a debug record
-with no `fix` start Check leaves the read unverified); code-review governs `review`; retro governs `retro`.
-`ask-matt`, `engineering-workflow` and `team-lead` are held to the earliest start
-Check of any step. Any other body is held to the phase word its row in
+with no `fix` start Check leaves the read unverified); `team-lead` governs the
+same step as tdd, so a lead may begin alone and load it once tickets exist;
+code-review governs `review`; retro and writing-for-agents govern `retro`;
+ddd-scope and ddd-ground govern `implement`.
+`ask-matt` and `engineering-workflow` are held to the earliest start
+Check of any step. Any other held body is held to the phase word its row in
 `workflow-map.md` names, and a body whose row names none to the record's `Phase`.
 To reload a body (after a compaction, a resume or a changed hash), add a new
 `Loaded:` line beside the original; the original stays, and a body whose only

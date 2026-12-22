@@ -44,8 +44,8 @@ Loaded: ~/.agents/skills/ask-matt/SKILL.md | <your name>: sha256:<digest> <how y
 Checklist items are the route's steps, in order, from the last section of
 [workflow-map.md](workflow-map.md); the build route above is the short branch.
 `Workflow` holds only `Key: value` lines and ends at the next `## ` heading.
-A lead adds `Procedure` and `Loaded` lines for `team-lead`, and for each
-specialist it loads itself.
+A lead adds `Procedure` and `Loaded` lines for `team-lead` (read before
+`start implement`), and for each specialist picked at a step's start.
 
 ## The gates
 
@@ -72,8 +72,9 @@ Read each command's exit status itself; a pipe hides it.
 A worker does the same inside its brief: it reads the bodies the brief lists,
 then checks the brief, and that check's time is its start Check. A brief whose
 `State:` names this record leaves out the two router bodies above, because
-this record lists and loaded them; it lists only its phase's procedures. A read
-stamped after its step's start Check is late and is refused.
+this record lists and loaded them; it lists only its phase's procedures. A `Procedure`
+or step body read after its start Check is refused; one reached
+mid-step takes only `Loaded`.
 
 ## What each phase adds
 

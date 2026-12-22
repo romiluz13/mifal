@@ -29,7 +29,8 @@ tool ledger. A capability is covered when its tokens are contained in a
 claimed capability's or ledgered tool's tokens (or an exact name match). The
 skill **pool** (`stewardship/generated/skill-inventory.json`) is the candidate
 search space, never coverage — otherwise nothing would ever be a gap. Run
-`steward.py build` to refresh the pool view before pitching.
+`steward.py build` to refresh the pool view before pitching (not on an installed
+copy: it stops the next update).
 
 ## Commands
 
