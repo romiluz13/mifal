@@ -229,8 +229,8 @@ class DisplacedPaths(Sandbox):
 
     @unittest.skipUnless(os.environ.get("MIFAL_RELEASE_REHEARSAL") == "1",
                          "historical journal recovery requires MIFAL_RELEASE_REHEARSAL=1")
-    def test_an_unfinished_v053_journal_recovers_without_new_fields(self):
-        self.recover_released("0.5.3")
+    def test_an_unfinished_v052_journal_recovers_without_new_fields(self):
+        self.recover_released("0.5.2")
 
     def recover_released(self, version):
         for point in POINTS:

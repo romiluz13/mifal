@@ -204,7 +204,7 @@ class Rollback(Sandbox):
         self.assertEqual(rules.read_text(), edited)
 
     def test_an_edit_moved_aside_by_a_released_version_is_not_deleted_with_the_journal(self):
-        # v0.5.3 moved an installed file aside without checking it, so its journal folder can hold an edit.
+        # v0.5.2 moved an installed file aside without checking it, so its journal folder can hold an edit.
         self.install()
         self.release("9.9.9", **{"SKILL.md": "grilling 0.2.0\n"})
         self.crash()
@@ -218,8 +218,8 @@ class Rollback(Sandbox):
         self.assertEqual([p.read_text() for p in saved], ["my edit\n"])
         self.assertIn(f"-> ~/{saved[0].relative_to(self.home)}", result.stdout)
 
-    def test_a_journal_written_by_v0_5_3_recovers(self):
-        # The record shape of v0.5.3: no step records what it expects to find.
+    def test_a_journal_written_by_v0_5_2_recovers(self):
+        # The record shape of v0.5.2, unchanged since: no step records what it expects to find.
         engine = self.home / ".agents/mifal"
         rules = self.home / ".claude/CLAUDE.md"
         saved = self.home / ".agents/mifal-saved/20261201T000000Z/.claude/CLAUDE.md"
@@ -230,7 +230,7 @@ class Rollback(Sandbox):
         saved.write_text(before)
         (engine / ".txn/0").write_text(before)
         journal = {
-            "format": 1, "state": "installing", "version": "0.5.3", "home": str(self.home), "entries": [],
+            "format": 1, "state": "installing", "version": "0.5.2", "home": str(self.home), "entries": [],
             "previous": None, "pre": 0, "harnesses": {}, "folders": {}, "dependencies": {}, "source": {},
             "steps": [
                 {"op": "copy", "from": str(rules), "to": str(saved), "why": "save"},
