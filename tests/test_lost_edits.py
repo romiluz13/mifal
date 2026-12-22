@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import shutil
 import unittest
 from pathlib import Path
 
@@ -139,19 +140,47 @@ class BetweenPlanningAndWriting(Late):
         self.assertEqual((folder / "mine.md").read_text(), "mine\n")
         self.assert_kept(out, str(folder))
 
-    def test_a_folder_a_release_turns_into_a_file_keeps_what_you_put_there(self):
+    def folder_becomes_a_file(self):
+        """Installed with skills/grilling/ref/deep/a.md and ref/b.md; the clone now ships a file skills/grilling/ref."""
         folder = self.clone / "skills/grilling/ref"
-        folder.mkdir()
-        (folder / "a.md").write_text("a\n")
+        (folder / "deep").mkdir(parents=True)
+        (folder / "deep/a.md").write_text("a\n")
+        (folder / "b.md").write_text("b\n")
         self.release("0.1.1")
         self.install()
-        (folder / "a.md").unlink()
-        folder.rmdir()
+        shutil.rmtree(folder)
         self.release("0.2.0", ref="now a file\n")
-        installed = self.home / ".agents/skills/grilling/ref"
-        (installed / "a.md").unlink()
-        (installed / "mine.md").write_text("mine\n")
-        out = self.late_install("pass")
+        return self.home / ".agents/skills/grilling/ref"
+
+    def test_a_folder_of_mifals_own_files_that_becomes_a_file_upgrades(self):
+        installed = self.folder_becomes_a_file()
+        old = snapshot(self.home)
+        for point in ("after-backup", "before-publication"):
+            result = self.install(check=False, MIFAL_TEST_FAIL_AT=point)
+            self.assertEqual(snapshot(self.home), old, result.stdout)
+        self.install()
+        self.assertEqual(installed.read_text(), "now a file\n")
+
+    def test_a_folder_that_becomes_a_file_is_refused_naming_your_file_in_it(self):
+        for name, mine in (("added", "deep/mine.md"), ("edited", "b.md")):
+            with self.subTest(name):
+                self.setUp()
+                installed = self.folder_becomes_a_file()
+                (installed / mine).write_text("mine\n")
+                before = snapshot(self.home)
+                result = self.install(check=False)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f"~/.agents/skills/grilling/ref/{mine}", result.stdout)
+                self.assertIn("Nothing was written.", result.stdout)
+                self.assertEqual(snapshot(self.home), before)
+                self.install("--overwrite-edits")
+                self.assertEqual(installed.read_text(), "now a file\n")
+                [saved] = list((self.home / ".agents/mifal-saved").rglob(Path(mine).name))
+                self.assertEqual(saved.read_text(), "mine\n")
+
+    def test_a_file_put_in_that_folder_after_planning_is_kept(self):
+        installed = self.folder_becomes_a_file()
+        out = self.late_install(f"Path({str(installed / 'mine.md')!r}).write_text('mine\\n')")
         self.assertEqual((installed / "mine.md").read_text(), "mine\n")
         self.assert_kept(out, str(installed))
 

@@ -39,6 +39,15 @@ def _git(clone, *args, check=True):
     return result
 
 
+def warn_old_git() -> None:
+    """install.sh's warning, for a person who only ever updates."""
+    text = subprocess.run(["git", "--version"], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
+    found = re.search(r"([0-9]+)\.([0-9]+)", text)
+    if found and (int(found[1]), int(found[2])) < (2, 45):
+        print(f"mifal: git {found[1]}.{found[2]} is older than 2.45. Mifal installs, but its review snapshot and "
+              "team-lead Git evidence need Git 2.45 or later.", file=sys.stderr, flush=True)
+
+
 def manual_commands(source: dict) -> list:
     url = source.get("url") or REPO_URL
     return [f"git clone {url} mifal", "cd mifal && ./install.sh"]
@@ -217,6 +226,7 @@ def update(h, data, args, out) -> int:
         for line in manual_commands(source):
             out(f"  {line}")
         return 1
+    warn_old_git()
     installed = source.get("revision")
     # A Codex Home served through config.toml is re-checked on every run, so its hooks can make it pending,
     # hold it, or let a pending Home get the key, even when there is no new release.

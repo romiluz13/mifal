@@ -106,6 +106,19 @@ class Update(Sandbox):
         return self.run_in_terminal("/bin/bash", self.home / ".local/bin/mifal", "update", *args, answer=answer)
 
 
+class OldGit(Update):
+    """git older than 2.45 updates fine; only --no-lazy-fetch needs it."""
+
+    def test_update_warns_as_install_does(self):
+        for version, warned in (("2.44.0", True), ("2.45.0", False)):
+            with self.subTest(version):
+                self.fake("git", f'[ "$*" = "--version" ] && {{ echo "git version {version}"; exit 0; }}\n'
+                                 'exec /usr/bin/git "$@"')
+                result = self.update("--yes")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual("older than 2.45" in result.stderr, warned, result.stderr)
+
+
 class FixtureOrigin(Update):
     def test_a_push_to_the_fixture_origin_starts_no_background_maintenance(self):
         self.git(self.work, "commit", "-q", "--allow-empty", "-m", "c")
