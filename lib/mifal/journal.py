@@ -4,12 +4,18 @@ The Manifest is the journal: it is written with state "installing", listing ever
 backup or write, and replaced by the complete Manifest last. A step runs only when what it would change is
 still as planned. A write or copy is undone only when its effect still matches and any planned displacement
 has a backup. Changed paths and paths whose displacement may not have run are kept and reported.
+
+A rollback can stop at any file operation and be run again. A rules file or config.toml is replaced from its copy in
+one step, so it is never absent meanwhile. Nothing in the journal folder, and no backup, is deleted while it is the only
+copy of something: it is restored or saved first, and if that fails the rollback stops with everything kept.
 """
 from __future__ import annotations
 
 import json
 import os
 import shutil
+import tempfile
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,7 +31,7 @@ class Fs:
 
     def __init__(self, dry_run: bool, out):
         self.dry_run, self.out = dry_run, out
-        self.gone, self.made = set(), set()
+        self.gone, self.made, self.restored = set(), set(), {}
 
     def exists(self, path: Path) -> bool:
         if path in self.made:
@@ -35,7 +41,9 @@ class Fs:
         return os.path.lexists(path)
 
     def state(self, path: Path) -> tuple:
-        return state(path) if self.exists(path) else MISSING
+        if not self.exists(path):
+            return MISSING
+        return self.restored.get(path) or state(path)
 
     def empty(self, path: Path) -> bool:
         children = set(path.iterdir()) if path.is_dir() and not path.is_symlink() else set()
@@ -61,8 +69,30 @@ class Fs:
         self.made.discard(src)
         self._arrive(dst)
 
-    def mkdir(self, path: Path, line):
+    def restore(self, copy: Path, path: Path, line, txn: Path):
+        """Replace path with what copy holds, in one step on path's own filesystem, then drop the copy."""
         self.out(line)
+        was = state(copy)
+        if not self.dry_run:
+            tmp = txn / f"restore-{uuid.uuid4().hex}" if txn.is_dir() else None
+            mf.replace_file(path, copy.read_bytes(), mf.mode_of(copy), tmp)
+        self._arrive(path)
+        self.restored[path] = was
+        self.remove(copy)
+
+    def save(self, src: Path, dst: Path, line):
+        """Move what must outlive the journal folder, even to another filesystem."""
+        for parent in reversed([p for p in dst.parents if not self.exists(p)]):
+            self.mkdir(parent, None)
+        self.out(line)
+        if not self.dry_run:
+            shutil.move(src, dst)
+        self.gone.add(src)
+        self._arrive(dst)
+
+    def mkdir(self, path: Path, line):
+        if line:
+            self.out(line)
         if not self.dry_run:
             path.mkdir()
         self._arrive(path)
@@ -122,14 +152,15 @@ def _guard(op: dict, planned: dict) -> None:
 def _copy(src: Path, dst: Path, private: bool, tmp: Path) -> None:
     """Put a copy of src at dst all at once and over nothing, so a copy that fails part-way is never seen at dst."""
     if os.stat(tmp.parent).st_dev != os.stat(dst.parent).st_dev:
-        tmp = dst.with_name(f".{dst.name}.mifal-tmp")
+        fd, name = tempfile.mkstemp(dir=dst.parent, prefix=f".{dst.name}.", suffix=".mifal-tmp")
+        tmp = Path(name)
+    else:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
-        if private:
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-            with os.fdopen(fd, "wb") as f:
-                f.write(src.read_bytes())
-        else:
-            shutil.copy2(src, tmp)
+        with os.fdopen(fd, "wb") as f:
+            f.write(src.read_bytes())
+        if not private:
+            shutil.copystat(src, tmp)
         try:
             os.link(tmp, dst)
         except FileExistsError:
@@ -234,6 +265,14 @@ def update_note(journal: dict):
 
 
 def rollback(h, journal: dict, fs: Fs) -> None:
+    try:
+        _rollback(h, journal, fs)
+    except OSError as e:
+        raise SystemExit(f"mifal: the rollback stopped: {e}. Nothing it still needs was deleted; its copies are in "
+                         f"{h.show(h.engine / TXN)}. Fix the cause, then run mifal again to finish.")
+
+
+def _rollback(h, journal: dict, fs: Fs) -> None:
     steps, pre = journal["steps"], journal["pre"]
     through = mf.linked_skill_folders(journal)
     planned = _planned(steps, journal["previous"])
@@ -248,36 +287,44 @@ def rollback(h, journal: dict, fs: Fs) -> None:
                     fs.out(f"kept {h.show(path)}: its planned displacement has no backup; it may not have run")
                 continue
         _undo(h, op, planned, fs, through)
-    _save_moved_edits(h, steps, planned, fs)
+    _save_unrestored(h, steps, planned, fs)
+    # The journal folder goes while the Manifest still says "installing", so a run stopped here is taken up again.
+    if not fs.dry_run:
+        _remove_txn(h)
     if journal["previous"] is None:
         fs.remove(h.manifest, f"remove {h.show(h.manifest)}")
     else:
         fs.out(f"restore {h.show(h.manifest)}")
         if not fs.dry_run:
             mf.write_text(h.manifest, journal["previous"])
-    if not fs.dry_run:
-        _remove_txn(h)
     for op in reversed(steps[:pre]):
         _undo(h, op, planned, fs, through)
 
 
-def _save_moved_edits(h, steps: list, planned: dict, fs: Fs) -> None:
-    """An installed file moved aside goes with the journal folder, so one still there that is not as installed (a
-    released version moved it without looking) is saved first."""
+def _save_unrestored(h, steps: list, planned: dict, fs: Fs) -> None:
+    """What the journal folder still holds that is nowhere else is saved before the folder goes: the copy of a rules
+    file or config.toml that was not restored over a later change, and an installed file moved aside that is not as
+    installed (a released version moved it without looking)."""
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     for op in steps:
-        if op["op"] != "move" or op["why"] != "stash":
+        if op["op"] == "move" and op["why"] == "stash":
+            held, path = Path(op["to"]), Path(op["from"])
+            spare = fs.state(held) == planned.get(op["from"]) and (fs.state(held) != ("dir",) or fs.empty(held))
+        elif op["op"] in ("block", "key") and op["copy"]:
+            held, path = Path(op["copy"]), Path(op["path"])
+            spare = fs.state(path) in (planned[op["path"]], fs.state(held))
+        else:
             continue
-        moved = Path(op["to"])
-        if not fs.exists(moved) or (fs.state(moved) == planned.get(op["from"])
-                                    and (fs.state(moved) != ("dir",) or fs.empty(moved))):
-            continue
-        saved = h.under(h.saved / stamp, Path(op["from"]))
-        while fs.exists(saved):
-            saved = saved.with_name(saved.name + ".1")
-        for parent in reversed([p for p in saved.parents if not fs.exists(p)]):
-            fs.mkdir(parent, f"create {h.show(parent)}")
-        fs.move(moved, saved, f"save {h.show(op['from'])} -> {h.show(saved)}")
+        if fs.exists(held) and not spare:
+            save_aside(h, held, path, stamp, fs)
+
+
+def save_aside(h, held: Path, path: Path, stamp: str, fs: Fs) -> None:
+    """Keep held, a copy of path as it was, under the folder of the person's saved files."""
+    saved = h.under(h.saved / stamp, path)
+    while fs.exists(saved):
+        saved = saved.with_name(saved.name + ".1")
+    fs.save(held, saved, f"save {h.show(path)} as it was -> {h.show(saved)}")
 
 
 def _undo(h, op: dict, planned: dict, fs: Fs, through=()) -> None:
@@ -296,17 +343,24 @@ def _undo(h, op: dict, planned: dict, fs: Fs, through=()) -> None:
         if fs.exists(src):
             fs.out(f"kept {h.show(dst)}: {h.show(src)} exists again")
         else:
+            for parent in reversed([p for p in src.parents if not fs.exists(p)]):
+                fs.mkdir(parent, f"create {h.show(parent)}")
             fs.move(dst, src, f"restore {h.show(src)}")
         return
     if kind == "copy":
-        dst = Path(op["to"])
+        src, dst = Path(op["from"]), Path(op["to"])
         if not fs.exists(dst):
             return
         # A save copy with no block step after it is compared with its source, which was never changed.
-        if fs.state(dst) == (planned.get(op["from"]) or fs.state(Path(op["from"]))):
-            fs.remove(dst)
-        else:
+        want = planned.get(op["from"]) or fs.state(src)
+        if fs.state(dst) != want:
             fs.out(f"kept {h.show(dst)}: changed after the interrupted install")
+        elif fs.state(src) == want:
+            fs.remove(dst)
+        elif h.saved in dst.parents:
+            fs.out(f"kept {h.show(dst)}: {h.show(src)} as it was before the install")
+        else:
+            save_aside(h, dst, src, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"), fs)
         return
     path = Path(op["path"])
     if kind in ("block", "key"):
@@ -331,14 +385,21 @@ def _undo(h, op: dict, planned: dict, fs: Fs, through=()) -> None:
 
 def _undo_block(h, op: dict, path: Path, fs: Fs) -> None:
     copy = Path(op["copy"]) if op["copy"] else None
+    before = ("file", op["before"]) if op["before"] else MISSING
     now = fs.state(path)
-    if now == ("file", op["sha256"]):
-        if copy and fs.exists(copy):
-            fs.remove(path)
-            fs.move(copy, path, f"restore {h.show(path)}")
-        elif op["before"] is None:
+    # A file that is gone is restored too: a released rollback stopped part-way leaves it so, and the journal cannot
+    # tell that from the person deleting it.
+    gone = now == MISSING and fs.exists(path.parent)
+    if copy and fs.state(copy) == before and (now == ("file", op["sha256"]) or gone):
+        try:
+            fs.restore(copy, path, f"restore {h.show(path)}" + (" (it was missing)" if gone else ""), h.engine / TXN)
+        except OSError as e:
+            raise SystemExit(f"mifal: could not restore {h.show(path)} ({e}). Your copy is {h.show(copy)}; nothing "
+                             "it holds was deleted. Fix the cause, then run mifal again to finish.")
+    elif now == ("file", op["sha256"]):
+        if op["before"] is None:
             fs.remove(path, f"remove {h.show(path)}")
         else:
             fs.out(f"kept {h.show(path)}: its saved copy is missing")
-    elif now != MISSING and now != ("file", op["before"]):
+    elif now not in (MISSING, before):
         fs.out(f"kept {h.show(path)}: changed after the interrupted install")
