@@ -40,11 +40,12 @@ The local prose adapts selected reviewed guidance, with these sources:
   the changed reference, agent and entry prose. It adopted locale-aware casing
   (harden), recapturing fixed regions and rejecting outdated captures
   (new-work), rejecting wrong-page captures (critique), alternatives on the real
-  page (new-work-world) and a quoted selector. It declined alignment measuring
-  and other engine, hook, plugin, live and comp tooling (agent-browser still
-  covers capture), the headless-question wording and repository-root edit limit
-  (the Guide covers both) and a WebKit focus workaround. No adapted rule was
-  removed or reversed.
+  page (new-work-world) and quoting page and repository text in commands (entry).
+  It declined alignment measuring and other engine, hook, plugin, live and comp
+  tooling (agent-browser still covers capture), including live mode's
+  repository-root edit limit; the headless-question wording (the Guide covers
+  it); reloading the build reference after compaction (Matt owns the process);
+  and a WebKit focus workaround. No adapted rule was removed or reversed.
 - LottieFiles motion-design 1.0.0, copyright LottieFiles, MIT, revision
   `d77a9fc8cb371cab1ba5420df5bfd232cd14c9bb`: main, context-adaptation and
   quality-checklist, adapted at `f9a8a041b85185ee4881b3471d3415e939aac772`.
