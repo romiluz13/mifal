@@ -19,6 +19,9 @@ Installer fixes
 - The 32 KiB limit on a rules file applies to Codex only.
 - A blank `AGENTS.override.md` no longer makes the installer skip Codex.
 - An update installs every file of the release, whatever the clone's git attributes say, and stops if it cannot.
+- A backup that fails part-way, on a full disk for example, leaves nothing behind, so the next install can go ahead.
+- `mifal update` also warns when Git is older than 2.45.
+- Known limit: when two Claude Homes share one skills folder, 0.5.3's own `mifal update` to this release fails and rolls back. Pull the clone, then run its `./install.sh` with the same `--home` flags.
 
 Matt's skills
 - `code-review`, `implement`, `improve-codebase-architecture`, `setup-matt-pocock-skills`, `teach`, `wayfinder` and `wizard` now match mattpocock/skills at `6634aff3`; `wizard` asks again for a saved value it cannot read instead of replacing it with nothing. `agent-browser` is updated to `04a1760c`.
