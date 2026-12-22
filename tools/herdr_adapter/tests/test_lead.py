@@ -2342,6 +2342,13 @@ class LeadTest(unittest.TestCase):
             evidence = lead.git_head(str(fake))
         self.assertIn("Git 2.45 or later", evidence)
 
+    def test_a_git_timeout_is_not_reported_as_a_git_too_old(self):
+        sys.path.insert(0, str(CLI.parent))
+        import lead
+        evidence = lead.git_unavailable(subprocess.TimeoutExpired(["git", "--no-lazy-fetch", "rev-parse"], 5))
+        self.assertIn("timed out", evidence)
+        self.assertNotIn("Git 2.45 or later", evidence)
+
     def test_git_evidence_never_lazily_fetches_through_a_member_remote(self):
         sys.path.insert(0, str(CLI.parent))
         import lead

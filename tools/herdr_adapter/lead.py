@@ -1388,11 +1388,11 @@ def git(project, *args, check=True):
 
 
 def git_unavailable(error):
-    detail = getattr(error, "stderr", None) or str(error)
-    if isinstance(detail, bytes):  # TimeoutExpired keeps raw bytes even with text=True.
-        detail = detail.decode(errors="replace")
-    detail = detail.strip()
-    if "no-lazy-fetch" in detail:
+    stderr = getattr(error, "stderr", None) or ""
+    if isinstance(stderr, bytes):  # TimeoutExpired keeps raw bytes even with text=True.
+        stderr = stderr.decode(errors="replace")
+    detail = stderr.strip() or str(error).strip()
+    if "no-lazy-fetch" in stderr:  # str(error) quotes our own command line, which names the flag.
         detail = "Git 2.45 or later is required: " + detail
     return "unavailable: " + detail[:200]
 
