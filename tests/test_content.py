@@ -812,8 +812,9 @@ class Harmony(unittest.TestCase):
         wanted = (
             ("guide/AGENTS.md", "still need their own authorization, except the tracker writes repository setup "
                                 "recorded"),
-            (entry, "Where a skill says to ask the user, solo you settle it from sources; a worker takes it from its "
-                    "brief or rings HELP"),
+            (entry, "Solo, settle from sources a skill's procedural confirmations outside the interview (`tdd` and "
+                    "`to-spec` seams, the `to-tickets` breakdown); a worker uses its brief or rings HELP. The interview "
+                    "and what the human keeps stay with a human who can answer."),
             (entry, "`diagnosing-bugs` for a hard bug (known cause and stated behaviour: Build, `tdd` on its own;"),
             (entry, "`implement-spec`'s fix step takes the findings you upheld"),
             (entry, "`code-review`'s two fresh sub-agents"),
@@ -831,6 +832,7 @@ class Harmony(unittest.TestCase):
         for rel, words in wanted:
             with self.subTest(file=rel, words=words):
                 self.assertIn(words, flat(rel))
+        self.assertNotIn("Where a skill says to ask the user", flat(entry))
         rows = shipped_text("skills/engineering-workflow/references/workflow-map.md").splitlines()
         for name in ("diagnosing-bugs", "ddd-scope", "ddd-verify", "frontend-design", "agent-browser"):
             with self.subTest(row=name):
