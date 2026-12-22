@@ -165,6 +165,21 @@ class Precedence(Wiring):
         path.write_text(text)
         return path
 
+    def test_a_blank_codex_override_is_passed_over_as_codex_does(self):
+        # openai/codex rust-v0.179.0 codex-rs/codex-home/src/instructions/mod.rs: a file that trims to empty is skipped.
+        for blank in ("", " \n\t\n"):
+            with self.subTest(override=blank):
+                self.setUp()
+                self.harness_fakes("codex")
+                (self.home / ".codex").mkdir()
+                override = self.home / ".codex/AGENTS.override.md"
+                override.write_text(blank)
+                result = self.install()
+                self.assertNotIn("skip codex", result.stdout)
+                self.assertEqual(len(self.blocks(RULES["codex"])), 1)
+                self.assertEqual(override.read_text(), blank)
+                self.assertRegex(self.mifal("doctor", check=False).stdout, r"(?m)^PASS guide codex: ")
+
     def test_opencode_with_only_the_claude_fallback_gets_its_own_file_and_a_note_naming_what_it_stops_reading(self):
         self.harness_fakes("opencode")
         fallback = self.fallback("my claude rules\n")
