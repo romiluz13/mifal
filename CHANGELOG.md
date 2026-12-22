@@ -7,7 +7,7 @@
 Linux
 - The installer accepts Linux and macOS and refuses other systems. Its advice fits the system: the PATH line names your shell's startup file, and Homebrew is mentioned on Linux only when `brew` is on your PATH.
 - A Git older than 2.45 installs with a warning: the review snapshot and the team lead's Git evidence need 2.45 or later.
-- What was tested: this version was checked on one Linux machine, by the test suite and by hand. It has not run on a Mac yet. The test and release workflows now run on Linux as well as macOS, and have not run on this version.
+- What was tested: the test suite and the upgrade from 0.5.3 run on GitHub's macOS and Linux machines, under Python 3.9 and the current Python. By hand, this version was checked on one Linux machine, and not on a Mac.
 
 Your edits
 - A file you change while Mifal is installing or updating is no longer overwritten: the run stops, keeps it and asks you to run again.
@@ -31,6 +31,7 @@ Matt's skills
 
 One job for each skill
 - DDD runs only when you ask for it or the engineering entry selects it.
+- The team lead's record check no longer refuses an honest record when a skill is first needed part-way through a step, or when a lead takes on workers after starting alone. A skill promised for a step must still be read before it.
 - Conflicting instructions between the shipped skills are removed: one rule says which check a ticket, the whole review and the close each need, one list says what stays with you, and an agent that cannot clear its own context no longer claims it did. `herdr-core` no longer tells an agent to prefer it over its own sub-agents, and triaging an outside contributor's code runs it only in a sandbox without credentials.
 - The recruiter records only skills that are installed, and calls a gap the last uncovered one only when it is.
 
