@@ -90,7 +90,7 @@ class Workflows(unittest.TestCase):
                 text = (REPO / ".github/workflows" / workflow).read_text()
                 self.assertRegex(text, r"(?m)^  pull_request:")
                 block = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  \S|\Z)", text).group(1)
-                self.assertIn("os: [macos-latest, ubuntu-latest]", block)
+                self.assertIn("os: [macos-latest, ubuntu-24.04]", block)
                 self.assertIn("runs-on: ${{ matrix.os }}", block)
                 self.assertIn(f"name: ${{{{ matrix.os == 'macos-latest' && '{job}' || '{job} (Linux)' }}}}", block)
                 self.assertIn("tests/run.sh", block)

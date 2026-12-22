@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        os: [macos-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -23,6 +23,7 @@ jobs:
         run: echo "MIFAL_JOB_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       # Linux's system python3 is newer than the oldest Mifal supports, so both ends are set up here.
+      # ubuntu-24.04 is named because setup-python has no Python 3.9 for ubuntu-latest (26.04).
       - uses: actions/setup-python@v5
         id: oldest
         if: runner.os == 'Linux'
@@ -47,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        os: [macos-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -56,6 +57,7 @@ jobs:
         run: echo "MIFAL_JOB_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       # Linux's system python3 is newer than the oldest Mifal supports, so both ends are set up here.
+      # ubuntu-24.04 is named because setup-python has no Python 3.9 for ubuntu-latest (26.04).
       - uses: actions/setup-python@v5
         id: oldest
         if: runner.os == 'Linux'

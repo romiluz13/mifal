@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        os: [macos-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
@@ -26,6 +26,7 @@ jobs:
         with:
           fetch-depth: 0
       # Linux's system python3 is newer than the oldest Mifal supports, so both ends are set up here.
+      # ubuntu-24.04 is named because setup-python has no Python 3.9 for ubuntu-latest (26.04).
       - uses: actions/setup-python@v5
         id: oldest
         if: runner.os == 'Linux'
