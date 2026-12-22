@@ -1,12 +1,13 @@
 """Run an install's steps under a journal, and roll back a failed or interrupted one.
 
 The Manifest is the journal: it is written with state "installing", listing every step, before the first
-backup or write, and replaced by the complete Manifest last. A write is undone only when its effect still
-matches and any planned displacement has a backup. Changed paths and paths whose displacement may not
-have run are kept and reported.
+backup or write, and replaced by the complete Manifest last. A step runs only when what it would change is
+still as planned. A write or copy is undone only when its effect still matches and any planned displacement
+has a backup. Changed paths and paths whose displacement may not have run are kept and reported.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 from datetime import datetime, timezone
@@ -81,10 +82,48 @@ def _fault(point: str) -> None:
     raise RuntimeError(f"injected failure at {point}")
 
 
-def _do(step, tmp: Path) -> None:
+def _planned(steps: list, previous: str | None) -> dict:
+    """The state planned for each path a step changes or reads in place: a rules file or config before its block,
+    and an installed file before it is moved aside. Read from what every released journal records."""
+    planned = {e["path"]: mf.expected(e) for e in json.loads(previous or "{}").get("entries", [])
+               if e["kind"] in ("file", "symlink", "dir")}
+    for op in steps:
+        if op["op"] in ("block", "key"):
+            planned[op["path"]] = ("file", op["before"]) if op["before"] else MISSING
+    return planned
+
+
+def _guard(op: dict, planned: dict) -> None:
+    """Refuse a step when something is in its way that was not there, or not so, when the plan was made."""
+    kind = op["op"]
+    want = []
+    if kind in ("write", "link", "mkdir"):
+        want = [(op["path"], MISSING)]
+    elif kind in ("block", "key"):
+        want = [(op["path"], planned[op["path"]])]
+    elif kind == "check":
+        want = [(op["path"], tuple(op["state"]))]
+    elif kind == "move":
+        want = [(op["to"], MISSING)]
+        if op["why"] == "stash":
+            want.append((op["from"], planned[op["from"]]))
+    elif kind == "copy":
+        want = [(op["to"], MISSING)]
+        if op["from"] in planned:
+            want.append((op["from"], planned[op["from"]]))
+    elif kind == "rmdir":
+        want = [(op["path"], ("dir",))]
+    for path, expected in want:
+        # A folder is moved aside or removed only when empty: anything still in it is not Mifal's.
+        if state(Path(path)) != expected or expected == ("dir",) and any(Path(path).iterdir()):
+            raise RuntimeError(f"{path} changed after Mifal read it; Mifal kept it, so run the command again")
+
+
+def _do(step, tmp: Path, planned: dict) -> None:
     """Apply one step. tmp is this step's name in the journal's own .txn folder, so a temporary file there is
     provably Mifal's, and rollback removes it with the folder."""
     op = step.op
+    _guard(op, planned)
     kind = op["op"]
     if kind == "mkdir":
         Path(op["path"]).mkdir()
@@ -93,9 +132,6 @@ def _do(step, tmp: Path) -> None:
     elif kind == "write":
         path = Path(op["path"])
         mf.replace_file(path, Path(step.src).read_bytes(), mf.mode_of(Path(step.src)), tmp)
-    elif kind == "check":
-        if list(state(Path(op["path"]))) != op["state"]:
-            raise RuntimeError(f"{op['path']} changed after Mifal read it")
     elif kind == "copy" and op.get("private"):
         fd = os.open(op["to"], os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "wb") as f:
@@ -104,8 +140,6 @@ def _do(step, tmp: Path) -> None:
         shutil.copy2(op["from"], op["to"])
     elif kind in ("block", "key"):
         path = Path(op["path"])
-        if kind == "key" and state(path) != (("file", op["before"]) if op["before"] else MISSING):
-            raise RuntimeError(f"{path} changed after Mifal read it")
         if op["copy"]:
             shutil.copy2(path, op["copy"])
         mf.replace_file(path, step.content.encode("utf-8"), mf.mode_of(path), tmp)
@@ -121,8 +155,9 @@ def run(plan, out, last=None, update=None) -> None:
     h = plan.home
     steps, pre = plan.steps, plan.pre
     tmps = [h.engine / TXN / f"{i}.tmp" for i in range(len(steps))]
+    planned = _planned([s.op for s in steps], plan.previous)
     for step, tmp in zip(steps[:pre], tmps):
-        _do(step, tmp)
+        _do(step, tmp, planned)
     journal = dict(plan.data, state="installing", previous=plan.previous, steps=[s.op for s in steps], pre=pre)
     if update:
         journal["update"] = update
@@ -130,7 +165,7 @@ def run(plan, out, last=None, update=None) -> None:
     moved = wrote = False
     try:
         for step, tmp in zip(steps[pre:], tmps[pre:]):
-            _do(step, tmp)
+            _do(step, tmp, planned)
             if step.op["op"] == "move" and not moved:
                 moved = True
                 _fault("after-backup")
@@ -180,6 +215,7 @@ def update_note(journal: dict):
 def rollback(h, journal: dict, fs: Fs) -> None:
     steps, pre = journal["steps"], journal["pre"]
     through = mf.linked_skill_folders(journal)
+    planned = _planned(steps, journal["previous"])
     displaced = [(Path(op["from"]), Path(op["to"])) for op in steps if op["op"] == "move"]
     for op in reversed(steps[pre:]):
         # Matching bytes or link targets do not prove a write ran before its planned displacement.
@@ -190,7 +226,8 @@ def rollback(h, journal: dict, fs: Fs) -> None:
                 if fs.exists(path):
                     fs.out(f"kept {h.show(path)}: its planned displacement has no backup; it may not have run")
                 continue
-        _undo(h, op, fs, through)
+        _undo(h, op, planned, fs, through)
+    _save_moved_edits(h, steps, planned, fs)
     if journal["previous"] is None:
         fs.remove(h.manifest, f"remove {h.show(h.manifest)}")
     else:
@@ -200,10 +237,29 @@ def rollback(h, journal: dict, fs: Fs) -> None:
     if not fs.dry_run:
         _remove_txn(h)
     for op in reversed(steps[:pre]):
-        _undo(h, op, fs, through)
+        _undo(h, op, planned, fs, through)
 
 
-def _undo(h, op: dict, fs: Fs, through=()) -> None:
+def _save_moved_edits(h, steps: list, planned: dict, fs: Fs) -> None:
+    """An installed file moved aside goes with the journal folder, so one still there that is not as installed (a
+    released version moved it without looking) is saved first."""
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    for op in steps:
+        if op["op"] != "move" or op["why"] != "stash":
+            continue
+        moved = Path(op["to"])
+        if not fs.exists(moved) or (fs.state(moved) == planned.get(op["from"])
+                                    and (fs.state(moved) != ("dir",) or fs.empty(moved))):
+            continue
+        saved = h.under(h.saved / stamp, Path(op["from"]))
+        while fs.exists(saved):
+            saved = saved.with_name(saved.name + ".1")
+        for parent in reversed([p for p in saved.parents if not fs.exists(p)]):
+            fs.mkdir(parent, f"create {h.show(parent)}")
+        fs.move(moved, saved, f"save {h.show(op['from'])} -> {h.show(saved)}")
+
+
+def _undo(h, op: dict, planned: dict, fs: Fs, through=()) -> None:
     kind = op["op"]
     if kind == "check":
         return
@@ -223,8 +279,13 @@ def _undo(h, op: dict, fs: Fs, through=()) -> None:
         return
     if kind == "copy":
         dst = Path(op["to"])
-        if fs.exists(dst):
+        if not fs.exists(dst):
+            return
+        # A save copy with no block step after it is compared with its source, which was never changed.
+        if fs.state(dst) == (planned.get(op["from"]) or fs.state(Path(op["from"]))):
             fs.remove(dst)
+        else:
+            fs.out(f"kept {h.show(dst)}: changed after the interrupted install")
         return
     path = Path(op["path"])
     if kind in ("block", "key"):
