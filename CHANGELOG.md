@@ -31,7 +31,7 @@ Matt's skills
 
 One job for each skill
 - DDD runs only when you ask for it or the engineering entry selects it.
-- Conflicting instructions between the shipped skills are removed. `herdr-core` no longer tells an agent to prefer it over its own sub-agents, and triaging an outside contributor's code runs it only in a sandbox without credentials.
+- Conflicting instructions between the shipped skills are removed: one rule says which check a ticket, the whole review and the close each need, one list says what stays with you, and an agent that cannot clear its own context no longer claims it did. `herdr-core` no longer tells an agent to prefer it over its own sub-agents, and triaging an outside contributor's code runs it only in a sandbox without credentials.
 - The recruiter records only skills that are installed, and calls a gap the last uncovered one only when it is.
 
 Removed
