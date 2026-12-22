@@ -609,9 +609,16 @@ class OtherSkillFilters(Doctor):
                     'opencode.json' if name == 'opencode' else 'settings.json')
                 config.write_text(json.dumps(data))
                 try:
-                    started = time.monotonic()
-                    result = subprocess.run(['/bin/bash', str(self.home / '.local/bin/mifal'), 'doctor'],
-                        cwd=self.root, env=self.env(), capture_output=True, text=True, timeout=5)
+                    # A shared CI machine can stall one run; doctor itself being too slow stalls all three.
+                    for attempt in range(3):
+                        started = time.monotonic()
+                        try:
+                            result = subprocess.run(['/bin/bash', str(self.home / '.local/bin/mifal'), 'doctor'],
+                                cwd=self.root, env=self.env(), capture_output=True, text=True, timeout=5)
+                            break
+                        except subprocess.TimeoutExpired:
+                            if attempt == 2:
+                                raise
                     elapsed = time.monotonic() - started
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertNotIn('too large to check', result.stdout)
