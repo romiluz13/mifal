@@ -188,7 +188,7 @@ For Matt, before your first engineering dispatch, load the complete
 [engineering entry](../engineering-workflow/SKILL.md) and
 [Ask Matt](../ask-matt/SKILL.md) yourself, through the native skill tool when
 it exposes them; a worker's read doesn't count as yours. After compaction or
-resume, reload this skill, the entry, the active phase body, `herdr.md` on
+resume, reload this skill, the entry, the phase body, the herdr reference on
 Herdr, and Ask Matt while a routing decision is ahead; add a new
 `Loaded:` line beside the original for each (the first line stays). Then
 reconcile the active record against the record card; a phase label is
@@ -229,8 +229,7 @@ In Matt work, run the gate before every dispatch, review and acceptance:
 `validate_contracts.py workflow <state> --gate entry|review|accept` on the
 active record and `brief <brief> --matt` on each brief. Log each pass first as
 `Check: start <step> | passed | <evidence> at:<UTC>`, a new one as each step
-begins (`Check: start to-spec` included, when you run to-spec yourself after the
-griller closes). `<step>` is as the entry names it; an unknown one (`start entry`) is refused. A dispatch with no
+begins (`Check: start to-spec` included). `<step>` is a name from the workflow map's Required steps, or the route's phase word where the route has no such step; an unknown name (`start entry`) is refused. A dispatch with no
 passing Check above it never ran its gate. Order:
 [record card](../engineering-workflow/references/record-card.md#the-order).
 The brief names the phase procedure and the technology specialists that
@@ -322,7 +321,7 @@ For Matt, run gate `entry`, log its pass as a `Check:` line, and check
 the receipt before acceptance. For a Claude Code worker with its own session log (a sub-agent has none, so
 its `Loaded:` lines are its word), also run
 `validate_contracts.py loads-proof <brief> --log <its session log>`: it holds
-the worker's loads to the harness's own record, not to its word. A read declaration is
+the worker's loads to the harness's own record. A read declaration is
 not proof of application: compare the behavior with the selected procedures
 and ask for a missing check.
 
