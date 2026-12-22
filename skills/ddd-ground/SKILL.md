@@ -21,7 +21,8 @@ Finish a planning request with a saved plan: cited decisions, useful snippets
 labeled by origin and execution status, checks to run, and open questions. Stop
 before implementation when only a plan was requested.
 
-For authorized implementation, continue through DDD's steps 4 and 5. Consult
+For authorized implementation, continue through DDD's steps 4 and 5 inside the
+phase the brief or workflow is in. Consult
 new APIs and research failed assumptions before workarounds; maintain the same
 note and compare actual code against sources. No claims or trace ledgers are required.
 

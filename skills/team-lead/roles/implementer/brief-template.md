@@ -31,7 +31,7 @@ asserted.
 You are a bounded worker: follow this brief's phase; do not restart the parent workflow; recruit no workers beyond the sub-agents your listed procedures call for.
 A read made after the work began cannot establish that a procedure was followed, so load each procedure the
 brief names before its work. After a compaction, load them again. A `Loaded:` line records the sha256 of the body you read (`validate_contracts.py
-read <path>` prints it).
+read <path>` prints it); put each under your return's Evidence.
 Check each finding against the code before applying it, one at a time; settle an unclear one from sources, else ask the lead or the human.
 
 ## Reserved

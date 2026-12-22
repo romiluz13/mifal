@@ -9,7 +9,7 @@ file. The router picks a review depth. It does not review, and it never approves
 
 | Route | What it means |
 |---|---|
-| `bounded-review` | One independent reviewer who is not the builder, with the diff and the requirement. |
+| `bounded-review` | One fresh reviewer (a sub-agent counts) who is not the builder, with the diff and the requirement. |
 | `deep-review` | The above, plus an independent expected outcome and a negative control for a consequential fix ([communication](communication.md#acceptance-evidence)), and the lead opens the decisive artifact. |
 | `escalate` | The above, plus a second independent reviewer, and the human decides whatever policy, access or ownership is at stake (human-reserved stays human-reserved). |
 
@@ -24,7 +24,7 @@ up, never down. A rename is judged on both paths. A change list that is empty is
 
 | Rule | Matches | Route |
 |---|---|---|
-| `self-policy` | this routing reference, the router and its fixtures, `CODEOWNERS`, `communication.md` (review and disagreement), `security-review` | `escalate` |
+| `self-policy` | this routing reference, the router and its fixtures, `CODEOWNERS`, `communication.md` (review and disagreement), any `security-review` skill | `escalate` |
 | `auth-path` | a path with an auth, permission, ACL, RBAC, secret, credential, login, logout, session, JWT, CSRF, CORS, SSO, SAML, OIDC, sudo or privilege component; snake_case, camelCase and kebab-case names are split into words | `escalate` |
 | `auth-content` | an added or a removed line that mentions any `auth-path` word, or role, admin, token, password, grant or owner, in any file; identifiers are split into words, so `require_permission`, `checkAuth` and `verify_signature` match | `escalate` |
 | `policy-doc` | skill, `AGENTS.md`, `CLAUDE.md`, agreement and role or brief Markdown; anything under `skills/`, `.claude/`, `.agents/`, `roles/`, `references/` | `deep-review` |

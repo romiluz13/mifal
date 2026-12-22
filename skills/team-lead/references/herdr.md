@@ -36,8 +36,8 @@ in the sections below still hold; their commands change:
   work with it. `hc ls` shows every live terminal; others' terminals aren't
   yours to onboard or message. Record each name and its `t` address in
   `state.md`: a later lead session reaches the team by those names, and
-  kills and removes each teammate (`hc kill <role>; hc rm <role>`) when its
-  work is accepted.
+  kills and removes each teammate (`hc kill <role>; hc rm <role>`) when its last
+  related work is accepted.
 - **Read before every send.** Only Claude Code reports its status to
   herdr-core (checked with Claude Code 2.1.327, Codex 0.167.1, Droid
   1.12.1, OpenCode 1.19.4 and omp 18.5.0). `hc send` refuses a `blocked`
@@ -317,6 +317,7 @@ Use one shape:
 bash -euo pipefail <<'EOF'
 v=~/.agents/skills/team-lead/scripts/validate_contracts.py
 record='<record root>'; task='<id>'; brief='<brief path>'; name='<teammate>'
+step='<step it opens>'
 python3 "$v" workflow "$record/state.md" --gate entry
 python3 "$v" brief "$brief" --matt
 digest=$(python3 "$v" brief-digest "$brief")
@@ -325,13 +326,14 @@ at='([0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T)?([01][0-9]|2[0-3]):[0-5
 due="^Sent $at; deadline $at plus [1-9][0-9]* min([.;,] |[.;,]?$| )"
 [[ ${line#"- Task $task: "} =~ $due ]] || {
   echo "task $task needs a line that starts: - Task $task: Sent <time>; deadline <time> plus <minutes> min" >&2; exit 1; }
-python3 "$v" stamp "$record/state.md" "start implement | passed | brief --matt exit 0 brief=$digest"
+python3 "$v" stamp "$record/state.md" "start $step | passed | brief --matt exit 0 brief=$digest"
 python3 ~/.agents/mifal/tools/herdr_adapter/guard_send.py "$name" "Task $task: read $brief and start. Ring me when done."
 EOF
 ```
 
-For a review dispatch, the gate is `--gate review` and the stamp is
-`start review`, once the review phase has begun.
+`step` is the Required step the prompt opens. A ticket's review is part of
+Implement and keeps `entry` and `implement`; only the review of the integrated
+work swaps in `--gate review` and `step='review'`.
 
 A failed gate or a missing task line stops the chain before it stamps or
 sends, and a failed stamp stops it before it sends. The task-line check

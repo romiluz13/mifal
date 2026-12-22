@@ -31,7 +31,5 @@ Paths below are relative to the team-lead skill directory
 
 ## Fit signals the lead uses
 
-Your shipped skill expectations: `research` and `wayfinder`. The
-lead assigns by demonstrated fit (`steward.py who`), so after your first
-task file a capability brief from `stewardship/briefs/TEMPLATE.md` naming
-what you demonstrably did.
+Your shipped skill expectations: `research`. The lead assigns by demonstrated
+fit, so after your first task say in your return what you demonstrably did.

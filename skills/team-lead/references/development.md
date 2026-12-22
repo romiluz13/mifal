@@ -1,6 +1,6 @@
 # Developing the team through its work
 
-Read when assigning to a continuing member, coaching, running a retro or an
+Read when assigning to a continuing member, coaching, running a team reflection or an
 incident review, or changing someone's responsibility. Everything here stays
 inside the project boundary defined in [team memory](team-memory.md).
 
@@ -88,14 +88,14 @@ assignment as the bounded trial; retain or narrow the scope if the evidence
 doesn't support expansion. Promotions change assignments and review
 intensity — never tool access or user-reserved powers.
 
-## Retro protocol
+## Team reflection protocol
 
 Trigger: a milestone accepted, a consequential contradiction, repeated
 failure, a member change, or a long stretch with no new evidence. It is
-three questions and at most one edit, not a meeting.
+three questions and at most two edits, not a meeting.
 
-1. **Check follow-through first:** did the last retro's changes actually
-   happen on real tasks? If not, that's the first finding — about the retro
+1. **Check follow-through first:** did the last team reflection's changes actually
+   happen on real tasks? If not, that's the first finding — about the reflection
    process itself.
 2. **Ask the team:** where did my briefs cost you time (missing context,
    wrong scope, unclear done)? What can we stop doing? Are we still solving
@@ -105,13 +105,13 @@ three questions and at most one edit, not a meeting.
    a check on the next relevant task. If a change survived, edit
    `agreement.md` only within explicit authorization for durable process
    changes; otherwise present the proposed diff to the human. The authority
-   boundary changes with the human, never a retro. More than two changes is a wish list. Zero
+   boundary changes with the human, never a team reflection. More than two changes is a wish list. Zero
    changes is legitimate when the current practice is evidence-backed:
    record the retention, its evidence, and a recheck condition, instead of
-   inventing a rule. A retro that must produce a change every time
+   inventing a rule. A reflection that must produce a change every time
    accumulates instruction debt.
 
-Recognize specific contributions while you're here — the retro is the natural
+Recognize specific contributions while you're here — the reflection is the natural
 moment for the record's strongest entries. Feed the brief-critique answers
 into `people/lead.md`: they are your development plan. Carry an untested
 adjustment forward visibly instead of claiming improvement.

@@ -22,7 +22,8 @@ against it; it never forks it into a second hand-maintained registry:
 - `steward.py` — the tool (Python stdlib only)
 - `overlays/skill-overlays.json` — **lead-curated** maturity/owner/notes per
   skill; the only hand-edited inventory input
-- `briefs/` — member **self-reported capability briefs** (see `TEMPLATE.md`)
+- `briefs/` — **capability briefs**: what a member said in its return, installed
+  by the lead (see `TEMPLATE.md`)
 - `tool-ledger.json` — per-member MCPs/connectors with record + verify dates
 - `generated/skill-inventory.json`, `generated/INVENTORY.md` — build output,
   committed so stewardship changes are reviewable history
