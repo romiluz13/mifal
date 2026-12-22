@@ -298,10 +298,11 @@ class PitchTests(RecruitCase):
 
 
 class ReadmeCommandTests(RecruitCase):
-    """Every command block in the two READMEs, run as written from a disposable project."""
+    """Every command block in the two tool folders' docs, run as written from a disposable project."""
 
-    def blocks(self, readme):
-        return re.findall(r"^```sh\n(.*?)^```", (self.skill / readme).read_text(), re.M | re.S)
+    def blocks(self, folder):
+        return [block for doc in sorted((self.skill / folder).glob("*.md"))
+                for block in re.findall(r"^```sh\n(.*?)^```", doc.read_text(), re.M | re.S)]
 
     def shell(self, block, **extra):
         env = dict(os.environ, HOME=str(self.home), PATH="/usr/bin:/bin",
@@ -316,14 +317,14 @@ class ReadmeCommandTests(RecruitCase):
         self.shell("git init -q")
         (self.record / "kai-brief.md").write_text(
             "---\nmember: kai\ncapabilities: zorbing-maps\n---\n")
-        blocks = self.blocks("stewardship/README.md")
+        blocks = self.blocks("stewardship")
         self.assertEqual(len(blocks), 1)
         self.shell(blocks[0])
 
     def test_the_recruitment_commands_run(self):
         (self.record.parent / "MISSION.md").write_text(
             "---\ncapabilities: zorbing-maps, quux-tuning\n---\n")
-        search, settle = self.blocks("recruitment/README.md")
+        search, settle = self.blocks("recruitment")
         self.shell(search)
         approved, declined = sorted((self.record / "stewardship/pitches").glob("*.md"), reverse=True)
         self.approve(approved)
