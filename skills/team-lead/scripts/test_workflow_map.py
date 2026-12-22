@@ -24,7 +24,7 @@ LOCAL_ATTACHMENTS = (
     "receiving-code-review", "ddd", "ddd-scope", "ddd-ground", "ddd-verify",
     "frontend-design", "agent-browser",
 )
-FACTORY_CORE = ("engineering-workflow", "team-lead", "herdr-adapter", "validate-contracts", "software-factory")
+FACTORY_CORE = ("engineering-workflow", "team-lead", "herdr-adapter", "validate-contracts", "herdr", "herdr-core")
 FACTORY_STARTS = ("operational or one-off task", "team coordination")
 
 
@@ -192,8 +192,8 @@ class MapPlacementTests(MapFixture):
         self.refused("'wayfinder'", "body does not name /wayfinder")
 
     def test_a_factory_row_must_not_restate_a_skill_ask_matt_names(self):
-        self.review_new_ask_matt(lambda text: text + "\n- **`/software-factory`**: new upstream placement.\n")
-        self.refused("'software-factory'", "names /software-factory")
+        self.review_new_ask_matt(lambda text: text + "\n- **`/herdr`**: new upstream placement.\n")
+        self.refused("'herdr'", "names /herdr")
 
     def test_an_attachment_must_attach_to_an_ask_matt_row(self):
         row = self.row("receiving-code-review")
