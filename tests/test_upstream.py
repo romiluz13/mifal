@@ -506,6 +506,34 @@ class Workflow(unittest.TestCase):
             "Run the tests", "Open or refresh the pull request and the issue")))
 
 
+class WorkflowCheck(Upstream2):
+    """The read-only job's scripts against a throwaway checkout and upstream."""
+
+    def test_the_clean_changes_are_sealed_in_a_patch_and_the_test_result_recorded(self):
+        self.write(self.mifal / "maint/upstream.py", TOOL.read_text())
+        self.write(self.mifal / "maint/rebuild-inventory.sh", "echo rebuilt > skills/inventory.md\n")
+        self.write(self.mifal / "tests/run.sh", "echo one test failed\nexit 1\n")
+        self.git(self.root, "init", "-q", "-b", "main", self.mifal)
+        self.git(self.mifal, "add", "-A")
+        self.git(self.mifal, "commit", "-q", "-m", "mifal")
+        self.publish("reword foo, grow bar", {
+            "skills/engineering/foo/SKILL.md": SKILL.replace("Step one.", "Step one, as upstream says it."),
+            "skills/engineering/bar/SKILL.md": "---\nname: bar\n---\n::error::$(touch pwned)\n"})
+        env = {**self.env, "RUNNER_TEMP": str(self.root / "tmp")}
+        for step in ("What changed upstream since each recorded commit", "Take every clean change", "Run the tests"):
+            result = subprocess.run(["bash", "-e", "-c", run_block(step)], cwd=self.mifal, env=env,
+                                    capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            self.assertEqual(result.returncode, 0, step + result.stdout + result.stderr)
+        report = self.root / "tmp/report"
+        patch = (report / "change.patch").read_text()
+        self.assertIn("+::error::$(touch pwned)", patch)
+        self.assertIn("skills/inventory.md", patch)
+        self.assertNotIn("skills/foo", patch)
+        self.assertIn("foo: left out", (report / "pull.txt").read_text())
+        self.assertEqual((report / "tests.code").read_text(), "1\n")
+        self.assertFalse((self.mifal / "pwned").exists())
+
+
 class RealProvenance(unittest.TestCase):
     def test_every_vendored_skill_names_a_github_repo_and_a_folder_the_tool_can_fetch(self):
         data = json.loads((REPO / "third_party/provenance.json").read_text())
