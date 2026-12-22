@@ -72,9 +72,19 @@ def version(path: str):
 VERSION_FOLDER = r"/[^/]+/(\d+\.\d+\.\d+)[^/]*/"
 # Herdr 0.9.5 does not recognise mise's registry layout, installs/herdr/<version>/herdr, and replaces it on
 # `herdr update` (checked live on 2026-11-18); Homebrew's Cellar layout it does recognise.
-SAFE_OWNERS = ("install it with Homebrew (`brew install herdr`), whose copies Herdr leaves to Homebrew, or with "
-               "Herdr's own installer, which `herdr update` owns")
 LEAVE_MISE = "`mise unuse -g` its entry, then `mise prune`"
+
+
+def homebrew_is_usual() -> bool:
+    """Whether to speak of Homebrew: it is the usual route on macOS, elsewhere only where it is already there."""
+    return sys.platform == "darwin" or shutil.which("brew") is not None
+
+
+def safe_owners() -> str:
+    own = "Herdr's own installer, which `herdr update` owns"
+    if not homebrew_is_usual():
+        return f"install it with {own} (https://herdr.dev)"
+    return f"install it with Homebrew (`brew install herdr`), whose copies Herdr leaves to Homebrew, or with {own}"
 
 
 def _mise_installs():
@@ -165,7 +175,7 @@ def _one_owner(name: str, c: Copy) -> str:
     if name == "herdr" and c.manager == "Homebrew":
         return "give herdr one owner: `brew reinstall herdr`, then `brew upgrade herdr`, so Homebrew records the copy you run"
     if name == "herdr":
-        return f"give herdr one owner: {SAFE_OWNERS}; then remove this copy ({leave})"
+        return f"give herdr one owner: {safe_owners()}; then remove this copy ({leave})"
     return f"give {name} one owner: remove this copy ({leave}) and install {name} with its own installer"
 
 
@@ -189,7 +199,7 @@ def upgrade_command(path: str) -> str:
     real = os.path.realpath(path)
     manager, _ = _managed(real)
     if manager == "mise":
-        return "mise upgrade herdr" if herdr_sees_manager(path) else f"{SAFE_OWNERS}, then remove herdr from mise ({LEAVE_MISE})"
+        return "mise upgrade herdr" if herdr_sees_manager(path) else f"{safe_owners()}, then remove herdr from mise ({LEAVE_MISE})"
     if manager == "Homebrew" or real.startswith(("/opt/homebrew/", "/usr/local/Homebrew/")):
         return "brew upgrade herdr"
     return "herdr update"
@@ -222,15 +232,17 @@ def ensure(allow_script: bool, dry_run: bool, out, err, previous=None, show=str)
     route = install_route(allow_script)
     script_words = (f"download Herdr's official install script from {SCRIPT_URL}, show its sha256, "
                     f"and run that same file (it installs Herdr's latest release into {show(script_target())})")
+    lacking = "Homebrew is not installed" if homebrew_is_usual() else "it is not installed"
     if dry_run:
         out({"brew": "herdr not found: would run: brew install herdr",
              "script": f"herdr not found: would {script_words}",
              "ask": f"herdr not found: would ask, then {script_words}",
-             "refuse": "herdr not found: a real install stops here; Homebrew is absent, so pass --herdr-script to "
-                       + script_words}[route])
+             "refuse": "herdr not found: a real install stops here; "
+                       + ("Homebrew is absent, so " if homebrew_is_usual() else "")
+                       + "pass --herdr-script to " + script_words}[route])
         return {}
     if route == "refuse":
-        err("mifal: Herdr is required and Homebrew is not installed. To install Herdr with its official script, "
+        err(f"mifal: Herdr is required and {lacking}. To install Herdr with its official script, "
             f"rerun with --herdr-script, which will {script_words}.")
         return None
     if route == "brew":
@@ -260,7 +272,8 @@ def _run_script(ask: bool, out, err, show):
             err(f"mifal: could not download {SCRIPT_URL}; nothing was changed.")
             return None
         digest = _sha256(script)
-        out(f"Herdr is required and Homebrew is not installed. Herdr's official install script was downloaded from "
+        lacking = "Homebrew is not installed" if homebrew_is_usual() else "it is not installed"
+        out(f"Herdr is required and {lacking}. Herdr's official install script was downloaded from "
             f"{SCRIPT_URL}\n  sha256 {digest}\nIt installs Herdr's latest release into {show(target)}.")
         if ask:
             out("Run it now? [y/N] ")

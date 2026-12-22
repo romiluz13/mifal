@@ -1,12 +1,12 @@
 """mifal update: fetch in the recorded clone, preview the incoming revision, then install exactly that tree."""
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
 import subprocess
 import sys
-import tarfile
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -37,6 +37,15 @@ def _git(clone, *args, check=True):
     if check and result.returncode != 0:
         raise Refused(f"git {' '.join(args)} failed in {clone}: {result.stderr.strip()}")
     return result
+
+
+def warn_old_git() -> None:
+    """install.sh's warning, for a person who only ever updates."""
+    text = subprocess.run(["git", "--version"], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
+    found = re.search(r"([0-9]+)\.([0-9]+)", text)
+    if found and (int(found[1]), int(found[2])) < (2, 45):
+        print(f"mifal: git {found[1]}.{found[2]} is older than 2.45. Mifal installs, but its review snapshot and "
+              "team-lead Git evidence need Git 2.45 or later.", file=sys.stderr, flush=True)
 
 
 def manual_commands(source: dict) -> list:
@@ -95,21 +104,38 @@ def candidate(source: dict, branch: bool = False) -> tuple:
 
 
 def export(clone: Path, sha: str, into: Path) -> None:
-    """The tree of exactly sha, written to into."""
-    archive = into / "tree.tar"
-    with open(archive, "wb") as f:
-        subprocess.run(["git", "-C", str(clone), "archive", "--format=tar", sha], stdout=f, check=True,
-                       stdin=subprocess.DEVNULL)
+    """Every file of exactly sha's tree, written to into from the committed objects: git archive applies the clone's
+    attributes, which can leave a file out or rewrite it."""
+    def read(*args, data=b""):
+        command = ["git", "--no-replace-objects", "-C", str(clone), *args]
+        result = subprocess.run(command, input=data, capture_output=True)
+        if result.returncode != 0:
+            raise Refused(f"git {' '.join(args)} failed in {clone}: {os.fsdecode(result.stderr).strip()}")
+        return result.stdout
+
+    files = []
+    for record in read("ls-tree", "-r", "-z", "--full-tree", sha).split(b"\0")[:-1]:
+        meta, name = record.split(b"\t", 1)
+        mode, _, oid = meta.split()
+        files.append((mode, oid, os.fsdecode(name)))
+    objects = io.BytesIO(read("cat-file", "--batch", data=b"".join(oid + b"\n" for _, oid, _ in files)))
     tree = into / "tree"
     tree.mkdir()
     tree = tree.resolve()
-    with tarfile.open(archive) as t:
-        for member in t.getmembers():
-            target = os.path.realpath(tree / member.name)
-            if not target.startswith(str(tree) + os.sep):
-                raise Refused(f"the archive of {sha} has an entry outside its tree: {member.name}")
-        t.extractall(tree, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
-    archive.unlink()
+    for mode, oid, name in files:
+        target = Path(os.path.realpath(tree / name))
+        if not str(target).startswith(str(tree) + os.sep):
+            raise Refused(f"{sha} has an entry outside its tree: {name}")
+        if mode not in (b"100644", b"100755"):
+            raise Refused(f"{sha} holds {name}, which is not a plain file")
+        header = objects.readline().split()
+        size = int(header[2]) if len(header) == 3 else -1
+        content = objects.read(max(size, 0))
+        if len(content) != size or objects.read(1) != b"\n":
+            raise Refused(f"git could not read {name} of {sha} in {clone}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content)
+        target.chmod(0o755 if mode == b"100755" else 0o644)
 
 
 def ignored_collisions(clone, head, sha) -> list:
@@ -200,6 +226,7 @@ def update(h, data, args, out) -> int:
         for line in manual_commands(source):
             out(f"  {line}")
         return 1
+    warn_old_git()
     installed = source.get("revision")
     # A Codex Home served through config.toml is re-checked on every run, so its hooks can make it pending,
     # hold it, or let a pending Home get the key, even when there is no new release.
@@ -227,7 +254,11 @@ def update(h, data, args, out) -> int:
             return 0
     recheck = recheck and sha == installed and not missing
     with tempfile.TemporaryDirectory(prefix="mifal-update-") as temp:
-        export(clone, sha, Path(temp))
+        try:
+            export(clone, sha, Path(temp))
+        except Refused as e:
+            out(f"mifal: {e}. Nothing was changed.")
+            return 1
         tree = Path(temp) / "tree"
         version = (tree / "VERSION").read_text(encoding="utf-8").strip()
         src = dict(source, revision=sha)

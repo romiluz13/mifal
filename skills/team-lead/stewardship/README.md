@@ -22,7 +22,8 @@ against it; it never forks it into a second hand-maintained registry:
 - `steward.py` — the tool (Python stdlib only)
 - `overlays/skill-overlays.json` — **lead-curated** maturity/owner/notes per
   skill; the only hand-edited inventory input
-- `briefs/` — member **self-reported capability briefs** (see `TEMPLATE.md`)
+- `briefs/` — **capability briefs**: what a member said in its return, installed
+  by the lead (see `TEMPLATE.md`)
 - `tool-ledger.json` — per-member MCPs/connectors with record + verify dates
 - `generated/skill-inventory.json`, `generated/INVENTORY.md` — build output,
   committed so stewardship changes are reviewable history
@@ -60,7 +61,8 @@ Run from the `team-lead` skill directory; all paths are absolute internally.
 1. Curate: edit `overlays/skill-overlays.json`; install briefs with
    `brief add`; record tools with `ledger add`.
 2. `steward.py build`, review the diff, commit — stewardship edits are
-   commits, not silent edits.
+   commits, not silent edits. Never `build` on an installed copy: it stops the
+   next update.
 3. `steward.py check` before relying on the inventory: it compares a fresh
    reconcile against the **committed blob at HEAD** (`git show`), so a
    rebuilt-but-never-committed inventory fails the gate.

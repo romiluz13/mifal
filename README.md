@@ -1,22 +1,22 @@
 # Mifal
 
-**One engineering workflow for the coding agents on your Mac, and the paperwork it leaves behind.**
+**One engineering workflow for the coding agents on your machine, and the paperwork it leaves behind.**
 
 A brief that names every claim, a receipt that answers each one, and a validator that refuses a record missing its required sections.
 
-[![tests](https://github.com/romiluz13/mifal/actions/workflows/test.yml/badge.svg)](https://github.com/romiluz13/mifal/actions/workflows/test.yml) ![status: alpha](https://img.shields.io/badge/status-alpha-C2362B) ![platform: macOS](https://img.shields.io/badge/platform-macOS-1C1B19) [![license: MIT](https://img.shields.io/badge/license-MIT-2E7A4C)](LICENSE)
+[![tests](https://github.com/romiluz13/mifal/actions/workflows/test.yml/badge.svg)](https://github.com/romiluz13/mifal/actions/workflows/test.yml) ![status: alpha](https://img.shields.io/badge/status-alpha-C2362B) ![platform: macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-1C1B19) [![license: MIT](https://img.shields.io/badge/license-MIT-2E7A4C)](LICENSE)
 
 **[The Mifal website](https://romiluz13.github.io/mifal/)**: the build replay you can scrub through, the gate, and the install run.
 
-An agent's "done" message is not independent proof that the work passed its checks. Mifal detects five agent families (Claude Code, Codex, Droid, Pi and OpenCode) and installs one Guide into the selected Homes it can wire, one or several per agent; a precedence conflict or a symbolic rules file can make it skip an agent or refuse the install. It also installs the same 39 skills (Matt Pocock's engineering skills run as ordered phases, plus DDD, review and team leading) and a contract validator that refuses a brief, receipt or phase record that lacks its required fields and checks selected identities and hashes; it does not verify that tests ran. For a Claude Code worker, `validate_contracts.py loads-proof` checks the worker's session log for a complete load of each skill its brief selects; that shows the skill was read, not that it was followed, and other agents' logs are not checked. `--dry-run` previews the planned changes; a plain install prints a short summary and writes. Uninstall removes what Mifal wrote that is unchanged and keeps any file you edited.
+An agent's "done" message is not independent proof that the work passed its checks. Mifal detects five agent families (Claude Code, Codex, Droid, Pi and OpenCode) and installs one Guide into the selected Homes it can wire, one or several per agent; a precedence conflict or a symbolic rules file can make it skip an agent or refuse the install. It also installs the same 37 skills in each (Matt Pocock's engineering skills run as ordered phases, plus DDD, review and team leading) and a contract validator for the briefs, receipts and phase records they write.
 
 ## What you get
 
-- 🧭 **One workflow, five agents.** For each selected home that can be wired, the installer adds the same Guide. The Guide instructs the agent to load `engineering-workflow` before an engineering request, name its owner, route, phase and next gate, and say in one `Path:` line which steps will run; Mifal does not force that invocation. The agent sits in the human's seat of Matt Pocock's flow: it starts each skill, answers the planning interview from written sources and reviews the result, and what stays yours (pushing, merging, installs, anything destructive and the rest) is one list in the `engineering-workflow` entry. A multi-session build runs scope → grill → spec → tickets → implement → review → retro in order; research, planning, debugging and review take shorter routes. `mifal doctor` checks the recorded install, the Guide blocks, the configured skill paths and declared skill-setting files; it does not start agents or prove they loaded the Guide or the skills.
+- 🧭 **One workflow, five agents.** For each selected home that can be wired, the installer adds the same Guide. The Guide instructs the agent to load `engineering-workflow` before an engineering request, name its owner, route, phase and next gate, and say in one `Path:` line which steps will run; Mifal does not force that invocation. The agent sits in the human's seat of Matt Pocock's flow: it starts each skill, runs the planning interview with you when you can answer (from written sources when you are away) and reviews the result, and what stays yours (pushing, merging, installs, anything destructive and the rest) is one list in the `engineering-workflow` entry. A multi-session build runs scope → grill → spec → tickets → implement → review → retro in order; research, planning, debugging and review take shorter routes. `mifal doctor` checks the recorded install, the Guide blocks, the configured skill paths and declared skill-setting files; it does not start agents or prove they loaded the Guide or the skills.
 - 📋 **A brief, not a prompt.** The lead writes each task as a file before work starts: why it matters, what done looks like, the claims that must hold with the check behind each one, a stop rule, and the line it is **least sure of**, the assumption most likely wrong and the observation that would settle it. It makes the uncertainty specific enough to investigate.
 - 🧾 **A receipt, not a "done".** The worker answers every claim in the brief with passed, failed or untested, cites the revision it checked and points at what it ran; an omitted claim keeps the receipt invalid, never passed.
 - 🏠 **Several Homes of one agent.** `--home NAME=PATH`, repeatable, names each Home; for a Harness named this way only those Homes are served, and a reinstall keeps every Home already recorded (only `mifal uninstall` drops one). A Codex Home whose rules file is a link is served through one Mifal-marked `developer_instructions` key in its own `config.toml`, every other byte kept; a Home with its own `SessionStart` hook is recorded pending and the hook is never edited. `mifal doctor` prints one line per recorded Home and names an unrecorded Home that reads a shared rules file.
-- 🛡️ **Gates that refuse.** The Guide has the agent run `validate_contracts.py` before every dispatch, review and acceptance. A record that lacks its required fields is refused with a diagnostic, and a passing record still needs its cited work and evidence reviewed:
+- 🛡️ **Gates that refuse.** The Guide has the agent run `validate_contracts.py` before every dispatch, review and acceptance. A record that lacks its required fields, or whose checked identities and hashes don't match, is refused with a diagnostic, and a passing record still needs its cited work and evidence reviewed:
 
   ```text
   $ python3 ~/.agents/skills/team-lead/scripts/validate_contracts.py brief .team/tasks/7.md --matt
@@ -26,7 +26,7 @@ An agent's "done" message is not independent proof that the work passed its chec
     Methodology: matt
     ...
   ```
-  The validator reads records; it does not run your tests or prove an agent loaded a skill. [docs/TRUST.md](docs/TRUST.md) draws that line.
+  The validator reads records; it does not run your tests or prove an agent loaded a skill. For a Claude Code worker, `validate_contracts.py loads-proof` also checks the session log for a complete load of each skill its brief selects; that shows the skill was read, not that it was followed, and other agents' logs are not checked. [docs/TRUST.md](docs/TRUST.md) draws that line.
 
 - ↩️ **Previewed, and undone where unchanged.** `--dry-run` lists the planned changes before anything changes. Your own rules files keep everything you wrote; Mifal adds one Marked block, or the opt-in Codex key described below. `mifal uninstall` removes unchanged managed files, links and blocks, preserves your edits and additions, and restores a moved-aside backup only when its target is free (otherwise it keeps and reports the backup); Herdr stays installed.
 - 👥 **A team when it pays.** One agent is the default. When independent slices, a large read or a fresh check justify a team, the team lead skill has the lead brief agents in [Herdr](https://herdr.dev) panes or as its own sub-agents, check their receipts with the validator, and send their work to a reviewer before accepting it.
@@ -42,7 +42,7 @@ The lead is an agent too, so Mifal trusts it no further than its evidence. The G
 
 ## Quickstart
 
-You need macOS, git and Python 3.9 or later; verify them with `git --version` and `python3 --version` (`xcode-select --install` provides them on the tested Mac). The dry run lists every write and changes nothing. If Herdr is missing, the installer shows `brew install herdr` in the dry run first; without Homebrew it shows Herdr's install script checksum and asks before running it, and without a terminal it stops unless you pass `--herdr-script`.
+You need macOS or Linux, git and Python 3.9 or later; check them with `git --version` and `python3 --version`. On a Mac, `xcode-select --install` provides both; on Linux, use your distribution's package manager. The review snapshot and the team lead's Git evidence need Git 2.45 or later; an older Git installs with a warning. The dry run lists every write and changes nothing. If Herdr is missing and Homebrew is on your PATH, the dry run shows `brew install herdr`. Without Homebrew, the installer downloads Herdr's install script, shows its checksum and asks before running it; without a terminal it stops unless you pass `--herdr-script`.
 
 ```sh
 git clone https://github.com/romiluz13/mifal.git
@@ -51,7 +51,7 @@ cd mifal
 ./install.sh
 ```
 
-The install puts the `mifal` command in `~/.local/bin`; if that folder is not on your PATH, the installer prints the line to add to `~/.zprofile`. Then check the install:
+The install puts the `mifal` command in `~/.local/bin`; if that folder is not on your PATH, the installer prints the line to add to your shell's startup file. Then check the install:
 
 ```sh
 mifal doctor
@@ -85,13 +85,13 @@ Mifal 0.1 was built by a Mifal team: a Claude lead, a Codex reviewer, a Claude r
 
 ## Status
 
-**Alpha**, version 0.5.3. The installer, update, uninstall, doctor and validator are covered by tests, run in CI on macOS under the system Python and the current python3. What a program checks, and what still relies on the agent following the Guide, is spelled out in [docs/TRUST.md](docs/TRUST.md).
+**Alpha**, version 0.6.0. The installer, update, uninstall, doctor and validator are covered by tests. The test suite runs on GitHub's macOS and Linux machines. By hand, this version has been checked on one Linux machine, and not on a Mac. What a program checks, and what still relies on the agent following the Guide, is spelled out in [docs/TRUST.md](docs/TRUST.md).
 
 ## Support
 
-Mifal is agent-agnostic: it detects the five agent families on your Mac — Claude Code, Codex, Droid, Pi and OpenCode — and gives each one it can wire the same Guide and the same 39 skills, one Home or several per agent. `mifal doctor` reports what it wired.
+Mifal is agent-agnostic: it detects the five agent families on your machine — Claude Code, Codex, Droid, Pi and OpenCode — and gives each one it can wire the same Guide and the same skills, one Home or several per agent. `mifal doctor` reports what it wired.
 
-macOS is the supported platform; Linux and Windows are not supported in this release.
+macOS and Linux are supported; the installer refuses other systems.
 
 One live check is recorded: one Mac on 2026-10-25, run on the 0.2.4 code before this release's changes; the session records are kept by the maintainer, not in this repository. Each row of that record is one agent version and one model, checked at four levels: **L1**, a first session that quotes the Guide and names Mifal's skills; **L2**, the method working alone — the agent shows its route and checklist and asked "Full workflow or cut?" before editing, which was the entry gate at the time; **L3**, a team worker that completes a brief from a lead and passes `receipt --matt`, with one ring to the lead; and **L4**, a team lead that delivers one lead, one worker, one small task (a failing test in a small fixture) through Herdr, both records passing the validator. Read it with these limits:
 
@@ -100,7 +100,7 @@ One live check is recorded: one Mac on 2026-10-25, run on the 0.2.4 code before 
 - **No agent passed the entry gate as written.** The check asks for a phase-record file, and an agent working alone keeps its checklist in chat, so `validate_contracts.py workflow --gate entry` has nothing to run on. Pi and OpenCode (two attempts each) edited before asking.
 - **Guide arrival was partial on the 0.2.4 code.** Some recorded sessions did not name `ask-matt`, and on that code Codex (its `codex-work` home) and OpenCode received no Guide at all. This release writes OpenCode's `~/.config/opencode/AGENTS.md`, and the installer serves the Codex home that `CODEX_HOME` names; neither has been rechecked live yet.
 - **Every family completed a brief and passed `receipt --matt`.** One lead, one worker, one small task per family was delivered through Herdr; that is one real small task each, not a measure of reliability.
-- **The lead loop is experimental.** The Herdr adapter and the lead loop under `~/.agents/mifal/tools/` are tested with fake agents; before this release an installed copy could not import the loop's `lead`, `wake`, `preflight` and `resume` modules; they import now, which a test checks, but the loop has not been run end to end on an installed copy.
+- **The lead loop is experimental.** The Herdr adapter and the lead loop under `~/.agents/mifal/tools/` are tested with fake agents; before 0.3.0 an installed copy could not import the loop's `lead`, `wake`, `preflight` and `resume` modules; they import now, which a test checks, but the loop has not been run end to end on an installed copy.
 - **Skill filters are audited passively by `mifal doctor`.** For every recorded Home, doctor checks Claude Code's `skillOverrides`, Codex's `[[skills.config]]`, Droid's `disabledSkills`, Pi's `skills` and root skills-folder `.gitignore`, and OpenCode's `permission.skill`. It names a configured exclusion and its fix, and states the supported source version and what remains unknown. It does not start an agent or prove a skill loads. [TRUST.md](docs/TRUST.md) lists the exact files, schemas and limits. The recorded Pi run hid nine skills, including `engineering-workflow` and `team-lead`, through a `.gitignore`; doctor now audits that file.
 - **There is no sandbox or isolation between agents.** Worktrees are a Guide rule, not enforced; recovery from a stuck worker is one budgeted resume action that the lead runs, not a watchdog.
 - **Several Homes per agent and the linked Codex key are new and not live-checked.** `--home` installs one Guide into every named Home, and a linked Codex Home is served through a marked `developer_instructions` key in its own `config.toml`; both are proven in disposable Homes by the tests, not by a live session. A Home with its own `SessionStart` hook is served only once that hook is gone: Mifal never edits or runs a hook.
@@ -115,4 +115,4 @@ Keep the clone you installed from: `mifal update` and `mifal doctor`'s completen
 
 ## Credits
 
-Mifal ships the work of others under their licences, recorded per component and skill in [`third_party/provenance.json`](third_party/provenance.json), each licence text beside its component (most in [`third_party/licenses/`](third_party/licenses), Impeccable's and LottieFiles' in `skills/frontend-design/references/interface/licenses/`) and summarised in [`NOTICE`](NOTICE): Matt Pocock's skills, DDD, Superpowers, agent-browser, Anthropic's frontend-design, Herdr's and herdr-core's skills, Impeccable and LottieFiles motion-design. Mifal itself is MIT ([`LICENSE`](LICENSE)).
+Mifal ships the work of others under their licences, recorded per component and skill in [`third_party/provenance.json`](third_party/provenance.json), each licence text beside its component (most in [`third_party/licenses/`](third_party/licenses), Impeccable's and LottieFiles' in `skills/frontend-design/references/interface/licenses/`) and summarised in [`NOTICE`](NOTICE): Matt Pocock's skills, DDD, agent-browser, Anthropic's frontend-design, Herdr's and herdr-core's skills, Impeccable and LottieFiles motion-design. Mifal itself is MIT ([`LICENSE`](LICENSE)).

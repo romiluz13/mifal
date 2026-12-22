@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.6.0
+
+**Mifal installs on Linux as well as macOS, an edit you make while it works is no longer lost, and Matt's skills match his current workflow.**
+
+Linux
+- The installer accepts Linux and macOS and refuses other systems. Its advice fits the system: the PATH line names your shell's startup file, and Homebrew is mentioned on Linux only when `brew` is on your PATH.
+- A Git older than 2.45 installs with a warning: the review snapshot and the team lead's Git evidence need 2.45 or later.
+- What was tested: the test suite and the upgrade from 0.5.3 run on GitHub's macOS and Linux machines, under Python 3.9 and the current Python. By hand, this version was checked on one Linux machine, and not on a Mac.
+
+Your edits
+- A file you change while Mifal is installing or updating is no longer overwritten: the run stops, keeps it and asks you to run again.
+- Recovering an interrupted install keeps a saved copy or backup you edited, and saves an edited file an older version had moved aside to `~/.agents/mifal-saved`.
+- A release that turns a folder into a file no longer deletes your own files in that folder: the run stops.
+- If an install, update or uninstall fails or is stopped part-way, your rules files and `config.toml` are restored in one step, also from another disk, and no backup is deleted until what it holds is back or saved. In 0.5.3 and earlier, a rollback that failed or was stopped at the wrong moment could delete them.
+- The update to 0.6.0 from 0.5.x is run by the 0.5.x code you have installed, so these protections, and the installer fixes below, start with the next run.
+
+Installer fixes
+- The 32 KiB limit on a rules file applies to Codex only.
+- A blank `AGENTS.override.md` no longer makes the installer skip Codex.
+- An update installs every file of the release, whatever the clone's git attributes say, and stops if it cannot.
+- A backup that fails part-way, on a full disk for example, leaves nothing behind, so the next install can go ahead.
+- `mifal update` also warns when Git is older than 2.45.
+- Known limit: when two Claude Homes share one skills folder, 0.5.3's own `mifal update` to this release fails and rolls back. Pull the clone, then run its `./install.sh` with the same `--home` flags.
+
+Matt's skills
+- `code-review`, `implement`, `improve-codebase-architecture`, `setup-matt-pocock-skills`, `teach`, `wayfinder` and `wizard` now match mattpocock/skills at `6634aff3`; `wizard` asks again for a saved value it cannot read instead of replacing it with nothing. `agent-browser` is updated to `04a1760c`.
+- 37 skills ship, 27 of them Matt's. No in-progress skill ships.
+- The `engineering-workflow` entry names Ask Matt's three on-ramps and its rules on context and on reading before stating, and offers a repository without checks its own check command.
+
+One job for each skill
+- DDD runs only when you ask for it or the engineering entry selects it.
+- The team lead's record check no longer refuses an honest record when a skill is first needed part-way through a step, or when a lead takes on workers after starting alone. A skill promised for a step must still be read before it.
+- Conflicting instructions between the shipped skills are removed: one rule says which check a ticket, the whole review and the close each need, one list says what stays with you, and an agent that cannot clear its own context no longer claims it did. `herdr-core` no longer tells an agent to prefer it over its own sub-agents, and triaging an outside contributor's code runs it only in a sandbox without credentials.
+- The recruiter records only skills that are installed, and calls a gap the last uncovered one only when it is.
+
+Removed
+- `setup-pre-commit` (Matt removed it) and `receiving-code-review` (its rules are now in the team lead's review text, and nothing from Superpowers ships).
+- On update, an unedited copy is deleted. A copy you edited is kept, but Mifal removes its own link to it in `~/.claude/skills`, so Claude Code no longer sees it. `mifal doctor` prints the command that restores the link, one skill at a time.
+
+Maintenance
+- The weekly upstream job pulls what it can, tests it and opens one pull request; it never merges or tags. It has not run on GitHub yet.
+- `maint/upstream.py status` also lists new, renamed and removed upstream skills, and keeps decided skips quiet; `pull --all --clean` takes every skill that merges cleanly.
+
+**After updating, reload changed skills.**
+
 ## 0.5.3
 
 **Matt's skills catch up with upstream again, and a test whose Git command fails now says why.**

@@ -114,10 +114,11 @@ return: <record root>/tasks/<n>.md
 
 ## Outcome
 - Grill the lead on `<plan path>` with Matt's grilling procedure, in rounds, at most <cap> (normally 2-3).
-- Write round <k> to `<record root>/tasks/<n>/round-<k>.md`: numbered questions, each with your recommended answer, worded so "yes" accepts it. Then ring `HELP <n> grilling round <k>: <record root>/tasks/<n>/round-<k>.md`.
+- Write round <k> to `<record root>/tasks/<n>/round-<k>.md`: numbered questions, each with your recommended answer, worded so "yes" accepts it. Then ring `HELP <n> grilling round <k>: <record root>/tasks/<n>/round-<k>.md` (a sub-agent ends its turn with that line, and the lead continues it).
 - The lead answers in `<record root>/tasks/<n>/answers-<k>.md` and rings you back. Recompute the frontier from the answers and continue until it is empty.
 - The files are authoritative and a ring only points at one. Never ring ROUND: it is not a doorbell type. Never type into, submit or clear another member's composer.
 - Facts are your job: read the real files. Ask the lead only for decisions.
+- Write no `GLOSSARY.md` or ADR: list each settled term and ADR-worthy decision in your Result; the lead writes them.
 - On an empty frontier, run `validate_contracts.py design-digest <plan path>` and write your Return. Its Result carries three lines of their own: `Plan path: <plan path>`, `Design digest: sha256:<digest>` and `Frontier: empty`. Check the Return with `validate_contracts.py receipt <record root>/tasks/<n>.md --matt` until it exits 0, then ring `DONE <n> <record root>/tasks/<n>.md`.
 - Plan-readiness is not the human's acceptance: scope and reserved choices stay with the human.
 
@@ -129,7 +130,7 @@ return: <record root>/tasks/<n>.md
 - binding: the Return names the plan and its design digest, says Frontier: empty once, and `receipt --matt` on it exits 0
 
 ## How you work
-You are a bounded worker: follow this brief's phase; do not restart the parent workflow or recruit more workers. A read made after the work began cannot establish that a procedure was followed, so load each procedure the brief names before its work. After a compaction, load them again. A `Loaded:` line records the sha256 of the body you read (`validate_contracts.py read <path>` prints it).
+You are a bounded worker: follow this brief's phase; do not restart the parent workflow; recruit no workers beyond the sub-agents your listed procedures call for. A read made after the work began cannot establish that a procedure was followed, so load each procedure the brief names before its work. After a compaction, load them again. A `Loaded:` line records the sha256 of the body you read (`validate_contracts.py read <path>` prints it).
 
 ## Reserved
 <the agreement's Reserved text, unchanged>
@@ -150,7 +151,7 @@ Procedure: <pool>/grilling/SKILL.md
 Procedure: <pool>/domain-modeling/SKILL.md
 
 ## Stop rule
-Stop after <cap> rounds, or when a round raises nothing new, and write up what is open.
+Stop after <cap> rounds, or when a round raises nothing new, and write up what is open; the lead then briefs a new griller on it.
 
 ## Return
 Write the Return in this file (`Closes: <n>`), then ring `DONE <n> <record root>/tasks/<n>.md`.
@@ -229,7 +230,7 @@ channel.
 
 A review can target uncommitted or non-Git work. Identify the snapshot with
 an accessible copy or patch and its base, plus a digest when versions could
-be confused. Committing only to get a review is optional.
+be confused. A review never needs a commit made for it.
 
 **Research returns** add: the answer, primary sources with version and scope,
 contradicting evidence, and what's still unknown. The lead synthesizes and
@@ -257,13 +258,16 @@ or rebutting it with stated grounds; user requirements and accepted project
 decisions outrank a reviewer's preference. At the cap with findings open,
 stop and report.
 
-A rebuttal stands on a reproducible check, a cited source contract, or an
-authoritative decision record that the reviewer can open
-([receiving-code-review](../../receiving-code-review/SKILL.md)); prose
-disagreement does not. A genuine judgment that none of these settles goes
-to the lead, not to whoever argues harder.
+Check each finding against the code before applying it, one at a time. A
+rebuttal stands on a reproducible check, a cited source contract, or an
+authoritative decision record that the reviewer can open; prose disagreement
+does not. Open every citation: a line that does not say what the rebuttal
+claims is no ground. A genuine judgment that none of these settles goes to the
+lead, not to whoever argues harder. An implementer's stated rationale never
+lowers a finding's severity.
+<!-- scar: 2026-10-16 — a command-only dispute rule could not carry a recorded decision or a source contract against a reviewer's preference -->
 
-Every re-review after a fix is a new reviewer session, even when the first
+Every code re-review after a fix is a new reviewer session, even when the first
 reviewer is still available, so the second judgment is not anchored on the
 first read. Give it the brief, the review snapshot, the earlier findings, the
 builder's responses and the open objections. A new session resets neither the
@@ -376,7 +380,8 @@ brief it. An unavailable owner is replaced by a re-brief from the record.
 
 ## Handoffs
 
-A handoff file has four headings, in this order: **Situation** (what is
+A member leaving its task writes a handoff file with four headings, in this order
+(`/handoff` follows its own skill): **Situation** (what is
 happening now and what is blocked), **Background** (what led here; what is on
 disk and what is session-only), **Assessment** (what you believe is true and
 how sure you are; "not sure" is a valid entry), **Recommendation** (the

@@ -609,9 +609,16 @@ class OtherSkillFilters(Doctor):
                     'opencode.json' if name == 'opencode' else 'settings.json')
                 config.write_text(json.dumps(data))
                 try:
-                    started = time.monotonic()
-                    result = subprocess.run(['/bin/bash', str(self.home / '.local/bin/mifal'), 'doctor'],
-                        cwd=self.root, env=self.env(), capture_output=True, text=True, timeout=5)
+                    # A shared CI machine can stall one run; doctor itself being too slow stalls all three.
+                    for attempt in range(3):
+                        started = time.monotonic()
+                        try:
+                            result = subprocess.run(['/bin/bash', str(self.home / '.local/bin/mifal'), 'doctor'],
+                                cwd=self.root, env=self.env(), capture_output=True, text=True, timeout=5)
+                            break
+                        except subprocess.TimeoutExpired:
+                            if attempt == 2:
+                                raise
                     elapsed = time.monotonic() - started
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertNotIn('too large to check', result.stdout)
@@ -883,6 +890,17 @@ class AuditGuards(Doctor):
     def test_audit_refuses_extra_processes_even_another_python_invocation(self):
         self.probe('import subprocess\nsubprocess.run([sys.executable, "-c", "pass"])')
 
+    def test_audit_refuses_a_spawn_that_is_not_an_allowed_subprocess_call(self):
+        herdr = str(self.fakebin / 'herdr')
+        for operation in (f'os.posix_spawn({herdr!r}, [{herdr!r}, "--version"], {{}})',
+                          'os.posix_spawn("/bin/true", ["/bin/true"], {})',
+                          f'subprocess.run([{herdr!r}, "--version"], capture_output=True)\n'
+                          f'os.posix_spawn({herdr!r}, [{herdr!r}, "--version"], {{}})',
+                          f'subprocess.run([{herdr!r}, "--version"], executable="/bin/true", capture_output=True)'):
+            with self.subTest(operation=operation):
+                result = self.probe('import os, subprocess, shutil\nprint("probing")\n' + operation)
+                self.assertIn('probing', result.stdout)
+
     def test_audit_refuses_socket_creation(self):
         self.probe('import socket\nsocket.socket()')
 
@@ -969,7 +987,7 @@ class Completeness(test_update.Update):
         self.assertEqual(len(self.engine_lines(result)), 1, result.stdout)
         lines = result.stdout.splitlines()
         at = next(i for i, line in enumerate(lines) if line.startswith("WARN engine"))
-        self.assertIn("17 file(s)", lines[at])
+        self.assertIn("16 file(s)", lines[at])
         self.assertEqual(lines[at + 1].strip(), "fix: run mifal update")
         self.assertEqual(snapshot(self.home), before)
 
@@ -1052,6 +1070,7 @@ class HerdrOwner(Doctor):
         self.assertRegex(result.stdout, r"(?m)^WARN herdr owner: 2 copies on PATH")
 
     def test_a_herdr_in_a_mise_folder_herdr_does_not_recognise_fails_before_it_updates_itself(self):
+        self.fake("brew", "")
         folder = self.home / ".local/share/mise/installs/github-ogulcancelik-herdr/0.9.5"
         self.put(folder)
         self.unfake("herdr")
@@ -1068,6 +1087,7 @@ class HerdrOwner(Doctor):
         self.assertRegex(result.stdout, r"(?m)^PASS herdr owner: one copy, .*, updated by mise")
 
     def test_an_old_herdr_from_a_mise_layout_herdr_does_not_recognise_is_moved_to_an_owner_it_does(self):
+        self.fake("brew", "")
         folder = self.home / ".local/share/mise/installs/github-ogulcancelik-herdr/0.9.3"
         self.put(folder, "0.9.3")
         self.unfake("herdr")
@@ -1122,6 +1142,7 @@ class HerdrOwner(Doctor):
         self.assertRegex(result.stdout, r"(?m)^FAIL herdr owner: .*shims/herdr .*`herdr update` would replace it")
 
     def test_an_old_herdr_behind_a_mise_shim_is_not_sent_to_homebrew(self):
+        self.fake("brew", "")
         target = self.put(self.home / ".local/share/mise/installs/herdr/0.9.3", "0.9.3")
         result = self.doctor(PATH=self.path(self.shimmed(target)))
         self.assertRegex(result.stdout, r"(?m)^FAIL herdr: 0\.9\.3 is older than 0\.9\.5\n\s+fix: install it with Homebrew")

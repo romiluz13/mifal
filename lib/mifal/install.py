@@ -176,6 +176,17 @@ def source_info(source: Path) -> dict:
     return {"path": str(source), "revision": _git_out(source, "rev-parse", "HEAD"), "upstream": upstream, "url": url}
 
 
+def _only_leftovers(path: Path) -> bool:
+    """Whether path holds nothing of anyone's: what a run stopped part-way leaves there, which is empty folders and
+    the temporary file of a Manifest it was saving."""
+    def stray(root, name):
+        return (Path(root) == path and name.startswith(".install-manifest.json.") and name.endswith(".mifal-tmp")
+                and not os.path.islink(os.path.join(root, name)))
+    return path.is_dir() and not path.is_symlink() and all(
+        all(stray(root, f) for f in files) and not any(os.path.islink(os.path.join(root, d)) for d in dirs)
+        for root, dirs, files in os.walk(path))
+
+
 def _depth(path: Path):
     return (len(path.parts), str(path))
 
@@ -226,7 +237,7 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     with that delivery keeps it."""
     loaded = mf.load(h)
     old, previous = loaded if loaded else (None, None)
-    if old is None and os.path.lexists(h.engine):
+    if old is None and os.path.lexists(h.engine) and not _only_leftovers(h.engine):
         raise SystemExit(f"mifal: {h.show(h.engine)} exists but holds no Manifest. Move it aside and run the installer again.")
     if old and old.get("state") != "complete":
         raise SystemExit("mifal: an interrupted install must be rolled back first; run the installer again.")
@@ -308,7 +319,7 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
                         and os.path.realpath(other / "skills") == os.path.realpath(folder)):
                     plan.notes.append(f"note also seen by {show(other)}: it shares {show(target)}")
 
-    moves, gone, held = [], [], []
+    moves, gone, held, stashed = [], [], [], set()
 
     def move(path, dest, line, why):
         moves.append(Step({"op": "move", "from": str(path), "to": str(dest), "why": why}, line))
@@ -317,7 +328,12 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     def vanishes(path):
         return any(_inside(path, g) for g in gone)
 
+    def physical(path):
+        """One spelling for a leaf that several Homes reach through a linked folder."""
+        return str(Path(os.path.realpath(path.parent)) / path.name)
+
     def stash(path, line=None):
+        stashed.add(physical(path))
         move(path, h.engine / TXN / str(next(stash_names)), line, "stash")
 
     def conflict(path, reason):
@@ -341,19 +357,32 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
             return "create"
         entry = owned.get(path)
         if entry and now == expected(entry):
+            if now == ("dir",):
+                empty_out(path)
             stash(path)
         else:
             conflict(path, "changed since Mifal wrote it" if entry else "exists and was not installed by Mifal")
         return "update"
 
+    def empty_out(folder):
+        """A file takes this folder's place, so what is in it moves aside first: only an empty folder moves."""
+        for child in sorted(folder.iterdir()):
+            entry = owned.get(child)
+            if entry and state(child) == expected(entry):
+                if entry["kind"] == "dir":
+                    empty_out(child)
+                stash(child, f"remove {show(child)}")
+            else:
+                conflict(child, "is not Mifal's unedited file, and this release puts a file where its folder is")
+
     # Homes can share one physical skills folder, so several spellings can reach one leaf: every leaf is
     # claimed once, while each Home's spelling is still recorded, so coverage and uninstall ownership stay per Home.
     seen = set()
     for unit in units:
-        physical = str(Path(os.path.realpath(unit.parent)) / unit.name)
-        if physical in seen:
+        leaf = physical(unit)
+        if leaf in seen:
             continue
-        seen.add(physical)
+        seen.add(leaf)
         # An equivalent relative skill link still needs claim's explicit conflict before adoption.
         if (unit in skill_links and unit.is_symlink() and not os.path.isabs(os.readlink(unit))
                 and os.path.realpath(unit) == os.path.realpath(skill_links[unit])):
@@ -378,16 +407,18 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
         entries.append({"kind": "file", "path": str(target), "sha256": digest})
     seen = set()
     for path, target in [(h.link, link_target)] + sorted(skill_links.items()):
-        physical = str(Path(os.path.realpath(path.parent)) / path.name)
-        if physical in seen:
+        leaf = physical(path)
+        if leaf in seen:
             entries.append({"kind": "symlink", "path": str(path), "target": target})
             continue
         if claim(path, ("link", target)):
-            seen.add(physical)
+            seen.add(leaf)
             links.append(Step({"op": "link", "path": str(path), "target": target}, f"link {show(path)} -> {target}"))
         entries.append({"kind": "symlink", "path": str(path), "target": target})
 
     blocks, records, unwritable_roots = [], {}, set()
+    # Agents can share one rules file: it gets one block step and one entry, while each Home keeps its own record.
+    block_entries, planned_rules = {}, set()
     for w in wirings:
         record = {"root": str(w.root), "rules": str(w.rules), "status": "skipped" if w.skip else "wired"}
         records.setdefault(w.name, []).append(record)
@@ -400,7 +431,10 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
         if w.skip:
             plan.notes.append(w.skip)
             if rec or config in old_keys:
-                entries.append(rec or old_keys[config])
+                if rec:
+                    block_entries.setdefault(w.rules, rec)
+                else:
+                    entries.append(old_keys[config])
                 record["status"] = "wired"
             continue
         if via_key:
@@ -470,13 +504,17 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
             else:
                 plan.conflicts.append(w.warn)
                 plan.fallbacks.append((w.warn, w.name, harness.reads_now(w.name, h.home, env, w.root), w.rules))
+        # harness.NAMES puts Codex first among the agents that read AGENTS.md, so its size cap is still checked.
+        if w.rules in planned_rules:
+            continue
+        planned_rules.add(w.rules)
         text = mf.read_rules(w.rules) if os.path.lexists(w.rules) else None
         found = harness.BLOCK.findall(text or "")
         sep, created, copy = (rec["sep"], rec["created"], None) if rec else (None, text is None, None)
         if rec and text is not None and (len(found) != 1 or harness.digest(found[0]) != rec["sha256"]):
             if not overwrite_edits or len(found) > 1:
                 plan.conflicts.append(f"{show(w.rules)}: its Mifal block changed since install")
-                entries.append(rec)
+                block_entries[w.rules] = rec
                 continue
             dest = h.under(h.saved / stamp, w.rules)
             moves.append(Step({"op": "copy", "from": str(w.rules), "to": str(dest), "why": "save"},
@@ -486,7 +524,7 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
             plan.conflicts.append(f"{show(w.rules)}: holds a Mifal block this install did not write")
             continue
         if found and found[0] == new_block and rec:
-            entries.append(rec)
+            block_entries[w.rules] = rec
             continue
         if found and (rec or overwrite_edits):
             new_text, verb = text.replace(found[0], new_block, 1), "update"
@@ -496,19 +534,20 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
             created = True if text is None else created
             new_text, verb = (text or "") + sep + new_block, "block"
         size = len(new_text.encode("utf-8"))
-        if size > harness.CODEX_CAP:
+        if w.name == "codex" and size > harness.CODEX_CAP:
             plan.stops.append(f"{show(w.rules)} would be {size} bytes with Mifal's block, past the 32 KiB "
                               f"({harness.CODEX_CAP} bytes) that Codex reads. Shorten it, then run again.")
             continue
-        if size >= 0.9 * harness.CODEX_CAP:
+        if w.name == "codex" and size >= 0.9 * harness.CODEX_CAP:
             plan.notes.append(f"warn {w.name}: {show(w.rules)} would be {size} bytes, near Codex's 32 KiB default cap")
         if text is not None:
             copy = str(h.engine / TXN / str(next(stash_names)))
         blocks.append(Step({"op": "block", "path": str(w.rules), "sha256": harness.digest(new_text),
                             "before": harness.digest(text) if text is not None else None, "copy": copy},
                            f"{verb} {show(w.rules)}", content=new_text))
-        entries.append({"kind": "block", "path": str(w.rules), "sha256": harness.digest(new_block),
-                        "sep": sep, "created": created})
+        block_entries[w.rules] = {"kind": "block", "path": str(w.rules), "sha256": harness.digest(new_block),
+                                  "sep": sep, "created": created}
+    entries += block_entries.values()
 
     recorded, transient = set(), set()
 
@@ -537,12 +576,14 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
             need(dest.parent, h.engine, recorded)
         elif step.op["why"] == "save":
             need(dest.parent, h.saved, transient)
-    if writes or blocks:
+    if writes or blocks or any(s.op["op"] == "copy" for s in moves):
         need(h.engine / TXN, h.engine / TXN, transient)
 
     removed, rmdirs = set(), []
     for path, entry in sorted(owned.items(), key=lambda kv: _depth(kv[0]), reverse=True):
         if path in files or path == h.link or path in skill_links or path in recorded:
+            continue
+        if vanishes(path) or physical(path) in stashed:
             continue
         now = state(path)
         if now == MISSING:

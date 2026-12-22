@@ -31,6 +31,5 @@ Paths below are relative to the team-lead skill directory
 
 ## Self-report
 
-After your first task, file a capability brief with the lead using
-`stewardship/briefs/TEMPLATE.md` — it is how the lead assigns you work you
-are demonstrably good at (`steward.py who`).
+After your first task, say in your return what you demonstrably did; the lead
+assigns work by it.

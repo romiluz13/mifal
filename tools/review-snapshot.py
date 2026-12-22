@@ -23,7 +23,10 @@ def git(repo, *args, data=None):
     result = subprocess.run(["git", "-C", str(repo), *SAFE, *args], capture_output=True, env=env,
                             input=data if data is not None else b"")
     if result.returncode:
-        raise ValueError(result.stderr.decode(errors="replace").strip())
+        error = result.stderr.decode(errors="replace").strip()
+        if "no-lazy-fetch" in error:
+            error = "Git 2.45 or later is required: " + error
+        raise ValueError(error)
     return result.stdout
 
 

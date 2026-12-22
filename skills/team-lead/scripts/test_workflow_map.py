@@ -21,10 +21,10 @@ ASK_MATT_ROWS = (
     "to-questionnaire", "wizard", "wait-what", "teach", "writing-for-agents", "setup-matt-pocock-skills",
 )
 LOCAL_ATTACHMENTS = (
-    "receiving-code-review", "ddd", "ddd-scope", "ddd-ground", "ddd-verify",
+    "ddd", "ddd-scope", "ddd-ground", "ddd-verify",
     "frontend-design", "agent-browser",
 )
-FACTORY_CORE = ("engineering-workflow", "team-lead", "herdr-adapter", "validate-contracts", "setup-pre-commit")
+FACTORY_CORE = ("engineering-workflow", "team-lead", "herdr-adapter", "validate-contracts", "herdr", "herdr-core")
 FACTORY_STARTS = ("operational or one-off task", "team coordination")
 
 
@@ -158,7 +158,7 @@ class MapAvailabilityTests(MapFixture):
 
 class MapCoverageTests(MapFixture):
     def test_a_missing_row_names_the_shipped_skill(self):
-        for name in ("wayfinder", "receiving-code-review", "ddd-verify", "agent-browser",
+        for name in ("wayfinder", "ddd", "ddd-verify", "agent-browser",
                      "herdr-adapter", "operational or one-off task"):
             with self.subTest(name):
                 self.setUp()
@@ -192,13 +192,13 @@ class MapPlacementTests(MapFixture):
         self.refused("'wayfinder'", "body does not name /wayfinder")
 
     def test_a_factory_row_must_not_restate_a_skill_ask_matt_names(self):
-        self.review_new_ask_matt(lambda text: text + "\n- **`/setup-pre-commit`**: new upstream placement.\n")
-        self.refused("'setup-pre-commit'", "names /setup-pre-commit")
+        self.review_new_ask_matt(lambda text: text + "\n- **`/herdr`**: new upstream placement.\n")
+        self.refused("'herdr'", "names /herdr")
 
     def test_an_attachment_must_attach_to_an_ask_matt_row(self):
-        row = self.row("receiving-code-review")
-        self.edit_map(row, row.replace("attaches: code-review", "attaches: no-such-row"))
-        self.refused("'receiving-code-review'", "'no-such-row'", "not an Ask Matt row")
+        row = self.row("frontend-design")
+        self.edit_map(row, row.replace("attaches: grill-with-docs, code-review", "attaches: no-such-row"))
+        self.refused("'frontend-design'", "'no-such-row'", "not an Ask Matt row")
 
     def test_an_anchor_that_infers_a_branch_is_refused(self):
         for name, old, new in (

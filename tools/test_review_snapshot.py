@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 
 SCRIPT = Path(__file__).with_name("review-snapshot.py")
 SPEC = importlib.util.spec_from_file_location("review_snapshot", SCRIPT)
@@ -29,6 +30,15 @@ class SnapshotTests(unittest.TestCase):
 
     def read_snapshot(self, paths=()):
         return MODULE.snapshot(self.repo, "main", paths)
+
+    def test_a_git_too_old_for_the_snapshot_is_told_the_minimum(self):
+        with tempfile.TemporaryDirectory() as old:
+            fake = Path(old) / "git"
+            fake.write_text('#!/bin/sh\necho "unknown option: --no-lazy-fetch" >&2\nexit 129\n')
+            fake.chmod(0o755)
+            with unittest.mock.patch.dict(os.environ, PATH=old):
+                with self.assertRaisesRegex(ValueError, "Git 2.45 or later"):
+                    self.read_snapshot()
 
     def test_empty_scope_is_honest(self):
         self.assertFalse(self.read_snapshot()["reviewable"])

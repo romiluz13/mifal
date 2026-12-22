@@ -7,12 +7,13 @@ Mifal stands on things that move: other people's skills, Herdr, and five agents'
 `third_party/provenance.json` records, for every vendored skill, its upstream repo and folder, the commit it was taken from, that folder's tree, and the files Mifal changed. `maint/upstream.py` works from that record.
 
 ```sh
-python3 maint/upstream.py status          # what changed upstream since each recorded commit (exit 1 when anything did)
+python3 maint/upstream.py status          # what changed upstream (exit 1 when a vendored skill is behind)
 python3 maint/upstream.py pull tdd grill-me
+python3 maint/upstream.py pull --all --clean
 python3 maint/upstream.py diff tdd        # Mifal's own changes to tdd, against the upstream it came from
 ```
 
-`pull` merges each file three ways: the recorded upstream commit is the base, `skills/NAME` is Mifal's side, the upstream head is theirs. A file only upstream changed takes upstream's version; a file only Mifal changed stays; a file both changed is merged by `git merge-file`, and overlapping edits are left as conflict markers, listed, with exit 1. Upstream additions and deletions apply where Mifal did not touch the file; a file deleted on one side and changed on the other is kept as it is in Mifal and listed. `pull` then rewrites the skill's commit, tree and changed-file list. It never commits. It copies regular files only, with upstream's executable bit: a symlink in `skills/NAME` or among upstream's files stops it before it writes anything, and that skill is taken by hand.
+`pull` merges each file three ways: the recorded upstream commit is the base, `skills/NAME` is Mifal's side, the upstream head is theirs. A file only upstream changed takes upstream's version; a file only Mifal changed stays; a file both changed is merged by `git merge-file`, and overlapping edits are left as conflict markers, listed, with exit 1. Upstream additions and deletions apply where Mifal did not touch the file; a file deleted on one side and changed on the other is kept as it is in Mifal and listed. `pull` then rewrites the skill's commit, tree and changed-file list. It never commits. It copies regular files only, with upstream's executable bit: a symlink in `skills/NAME` or among upstream's files stops it before it writes anything, and that skill is taken by hand. A skill removed or renamed upstream is named and left out, the others are still pulled, and the exit code is 1. `--all` takes every skill that is behind, leaving out one upstream symlinks; with `--clean` a skill that would conflict is left untouched as well, so no markers are written.
 
 After a pull:
 
@@ -21,11 +22,15 @@ After a pull:
 3. `/bin/bash tests/run.sh -q`, then the full `MIFAL_RELEASE_REHEARSAL=1 /bin/bash tests/run.sh` before a release.
 4. Review the diff as any change, commit, release.
 
-`status` also lists skills that sit next to a vendored one upstream but are not shipped, so a new upstream skill is seen. Taking one in is a decision, not a sync: copy the folder, add its record to `provenance.json` (`"repo"`, `"upstream"`, `"commit"`, `"tree"`, `"modified"`), and add it to `SHIPPED` in `tests/test_content.py`.
+`status` also lists upstream skills that are new: not shipped and not skipped. It looks beside every vendored skill and in the folders a component's `"watch"` names. A renamed skill is named with both paths. A skill we decided not to take goes in the component's `"skipped"`, folder to reason, and stays quiet; `status` says when a skipped folder has left upstream. Taking one in is a decision, not a sync: copy the folder, add its record to `provenance.json` (`"repo"`, `"upstream"`, `"commit"`, `"tree"`, `"modified"`), add it to `SHIPPED` in `tests/test_content.py`, and give it a row in [the workflow map](skills/engineering-workflow/references/workflow-map.md) and its name in that table's list in `validate_contracts.py` (`WORKFLOW_MAP_TABLES`); every Matt gate refuses a map that omits a shipped skill.
 
-Impeccable and LottieFiles were adapted into `skills/frontend-design/references/interface/` by hand, so `status` reports their new upstream commits and they are read and adapted by hand. Update the component's `revision` when you have.
+Impeccable and LottieFiles were adapted into `skills/frontend-design/references/interface/` by hand, so `status` reports their new upstream commits, without counting them in its exit code, and they are read and adapted by hand. Update the component's `revision` when you have.
 
-The weekly `upstream` workflow runs `status` on GitHub and keeps one issue open while anything is behind.
+The weekly `upstream` workflow runs `status` and `pull --all --clean`, rebuilds the inventory, runs `tests/run.sh` on macOS and opens or refreshes one pull request from `upstream/weekly` with the results. It never merges or tags. Anything that needs a person (a skill left out, a new or renamed skill, `ask-matt` changed, a pull request it could not open) keeps one issue open. A commit of yours on `upstream/weekly` stops the job from overwriting the branch.
+
+- The upstream pull and the tests run in a job whose token can only read; a second job, which runs no upstream file, commits the patch.
+- The repository setting *Settings, Actions, General, Allow GitHub Actions to create and approve pull requests* must be on. While it is off, the issue carries a link that opens the pull request.
+- GitHub holds the `pull_request` checks of a pull request a workflow opened until someone with write access selects *Approve workflows to run* ([GitHub's `GITHUB_TOKEN` page](https://docs.github.com/en/actions/concepts/security/github_token)). The results in the pull request come from the weekly job itself and are macOS only.
 
 ## Offering a change upstream
 
@@ -59,7 +64,7 @@ Herdr Desktop runs its terminals in herdr-core (`hc`), a server separate from th
 | Agent | Rules file Mifal writes | Read first instead, when present | Skills | Doctor skill-setting audit |
 |---|---|---|---|---|
 | Claude Code | `$CLAUDE_CONFIG_DIR/CLAUDE.md` (a block that imports the Guide) | | links in `$CLAUDE_CONFIG_DIR/skills/` | 2.1.316: `settings.json` skillOverrides |
-| Codex | `$CODEX_HOME/AGENTS.md` | `AGENTS.override.md` | native | 0.166.0: `config.toml` skills.config |
+| Codex | `$CODEX_HOME/AGENTS.md` | `AGENTS.override.md`, unless blank | native | 0.166.0: `config.toml` skills.config |
 | Droid | `~/.factory/AGENTS.md` | | native | 1.1.0: recorded Home's `settings.json` disabledSkills |
 | Pi | `$PI_CODING_AGENT_DIR/AGENTS.md` | `AGENTS.override.md`, then `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, `CLAUDE.MD` | native | 1.4.0: `settings.json` skills and root skills-folder `.gitignore`, including the shared Pool |
 | OpenCode | `AGENTS.md` in its config folder | `~/.claude/CLAUDE.md` is its fallback when its own file is absent, unless `OPENCODE_DISABLE_CLAUDE_CODE` or `..._PROMPT` is `true` or `1` | native | 1.19.4: global `config.json` then `opencode.json`/`.jsonc`; overridden directory omits `config.json`; permission.skill |
@@ -89,7 +94,7 @@ Words to give a coding agent:
 `main` is protected: every change goes in by pull request, and the `mifal` check must pass. Release tags `v*` cannot be moved or deleted. Merging to `main` reaches branch-following installs and new `main` clones; an eligible pushed tag advances tag-following installs.
 
 1. `VERSION` holds the release; raise it, in a pull request, for any change users get. For a release built on an integration branch, raise `VERSION` and add its CHANGELOG heading in that branch's first commit, and open the release pull request as a draft then. The `release` workflow runs its checks on a pull request only when the pull request changes `VERSION`, so a release pull request opened at the end meets the release checks only at the end; opened at the first commit, every push runs them.
-2. In that pull request, run the full suite, `MIFAL_RELEASE_REHEARSAL=1 /bin/bash tests/run.sh`, under both Pythons on macOS, and `/bin/bash maint/rehearse-upgrade.sh <repo> <previous tag>`; the `release` workflow runs both when `VERSION` changes. The opt-in adds the historical upgrade and journal tests that need local release tags; tag-free rehearsal checks always run in the default suite.
+2. In that pull request, run the full suite, `MIFAL_RELEASE_REHEARSAL=1 /bin/bash tests/run.sh`, under both Pythons, and `/bin/bash maint/rehearse-upgrade.sh <repo> <previous tag>`; the `release` workflow runs both on macOS and Linux when `VERSION` changes. The opt-in adds the historical upgrade and journal tests that need local release tags; tag-free rehearsal checks always run in the default suite.
    The `mifal`, `shipped` and `release` jobs end with a step that runs even after a failure and reports the job's elapsed time against its `timeout-minutes`, which `maint/ci-time.py` reads from the workflow file, with a warning on the run from 75% of that limit. The report comes at the end of the job: GitHub cancels a job that reaches its limit, and a cancelled job may print no report, so a missing warning doesn't show the job had time to spare. Timing can't fail a job: both of its steps have `continue-on-error: true`, and an unusable clock or an unreadable limit is a warning.
    Before the push that first carries the CHANGELOG entry, have a fresh reviewer check each of its claims, stated causes included, against the repository: a correction pushed later restarts these checks.
 3. Merge it, then tag that merge commit `vX.Y.Z` (the `release` workflow checks that the tag equals `VERSION` and sits on `main`) and push the tag. Tags are permanent, so a release found broken is fixed by the next version.

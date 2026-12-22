@@ -12,7 +12,7 @@ Rules for sessions that load this Mifal Guide, installed by Mifal. Repository in
 - Loading a skill is not doing its step: each phase ends with its own evidence (a red run before the fix, green after, review findings against a snapshot, retro findings) before the next begins.
 - Load skills one per call; a cut or truncated skill read is read again completely before acting.
 - A skill that says to call the Skill tool means the same loading: your native skill tool, otherwise reading `~/.agents/skills/<name>/SKILL.md` completely.
-- Invoke a skill on your own when its description matches the task; a slash command is not needed. Load only the specialist you selected. A skill's external actions, such as publishing, messaging or deploying, still need their own authorization.
+- Invoke a skill on your own when its description matches the task; a slash command is not needed. Load only the specialist you selected. A skill's external actions, such as publishing, messaging or deploying, still need their own authorization, except the tracker writes repository setup recorded (`engineering-workflow`).
 - Skip a skill whose required tool, CLI or harness you lack, and say that you skipped it and why.
 - For sustained coordination of engineering work across Herdr panes or Herdr Desktop terminals, read `~/.agents/skills/team-lead/references/herdr.md` before the first dispatch, and run its pane checks before every prompt.
 
@@ -43,10 +43,10 @@ Rules for sessions that load this Mifal Guide, installed by Mifal. Repository in
 ## Delegation
 
 - Delegate bounded, independent research or review when the result justifies the overhead; keep small tasks inline and use only agents that exist.
-- With no sub-agents, run a sub-agent step yourself, sequentially, in a new session or Herdr pane when you have one, and label the result (for example self-review, not independent review).
+- With no sub-agents, run a sub-agent step yourself, sequentially, in a new session or Herdr pane when the human has allowed one, and label the result (for example self-review, not independent review).
 - Brief each worker with one self-contained goal, its constraints, the relevant paths, a stop condition and the evidence to return. Summarize their findings in your own thread and verify the important claims yourself.
-- Keep one writer per file. Run builds, tests and commits one at a time; make parallel file changes only in isolated worktrees, and check for conflicts before merging.
-- After a worker writes, run `git status`. Wait for every running worker to finish before starting a reviewer.
+- Keep one writer per file. In one checkout, run builds, tests and commits one at a time; make parallel file changes only in isolated worktrees, and check for conflicts before merging.
+- After a worker writes, run `git status`. Wait for every worker writing to the reviewed tree before starting a reviewer.
 
 ## External technology
 

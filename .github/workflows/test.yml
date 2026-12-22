@@ -10,14 +10,33 @@ on:
 
 jobs:
   mifal:
-    runs-on: macos-latest
+    name: ${{ matrix.os == 'macos-latest' && 'mifal' || 'mifal (Linux)' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
       - name: Note when the job started
         continue-on-error: true
         run: echo "MIFAL_JOB_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
+      # Linux's system python3 is newer than the oldest Mifal supports, so both ends are set up here.
+      # ubuntu-24.04 is named because setup-python has no Python 3.9 for ubuntu-latest (26.04).
+      - uses: actions/setup-python@v5
+        id: oldest
+        if: runner.os == 'Linux'
+        with:
+          python-version: "3.9"
+          update-environment: false
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Linux'
+        with:
+          python-version: "3.x"
       - name: Mifal's own tests under the system Python and the current python3
+        env:
+          MIFAL_SYSTEM_PYTHON: ${{ steps.oldest.outputs.python-path }}
         run: /bin/bash tests/run.sh -q
       - name: Elapsed time against the job's timeout-minutes
         if: always()
@@ -25,14 +44,33 @@ jobs:
         run: python3 maint/ci-time.py .github/workflows/test.yml "$GITHUB_JOB" "${MIFAL_JOB_START:-}" "$(date +%s)"
   shipped:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
+    name: ${{ matrix.os == 'macos-latest' && 'shipped' || 'shipped (Linux)' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
       - name: Note when the job started
         continue-on-error: true
         run: echo "MIFAL_JOB_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
+      # Linux's system python3 is newer than the oldest Mifal supports, so both ends are set up here.
+      # ubuntu-24.04 is named because setup-python has no Python 3.9 for ubuntu-latest (26.04).
+      - uses: actions/setup-python@v5
+        id: oldest
+        if: runner.os == 'Linux'
+        with:
+          python-version: "3.9"
+          update-environment: false
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Linux'
+        with:
+          python-version: "3.x"
       - name: Every suite, including the shipped validator and adapter suites
+        env:
+          MIFAL_SYSTEM_PYTHON: ${{ steps.oldest.outputs.python-path }}
         run: /bin/bash tests/run.sh
       - name: Elapsed time against the job's timeout-minutes
         if: always()

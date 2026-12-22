@@ -130,6 +130,13 @@ def _names(folder: Path) -> set:
     return set(os.listdir(folder)) if folder.is_dir() else set()
 
 
+def _blank(path: Path) -> bool:
+    try:
+        return path.is_file() and not path.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return False
+
+
 def reads_now(name, home: Path, env, root: Path | None = None):
     """The rules file the harness reads today, or None when it reads none."""
     root = root or roots(Path(home), env)[name]
@@ -138,6 +145,9 @@ def reads_now(name, home: Path, env, root: Path | None = None):
         order = PI_ORDER
     elif name == "codex":
         order = ("AGENTS.override.md", "AGENTS.md")
+        # Codex passes over a file that trims to empty; Pi takes the first that exists.
+        if _blank(root / order[0]):
+            order = order[1:]
     else:
         order = ("CLAUDE.md",) if name == "claude" else ("AGENTS.md",)
     first = next((n for n in order if n in names), None)

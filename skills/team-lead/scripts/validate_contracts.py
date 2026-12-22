@@ -487,7 +487,7 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
             if procedure not in loads:
                 errors.append(f"missing Loaded read record for {procedure}")
         errors.extend(late_read_errors(load_values, checks, phase, map_phases, valid_start_steps(map_steps), record=path, pool=pool,
-                                     route=route))
+                                     route=route, procedures=procedures))
     if fields.get("ux", "").lower().startswith("applies:") and (
             pool / "team-lead" / "references" / "ux-acceptance.md").resolve() not in procedures:
         errors.append("UX applies: include the planning/acceptance reference in Procedure/Loaded")
@@ -1146,7 +1146,7 @@ def required_step_errors(map_steps, route, decision, phase, gate, checklist, cut
             for i, step in owed]
 
 
-ROUTER_SKILLS = {"ask-matt", "engineering-workflow", "team-lead"}  # read at entry, whatever the phase
+ROUTER_SKILLS = {"ask-matt", "engineering-workflow"}  # read at entry, whatever the phase
 PHASE_WORDS = set().union(*ROUTE_PHASES.values())
 
 
@@ -1167,11 +1167,14 @@ def workflow_map_phases(map_text):
     return found
 
 # The step a body's map row governs when the row's own phase word is not it (correction 28.2): the grilling bodies
-# govern grilling, the producers their own step, tdd implement (fix on the debug route, see late_read_errors),
-# code-review review, writing-for-agents (loaded with retro) retro; ddd-scope and ddd-ground serve the research and plan phases, which have no start step and precede implement.
+# govern grilling, the producers their own step, tdd implement, team-lead implement too (a lead may begin alone and take on
+# workers once tickets exist; both are fix on the debug route, see late_read_errors), code-review review,
+# writing-for-agents (loaded with retro) retro; ddd-scope and ddd-ground serve the research and plan phases, which have
+# no start step and precede implement.
 GOVERNED_STEP = {
     **dict.fromkeys(("grilling", "grill-with-docs", "domain-modeling"), {"grilling"}),
     "to-spec": {"to-spec"}, "to-tickets": {"to-tickets"}, "implement": {"implement"}, "tdd": {"implement"},
+    "team-lead": {"implement"},
     "code-review": {"review"}, "retro": {"retro"}, "writing-for-agents": {"retro"},
     "ddd-scope": {"implement"}, "ddd-ground": {"implement"},
 }
@@ -1535,16 +1538,18 @@ def read_skill_names(body, roles):
     return roles.get(body) or ([body.parent.name] if body.name == "SKILL.md" else [""])
 
 
-def late_read_errors(load_values, checks, phase, map_phases, valid=None, *, record, pool=None, route=None):
-    """A body is on time when at least one `Loaded:` read of it is stamped no later than the earliest passed start
-    Check (`Check: start <step> | passed | ... at:<UTC time>`) of the step its map row governs: any step for the
-    router and entry bodies, the row's own step otherwise, and the record's `Phase` for a body whose row names none.
-    A later reload never makes an earlier on-time read late; a body with no on-time read is refused. Order evidence
+def late_read_errors(load_values, checks, phase, map_phases, valid=None, *, record, procedures, pool=None, route=None):
+    """A body is held when the work promised it: it has a `Procedure:` line (`procedures`), or it is an entry body or
+    one with a GOVERNED_STEP. Any other `Loaded:` body was reached mid-step: recorded, never late. Every body a gate
+    requires needs a `Procedure:` line, so none escapes. A held body is on time when at least one `Loaded:` read of it
+    is stamped no later than the earliest passed start Check (`Check: start <step> | passed | ... at:<UTC time>`) of
+    the step its map row governs: any step for the entry bodies, the row's own step otherwise, and the record's
+    `Phase` for a body whose row names none. A later reload never makes an earlier on-time read late; a body with no on-time read is refused. Order evidence
     the record writes about itself; an unstamped line stays unverified. The body a path resolves to (from the
     record's folder) is its identity: it groups the reads, whatever the path is called. The skill comes from the
     canonical pool entries that resolve to that body (`pool`, default ~/.agents/skills), not from its folder's
     incidental name; pool names sharing one body hold the read to the earliest of their governed steps. On the debug
-    route tdd governs `fix`, where the fix is made, and on every other route `implement`."""
+    route tdd and team-lead govern `fix`, where the fix is made, and on every other route `implement`."""
     starts, errors = start_times(checks, valid)
     pool = pool or Path.home() / ".agents" / "skills"
     try:
@@ -1563,13 +1568,15 @@ def late_read_errors(load_values, checks, phase, map_phases, valid=None, *, reco
         if ROUTER_SKILLS.intersection(names):
             wanted = set(starts)
         else:
-            governed = lambda n: {"fix"} if n == "tdd" and route == "debug" else GOVERNED_STEP.get(n) or map_phases.get(n) or set()
+            governed = lambda n: {"fix"} if n in ("tdd", "team-lead") and route == "debug" else GOVERNED_STEP.get(n) or map_phases.get(n) or set()
             wanted = set().union(*(governed(n) for n in names)) or {phase}
         held = {step: min(times) for step, times in starts.items() if step in wanted}
         for _, state, _ in reads:
             if state == "bad":
                 errors.append(f"Loaded {target} has an at: stamp that is not an ISO-8601 UTC time (2026-10-17T10:00:00Z)")
         if any(state == "bad" for _, state, _ in reads):
+            continue
+        if not (body in procedures or ROUTER_SKILLS.intersection(names) or GOVERNED_STEP.keys() & set(names)):
             continue
         stamped = [when for _, state, when in reads if state == "ok"]
         if not held or not stamped:
@@ -1600,10 +1607,10 @@ WORKFLOW_MAP_TABLES = (
         "diagnosing-bugs", "wayfinder", "improve-codebase-architecture", "codebase-design", "research",
         "to-questionnaire", "wizard", "wait-what", "teach", "writing-for-agents", "setup-matt-pocock-skills")),
     ("Local attachments", None, "Skill", "attaches", (
-        "receiving-code-review", "ddd", "ddd-scope", "ddd-ground", "ddd-verify",
+        "ddd", "ddd-scope", "ddd-ground", "ddd-verify",
         "frontend-design", "agent-browser")),
     ("Factory section", "Factory core", "Skill", "factory", (
-        "engineering-workflow", "team-lead", "herdr-adapter", "validate-contracts", "setup-pre-commit")),
+        "engineering-workflow", "team-lead", "herdr-adapter", "validate-contracts", "herdr", "herdr-core")),
     ("Factory section", "Starts Ask Matt does not cover", "Start", "factory", (
         "operational or one-off task", "team coordination")),
 )

@@ -1,9 +1,8 @@
 ---
 name: ddd-verify
 description: >
-  Compare finished code against requirements and applicable official docs,
-  research unexplained discrepancies, correct authorized changes, and run
-  affected checks. Use for verification or review of an implementation.
+  DDD's comparison of finished code with its documentation, only when the user
+  asks for DDD or the engineering entry selects it.
 license: MIT
 compatibility: Install together with sibling skills ddd, ddd-scope, ddd-ground, and ddd-verify; the main procedure is referenced at ../ddd/SKILL.md.
 metadata:

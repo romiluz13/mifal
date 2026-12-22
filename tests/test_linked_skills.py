@@ -46,7 +46,8 @@ class HistoricalLinks(Sandbox):
                     if original_link:
                         link.symlink_to(skill.parent)
                     before = snapshot(self.home)
-                    self.run_cmd("/bin/bash", old / "install.sh", "--harness", "claude")
+                    # bin/mifal, not install.sh: releases before Linux support refuse it there.
+                    self.run_cmd("/bin/bash", old / "bin/mifal", "install", "--harness", "claude")
                     self.assertFalse(any(e["kind"] == "backup" and e["path"] == str(link)
                                          for e in self.manifest()["entries"]))
                     self.mifal("update", "--yes")

@@ -24,14 +24,14 @@ return file.
 - outcome-achieved: the return's Result section shows the outcome, with
   artifact identity (commit, path, digest)
 - receipt-filed: the return follows the receipt contract and passes
-  `validate_contracts.py receipt`
+  `validate_contracts.py receipt` (`--matt` for Matt work)
 
 ## How you work
 
-You are a bounded worker: follow this brief's phase; do not restart the parent workflow or recruit more workers.
+You are a bounded worker: follow this brief's phase; do not restart the parent workflow; recruit no workers beyond the sub-agents your listed procedures call for.
 A read made after the work began cannot establish that a procedure was followed, so load each procedure the
 brief names before its work. After a compaction, load them again. A `Loaded:` line records the sha256 of the body you read (`validate_contracts.py
-read <path>` prints it).
+read <path>` prints it); put each under your return's Evidence.
 
 ## Reserved
 

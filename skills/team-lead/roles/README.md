@@ -60,14 +60,14 @@ Output directory contents:
 
 - `ONBOARDING.md`, `DOORBELL.md`, `tools.md` — the effective files
 - `starter-brief.md` — the brief template filled for this member and task;
-  passes `scripts/validate_contracts.py brief`
+  passes `scripts/validate_contracts.py brief`; for Matt work add `## Workflow`
 - `RESOLUTION.md` — the resolution report (which field/file came from where)
 
 ## Unknown-role fallback
 
 A role with no shipped folder resolves from `_generic/`: safe generic
-onboarding (read the contracts, ring the doorbell, self-report a capability
-brief) plus a flag in `RESOLUTION.md` and on stdout telling the lead to
+onboarding (read the contracts, ring the doorbell, say in the return what you
+did) plus a flag in `RESOLUTION.md` and on stdout telling the lead to
 either create a proper role folder or confirm the generic fit. Unknown roles
 never fail hard — a new recruit must always be able to start.
 
@@ -96,6 +96,5 @@ python3 scripts/resolve_role.py astrologer --member zed --task 9 \
 
 ## Version control
 
-Role folders ship in the skills repo (`skills/.git`) with the rest of the
-team-lead tree; edits are commits, not silent edits. Project overrides live in
+Project overrides live in
 the project's own team record, versioned with it.

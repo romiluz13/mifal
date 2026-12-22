@@ -85,6 +85,19 @@ class Upstream(unittest.TestCase):
                               capture_output=True, text=True, stdin=subprocess.DEVNULL)
 
 
+class Upstream2(Upstream):
+    """Mifal also ships bar, unchanged."""
+
+    def setUp(self):
+        super().setUp()
+        self.write(self.mifal / "skills/bar/SKILL.md", "---\nname: bar\n---\n")
+        data = self.provenance()
+        data["components"][0]["skills"]["bar"] = {
+            "upstream": "skills/engineering/bar", "commit": self.base,
+            "tree": self.git(self.work, "rev-parse", f"{self.base}:skills/engineering/bar"), "modified": {}}
+        self.provenance(data)
+
+
 class Status(Upstream):
     def test_up_to_date_exits_0(self):
         result = self.tool("status")
@@ -108,6 +121,12 @@ class Status(Upstream):
         self.publish("rewrite the prose", {"prose/guide.md": "v2\n"})
         result = self.tool("status")
         self.assertRegex(result.stdout, r"acme-prose: 1 new upstream commit")
+
+    def test_only_a_hand_adapted_component_moving_exits_0(self):
+        self.publish("rewrite the prose", {"prose/guide.md": "v2\n"})
+        result = self.tool("status")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Every vendored skill is current", result.stdout)
 
     def test_a_skill_moved_or_removed_upstream_is_said_so(self):
         self.publish("drop foo", {"skills/engineering/foo/SKILL.md": None, "skills/engineering/foo/notes.md": None})
@@ -245,6 +264,85 @@ class Pull(Upstream):
         self.assertIn("nope", result.stdout + result.stderr)
 
 
+class Report(Upstream):
+    SKIP = "skills/engineering/bar"
+
+    def record(self, **keys):
+        data = self.provenance()
+        data["components"][0].update(keys)
+        self.provenance(data)
+
+    def test_a_decided_skip_is_quiet(self):
+        self.record(skipped={self.SKIP: "not wanted"})
+        self.assertNotIn("skills/engineering/bar", self.tool("status").stdout)
+
+    def test_a_new_skill_in_a_watched_folder_holding_nothing_of_ours_is_named(self):
+        self.record(watch=["skills/in-progress"])
+        self.publish("try baz", {"skills/in-progress/baz/SKILL.md": "---\nname: baz\n---\n"})
+        result = self.tool("status")
+        self.assertIn("acme/skills: new, not shipped: skills/in-progress/baz", result.stdout)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_a_renamed_skill_is_named_with_both_paths(self):
+        self.git(self.work, "mv", "skills/engineering/foo", "skills/engineering/fizz")
+        self.publish("rename foo", {"skills/engineering/fizz/SKILL.md": SKILL.replace("name: foo", "name: fizz")})
+        result = self.tool("status")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("foo: skills/engineering/foo was renamed to skills/engineering/fizz", result.stdout)
+        self.assertNotIn("not shipped: skills/engineering/fizz", result.stdout)
+        pulled = self.tool("pull", "foo")
+        self.assertEqual(pulled.returncode, 1, pulled.stdout + pulled.stderr)
+        self.assertIn("was renamed to skills/engineering/fizz", pulled.stdout)
+
+    def test_a_skipped_skill_removed_upstream_is_said_once_the_record_is_stale(self):
+        self.record(skipped={self.SKIP: "not wanted"})
+        self.publish("drop bar", {"skills/engineering/bar/SKILL.md": None})
+        result = self.tool("status")
+        self.assertIn("acme/skills: skipped skills/engineering/bar is gone upstream", result.stdout)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+class PullSeveral(Upstream2):
+    def test_a_removed_skill_is_reported_and_the_rest_are_still_pulled(self):
+        self.publish("drop bar, tighten foo", {
+            "skills/engineering/bar/SKILL.md": None,
+            "skills/engineering/foo/SKILL.md": SKILL.replace("Step three.", "Step three, tightened.")})
+        result = self.tool("pull", "bar", "foo")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("bar: skills/engineering/bar is gone upstream", result.stdout)
+        self.assertIn("tightened", (self.mifal / "skills/foo/SKILL.md").read_text())
+        self.assertTrue((self.mifal / "skills/bar/SKILL.md").exists())
+        self.assertEqual(self.provenance()["components"][0]["skills"]["bar"]["commit"], self.base)
+
+    def test_all_clean_takes_every_clean_skill_and_leaves_a_conflicting_one_untouched(self):
+        self.publish("reword foo, grow bar", {
+            "skills/engineering/foo/SKILL.md": SKILL.replace("Step one.", "Step one, as upstream says it."),
+            "skills/engineering/foo/EXTRA.md": "extra\n",
+            "skills/engineering/bar/SKILL.md": "---\nname: bar\n---\nmore\n"})
+        before = (self.mifal / "skills/foo/SKILL.md").read_bytes()
+        result = self.tool("pull", "--all", "--clean")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("foo: left out: conflict in skills/foo/SKILL.md", result.stdout)
+        self.assertEqual((self.mifal / "skills/foo/SKILL.md").read_bytes(), before)
+        self.assertFalse((self.mifal / "skills/foo/EXTRA.md").exists())
+        self.assertEqual(self.foo()["commit"], self.base)
+        self.assertIn("more", (self.mifal / "skills/bar/SKILL.md").read_text())
+
+    def test_all_leaves_out_a_skill_it_cannot_copy_and_takes_the_rest(self):
+        (self.work / "skills/engineering/foo/link.md").symlink_to("notes.md")
+        self.publish("link in foo, grow bar", {"skills/engineering/bar/SKILL.md": "---\nname: bar\n---\nmore\n"})
+        result = self.tool("pull", "--all")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("foo: left out: skills/engineering/foo/link.md is a symlink", result.stdout)
+        self.assertIn("more", (self.mifal / "skills/bar/SKILL.md").read_text())
+
+    def test_all_with_nothing_behind_exits_0_and_changes_nothing(self):
+        before = (self.mifal / "third_party/provenance.json").read_bytes()
+        result = self.tool("pull", "--all", "--clean")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.mifal / "third_party/provenance.json").read_bytes(), before)
+
+
 class Diff(Upstream):
     def test_diff_shows_mifals_change_against_the_recorded_upstream(self):
         result = self.tool("diff", "foo")
@@ -263,6 +361,179 @@ class Diff(Upstream):
         self.assertEqual(check.returncode, 0, check.stderr + result.stdout)
 
 
+WORKFLOW = REPO / ".github" / "workflows" / "upstream.yml"
+BOT = "41898282+github-actions[bot]@users.noreply.github.com"
+GH = """#!/bin/bash
+printf '%s\\n' "$*" >> "$STUB/calls"
+while [ $# -gt 0 ]; do
+    [ "$1" = --body-file ] && cp "$2" "$STUB/$kind.md"
+    case "$1" in pr|issue) kind="$1" ;; esac
+    case "$1" in list) cat "$STUB/$kind" 2>/dev/null ;; create) [ ! -e "$STUB/$kind-refused" ] || exit 1 ;; esac
+    shift
+done
+"""
+
+
+def run_block(step):
+    """The `run: |` script of the workflow step with this name."""
+    lines = WORKFLOW.read_text().split(f"- name: {step}\n", 1)[1].split("run: |\n", 1)[1].split("\n")
+    block = []
+    for line in lines:
+        if line and not line.startswith(" " * 10):
+            break
+        block.append(line[10:])
+    return "\n".join(block)
+
+
+class Workflow(unittest.TestCase):
+    """The publish job's script against a throwaway repository, with gh stubbed."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="mifal-weekly-")
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.stub, self.report, self.repo = self.root / "stub", self.root / "tmp" / "report", self.root / "repo"
+        for folder in (self.stub, self.report, self.root / "home", self.root / "bin"):
+            folder.mkdir(parents=True)
+        (self.root / "bin/gh").write_text(GH)
+        (self.root / "bin/gh").chmod(0o755)
+        self.env = {"PATH": f"{self.root / 'bin'}:/usr/bin:/bin", "HOME": str(self.root / "home"),
+                    "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+                    "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com", **NO_GIT_MAINTENANCE,
+                    "STUB": str(self.stub), "RUNNER_TEMP": str(self.root / "tmp"), "GH_TOKEN": "stub",
+                    "GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "acme/mifal"}
+        self.git(self.root, "init", "-q", "--bare", "-b", "main", self.root / "origin.git")
+        self.git(self.root, "clone", "-q", self.root / "origin.git", self.repo)
+        (self.repo / "skills").mkdir()
+        (self.repo / "skills/a.md").write_text("one\n")
+        self.git(self.repo, "add", "-A")
+        self.git(self.repo, "commit", "-q", "-m", "first")
+        self.git(self.repo, "push", "-q", "origin", "HEAD:main")
+        self.main = self.git(self.repo, "rev-parse", "HEAD")
+        self.reports(status="a: up to date\n", pull="")
+
+    def git(self, cwd, *args):
+        return git(["git", "-C", cwd, *args], env=self.env).stdout.strip()
+
+    def reports(self, status, pull, patch=None, code="0"):
+        (self.report / "status.txt").write_text(status)
+        (self.report / "pull.txt").write_text(pull)
+        (self.report / "tests.log").write_text("Ran 3 tests\nOK\n")
+        (self.report / "tests.code").write_text(code + "\n")
+        (self.report / "change.patch").write_text("" if patch is None else patch)
+
+    def patch(self, text="two\n"):
+        self.git(self.repo, "checkout", "-q", "--detach", self.main)
+        (self.repo / "skills/a.md").write_text(text)
+        diff = git(["git", "-C", self.repo, "diff"], env=self.env).stdout
+        self.git(self.repo, "checkout", "-q", "skills/a.md")
+        return diff
+
+    def publish(self):
+        self.git(self.repo, "checkout", "-q", "--detach", self.main)
+        result = subprocess.run(["bash", "-e", "-c", run_block("Open or refresh the pull request and the issue")],
+                                cwd=self.repo, env=self.env, capture_output=True, text=True,
+                                stdin=subprocess.DEVNULL)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = self.stub / "calls"
+        return calls.read_text() if calls.exists() else ""
+
+    def branch(self, what="%s"):
+        return self.git(self.root / "origin.git", "log", "-1", f"--format={what}", "upstream/weekly")
+
+    def test_a_pulled_change_opens_one_pull_request_with_its_test_results(self):
+        self.reports("a: behind x by 1 commit\n", "update skills/a.md\n", self.patch(), code="1")
+        calls = self.publish()
+        self.assertIn("pr create", calls)
+        self.assertNotIn("issue create", calls)
+        self.assertNotIn("merge", calls)
+        body = (self.stub / "pr.md").read_text()
+        self.assertIn("tests/run.sh exited 1", body)
+        self.assertIn("    Ran 3 tests", body)
+        self.assertEqual(self.branch(), "Weekly upstream sync")
+        self.assertEqual(self.git(self.root / "origin.git", "rev-parse", "main"), self.main)
+
+    def test_an_open_pull_request_is_refreshed(self):
+        (self.stub / "pr").write_text("7\n")
+        self.reports("", "", self.patch())
+        self.publish()
+        self.reports("", "", self.patch("three\n"))
+        calls = self.publish()
+        self.assertIn("pr edit 7", calls)
+        self.assertNotIn("pr create", calls)
+        self.assertEqual(self.git(self.root / "origin.git", "show", "upstream/weekly:skills/a.md"), "three")
+
+    def test_a_persons_commit_on_the_branch_is_not_overwritten(self):
+        self.reports("", "", self.patch())
+        self.publish()
+        self.git(self.repo, "checkout", "-q", "upstream/weekly")
+        self.git(self.repo, "commit", "-q", "--allow-empty", "-m", "my fix")
+        self.git(self.repo, "push", "-q", "origin", "upstream/weekly")
+        self.reports("", "", self.patch("three\n"))
+        self.publish()
+        self.assertEqual(self.branch(), "my fix")
+        self.assertIn("not refreshed", (self.stub / "issue.md").read_text())
+
+    def test_a_skill_left_out_a_new_skill_and_ask_matt_are_said_in_the_issue(self):
+        self.reports("ask-matt: behind x by 1 commit\nx: new, not shipped: skills/in-progress/baz\n",
+                     "ask-matt: left out: conflict in skills/ask-matt/SKILL.md\n")
+        calls = self.publish()
+        self.assertIn("issue create", calls)
+        self.assertNotIn("pr create", calls)
+        body = (self.stub / "issue.md").read_text()
+        for text in ("    ask-matt: left out: conflict", "    x: new, not shipped:", "workflow-map.md"):
+            self.assertIn(text, body)
+
+    def test_a_refused_pull_request_is_said_in_the_issue_with_a_compare_link(self):
+        (self.stub / "pr-refused").write_text("")
+        self.reports("", "", self.patch())
+        self.publish()
+        self.assertIn("https://github.com/acme/mifal/compare/main...upstream/weekly",
+                      (self.stub / "issue.md").read_text())
+
+    def test_nothing_waiting_closes_the_issue(self):
+        (self.stub / "issue").write_text("14\n")
+        calls = self.publish()
+        self.assertIn("issue close 14", calls)
+
+    def test_the_job_that_runs_upstream_content_cannot_write(self):
+        check, publish = WORKFLOW.read_text().split("\n  publish:\n")
+        self.assertIn("persist-credentials: false", check)
+        self.assertNotIn(": write", check)
+        self.assertNotIn("GH_TOKEN", check)
+        self.assertNotIn("${{", "".join(run_block(n) for n in (
+            "What changed upstream since each recorded commit", "Take every clean change",
+            "Run the tests", "Open or refresh the pull request and the issue")))
+
+
+class WorkflowCheck(Upstream2):
+    """The read-only job's scripts against a throwaway checkout and upstream."""
+
+    def test_the_clean_changes_are_sealed_in_a_patch_and_the_test_result_recorded(self):
+        self.write(self.mifal / "maint/upstream.py", TOOL.read_text())
+        self.write(self.mifal / "maint/rebuild-inventory.sh", "echo rebuilt > skills/inventory.md\n")
+        self.write(self.mifal / "tests/run.sh", "echo one test failed\nexit 1\n")
+        self.git(self.root, "init", "-q", "-b", "main", self.mifal)
+        self.git(self.mifal, "add", "-A")
+        self.git(self.mifal, "commit", "-q", "-m", "mifal")
+        self.publish("reword foo, grow bar", {
+            "skills/engineering/foo/SKILL.md": SKILL.replace("Step one.", "Step one, as upstream says it."),
+            "skills/engineering/bar/SKILL.md": "---\nname: bar\n---\n::error::$(touch pwned)\n"})
+        env = {**self.env, "RUNNER_TEMP": str(self.root / "tmp")}
+        for step in ("What changed upstream since each recorded commit", "Take every clean change", "Run the tests"):
+            result = subprocess.run(["bash", "-e", "-c", run_block(step)], cwd=self.mifal, env=env,
+                                    capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            self.assertEqual(result.returncode, 0, step + result.stdout + result.stderr)
+        report = self.root / "tmp/report"
+        patch = (report / "change.patch").read_text()
+        self.assertIn("+::error::$(touch pwned)", patch)
+        self.assertIn("skills/inventory.md", patch)
+        self.assertNotIn("skills/foo", patch)
+        self.assertIn("foo: left out", (report / "pull.txt").read_text())
+        self.assertEqual((report / "tests.code").read_text(), "1\n")
+        self.assertFalse((self.mifal / "pwned").exists())
+
+
 class RealProvenance(unittest.TestCase):
     def test_every_vendored_skill_names_a_github_repo_and_a_folder_the_tool_can_fetch(self):
         data = json.loads((REPO / "third_party/provenance.json").read_text())
@@ -272,6 +543,19 @@ class RealProvenance(unittest.TestCase):
                     self.assertRegex(c["repo"], r"^[\w.-]+/[\w.-]+$")
                     self.assertTrue((REPO / "skills" / name).is_dir())
                     self.assertFalse(s["upstream"].startswith("/"))
+
+    def test_matts_in_progress_folder_is_watched_and_every_skip_has_a_reason(self):
+        data = json.loads((REPO / "third_party/provenance.json").read_text())
+        components = {c["name"]: c for c in data["components"]}
+        self.assertIn("skills/in-progress", components["mattpocock-skills"]["watch"])
+        for name in ("perfect-docs", "setup-ts-deep-modules", "ea", "software-factory"):
+            self.assertIn(f"skills/in-progress/{name}", components["mattpocock-skills"]["skipped"])
+        for c in data["components"]:
+            shipped = {s["upstream"] for s in c.get("skills", {}).values()}
+            for path, reason in c.get("skipped", {}).items():
+                with self.subTest(skip=path):
+                    self.assertTrue(reason.strip())
+                    self.assertNotIn(path, shipped)
 
     def test_the_tool_is_not_shipped_to_users(self):
         sys.path.insert(0, str(REPO / "lib"))

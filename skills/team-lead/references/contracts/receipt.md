@@ -38,7 +38,8 @@ open until its own id closes, and a late `DONE 7` can never close `7.2`.
 - `### Result` — the finding or change, with artifact identity (commit, path,
   digest). An honest stop reports "no fix" here; that is a good receipt.
 - `### Claims` — every done-means claim from the brief, one line each:
-  `- <claim>: passed|failed|untested` plus the revision checked. A claim the
+  `- <claim>: passed|failed|untested` plus the revision checked; `<claim>` is
+  the done-means line up to its first colon. A claim the
   receipt doesn't address is untested, never assumed.
 - `### Evidence` — what was actually inspected or produced, as pointers.
 
@@ -52,6 +53,7 @@ logs.
 
 `### Limits` (failed approaches, what's unknown, cleanup owed),
 `### Decision needed` (with a recommendation),
+`### Tool ledger` (tools used or missing, for the role's `tools.md`),
 `### What I wish the brief had said` (one line, or "nothing"),
 `### Lesson proposed` ("When <trigger>, do <rule>" — the lead checks it
 before it enters `lessons.md`).

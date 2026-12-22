@@ -225,6 +225,14 @@ class DisplacedPaths(Sandbox):
     @unittest.skipUnless(os.environ.get("MIFAL_RELEASE_REHEARSAL") == "1",
                          "historical journal recovery requires MIFAL_RELEASE_REHEARSAL=1")
     def test_an_unfinished_v031_journal_recovers_without_new_fields(self):
+        self.recover_released("0.3.1")
+
+    @unittest.skipUnless(os.environ.get("MIFAL_RELEASE_REHEARSAL") == "1",
+                         "historical journal recovery requires MIFAL_RELEASE_REHEARSAL=1")
+    def test_an_unfinished_v052_journal_recovers_without_new_fields(self):
+        self.recover_released("0.5.2")
+
+    def recover_released(self, version):
         for point in POINTS:
             with self.subTest(point=point):
                 self.setUp()
@@ -232,15 +240,16 @@ class DisplacedPaths(Sandbox):
                 before = snapshot(self.home)
                 old = self.root / "old-release"
                 self.run_cmd("/usr/bin/git", "clone", "-q", "--no-hardlinks", REPO, old)
-                tag = self.run_cmd("/usr/bin/git", "-C", old, "rev-parse", "-q", "--verify", "v0.3.1",
+                tag = self.run_cmd("/usr/bin/git", "-C", old, "rev-parse", "-q", "--verify", f"v{version}",
                                    check=False)
                 if tag.returncode:
-                    self.fail("required local historical tag v0.3.1 is unavailable")
-                self.run_cmd("/usr/bin/git", "-C", old, "checkout", "-q", "v0.3.1")
-                result = self.run_cmd("/bin/bash", old / "install.sh", *flags,
+                    self.fail(f"required local historical tag v{version} is unavailable")
+                self.run_cmd("/usr/bin/git", "-C", old, "checkout", "-q", f"v{version}")
+                # bin/mifal, not install.sh: releases before Linux support refuse it there.
+                result = self.run_cmd("/bin/bash", old / "bin/mifal", "install", *flags,
                                       check=False, MIFAL_TEST_FAIL_AT=point + ":exit")
                 self.assertEqual(result.returncode, 70, result.stdout + result.stderr)
-                self.assertEqual(self.manifest()["version"], "0.3.1")
+                self.assertEqual(self.manifest()["version"], version)
                 self.clone_mifal("uninstall")
                 self.assertEqual(snapshot(self.home), before)
 

@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import codex_config as cc
 from . import harness
 from .herdr import removal_hint
 from .install import moved_folders
-from .journal import Fs
+from .journal import Fs, save_aside
 from .manifest import Home, diverted, expected, linked_skill_folders, read_rules, state, write_text
 
 
@@ -17,6 +18,14 @@ def _depth_first(entries):
 
 
 def uninstall(h: Home, data: dict, fs: Fs) -> int:
+    try:
+        return _uninstall(h, data, fs)
+    except OSError as e:
+        raise SystemExit(f"mifal: uninstall stopped: {e}. Nothing it still needs was deleted; what it had not "
+                         f"restored is under {h.show(h.engine / 'backup')}. Fix the cause, then run it again.")
+
+
+def _uninstall(h: Home, data: dict, fs: Fs) -> int:
     moved = moved_folders(h, data.get("folders", {}))
     if moved:
         for line in moved:
@@ -124,7 +133,12 @@ def _remove_key(h, e, fs, kept):
     except (cc.Invalid, OSError):
         found = None
     if found is None:
-        kept.append(f"kept {where}: changed since install{yours}")
+        text = _unmarked(path)
+        if text is None:
+            kept.append(f"kept {where}: changed since install{yours}")
+        else:
+            # The block is gone already, as after an uninstall stopped here.
+            _drop_backup(h, e, path, backup, text, fs)
         return
     if found[1] == "" and e["created"]:
         fs.remove(path, f"remove {h.show(path)}")
@@ -132,8 +146,35 @@ def _remove_key(h, e, fs, kept):
         fs.out(f"remove {where.replace(' in ', ' from ', 1)}")
         if not fs.dry_run:
             write_text(path, found[1])
-    if backup and fs.state(backup) == ("file", e["backup_sha256"]):
+    _drop_backup(h, e, path, backup, found[1], fs)
+
+
+def _unmarked(path):
+    """The text of a config.toml with no Mifal marker in it, else None."""
+    try:
+        text = cc.read(path) if state(path)[0] == "file" else None
+    except (cc.Invalid, OSError):
+        return None
+    return None if text is None or cc.MARKER.search(text) else text
+
+
+def _drop_backup(h, e, path, backup, text, fs):
+    """Remove the unchanged backup once path holds the same again, Mifal's own block aside. While it holds something
+    path does not, it is kept among the person's saved files, out of Mifal's own folder."""
+    if not backup or fs.state(backup) != ("file", e["backup_sha256"]):
+        return
+    if _without_block(backup.read_bytes().decode("utf-8")) == text:
         fs.remove(backup, f"remove {h.show(backup)}")
+    else:
+        save_aside(h, backup, path, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"), fs)
+
+
+def _without_block(text):
+    marks = list(cc.MARKER.finditer(text))
+    if [m.group(1) for m in marks] != ["begin", "end"]:
+        return text
+    end = text.find("\n", marks[1].start())
+    return text[:marks[0].start()] + text[len(text) if end < 0 else end + 1:]
 
 
 def _remove_block(h, e, fs, kept):
