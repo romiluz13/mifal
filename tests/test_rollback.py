@@ -120,7 +120,9 @@ class Interrupted(Sandbox):
                 if child.name != "tomli":
                     shutil.rmtree(child) if child.is_dir() else child.unlink()
 
-    def seed(self, elsewhere=None):
+    def seed(self, elsewhere=None, pool=None):
+        """elsewhere holds the agents' Homes, or pool the Pool, on another filesystem. A folder of yours cannot be
+        moved there, so with pool your own skill is a link."""
         self.harness_fakes("claude", "codex")
         roots = {}
         for name in (".claude", ".codex", ".codex-work"):
@@ -138,13 +140,21 @@ class Interrupted(Sandbox):
         (roots[".codex-work"] / "AGENTS.md").symlink_to(self.home / ".ai/AGENTS.md")
         (roots[".codex-work"] / "config.toml").write_text(MINE["config"])
         skill = self.home / ".agents/skills/grilling"
-        skill.mkdir(parents=True)
-        (skill / "SKILL.md").write_text(MINE["skill"])
+        if pool:
+            (pool / "skills").mkdir()
+            skill.parent.parent.mkdir()
+            skill.parent.symlink_to(pool / "skills")
+            (self.home / ".ai/grilling").mkdir()
+            (self.home / ".ai/grilling/SKILL.md").write_text(MINE["skill"])
+            skill.symlink_to(self.home / ".ai/grilling")
+        else:
+            skill.mkdir(parents=True)
+            (skill / "SKILL.md").write_text(MINE["skill"])
         self.flags = ["--home", f"codex={self.home / '.codex'}", "--home", f"codex={roots['.codex-work']}",
                       "--harness", "claude", "--harness", "codex"]
-        if elsewhere:
+        if elsewhere or pool:
             self.flags.append("--allow-root-outside-home")
-        self.elsewhere = elsewhere
+        self.elsewhere = elsewhere or pool
 
     def state(self):
         """Everything of the person's, temporary files of a killed write and empty Mifal folders aside."""
@@ -435,29 +445,67 @@ class KilledAtEveryOperation(Interrupted):
                 retry = self.install(*self.flags, *retry_args, "--dry-run", check=False)
                 self.assertEqual(retry.returncode, 0, retry.stdout + retry.stderr)
 
-    def first_install(self, elsewhere=None):
+    def first_install(self, elsewhere=None, pool=None):
         self.trim()
-        self.seed(elsewhere)
+        self.seed(elsewhere, pool)
         before, original = self.state(), self.contents()
         self.crash()
         self.sweep(before, original)
 
-    def upgrade(self, elsewhere=None):
+    def forward_sweep(self, installed, original):
+        """The upgrade itself is killed before each of its file operations, then recovered and run again."""
+        put_back, before = self.keep(), self.contents()
+        upgrade = lambda at: self.run_cmd(self.fakebin / "python3", "-B", "-c", KILLED, self.clone / "lib", at,
+                                          "install", *self.flags, "--overwrite-edits", check=False)
+        clean = upgrade(0)
+        self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
+        operations = int(clean.stdout.split()[-1])
+        upgraded = self.contents()
+        print(f"{self.id().rsplit('.', 1)[1]}: killed at each of {operations} file operations")
+        for at in range(1, operations + 1):
+            with self.subTest(killed_before_operation=at):
+                put_back()
+                self.assertEqual(upgrade(at).returncode, 70)
+                self.assertEqual(self.lost(), [], "after the kill")
+                again = self.recover(0)
+                self.assertEqual(again.returncode, 0, again.stderr)
+                if self.contents() != upgraded:
+                    self.assertEqual(self.state(), installed)
+                self.install(*self.flags, "--overwrite-edits")
+                self.assertEqual(self.contents(), upgraded)
+                self.assertEqual(self.lost(), [])
+
+    def upgrade(self, elsewhere=None, pool=None, forward=False):
+        """With pool, the release also drops a file and a skill, and puts a file where a folder was, so each kind of
+        thing Mifal moves aside crosses filesystems."""
         self.trim()
-        self.seed(elsewhere)
+        self.seed(elsewhere, pool)
+        skills = self.clone / "skills"
+        if pool:
+            (skills / "going").mkdir()
+            (skills / "going/SKILL.md").write_text("going\n")
+            (skills / "grilling/was").mkdir()
+            (skills / "grilling/was/inner.md").write_text("inner\n")
         self.install(*self.flags)
         for rules in (self.rules()["claude"], self.rules()["codex"]):
             rules.write_text(rules.read_text().replace("<!-- mifal:end", "my line\n<!-- mifal:end"))
         installed, original = self.state(), self.contents()
+        if pool:
+            shutil.rmtree(skills / "going")
+            shutil.rmtree(skills / "grilling/was")
+            (skills / "grilling/was").write_text("a file now\n")
         self.release("9.9.9", **{"SKILL.md": "grilling 9.9.9\n"})
+        if forward:
+            return self.forward_sweep(installed, original)
         self.crash("--overwrite-edits")
         self.sweep(installed, original, "--overwrite-edits")
 
-    def uninstall_sweep(self, elsewhere=None):
+    def uninstall_sweep(self, elsewhere=None, pool=None):
         self.trim()
-        self.seed(elsewhere)
+        self.seed(elsewhere, pool)
         before, original = self.state(), self.contents()
         self.install(*self.flags)
+        (self.home / ".agents/mifal/.install-manifest.json.k3j9x0qa.mifal-tmp").write_text("{")
         put_back, installed = self.keep(), self.contents()
         run = lambda at: self.run_cmd(self.fakebin / "python3", "-B", "-c", KILLED, self.clone / "lib", at,
                                       "uninstall", check=False)
@@ -480,6 +528,18 @@ class KilledAtEveryOperation(Interrupted):
                 for name, rules in self.rules().items():
                     self.assertEqual(rules.read_text(), MINE[name], name)
                 self.assertEqual((self.home / ".agents/skills/grilling/SKILL.md").read_text(), MINE["skill"])
+
+    def test_a_first_install_with_the_pool_on_another_filesystem(self):
+        self.first_install(pool=other_filesystem(self))
+
+    def test_an_upgrade_with_the_pool_on_another_filesystem(self):
+        self.upgrade(pool=other_filesystem(self))
+
+    def test_the_upgrade_itself_with_the_pool_on_another_filesystem(self):
+        self.upgrade(pool=other_filesystem(self), forward=True)
+
+    def test_an_uninstall_with_the_pool_on_another_filesystem(self):
+        self.uninstall_sweep(pool=other_filesystem(self))
 
     def test_an_uninstall(self):
         self.uninstall_sweep()

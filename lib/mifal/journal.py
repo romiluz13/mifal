@@ -11,6 +11,7 @@ copy of something: it is restored or saved first, and if that fails the rollback
 """
 from __future__ import annotations
 
+import errno
 import json
 import os
 import shutil
@@ -31,7 +32,7 @@ class Fs:
 
     def __init__(self, dry_run: bool, out):
         self.dry_run, self.out = dry_run, out
-        self.gone, self.made, self.restored = set(), set(), {}
+        self.gone, self.made, self.held = set(), set(), {}
 
     def exists(self, path: Path) -> bool:
         if path in self.made:
@@ -40,10 +41,15 @@ class Fs:
             return False
         return os.path.lexists(path)
 
+    def real(self, path: Path) -> Path:
+        """Where to read what is at path: in a dry run, still the place it would have been moved or restored from."""
+        for at in (path, *path.parents):
+            if at in self.held:
+                return self.held[at] / path.relative_to(at)
+        return path
+
     def state(self, path: Path) -> tuple:
-        if not self.exists(path):
-            return MISSING
-        return self.restored.get(path) or state(path)
+        return state(self.real(path)) if self.exists(path) else MISSING
 
     def empty(self, path: Path) -> bool:
         children = set(path.iterdir()) if path.is_dir() and not path.is_symlink() else set()
@@ -60,24 +66,25 @@ class Fs:
                 path.unlink()
         self.gone.add(path)
         self.made.discard(path)
+        self.held.pop(path, None)
 
     def move(self, src: Path, dst: Path, line):
         self.out(line)
         if not self.dry_run:
-            os.rename(src, dst)
+            _rename(src, dst)
+        at = self.real(src)
+        self.held.pop(src, None)
         self.gone.add(src)
         self.made.discard(src)
-        self._arrive(dst)
+        self._arrive(dst, at)
 
     def restore(self, copy: Path, path: Path, line, txn: Path):
         """Replace path with what copy holds, in one step on path's own filesystem, then drop the copy."""
         self.out(line)
-        was = state(copy)
         if not self.dry_run:
             tmp = txn / f"restore-{uuid.uuid4().hex}" if txn.is_dir() else None
             mf.replace_file(path, copy.read_bytes(), mf.mode_of(copy), tmp)
-        self._arrive(path)
-        self.restored[path] = was
+        self._arrive(path, self.real(copy))
         self.remove(copy)
 
     def save(self, src: Path, dst: Path, line):
@@ -97,10 +104,14 @@ class Fs:
             path.mkdir()
         self._arrive(path)
 
-    def _arrive(self, path: Path):
+    def _arrive(self, path: Path, held: Path | None = None):
         """Something new is at path now, so nothing that left from there or below it counts any more."""
         self.gone = {g for g in self.gone if g != path and path not in g.parents}
         self.made.add(path)
+        if self.dry_run and held:
+            self.held[path] = held
+        else:
+            self.held.pop(path, None)
 
 
 def _fault(point: str) -> None:
@@ -152,7 +163,7 @@ def _guard(op: dict, planned: dict) -> None:
 def _copy(src: Path, dst: Path, private: bool, tmp: Path) -> None:
     """Put a copy of src at dst all at once and over nothing, so a copy that fails part-way is never seen at dst."""
     if os.stat(tmp.parent).st_dev != os.stat(dst.parent).st_dev:
-        fd, name = tempfile.mkstemp(dir=dst.parent, prefix=f".{dst.name}.", suffix=".mifal-tmp")
+        fd, name = tempfile.mkstemp(dir=dst.parent, prefix=mf.temp_prefix(dst), suffix=mf.TEMP_SUFFIX)
         tmp = Path(name)
     else:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
@@ -175,6 +186,30 @@ def _copy(src: Path, dst: Path, private: bool, tmp: Path) -> None:
             os.unlink(tmp)
 
 
+def _rename(src, dst) -> None:
+    """os.rename, or to another filesystem a copy that is whole at dst before src goes: a file, a link, or an empty
+    folder. A stop in between leaves both, and rollback drops the second one."""
+    try:
+        os.rename(src, dst)
+        return
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+        src, dst = Path(src), Path(dst)
+        if src.is_dir() and not src.is_symlink() and any(src.iterdir()):
+            raise
+    if src.is_symlink():
+        os.symlink(os.readlink(src), dst)
+    elif src.is_dir():
+        dst.mkdir()
+        shutil.copystat(src, dst)
+        src.rmdir()
+        return
+    else:
+        _copy(src, dst, False, dst.with_name(f".mifal-{uuid.uuid4().hex}{mf.TEMP_SUFFIX}"))
+    os.unlink(src)
+
+
 def _do(step, tmp: Path, planned: dict) -> None:
     """Apply one step. tmp is this step's name in the journal's own .txn folder, so a temporary file there is
     provably Mifal's, and rollback removes it with the folder."""
@@ -185,7 +220,7 @@ def _do(step, tmp: Path, planned: dict) -> None:
         # The journal folder holds copies of the person's files.
         Path(op["path"]).mkdir(mode=0o700 if Path(op["path"]).name == TXN else 0o777)
     elif kind == "move":
-        os.rename(op["from"], op["to"])
+        _rename(op["from"], op["to"])
     elif kind == "write":
         path = Path(op["path"])
         mf.replace_file(path, Path(step.src).read_bytes(), mf.mode_of(Path(step.src)), tmp)
@@ -341,7 +376,9 @@ def _undo(h, op: dict, planned: dict, fs: Fs, through=()) -> None:
         src, dst = Path(op["from"]), Path(op["to"])
         if not fs.exists(dst):
             return
-        if fs.exists(src):
+        if fs.exists(src) and copied_only(fs, src, dst):
+            fs.remove(dst)
+        elif fs.exists(src):
             fs.out(f"kept {h.show(dst)}: {h.show(src)} exists again")
         else:
             for parent in reversed([p for p in src.parents if not fs.exists(p)]):
@@ -383,6 +420,13 @@ def _undo(h, op: dict, planned: dict, fs: Fs, through=()) -> None:
         fs.remove(path, f"remove {h.show(path)}")
     else:
         fs.out(f"kept {h.show(path)}: changed after the interrupted install")
+
+
+def copied_only(fs: Fs, one: Path, other: Path) -> bool:
+    """Whether a move between filesystems, stopped after its copy, left the same thing at both paths."""
+    now = fs.state(one)
+    return (os.stat(one.parent).st_dev != os.stat(other.parent).st_dev and fs.state(other) == now
+            and (now != ("dir",) or fs.empty(one) and fs.empty(other)))
 
 
 def _partial(copy: Path, src: Path) -> bool:

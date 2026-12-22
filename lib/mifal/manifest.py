@@ -96,6 +96,18 @@ def linked_skill_folders(data: dict) -> set:
     return {f for f in found if f.is_symlink() and f not in made}
 
 
+TEMP_SUFFIX = ".mifal-tmp"
+
+
+def temp_prefix(path: Path) -> str:
+    return f".{path.name}."
+
+
+def is_temp_of(name: str, path: Path) -> bool:
+    """Whether name is that of a temporary file replace_file makes for path."""
+    return name.startswith(temp_prefix(path)) and name.endswith(TEMP_SUFFIX)
+
+
 def replace_file(path: Path, data: bytes, mode: int, tmp: Path | None = None) -> None:
     """Put data at path through a temporary file this call creates, never one that already exists and never through
     a link, then rename it over path. tmp is a name in a folder the caller owns; without one, or when path is on
@@ -103,7 +115,7 @@ def replace_file(path: Path, data: bytes, mode: int, tmp: Path | None = None) ->
     if tmp is not None and os.stat(tmp.parent).st_dev != os.stat(path.parent).st_dev:
         tmp = None
     if tmp is None:
-        fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".mifal-tmp")
+        fd, name = tempfile.mkstemp(dir=path.parent, prefix=temp_prefix(path), suffix=TEMP_SUFFIX)
         tmp = Path(name)
     else:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
