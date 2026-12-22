@@ -119,6 +119,31 @@ def _guard(op: dict, planned: dict) -> None:
             raise RuntimeError(f"{path} changed after Mifal read it; Mifal kept it, so run the command again")
 
 
+def _copy(src: Path, dst: Path, private: bool, tmp: Path) -> None:
+    """Put a copy of src at dst all at once and over nothing, so a copy that fails part-way is never seen at dst."""
+    if os.stat(tmp.parent).st_dev != os.stat(dst.parent).st_dev:
+        tmp = dst.with_name(f".{dst.name}.mifal-tmp")
+    try:
+        if private:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(src.read_bytes())
+        else:
+            shutil.copy2(src, tmp)
+        try:
+            os.link(tmp, dst)
+        except FileExistsError:
+            raise
+        except OSError:
+            # A filesystem without hard links: a rename is as whole, but would replace a file that appeared here.
+            if os.path.lexists(dst):
+                raise FileExistsError(f"{dst} exists")
+            os.rename(tmp, dst)
+    finally:
+        if os.path.lexists(tmp):
+            os.unlink(tmp)
+
+
 def _do(step, tmp: Path, planned: dict) -> None:
     """Apply one step. tmp is this step's name in the journal's own .txn folder, so a temporary file there is
     provably Mifal's, and rollback removes it with the folder."""
@@ -132,12 +157,8 @@ def _do(step, tmp: Path, planned: dict) -> None:
     elif kind == "write":
         path = Path(op["path"])
         mf.replace_file(path, Path(step.src).read_bytes(), mf.mode_of(Path(step.src)), tmp)
-    elif kind == "copy" and op.get("private"):
-        fd = os.open(op["to"], os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-        with os.fdopen(fd, "wb") as f:
-            f.write(Path(op["from"]).read_bytes())
     elif kind == "copy":
-        shutil.copy2(op["from"], op["to"])
+        _copy(Path(op["from"]), Path(op["to"]), op.get("private", False), tmp)
     elif kind in ("block", "key"):
         path = Path(op["path"])
         if op["copy"]:

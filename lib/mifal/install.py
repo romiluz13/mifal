@@ -565,7 +565,7 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
             need(dest.parent, h.engine, recorded)
         elif step.op["why"] == "save":
             need(dest.parent, h.saved, transient)
-    if writes or blocks:
+    if writes or blocks or any(s.op["op"] == "copy" for s in moves):
         need(h.engine / TXN, h.engine / TXN, transient)
 
     removed, rmdirs = set(), []
