@@ -6,7 +6,7 @@ read/write, shell). Your brief names any tool the task needs.
 Before starting a task:
 
 1. Check the lead's picture of everyone's tools:
-   `python3 ~/.agents/skills/team-lead/stewardship/steward.py ledger show`
+   `python3 ~/.agents/skills/team-lead/stewardship/steward.py ledger show --record .team`
    — find your own row in the output.
 2. If the brief needs a tool the ledger doesn't show for you, verify whether
    you actually have it. If yes, tell the lead so the ledger is corrected; if

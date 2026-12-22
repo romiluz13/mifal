@@ -9,10 +9,11 @@ One stdlib-only CLI that keeps the lead's stewardship picture:
                    lead's curated overlays and member capability briefs, and
                    write generated/skill-inventory.json + generated/INVENTORY.md.
   check            Read-only drift gate: rebuild in memory and compare with the
-                   COMMITTED generated/skill-inventory.json blob at HEAD
-                   (git show). Exit 1 on drift, so a rebuilt-but-never-committed
-                   inventory cannot pass. With --working-tree, compare only
-                   the generated working copy for preparation, not release.
+                   COMMITTED generated/skill-inventory.json blob at HEAD of
+                   the team folder's repository (git show). Exit 1 on drift, so
+                   a rebuilt-but-never-committed inventory cannot pass. With
+                   --working-tree, compare only the generated working copy for
+                   preparation, not release.
   brief add FILE   Validate a member capability brief and install it into
                    briefs/<member>.md (never edits curated inventory fields).
   briefs           List installed capability briefs.
@@ -26,10 +27,15 @@ One stdlib-only CLI that keeps the lead's stewardship picture:
                    Answers from curated inventory AND self-reported briefs AND
                    the tool ledger, with the source of every match annotated.
 
-Sources of truth (read, never written): the agency config files. Curated
-stewardship edits live in overlays/skill-overlays.json; member self-reports
-live in briefs/; the tool ledger lives in tool-ledger.json. Generated output
-is committed so stewardship changes are reviewable history.
+--record TEAM-FOLDER names the project's team folder. Writing commands (build,
+brief add, ledger add, ledger verify) write under TEAM-FOLDER/stewardship/;
+without it they print the result and write nothing. Reading commands add what
+that folder holds to what the skill ships. The installed skill is never written.
+
+Sources of truth (read, never written): the agency config files and the
+shipped overlays/skill-overlays.json. Member self-reports live in briefs/; the
+tool ledger lives in tool-ledger.json. Generated output is committed with the
+project so stewardship changes are reviewable history.
 """
 
 import argparse
@@ -41,6 +47,8 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+
+sys.dont_write_bytecode = True  # a cache file would change the installed skill
 
 AGENCY = Path.home() / ".agents"
 POOL = AGENCY / "skills"
@@ -59,6 +67,31 @@ INVENTORY_JSON = GENERATED_DIR / "skill-inventory.json"
 INVENTORY_MD = GENERATED_DIR / "INVENTORY.md"
 
 DEFAULT_STALE_DAYS = 30
+NO_RECORD = "pass --record TEAM-FOLDER to keep it"
+
+# <team folder>/stewardship, set by use_record(); the paths above are the skill's and are only read.
+RECORD = None
+
+
+def use_record(team_folder):
+    global RECORD
+    RECORD = Path(team_folder).resolve() / "stewardship" if team_folder else None
+
+
+def inventory_file():
+    return RECORD / "generated" / "skill-inventory.json" if RECORD else INVENTORY_JSON
+
+
+def briefs_dirs():
+    """Later folders win: the project's briefs replace a shipped or earlier one of the same name."""
+    return [BRIEFS_DIR] + ([RECORD / "briefs"] if RECORD else [])
+
+
+def ledger_file():
+    """The project's ledger once it has one; until then the skill's, so its entries carry over."""
+    if RECORD and (RECORD / "tool-ledger.json").exists():
+        return RECORD / "tool-ledger.json"
+    return LEDGER_FILE
 
 _policy_spec = importlib.util.spec_from_file_location("invocation_policy", STEWARDSHIP / "invocation_policy.py")
 invocation = importlib.util.module_from_spec(_policy_spec)
@@ -290,7 +323,8 @@ def build_inventory():
             "policy": shown(POLICY_FILE),
             "catalog": shown(CATALOG_FILE),
             "overlays": shown(OVERLAYS_FILE),
-            "briefs": shown(BRIEFS_DIR),
+            "briefs": "TEAM-FOLDER/stewardship/briefs" if RECORD and (RECORD / "briefs").is_dir()
+            else shown(BRIEFS_DIR),
         },
         "reconciliation": reconciliation,
         "skills": skills,
@@ -381,9 +415,8 @@ def parse_brief(path):
 
 def load_briefs():
     briefs = []
-    if not BRIEFS_DIR.exists():
-        return briefs
-    for path in sorted(BRIEFS_DIR.glob("*.md")):
+    paths = {path.name: path for folder in briefs_dirs() for path in folder.glob("*.md")}
+    for _name, path in sorted(paths.items()):
         if path.name == "TEMPLATE.md":
             continue
         try:
@@ -399,7 +432,15 @@ def load_briefs():
 
 
 def load_ledger():
-    return load_json(LEDGER_FILE, {"version": 1, "members": {}})
+    return load_json(ledger_file(), {"version": 1, "members": {}})
+
+
+def save_ledger(ledger, done):
+    if RECORD:
+        write_json(RECORD / "tool-ledger.json", ledger)
+        print(done)
+    else:
+        print(f"{done}\nnot written: {NO_RECORD}")
 
 
 def ledger_add(member, tool, kind, at, note):
@@ -428,8 +469,7 @@ def ledger_add(member, tool, kind, at, note):
         result_kind = kind or "mcp"
         tools.append({"name": tool, "kind": result_kind,
                       "recordedAt": stamp, "lastVerifiedAt": stamp, "notes": note or ""})
-    write_json(LEDGER_FILE, ledger)
-    print(f"recorded {tool} ({result_kind}) for member {member} at {stamp}")
+    save_ledger(ledger, f"recorded {tool} ({result_kind}) for member {member} at {stamp}")
 
 
 def ledger_verify(member, tool):
@@ -437,8 +477,7 @@ def ledger_verify(member, tool):
     for t in ledger.get("members", {}).get(member, {}).get("tools", []):
         if t["name"] == tool:
             t["lastVerifiedAt"] = now_iso()
-            write_json(LEDGER_FILE, ledger)
-            print(f"verified {tool} for member {member} at {t['lastVerifiedAt']}")
+            save_ledger(ledger, f"verified {tool} for member {member} at {t['lastVerifiedAt']}")
             return
     print(f"error: no tool '{tool}' recorded for member '{member}'", file=sys.stderr)
     sys.exit(1)
@@ -575,39 +614,44 @@ def who(query_tokens):
 
 def cmd_build(_args):
     inv = build_inventory()
-    write_json(INVENTORY_JSON, inv)
-    INVENTORY_MD.write_text(render_inventory_md(inv), encoding="utf-8")
+    if RECORD:
+        target = inventory_file()
+        write_json(target, inv)
+        target.with_name(INVENTORY_MD.name).write_text(render_inventory_md(inv), encoding="utf-8")
+    else:
+        print(render_inventory_md(inv))
     r = inv["reconciliation"]
     print(f"built inventory: {r['poolSkills']} pool skills, {r['lockEntries']} lock entries, "
           f"{r['catalogRowsMatched']} catalog rows, {r['overlayEntries']} overlays, "
           f"{r['briefsInstalled']} briefs")
     print(f"  on disk but not in lock (local): {len(r['onDiskNotLocked'])}")
     print(f"  locked but missing on disk: {len(r['lockedNotOnDisk'])}")
-    print(f"wrote {INVENTORY_JSON}")
-    print(f"wrote {INVENTORY_MD}")
-
-
-REPO_REL_INVENTORY = "team-lead/stewardship/generated/skill-inventory.json"
+    if RECORD:
+        print(f"wrote {target}")
+        print(f"wrote {target.with_name(INVENTORY_MD.name)}")
+    else:
+        print(f"not written: {NO_RECORD}")
 
 
 def committed_inventory():
-    """The inventory blob committed at HEAD of the skills repo.
+    """The inventory blob committed at HEAD of the repository that holds it.
 
     The drift gate compares against HEAD, not the working copy, so a
     rebuilt-but-never-committed inventory cannot pass.
     """
+    path = inventory_file()
     try:
         out = subprocess.run(
-            ["git", "-C", str(POOL), "show", f"HEAD:./{REPO_REL_INVENTORY}"],
+            ["git", "-C", str(path.parent), "show", f"HEAD:./{path.name}"],
             capture_output=True, text=True, check=False,
         )
     except FileNotFoundError:
-        print("error: git not found; the drift gate requires the skills repo",
+        print("error: git not found; the drift gate requires the team folder's repository",
               file=sys.stderr)
         sys.exit(1)
     if out.returncode != 0:
         print(f"FAIL: no committed inventory at HEAD "
-              f"(git show: {out.stderr.strip()}); run `steward.py build` and commit",
+              f"(git show: {out.stderr.strip()}); run `steward.py build --record TEAM-FOLDER` and commit",
               file=sys.stderr)
         sys.exit(1)
     try:
@@ -622,9 +666,9 @@ def cmd_check(args):
     fresh = build_inventory()
     working_tree = getattr(args, "working_tree", False)
     label = "working" if working_tree else "committed"
-    committed = load_json(INVENTORY_JSON, None) if working_tree else committed_inventory()
+    committed = load_json(inventory_file(), None) if working_tree else committed_inventory()
     if not isinstance(committed, dict):
-        print(f"FAIL: no valid {label} inventory; run `steward.py build`", file=sys.stderr)
+        print(f"FAIL: no valid {label} inventory; run `steward.py build --record TEAM-FOLDER`", file=sys.stderr)
         sys.exit(1)
     fresh.pop("generatedAt", None)
     committed.pop("generatedAt", None)
@@ -646,7 +690,7 @@ def cmd_check(args):
     print(f"DRIFT: {label} inventory is stale vs the real tree:", file=sys.stderr)
     for p in problems[:20]:
         print(f"  - {p}", file=sys.stderr)
-    print("run `steward.py build`" + ("" if working_tree else " and commit the result when authorized"), file=sys.stderr)
+    print("run `steward.py build --record TEAM-FOLDER`" + ("" if working_tree else " and commit the result when authorized"), file=sys.stderr)
     sys.exit(1)
 
 
@@ -656,14 +700,19 @@ def cmd_brief_add(args):
     except ValueError as exc:
         print(f"error: invalid brief {args.file}: {exc}", file=sys.stderr)
         sys.exit(1)
-    dest = BRIEFS_DIR / f"{brief['member']}.md"
-    if dest.exists() and not args.replace:
-        print(f"error: {dest} already exists (use --replace to update the self-report)",
+    name = f"{brief['member']}.md"
+    dest = briefs_dirs()[-1] / name
+    if any((folder / name).exists() for folder in briefs_dirs()) and not args.replace:
+        print(f"error: a brief for {brief['member']} already exists (use --replace to update the self-report)",
               file=sys.stderr)
         sys.exit(1)
-    BRIEFS_DIR.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(args.file, dest)
-    print(f"installed brief for member '{brief['member']}' -> {dest}")
+    if RECORD:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(args.file, dest)
+        print(f"installed brief for member '{brief['member']}' -> {dest}")
+    else:
+        print(Path(args.file).read_text(encoding="utf-8"))
+        print(f"brief for member '{brief['member']}' is valid, not installed: {NO_RECORD}")
     print(f"  capabilities: {', '.join(brief['capabilities'])}")
     if brief.get("tools"):
         print(f"  tools: {', '.join(brief['tools'])}")
@@ -686,40 +735,44 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
+    record = argparse.ArgumentParser(add_help=False)
+    record.add_argument("--record", metavar="TEAM-FOLDER",
+                        help="the project's team folder; without it nothing is written")
 
-    sub.add_parser("build", help="reconcile + write generated inventory")
-    p_check = sub.add_parser("check", help="verify committed inventory matches the real tree")
+    sub.add_parser("build", parents=[record], help="reconcile + write generated inventory")
+    p_check = sub.add_parser("check", parents=[record], help="verify committed inventory matches the real tree")
     p_check.add_argument("--working-tree", action="store_true",
                          help="check the generated working copy without claiming committed release freshness")
 
     p_brief = sub.add_parser("brief", help="capability brief operations")
     brief_sub = p_brief.add_subparsers(dest="brief_command", required=True)
-    p_add = brief_sub.add_parser("add", help="validate + install a member brief")
+    p_add = brief_sub.add_parser("add", parents=[record], help="validate + install a member brief")
     p_add.add_argument("file")
     p_add.add_argument("--replace", action="store_true",
                        help="replace the member's existing self-report")
 
-    sub.add_parser("briefs", help="list installed capability briefs")
+    sub.add_parser("briefs", parents=[record], help="list installed capability briefs")
 
     p_ledger = sub.add_parser("ledger", help="tool ledger operations")
     ledger_sub = p_ledger.add_subparsers(dest="ledger_command", required=True)
-    p_ladd = ledger_sub.add_parser("add", help="record a member's MCP/connector")
+    p_ladd = ledger_sub.add_parser("add", parents=[record], help="record a member's MCP/connector")
     p_ladd.add_argument("member")
     p_ladd.add_argument("tool")
     p_ladd.add_argument("--kind", choices=["mcp", "connector"], default=None,
                         help="tool kind; omit to keep an existing entry's kind")
     p_ladd.add_argument("--at", help="ISO date/datetime override (default: now)")
     p_ladd.add_argument("--note", default="")
-    p_lverify = ledger_sub.add_parser("verify", help="refresh lastVerifiedAt")
+    p_lverify = ledger_sub.add_parser("verify", parents=[record], help="refresh lastVerifiedAt")
     p_lverify.add_argument("member")
     p_lverify.add_argument("tool")
-    p_lshow = ledger_sub.add_parser("show", help="show ledger with staleness")
+    p_lshow = ledger_sub.add_parser("show", parents=[record], help="show ledger with staleness")
     p_lshow.add_argument("--stale-days", type=int, default=DEFAULT_STALE_DAYS)
 
-    p_who = sub.add_parser("who", help="discover skill candidates, member claims and recorded tools")
+    p_who = sub.add_parser("who", parents=[record], help="discover skill candidates, member claims and recorded tools")
     p_who.add_argument("query", nargs="+")
 
     args = parser.parse_args()
+    use_record(args.record)
 
     if args.command == "build":
         cmd_build(args)

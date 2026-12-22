@@ -7,38 +7,52 @@ always** — the tooling structurally enforces it (see "The gate" below).
 
 ## Layout
 
-- `recruit.py` — the tool (Python stdlib only): `gaps` / `pitch` / `onboard` /
-  `record`
-- `pitches/` — durable pitch artifacts, one per gap, versioned by pitch id
-  (`p-<date>-<gap-slug>`, suffixed on collision)
-- `gaps.md` — append-only ledger of known capability gaps; the current state
-  of a gap is its LAST row. A declined or unfilled gap stays visible here as
-  OPEN — it is information, not a failure
-- `onboarded/<member>/` — effective onboarding output from
+`recruit.py` is the tool (Python stdlib only): `gaps` / `pitch` / `onboard` /
+`record`. The installed skill is read-only: a run writes to the project's team
+folder, named with `--record`. Without `--record`, `pitch`, `onboard` and
+`record` print the result and write nothing. In the team folder:
+
+- `stewardship/pitches/` — durable pitch artifacts, one per gap, versioned by
+  pitch id (`p-<date>-<gap-slug>`, suffixed on collision)
+- `stewardship/gaps.md` — append-only ledger of known capability gaps; the
+  current state of a gap is its LAST row. A declined or unfilled gap stays
+  visible here as OPEN — it is information, not a failure
+- `stewardship/briefs/` — the capability brief a hire installs
+- `people/<member>/` — effective onboarding output from
   `scripts/resolve_role.py` (ONBOARDING.md, DOORBELL.md, tools.md,
-  starter-brief.md, RESOLUTION.md) plus the capability brief that was
-  installed into the stewardship registry
+  starter-brief.md, RESOLUTION.md) plus the capability brief
 
 ## The model
 
 A **mission file** names the capabilities it requires (frontmatter
 `capabilities:` comma list, optional `mission:` title and `role:` hire role;
 body is free text). Coverage is the FLEET: member capability briefs
-(`stewardship/briefs/`, read live via `steward.py`'s loader) plus the
+(`stewardship/briefs/` in the team folder, read live via `steward.py`'s loader) plus the
 tool ledger. A capability is covered when its tokens are contained in a
 claimed capability's or ledgered tool's tokens (or an exact name match). The
 skill **pool** (`stewardship/generated/skill-inventory.json`) is the candidate
 search space, never coverage — otherwise nothing would ever be a gap. Run
-`steward.py build` to refresh the pool view before pitching (not on an installed
-copy: it stops the next update).
+`steward.py build --record .team` to refresh the pool view before pitching; until
+then the shipped inventory is searched.
 
 ## Commands
 
+Run from the project folder; `.team` is its team folder and `MISSION.md` the
+mission file.
+
 ```sh
-python3 recruitment/recruit.py gaps --mission MISSION.md     # detect; read-only
-python3 recruitment/recruit.py pitch --mission MISSION.md    # write pitches for gaps only
-python3 recruitment/recruit.py onboard recruitment/pitches/PITCH.md [--project DIR]
-python3 recruitment/recruit.py record recruitment/pitches/PITCH.md
+recruit=~/.agents/skills/team-lead/recruitment/recruit.py
+python3 "$recruit" gaps --mission MISSION.md --record .team     # detect; read-only
+python3 "$recruit" pitch --mission MISSION.md --record .team    # write pitches for gaps only
+```
+
+After the human decides, set `APPROVED` or `DECLINED` to that pitch file
+(`onboard` also takes `--project DIR` for role overrides):
+
+```sh
+recruit=~/.agents/skills/team-lead/recruitment/recruit.py
+python3 "$recruit" onboard "$APPROVED" --record .team
+python3 "$recruit" record "$DECLINED" --record .team
 ```
 
 Exit codes (family convention): 0 success, 1 refusal/failure, 2 usage.

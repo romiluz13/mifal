@@ -5,7 +5,7 @@
   "kind": "research",
   "skills": [],
   "toolsExpected": [],
-  "toolsCheck": "python3 stewardship/steward.py ledger show",
+  "toolsCheck": "python3 stewardship/steward.py ledger show --record .team",
   "readFirst": [
     "references/contracts/README.md",
     "references/contracts/doorbell.md",

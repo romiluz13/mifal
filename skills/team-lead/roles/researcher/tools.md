@@ -7,7 +7,7 @@ Expected for this role:
 
 Before starting:
 
-1. `python3 ~/.agents/skills/team-lead/stewardship/steward.py ledger show`
+1. `python3 ~/.agents/skills/team-lead/stewardship/steward.py ledger show --record .team`
    — the lead's picture of everyone's MCPs/connectors; find your own row in
    the output.
 2. If the brief needs a tool you lack, ring `HELP <task> missing tool

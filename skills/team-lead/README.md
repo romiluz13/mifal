@@ -35,5 +35,6 @@ small peer exchanges can remain inline. Neither path makes idle a completion pro
 - `recruitment/` — the human-gated hiring flow: `recruit.py` (stdlib-only CLI: gaps /
   pitch / onboard / record) detects capability gaps against the fleet's briefs and tool
   ledger, pitches pool-skill specialists as durable pitch files, and onboards approved
-  hires through `resolve_role.py` + `steward.py brief add`; it writes `pitches/`, `gaps.md`
-  (append-only gap ledger) and `onboarded/` as it runs
+  hires through `resolve_role.py` + `steward.py brief add`
+- both tools write only to the project's team folder, named with `--record`
+  (`stewardship/` and `people/`); without it they print and write nothing

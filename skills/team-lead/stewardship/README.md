@@ -1,7 +1,7 @@
 # Stewardship registries (spec 0001, ticket 02)
 
 The lead's stewardship picture of what the fleet can do. Three registries, one
-stdlib-only tool (`steward.py`), all plain files under version control.
+stdlib-only tool (`steward.py`), all plain files.
 
 ## Sources of truth — reconciled, never duplicated
 
@@ -19,30 +19,43 @@ against it; it never forks it into a second hand-maintained registry:
 
 ## Layout
 
+The installed skill is read-only: what a run writes goes to the project's team
+folder, named with `--record`, under its `stewardship/`. Without `--record` a
+writing command prints the result and writes nothing.
+
+In the skill:
+
 - `steward.py` — the tool (Python stdlib only)
-- `overlays/skill-overlays.json` — **lead-curated** maturity/owner/notes per
-  skill; the only hand-edited inventory input
+- `overlays/skill-overlays.json` — shipped maturity/owner/notes per skill
+- `briefs/TEMPLATE.md` — the shape of a capability brief
+- `generated/` — the inventory as shipped
+
+In the team folder's `stewardship/`, read on top of the skill's:
+
 - `briefs/` — **capability briefs**: what a member said in its return, installed
-  by the lead (see `TEMPLATE.md`)
+  by the lead
 - `tool-ledger.json` — per-member MCPs/connectors with record + verify dates
 - `generated/skill-inventory.json`, `generated/INVENTORY.md` — build output,
-  committed so stewardship changes are reviewable history
+  committed with the project so changes are reviewable history
 
 ## Commands
 
-```sh
-python3 stewardship/steward.py build                 # reconcile + write generated/
-python3 stewardship/steward.py check                 # drift gate: HEAD blob == real tree
-python3 stewardship/steward.py check --working-tree  # preparation gate: working inventory == real tree
-python3 stewardship/steward.py brief add FILE        # install a member self-report
-python3 stewardship/steward.py briefs                # list installed briefs
-python3 stewardship/steward.py ledger add M T [--kind mcp|connector] [--note ...]
-python3 stewardship/steward.py ledger verify M T     # refresh verification date
-python3 stewardship/steward.py ledger show           # ledger with staleness flags
-python3 stewardship/steward.py who <query...>        # skill candidates, claims and recorded tools
-```
+Run from the project folder; `.team` is its team folder. Write `.team/kai-brief.md`
+from `briefs/TEMPLATE.md` first.
 
-Run from the `team-lead` skill directory; all paths are absolute internally.
+```sh
+steward=~/.agents/skills/team-lead/stewardship/steward.py
+python3 "$steward" brief add .team/kai-brief.md --record .team    # install a member self-report
+python3 "$steward" briefs --record .team                          # list briefs
+python3 "$steward" ledger add kai chrome-devtools --kind mcp --record .team
+python3 "$steward" ledger verify kai chrome-devtools --record .team  # refresh verification date
+python3 "$steward" ledger show --record .team                     # ledger with staleness flags
+python3 "$steward" build --record .team                           # reconcile + write generated/
+python3 "$steward" check --working-tree --record .team            # preparation gate
+git add .team/stewardship && git commit -qm "Stewardship inventory"
+python3 "$steward" check --record .team                           # drift gate: HEAD blob == real tree
+python3 "$steward" who database indexing --record .team           # candidates, claims, tools
+```
 
 ## Merge rules (sources stay distinguishable)
 
@@ -58,18 +71,14 @@ Run from the `team-lead` skill directory; all paths are absolute internally.
 
 ## Stewardship workflow
 
-1. Curate: edit `overlays/skill-overlays.json`; install briefs with
-   `brief add`; record tools with `ledger add`.
-2. `steward.py build`, review the diff, commit — stewardship edits are
-   commits, not silent edits. Never `build` on an installed copy: it stops the
-   next update.
+1. Curate: install briefs with `brief add`; record tools with `ledger add`.
+2. `steward.py build`, review the diff, commit when authorized — stewardship
+   edits are commits, not silent edits.
 3. `steward.py check` before relying on the inventory: it compares a fresh
-   reconcile against the **committed blob at HEAD** (`git show`), so a
-   rebuilt-but-never-committed inventory fails the gate.
-   During authorized local preparation, `check --working-tree` verifies
-   the generated working copy. Passing it does not establish committed
-   release freshness; the default HEAD gate remains separate. Commit only
-   the intended stewardship changes when committing is authorized.
+   reconcile against the **committed blob at HEAD** of the team folder's
+   repository, so a rebuilt-but-never-committed inventory fails the gate.
+   `check --working-tree` verifies the working copy; passing it does not
+   establish committed freshness.
 4. At entry and when scope or technology changes, inspect the complete inventory's descriptions, scopes and declared eligibility. Before briefing a task, use `who <need>` for candidate discovery (case-insensitive), then read the selected bodies. A keyword match is not demonstrated worker fit. Use `ledger show` when the task needs recorded tools.
 
 `automaticPolicy` is local policy intent. `declaredInvocation` reports the

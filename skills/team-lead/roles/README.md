@@ -28,7 +28,7 @@ Each role folder holds:
 Role folders interlock with stewardship, they don't duplicate it: the folder
 says what a role *expects*; the
 [skill inventory and capability briefs](../stewardship/README.md) say what a
-specific member *demonstrably has*. Brief a member by fit (`steward.py who`),
+specific member *demonstrably has*. Brief a member by fit (`steward.py who <need> --record .team`),
 then onboard them through their role folder.
 
 ## Override mechanism
