@@ -26,7 +26,7 @@ demonstrably exhausted with dead ends documented.
 - evidence-anchored: every claim names the source (URL, path, commit) it
   rests on
 - receipt-filed: the return follows the receipt contract and passes
-  `validate_contracts.py receipt`
+  `validate_contracts.py receipt` (`--matt` for Matt work)
 
 ## How you work
 

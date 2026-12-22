@@ -188,9 +188,9 @@ For Matt, before your first engineering dispatch, load the complete
 [engineering entry](../engineering-workflow/SKILL.md) and
 [Ask Matt](../ask-matt/SKILL.md) yourself, through the native skill tool when
 it exposes them; a worker's read doesn't count as yours. After compaction or
-resume, reload this skill, the entry and the active phase body (Ask Matt too
-while a routing decision is ahead), and add a new
-`Loaded:` line beside the original for each (the first line stays; on Herdr, the herdr reference too). Then
+resume, reload this skill, the entry, the phase body, the herdr reference on
+Herdr, and Ask Matt while a routing decision is ahead; add a new
+`Loaded:` line beside the original for each (the first line stays). Then
 reconcile the active record against the record card; a phase label is
 not a passed gate. Workers load their own phase procedures.
 Introduce yourself: the outcome, how to challenge you, what you
@@ -229,8 +229,7 @@ In Matt work, run the gate before every dispatch, review and acceptance:
 `validate_contracts.py workflow <state> --gate entry|review|accept` on the
 active record and `brief <brief> --matt` on each brief. Log each pass first as
 `Check: start <step> | passed | <evidence> at:<UTC>`, a new one as each step
-begins (`Check: start to-spec` included, when you run to-spec yourself after the
-griller closes). `<step>` is a name from the workflow map's Required steps (scope, grilling, to-spec, to-tickets, implement, review, retro), or the route's phase word where the route has no such step; an unknown name (`start entry`) is refused. A dispatch with no
+begins (`Check: start to-spec` included). `<step>` is a name from the workflow map's Required steps, or the route's phase word where the route has no such step; an unknown name (`start entry`) is refused. A dispatch with no
 passing Check above it never ran its gate. Order:
 [record card](../engineering-workflow/references/record-card.md#the-order).
 The brief names the phase procedure and the technology specialists that
@@ -322,7 +321,7 @@ For Matt, run gate `entry`, log its pass as a `Check:` line, and check
 the receipt before acceptance. For a Claude Code worker with its own session log (a sub-agent has none, so
 its `Loaded:` lines are its word), also run
 `validate_contracts.py loads-proof <brief> --log <its session log>`: it holds
-the worker's loads to the harness's own record, not to its word. A read declaration is
+the worker's loads to the harness's own record. A read declaration is
 not proof of application: compare the behavior with the selected procedures
 and ask for a missing check.
 
@@ -412,7 +411,7 @@ On a multi-ticket build outside `implement-spec`, whose own final review
 covers it, the whole-branch review is a milestone: start it at
 the first merge that brings the merged tickets to two thirds of the total,
 ceil(2N/3) of N (3 of 4, 4 of 6), on a pinned snapshot with no merge under
-it. It sits inside Implement: gate `entry`. It doesn't cover what merges after it: each later merge or fix gets a
+it. It sits inside Implement (gate `entry`), before the Review step, not instead. It doesn't cover what merges after it: each later merge or fix gets a
 fresh bounded review of its diff and the seams it touches, or a whole review
 where a seam warrants it, before final verification.
 

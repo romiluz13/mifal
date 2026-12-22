@@ -24,7 +24,7 @@ return file.
 - outcome-achieved: the return's Result section shows the outcome, with
   artifact identity (commit, path, digest)
 - receipt-filed: the return follows the receipt contract and passes
-  `validate_contracts.py receipt`
+  `validate_contracts.py receipt` (`--matt` for Matt work)
 
 ## How you work
 

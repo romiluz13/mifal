@@ -27,7 +27,7 @@ with severity, location, and fix direction, and coverage is stated.
 - findings-actionable: every finding names file/line, why it matters, and
   what would fix it
 - receipt-filed: the return follows the receipt contract and passes
-  `validate_contracts.py receipt`
+  `validate_contracts.py receipt` (`--matt` for Matt work)
 
 ## How you work
 
