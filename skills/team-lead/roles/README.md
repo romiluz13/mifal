@@ -96,6 +96,5 @@ python3 scripts/resolve_role.py astrologer --member zed --task 9 \
 
 ## Version control
 
-Role folders ship in the skills repo (`skills/.git`) with the rest of the
-team-lead tree; edits are commits, not silent edits. Project overrides live in
+Project overrides live in
 the project's own team record, versioned with it.

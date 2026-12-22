@@ -24,7 +24,7 @@ up, never down. A rename is judged on both paths. A change list that is empty is
 
 | Rule | Matches | Route |
 |---|---|---|
-| `self-policy` | this routing reference, the router and its fixtures, `CODEOWNERS`, `receiving-code-review`, `security-review` | `escalate` |
+| `self-policy` | this routing reference, the router and its fixtures, `CODEOWNERS`, `communication.md` (review and disagreement), `security-review` | `escalate` |
 | `auth-path` | a path with an auth, permission, ACL, RBAC, secret, credential, login, logout, session, JWT, CSRF, CORS, SSO, SAML, OIDC, sudo or privilege component; snake_case, camelCase and kebab-case names are split into words | `escalate` |
 | `auth-content` | an added or a removed line that mentions any `auth-path` word, or role, admin, token, password, grant or owner, in any file; identifiers are split into words, so `require_permission`, `checkAuth` and `verify_signature` match | `escalate` |
 | `policy-doc` | skill, `AGENTS.md`, `CLAUDE.md`, agreement and role or brief Markdown; anything under `skills/`, `.claude/`, `.agents/`, `roles/`, `references/` | `deep-review` |

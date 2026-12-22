@@ -1,8 +1,8 @@
 ---
 name: ddd-ground
 description: >
-  Produce a documentation-grounded plan with cited decisions and useful
-  snippets, save its research, or continue an authorized implementation.
+  DDD's cited plan, only when the user asks for DDD or the engineering entry
+  selects it: ground each decision in documentation and save the research.
 license: MIT
 compatibility: Install together with sibling skills ddd, ddd-scope, ddd-ground, and ddd-verify; the main procedure is referenced at ../ddd/SKILL.md.
 metadata:

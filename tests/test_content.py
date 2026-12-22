@@ -21,7 +21,7 @@ ASK_MATT = (
     "wayfinder", "improve-codebase-architecture", "codebase-design", "research", "to-questionnaire", "wizard",
     "wait-what", "teach", "writing-for-agents", "setup-matt-pocock-skills")
 SHIPPED = set(ASK_MATT) | {
-    "receiving-code-review", "ddd", "ddd-scope", "ddd-ground", "ddd-verify", "frontend-design", "agent-browser",
+    "ddd", "ddd-scope", "ddd-ground", "ddd-verify", "frontend-design", "agent-browser",
     "engineering-workflow", "team-lead", "herdr", "herdr-core"}
 # Skills that exist elsewhere and do not ship; a shipped body must not depend on them.
 UNSHIPPED = (
@@ -94,7 +94,7 @@ class ShippedSet(unittest.TestCase):
     def test_exactly_the_planned_skills_ship(self):
         folders = {p.name for p in (REPO / "skills").iterdir() if p.is_dir() and p.name != "__pycache__"}
         self.assertEqual(folders, SHIPPED)
-        self.assertEqual(len(folders), 38)
+        self.assertEqual(len(folders), 37)
 
     def test_no_vendored_skill_carries_mifals_self_improvement_block(self):
         carrying = [p for p in tracked() if p.startswith(("skills/", "third_party/")) or p == "NOTICE"
@@ -396,7 +396,7 @@ NEUTRAL_FILES = (
     "skills/engineering-workflow/SKILL.md", "skills/team-lead/references/ux-acceptance.md",
     "skills/team-lead/references/review-routing.md", "skills/team-lead/references/communication.md",
     "skills/frontend-design/SKILL.md", "skills/frontend-design/references/interface/interface.md",
-    "skills/receiving-code-review/SKILL.md", "MAINTAINING.md")
+    "MAINTAINING.md")
 DUAL_OWNER_WORDING = ("launcher owner", "another methodology", "fresh-launch", "another surface")
 # Sha256 prefixes of a retired team member's name and of a model name its scar notes cited.
 SCAR_NAMES = {"693b286515bd1dd0", "e12ce8285efc67c6"}
@@ -774,6 +774,79 @@ class LeadMechanismGuards(unittest.TestCase):
 
 
 
+class Harmony(unittest.TestCase):
+    """The shipped skills give one instruction each, in Mifal's own layer. String contracts, like TeamRules: they show
+    the text is present or gone, not that any agent follows it."""
+    DDD = ("ddd", "ddd-scope", "ddd-ground", "ddd-verify")
+
+    def description(self, name):
+        head = shipped_text(f"skills/{name}/SKILL.md").split("\n---", 1)[0]
+        return " ".join(re.search(r"(?ms)^description:(.*?)(?=^\w+:|\Z)", head).group(1).split())
+
+    def test_ddd_runs_only_when_asked_for_or_selected(self):
+        for name in self.DDD:
+            with self.subTest(skill=name):
+                text = self.description(name)
+                self.assertRegex(text, r"only when the user asks for DDD or the engineering entry selects it")
+                self.assertNotRegex(text, r"for coding tasks|for verification or review")
+
+    def test_ddd_stays_inside_the_matt_phase_and_its_state_and_starts_no_review(self):
+        text = flat("skills/ddd/SKILL.md")
+        self.assertIn("DDD validates inside the current Matt phase", text)
+        self.assertNotIn("DDD owns this sequence", text)
+        self.assertNotIn("independent review", text)
+        self.assertNotIn("On adoption", text)
+        self.assertIn("Write to the existing task state when there is one", text)
+
+    def test_the_dispute_rules_live_in_the_team_leads_review_text(self):
+        text = section(COMMUNICATION_MD, "Review and disagreement")
+        for rule in ("Check each finding against the code before applying it, one at a time.",
+                     "A rebuttal stands on a reproducible check, a cited source contract, or an authoritative decision "
+                     "record", "Open every citation", "prose disagreement does not",
+                     "An implementer's stated rationale never lowers a finding's severity."):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, text)
+
+    def test_each_audited_conflict_reads_one_way(self):
+        entry, lead = "skills/engineering-workflow/SKILL.md", SKILL_MD
+        wanted = (
+            ("guide/AGENTS.md", "still need their own authorization, except the tracker writes repository setup "
+                                "recorded"),
+            (entry, "Solo, settle from sources a skill's procedural confirmations outside the interview (`tdd` and "
+                    "`to-spec` seams, the `to-tickets` breakdown); a worker uses its brief or rings HELP. The interview "
+                    "and what the human keeps stay with a human who can answer."),
+            (entry, "`diagnosing-bugs` for a hard bug (known cause and stated behaviour: Build, `tdd` on its own;"),
+            (entry, "`implement-spec`'s fix step takes the findings you upheld"),
+            (entry, "`code-review`'s two fresh sub-agents"),
+            (entry, "run an outside contributor's code only in a sandbox without credentials; with no sandbox, ask "
+                    "the human"),
+            (entry, "release and merge into the default branch;"),
+            (lead, "outside `implement-spec`, whose own final review covers it"),
+            (lead, "### M8. Milestone and team reflection"),
+            (COMMUNICATION_MD, "A member leaving its task writes a handoff file with four headings"),
+            (HERDR_MD, "Don't drive a Herdr session from outside it, except through `hc` after the user's yes"),
+            ("skills/engineering-workflow/references/workflow-map.md",
+             "| engineering-workflow | all: every phase (the ordered route table and the gates) | lead; a standalone "
+             "worker brief |"),
+        )
+        for rel, words in wanted:
+            with self.subTest(file=rel, words=words):
+                self.assertIn(words, flat(rel))
+        self.assertNotIn("Where a skill says to ask the user", flat(entry))
+        rows = shipped_text("skills/engineering-workflow/references/workflow-map.md").splitlines()
+        for name in ("diagnosing-bugs", "ddd-scope", "ddd-verify", "frontend-design", "agent-browser"):
+            with self.subTest(row=name):
+                row = next(r for r in rows if r.startswith(f"| {name} |"))
+                self.assertEqual(row.split("|")[3].strip(), "lead (solo) or worker (by brief)")
+        self.assertNotIn("prefer it over", self.description("herdr-core"))
+        self.assertNotIn("skills/.git", flat("skills/team-lead/README.md") + flat("skills/team-lead/roles/README.md"))
+        templates = sorted(str(p.relative_to(REPO)) for p in
+                           (REPO / "skills/team-lead/roles").glob("*/brief-template.md"))
+        for rel in templates + [COMMUNICATION_MD]:
+            with self.subTest(file=rel):
+                self.assertIn("recruit no workers beyond the sub-agents your listed procedures call for", flat(rel))
+
+
 class Closure(unittest.TestCase):
     def test_no_shipped_body_names_an_unshipped_skill(self):
         found = []
@@ -987,7 +1060,8 @@ RULE_SENTENCES = (
      "and `state.md` records that review's task id on the fix's line; the whole-branch review doesn't stand in for "
      "it."),
     ("the whole-branch review starts at two thirds", SKILL_MD,
-     "On a multi-ticket build, the whole-branch review is a milestone: start it at the first merge that brings the "
+     "On a multi-ticket build outside `implement-spec`, whose own final review covers it, the whole-branch review "
+     "is a milestone: start it at the first merge that brings the "
      "merged tickets to two thirds of the total, ceil(2N/3) of N (3 of 4, 4 of 6), on a pinned snapshot with no "
      "merge under it."),
     ("later merges get their own review", SKILL_MD,
