@@ -297,7 +297,27 @@
         "skills/writing-for-agents/*"
       ],
       "licence_file": "third_party/licenses/mattpocock-skills.txt",
-      "copyright": "Copyright (c) 2026 Matt Pocock"
+      "copyright": "Copyright (c) 2026 Matt Pocock",
+      "watch": [
+        "skills/engineering",
+        "skills/productivity",
+        "skills/misc",
+        "skills/in-progress"
+      ],
+      "skipped": {
+        "skills/in-progress/ea": "duplicates team-lead; 'delegate each task' contradicts 'one agent is the default'",
+        "skills/in-progress/claude-handoff": "Claude Code only; handoff and team-lead cover it",
+        "skills/in-progress/loop-me": "not engineering",
+        "skills/in-progress/writing-beats": "not engineering: article writing",
+        "skills/in-progress/writing-fragments": "not engineering: article writing",
+        "skills/in-progress/writing-shape": "not engineering: article writing",
+        "skills/in-progress/software-factory": "beta upstream, not placed by Ask Matt, bans terms Matt's finished skills use; reconsider if it graduates",
+        "skills/in-progress/perfect-docs": "Mifal ships finished skills only; this one is in progress",
+        "skills/in-progress/setup-ts-deep-modules": "Mifal ships finished skills only; this one is in progress",
+        "skills/misc/git-guardrails-claude-code": "frozen upstream, Claude Code only, known bypass and fail-open",
+        "skills/misc/migrate-to-shoehorn": "frozen upstream, specific to one library",
+        "skills/misc/scaffold-exercises": "frozen upstream, tooling for Matt's courses"
+      }
     },
     {
       "name": "ddd",
@@ -353,7 +373,11 @@
         "skills/ddd-verify/*"
       ],
       "licence_file": "third_party/licenses/ddd.txt",
-      "copyright": "Copyright (c) 2026 DDD Methodology"
+      "copyright": "Copyright (c) 2026 DDD Methodology",
+      "skipped": {
+        "skills/ddd-book": "Mifal takes only the four ddd workflow skills from this repository",
+        "skills/ddd-exception": "Mifal takes only the four ddd workflow skills from this repository"
+      }
     },
     {
       "name": "superpowers",
@@ -376,6 +400,22 @@
             ]
           }
         }
+      },
+      "skipped": {
+        "skills/brainstorming": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
+        "skills/diagnosing-superpowers": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
+        "skills/dispatching-parallel-agents": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
+        "skills/executing-plans": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
+        "skills/finishing-a-development-branch": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
+        "skills/requesting-code-review": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
+        "skills/subagent-driven-development": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
+        "skills/systematic-debugging": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
+        "skills/test-driven-development": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
+        "skills/using-git-worktrees": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
+        "skills/using-superpowers": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
+        "skills/verification-before-completion": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
+        "skills/writing-plans": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow",
+        "skills/writing-skills": "Mifal takes only receiving-code-review from this repository; Matt's skills own the workflow"
       }
     },
     {
@@ -423,7 +463,27 @@
       ],
       "adaptations": "a local appendix after the provider-preserved marker",
       "licence_file": "third_party/licenses/anthropic-skills.txt",
-      "copyright": "not stated upstream"
+      "copyright": "not stated upstream",
+      "skipped": {
+        "skills/academy-guide": "Mifal takes only frontend-design from this repository",
+        "skills/algorithmic-art": "Mifal takes only frontend-design from this repository",
+        "skills/brand-guidelines": "Mifal takes only frontend-design from this repository",
+        "skills/canvas-design": "Mifal takes only frontend-design from this repository",
+        "skills/claude-api": "Mifal takes only frontend-design from this repository",
+        "skills/discernment-nudge": "Mifal takes only frontend-design from this repository",
+        "skills/doc-coauthoring": "Mifal takes only frontend-design from this repository",
+        "skills/docx": "Mifal takes only frontend-design from this repository",
+        "skills/internal-comms": "Mifal takes only frontend-design from this repository",
+        "skills/mcp-builder": "Mifal takes only frontend-design from this repository",
+        "skills/pdf": "Mifal takes only frontend-design from this repository",
+        "skills/pptx": "Mifal takes only frontend-design from this repository",
+        "skills/skill-creator": "Mifal takes only frontend-design from this repository",
+        "skills/slack-gif-creator": "Mifal takes only frontend-design from this repository",
+        "skills/theme-factory": "Mifal takes only frontend-design from this repository",
+        "skills/web-artifacts-builder": "Mifal takes only frontend-design from this repository",
+        "skills/webapp-testing": "Mifal takes only frontend-design from this repository",
+        "skills/xlsx": "Mifal takes only frontend-design from this repository"
+      }
     },
     {
       "name": "impeccable",

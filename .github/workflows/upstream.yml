@@ -5,39 +5,149 @@ on:
     - cron: "41 5 * * 1"
   workflow_dispatch:
 
-permissions:
-  contents: read
-  issues: write
+permissions: {}
+
+concurrency:
+  group: upstream
 
 jobs:
-  status:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  # Upstream text is untrusted: it is pulled and tested here, with a token that can write nothing.
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: What changed upstream since each recorded commit
-        id: status
         run: |
-          set +e
-          python3 maint/upstream.py status > status.txt 2>&1
-          code=$?
-          cat status.txt
-          echo "code=$code" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/report"
+          code=0
+          python3 maint/upstream.py status > "$RUNNER_TEMP/report/status.txt" 2>&1 || code=$?
+          cat "$RUNNER_TEMP/report/status.txt"
           [ "$code" -le 1 ]
-      - name: Keep one issue open while anything is behind
-        if: steps.status.outputs.code == '1'
+      - name: Take every clean change
+        run: |
+          report="$RUNNER_TEMP/report"
+          code=0
+          python3 maint/upstream.py pull --all --clean > "$report/pull.txt" 2>&1 || code=$?
+          cat "$report/pull.txt"
+          [ "$code" -le 1 ]
+          if [ -n "$(git status --porcelain -- skills)" ]; then /bin/bash maint/rebuild-inventory.sh; fi
+          git add -A -- skills third_party
+          git diff --cached --binary > "$report/change.patch"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: change
+          path: ${{ runner.temp }}/report
+      - name: Run the tests
+        run: |
+          report="$RUNNER_TEMP/report"
+          [ -s "$report/change.patch" ] || exit 0
+          code=0
+          /bin/bash tests/run.sh > "$report/tests.log" 2>&1 || code=$?
+          echo "$code" > "$report/tests.code"
+          tail -n 40 "$report/tests.log" | sed 's/^/    /'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tests
+          path: ${{ runner.temp }}/report/tests.*
+          if-no-files-found: ignore
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: ${{ runner.temp }}/report
+      - name: Open or refresh the pull request and the issue
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/report"
+          branch=upstream/weekly
+          bot="41898282+github-actions[bot]@users.noreply.github.com"
+          attention="$RUNNER_TEMP/attention.txt"
+          quote() { tr '\r' '\n' | sed 's/^/    /'; }
+
+          # Lines that start without a space are upstream.py's own; upstream's words are always indented under them.
+          {
+            grep -E '^[^ ].*(: left out: |; not pulled$)' "$report/pull.txt" || true
+            grep -E '^[^ ]+: (new, not shipped: |skipped )' "$report/status.txt" || true
+            grep -E '^The workflow map pins another Ask Matt body' "$report/pull.txt" || true
+            if grep -qE '^ask-matt: (behind|.* upstream)' "$report/status.txt"; then
+              echo "ask-matt changed upstream: review skills/engineering-workflow/references/workflow-map.md against it."
+            fi
+          } > "$attention"
+
+          body() {
+            printf 'From the weekly upstream check (%s). Nothing is merged or tagged by this job.\n' "$(date -u +%F)"
+            printf '\n## Needs a person\n\n'
+            if [ -s "$attention" ]; then quote < "$attention"; else echo "Nothing."; fi
+            printf '\n## Status\n\n'
+            head -c 25000 "$report/status.txt" | quote
+            printf '\n## Pull\n\n'
+            head -c 10000 "$report/pull.txt" | quote
+          }
+
+          if [ -s "$report/change.patch" ]; then
+            remote="$(git ls-remote origin "refs/heads/$branch" | cut -f1)"
+            people=""
+            if [ -n "$remote" ]; then
+              git fetch -q origin "$branch"
+              people="$(git log --format=%ce HEAD..FETCH_HEAD | grep -vxF "$bot" || true)"
+            fi
+            if [ -n "$people" ]; then
+              echo "$branch holds commits by a person, so it was not refreshed. Merge or delete it." >> "$attention"
+            else
+              git checkout -q -B "$branch"
+              git apply --index --include='skills/*' --include='third_party/*' "$report/change.patch"
+              GIT_COMMITTER_NAME="github-actions[bot]" GIT_COMMITTER_EMAIL="$bot" \
+                git commit -q --author="github-actions[bot] <$bot>" -m "Weekly upstream sync"
+              git push -q --force-with-lease="refs/heads/$branch:$remote" origin "HEAD:refs/heads/$branch"
+              {
+                body
+                printf '\n## Tests\n\ntests/run.sh exited %s on macOS, on this change.\n\n' "$(cat "$report/tests.code")"
+                tail -n 60 "$report/tests.log" | tail -c 15000 | quote
+                printf '\nGitHub holds the checks of a pull request opened by a workflow until someone with write access '
+                printf 'selects "Approve workflows to run".\n'
+              } > "$RUNNER_TEMP/pr.md"
+              number="$(gh pr list --head "$branch" --state open --json number,isCrossRepository \
+                --jq 'map(select(.isCrossRepository | not))[0].number // empty')"
+              if [ -n "$number" ]; then
+                gh pr edit "$number" --body-file "$RUNNER_TEMP/pr.md"
+              elif ! gh pr create --base main --head "$branch" --title "Weekly upstream sync" \
+                  --body-file "$RUNNER_TEMP/pr.md"; then
+                echo "The pull request could not be opened; the repository may not allow Actions to create them." \
+                  "Open it here: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch" >> "$attention"
+              fi
+            fi
+          fi
+
           title="Upstream changes waiting"
-          body="$(printf 'From the weekly upstream check (%s).\n\nTake them with `python3 maint/upstream.py pull SKILL`, as MAINTAINING.md describes.\n\n```\n%s\n```\n' "$(date -u +%F)" "$(cat status.txt)")"
-          number="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')"
-          if [ -n "$number" ]; then gh issue edit "$number" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
-      - name: Close that issue once nothing is behind
-        if: steps.status.outputs.code == '0'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          title="Upstream changes waiting"
-          number="$(gh issue list --state open --search "in:title \"$title\"" --json number,title --jq "[.[] | select(.title == \"$title\")][0].number // empty")"
-          if [ -n "$number" ]; then gh issue close "$number" --comment "Everything is current with upstream as of $(date -u +%F)."; fi
+          number="$(gh issue list --state open --author app/github-actions --search "in:title \"$title\"" \
+            --json number,title --jq "[.[] | select(.title == \"$title\")][0].number // empty")"
+          if [ -s "$attention" ]; then
+            body > "$RUNNER_TEMP/issue.md"
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --body-file "$RUNNER_TEMP/issue.md"
+            else
+              gh issue create --title "$title" --body-file "$RUNNER_TEMP/issue.md"
+            fi
+          elif [ -n "$number" ]; then
+            gh issue close "$number" --comment "Nothing is waiting on a person as of $(date -u +%F)."
+          fi
