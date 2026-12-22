@@ -88,6 +88,36 @@ class BetweenPlanningAndWriting(Late):
                 del before[".agents/skills/grilling/old.md"], after[".agents/skills/grilling/old.md"]
                 self.assertEqual(after, before)
 
+    def test_a_file_put_where_mifal_would_make_a_folder_is_kept(self):
+        self.claude()
+        mine = self.home / ".claude/skills"
+        out = self.late_install(f"Path({str(mine)!r}).write_text('mine\\n')")
+        self.assertEqual(mine.read_text(), "mine\n")
+        self.assert_kept(out, str(mine))
+
+    def linked_codex_home(self):
+        (self.home / ".ai").mkdir()
+        (self.home / ".ai/AGENTS.md").write_text("shared\n")
+        root = self.home / ".codex-work"
+        root.mkdir()
+        (root / "AGENTS.md").symlink_to(self.home / ".ai/AGENTS.md")
+        return root
+
+    def test_a_config_created_before_mifal_writes_its_key_is_kept(self):
+        root = self.linked_codex_home()
+        config = root / "config.toml"
+        out = self.late_install(f"Path({str(config)!r}).write_text('model = \"y\"\\n')", "--home", f"codex={root}")
+        self.assertEqual(config.read_text(), 'model = "y"\n')
+        self.assert_kept(out, str(config))
+
+    def test_hooks_added_after_mifal_read_them_stop_the_key(self):
+        root = self.linked_codex_home()
+        hooks = root / "hooks.json"
+        out = self.late_install(f"Path({str(hooks)!r}).write_text('{{}}\\n')", "--home", f"codex={root}")
+        self.assertEqual(hooks.read_text(), "{}\n")
+        self.assertFalse((root / "config.toml").exists())
+        self.assert_kept(out, str(hooks))
+
     def test_a_file_put_where_mifal_would_link_is_kept(self):
         mine = self.home / ".local/bin/mifal"
         mine.parent.mkdir(parents=True)
@@ -172,6 +202,23 @@ class Rollback(Sandbox):
         result = self.clone_mifal("uninstall")
         self.assertEqual(copy.read_text(), mine)
         self.assertIn(f"kept ~/{copy.relative_to(self.home)}: changed after the interrupted install", result.stdout)
+
+    def test_recovery_puts_back_a_folder_the_interrupted_upgrade_removed(self):
+        folder = self.clone / "skills/grilling/gone"
+        folder.mkdir()
+        (folder / "a.md").write_text("a\n")
+        self.release("0.1.1")
+        self.install()
+        installed = snapshot(self.home)
+        (folder / "a.md").unlink()
+        folder.rmdir()
+        self.release("0.2.0")
+        self.crash()
+        self.assertIn("rmdir", [s["op"] for s in self.manifest()["steps"]])
+        self.assertFalse((self.home / ".agents/skills/grilling/gone").exists())
+        result = self.install(check=False)
+        self.assertIn("Rolled back", result.stdout, result.stdout + result.stderr)
+        self.assertEqual(snapshot(self.home), installed)
 
     def test_an_edited_config_backup_survives_recovery(self):
         (self.home / ".ai").mkdir()
