@@ -71,7 +71,8 @@ class HerdrAdvice(Sandbox):
         refused = self.install(check=False)
         preview = self.install("--dry-run").stdout
         said = doctor + refused.stderr + preview
-        self.assertIn("--herdr-script", doctor)
+        self.assertIn("brew install herdr" if MAC else "--herdr-script", doctor)
+        self.assertIn("--herdr-script", refused.stderr)
         (self.assertIn if MAC else self.assertNotIn)("brew", said.lower())
 
     def test_with_homebrew_a_missing_herdr_is_installed_with_it(self):
