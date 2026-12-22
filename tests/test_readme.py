@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from support import REPO, Sandbox, changed, snapshot, git
-from test_content import denied, tracked
+from test_content import SHIPPED, denied, tracked
 from test_lifecycle import planned_paths
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "helpers"))
@@ -147,6 +147,34 @@ class Release(unittest.TestCase):
             (REPO / p).read_text(encoding="utf-8", errors="replace").splitlines(), 1) if literal.search(line)]
         self.assertEqual(found, [], "a test that names the current version goes stale at the next bump; "
                                    "read VERSION instead")
+
+
+class CurrentText(unittest.TestCase):
+    """What the pages say about Mifal today; CHANGELOG and the records of past releases are history."""
+
+    PAGES = ("README.md", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md", "docs/INSTALL.md", "site/index.html",
+             ".github/ISSUE_TEMPLATE/bug.yml")
+    ONE_SYSTEM = re.compile(r"(?i)macos only|your mac\b|on this mac\b|your macos\b|macos and python|"
+                            r"platform-macos[)?]|linux and windows are not")
+
+    def test_no_page_says_macos_is_the_only_system(self):
+        found = [f"{name}: {m.group(0)}" for name in self.PAGES
+                 for m in self.ONE_SYSTEM.finditer(text(REPO / name))]
+        self.assertEqual(found, [])
+        for name in ("README.md", "AGENTS.md", "CONTRIBUTING.md", "site/index.html"):
+            with self.subTest(name=name):
+                self.assertIn("Linux", text(REPO / name))
+
+    def test_every_skill_count_is_the_shipped_count(self):
+        for name in ("README.md", "docs/INSTALL.md", "site/index.html"):
+            with self.subTest(name=name):
+                found = re.findall(r"\b(\d+) skills\b", text(REPO / name))
+                self.assertEqual(set(found), {str(len(SHIPPED))})
+
+    def test_the_credits_name_no_project_that_ships_nothing(self):
+        for name in ("README.md", "site/index.html"):
+            with self.subTest(name=name):
+                self.assertNotIn("Superpowers", text(REPO / name))
 
 
 class RunScript(unittest.TestCase):

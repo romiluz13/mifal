@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mifal: your agents, run like a factory</title>
-<meta name="description" content="Mifal gives the coding agents it can wire a team-lead workflow in Herdr: set a goal, and the lead briefs agents, checks returns and sends work to review. Record checks do not prove execution; agent behaviour still needs your review. Alpha, macOS, MIT.">
+<meta name="description" content="Mifal gives the coding agents it can wire a team-lead workflow in Herdr: set a goal, and the lead briefs agents, checks returns and sends work to review. Record checks do not prove execution; agent behaviour still needs your review. Alpha, macOS and Linux, MIT.">
 <meta property="og:title" content="Mifal: your agents, run like a factory">
 <meta property="og:description" content="A shared team-lead workflow: brief agents, check returns and send work to review. Record validation does not prove execution.">
 <meta property="og:image" content="https://romiluz13.github.io/mifal/media/og.jpg">
@@ -140,7 +140,7 @@ F5  Herdr's script writes outside the Manifest,
       <li><h3>A report comes in</h3><p>A completion signal is not enough. Check the decisive claim at the revision named.</p></li>
       <li><h3>Pushback</h3><p>Thank them first. Settle it on evidence, not rank, and say "I was wrong" when you were.</p></li>
       <li><h3>Something broke</h3><p>Diagnose your brief, then the context, the tools and the service. The teammate comes last.</p></li>
-      <li><h3>Milestone and retro</h3><p>At most two changes, each with an owner and a check on the next task.</p></li>
+      <li><h3>Milestone and team reflection</h3><p>At most two changes, each with an owner and a check on the next task.</p></li>
       <li><h3>Managing up</h3><p>No surprises: bad news early, with a recommendation.</p></li>
       <li><h3>Yielding and closing</h3><p>A pause is not a final report. Record what is on disk and the first resume action.</p></li>
     </ol>
@@ -150,7 +150,7 @@ F5  Herdr's script writes outside the Manifest,
 <section class="wide" aria-labelledby="agents-h">
   <div class="in">
     <h2 id="agents-h" class="display">Five agents. One floor.</h2>
-    <p class="intro">Mifal ships 39 skills and offers Guide wiring for five agent families; only selected, eligible homes are wired, and live compatibility is limited to the recorded cases. The skills are Matt Pocock's engineering workflow run as ordered phases, plus DDD, review and the team lead. Herdr gives each agent its own pane, so the lead can see, brief and hear from any mix of them.</p>
+    <p class="intro">Mifal ships 37 skills and offers Guide wiring for five agent families; only selected, eligible homes are wired, and live compatibility is limited to the recorded cases. The skills are Matt Pocock's engineering workflow run as ordered phases, plus DDD, review and the team lead. Herdr gives each agent its own pane, so the lead can see, brief and hear from any mix of them.</p>
     <div class="agents">
       <div class="agent"><b>Claude Code</b><code>~/.claude/CLAUDE.md</code></div>
       <div class="agent"><b>Codex</b><code>~/.codex/AGENTS.md</code></div>
@@ -170,11 +170,11 @@ F5  Herdr's script writes outside the Manifest,
   <div class="in two">
     <div>
       <h2 id="install-h" class="display">Open the factory.</h2>
-      <p>macOS, git and Python 3.9 or later. The dry run lists every write and changes nothing. If Herdr is missing, the installer runs <code>brew install herdr</code>, which the dry run shows first; without Homebrew, the installer downloads Herdr's script, shows its sha256 and asks before running it.</p>
+      <p>macOS or Linux, git and Python 3.9 or later. The dry run lists every write and changes nothing. If Herdr is missing and Homebrew is on your PATH, the installer runs <code>brew install herdr</code>, which the dry run shows first; without Homebrew, the installer downloads Herdr's script, shows its sha256 and asks before running it.</p>
       <p>Then start your agents inside Herdr, and tell one of them to lead the team toward your goal.</p>
       <ul class="facts">
-        <li><b>Alpha.</b> The installer, update, uninstall, doctor and validator are covered by tests, run in CI on macOS under the system Python and the current python3. Recorded one-Mac workflows cover Claude Code, Codex (its <code>codex-work</code> home), Droid, Pi and OpenCode, with the limits the support section in the README states; it was recorded on the 0.2.4 code, and this release's wiring for Codex and OpenCode has not been rechecked live. The team lead's Herdr loop is experimental: it is tested with fake agents, imports in an installed copy since this release, and has not been run end to end there.</li>
-        <li><b>Boundaries.</b> macOS only this release. There is no sandbox or isolation between your agents, and recovery from a wedged worker is one budgeted resume action: the lead, not a watchdog, notices a worker gone quiet.</li>
+        <li><b>Alpha.</b> The installer, update, uninstall, doctor and validator are covered by tests. This version has been checked on one Linux machine, by the test suite and by hand, and has not run on a Mac yet. Recorded one-Mac workflows cover Claude Code, Codex (its <code>codex-work</code> home), Droid, Pi and OpenCode, with the limits the support section in the README states; it was recorded on the 0.2.4 code, and this release's wiring for Codex and OpenCode has not been rechecked live. The team lead's Herdr loop is experimental: it is tested with fake agents, imports in an installed copy since this release, and has not been run end to end there.</li>
+        <li><b>Boundaries.</b> macOS and Linux; other systems are refused. There is no sandbox or isolation between your agents, and recovery from a wedged worker is one budgeted resume action: the lead, not a watchdog, notices a worker gone quiet.</li>
         <li><b>Reversible.</b> <code>mifal uninstall</code> removes unchanged managed effects and keeps edits and additions; occupied backups and Herdr may remain. It does not restore a home byte for byte.</li>
       </ul>
       <div class="links">
@@ -205,7 +205,7 @@ F5  Herdr's script writes outside the Manifest,
     <div>
       <p><span class="he" lang="he">מפעל</span> (mifal) is Hebrew for factory.</p>
       <p>The shift on this page is adapted from Mifal's own build record of 19 and 20 October 2026. The floor's run for your own goal is an illustration.</p>
-      <p>Mifal ships the work of others under their licences: Matt Pocock's skills, DDD, Superpowers, agent-browser, Anthropic's frontend-design, Herdr's skill, Impeccable and LottieFiles motion-design. The <a href="https://github.com/romiluz13/mifal/blob/main/NOTICE">NOTICE</a> lists them. Mifal itself is MIT.</p>
+      <p>Mifal ships the work of others under their licences: Matt Pocock's skills, DDD, agent-browser, Anthropic's frontend-design, Herdr's and herdr-core's skills, Impeccable and LottieFiles motion-design. The <a href="https://github.com/romiluz13/mifal/blob/main/NOTICE">NOTICE</a> lists them. Mifal itself is MIT.</p>
     </div>
     <div>
       <p><a href="https://github.com/romiluz13/mifal">Source on GitHub</a></p>

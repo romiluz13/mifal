@@ -17,8 +17,8 @@ body:
   - type: input
     id: versions
     attributes:
-      label: Mifal, macOS and Python versions
-      placeholder: "Mifal 0.5.3, macOS 15.6, Python 3.9.6"
+      label: Mifal, operating system and Python versions
+      placeholder: "Mifal 0.6.0, Ubuntu 26.10, Python 3.14.8"
     validations:
       required: true
   - type: textarea
