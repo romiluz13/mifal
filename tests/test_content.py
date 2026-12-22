@@ -141,7 +141,7 @@ class Loading(unittest.TestCase):
         self.assertIn("load the `team-lead` skill completely the same way", text)
         self.assertIn("Prefer the native skill tool", text)
         self.assertIn("load `ddd` and the relevant phase procedure as step 4 loads a skill", text)
-        self.assertIn("Load `setup-matt-pocock-skills` when needed", text)
+        self.assertIn("Load `setup-matt-pocock-skills` when a step reads or writes the tracker", text)
 
     def test_the_ddd_phase_skills_load_ddd_natively_first(self):
         for name in ("ddd-scope", "ddd-ground", "ddd-verify"):
@@ -253,7 +253,7 @@ class SoloEntry(unittest.TestCase):
         self.assertIn("## You are the driver", text)
         section = text.split("## You are the driver", 1)[1].split("## Required entry", 1)[0]
         for needle in ("push, publish, deploy, release and merge", "outside the team", "installs",
-                       "destructive operations, spending and access", "make on the task's own branch",
+                       "destructive operations, spending and access", "commits other than local ones on the task's own branch",
                        "a cut of a workflow step", "have not said they are away", "An irreversible choice waits",
                        "three tries without progress", "decision-ready brief",
                        "A human reads the pull request before it merges"):
@@ -443,7 +443,7 @@ class AgentNeutralText(unittest.TestCase):
 
     def test_the_guide_runs_a_sub_agent_step_sequentially_when_there_are_no_sub_agents(self):
         self.assertIn("With no sub-agents, run a sub-agent step yourself, sequentially, in a new session or Herdr pane "
-                      "when you have one, and label the result (for example self-review, not independent review)",
+                      "when the human has allowed one, and label the result (for example self-review, not independent review)",
                       self.guide())
 
     def test_the_three_guide_lines_sit_in_their_existing_sections(self):
@@ -573,7 +573,7 @@ class TeamRules(unittest.TestCase):
         self.assertTerms(review, "re-review", "new reviewer session", "earlier findings", "builder's responses",
                          "open objections", "review history", "retry count", "mechanical recheck",
                          "cost")
-        self.assertRegex(review, r"(?i)\bevery re-review\b[^.]{0,60}\bnew reviewer session\b|"
+        self.assertRegex(review, r"(?i)\bevery (?:code )?re-review\b[^.]{0,60}\bnew reviewer session\b|"
                                  r"\bnew reviewer session for every re-review\b")
         self.assertNotRegex(review, r"new reviewer session is optional|may reuse the first reviewer")
         self.assertRegex(review, r"\b(?:resets? neither|does not reset|doesn't reset|never resets?)\b[^.]{0,30}"
@@ -824,9 +824,9 @@ class Harmony(unittest.TestCase):
         wanted = (
             ("guide/AGENTS.md", "still need their own authorization, except the tracker writes repository setup "
                                 "recorded"),
-            (entry, "Solo, settle from sources a skill's procedural confirmations outside the interview (`tdd` and "
-                    "`to-spec` seams, the `to-tickets` breakdown); a worker uses its brief or rings HELP. The interview "
-                    "and what the human keeps stay with a human who can answer."),
+            (entry, "Settle a skill's procedural confirmations from sources (`tdd` and `to-spec` seams, the "
+                    "`to-tickets` breakdown), except what the human keeps; a worker uses its brief or rings HELP. Solo, "
+                    "the human answers the interview when they can."),
             (entry, "`diagnosing-bugs` for a hard bug (known cause and stated behaviour: Build, `tdd` on its own;"),
             (entry, "`implement-spec`'s fix step takes the findings you upheld"),
             (entry, "`code-review`'s two fresh sub-agents"),
@@ -857,6 +857,150 @@ class Harmony(unittest.TestCase):
         for rel in templates + [COMMUNICATION_MD]:
             with self.subTest(file=rel):
                 self.assertIn("recruit no workers beyond the sub-agents your listed procedures call for", flat(rel))
+
+
+class RecordExamples(unittest.TestCase):
+    """Builds what the text tells an agent to write or run, in a disposable HOME, and runs the validator on it. Each
+    test reads the gate, step or line from the shipped text, so text that names the wrong one fails here."""
+    T0, T1 = "2026-01-01T10:00:00Z", "2026-01-01T10:05:00Z"
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.tmp = Path(temp.name)
+        self.pool = self.tmp / "home/.agents/skills"
+        tools = self.tmp / "home/.agents/mifal/tools"
+        (tools / "herdr_adapter").mkdir(parents=True)
+        self.pool.parent.mkdir(parents=True, exist_ok=True)
+        self.pool.symlink_to(REPO / "skills")
+        (tools / "review-snapshot.py").symlink_to(REPO / "tools/review-snapshot.py")
+        (tools / "herdr_adapter/guard_send.py").write_text("")
+        self.v = self.pool / "team-lead/scripts/validate_contracts.py"
+        self.env = {"HOME": str(self.tmp / "home"), "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"}
+        self.record = self.tmp / "record/state.md"
+        (self.record.parent / "tasks").mkdir(parents=True)
+        self.plan = self.record.parent / "plan.md"
+        source = self.record.parent / "interview.md"
+        source.write_text("The human's answers.\n")
+        design = "## Design decisions\n- one file.\n"
+        self.plan.write_text("## Accepted scope\nBuild the one ticket.\nAccepted: the request | interview.md\n\n" + design)
+        digest = validator().design_digest(self.plan.read_text())
+        self.plan.write_text(self.plan.read_text()
+                             + f"Human-grilled: grill-me s1 | {source} | sha256:{digest}\n")
+
+    def procedure(self, name, who):
+        path = self.pool / name / "SKILL.md"
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        return f"Procedure: {path}\n", f"Loaded: {path} | {who}: sha256:{digest} read event e1 at:{self.T0}\n"
+
+    def reads(self, names, who):
+        return "".join(p for p, _ in (self.procedure(n, who) for n in names)) + "".join(
+            r for _, r in (self.procedure(n, who) for n in names))
+
+    def accepted(self):
+        return f"Grilling: accepted: sha256:{hashlib.sha256(self.plan.read_bytes()).hexdigest()} | {self.plan}\n"
+
+    def state(self, phase="implement", grilling=None, extra="", names=("engineering-workflow", "ask-matt",
+                                                                     "team-lead", "code-review")):
+        grilled = "x" if grilling is None else " "
+        self.record.write_text(
+            "# State\n\n## Assignments\n- Task 7: Sent 10:00Z; deadline 10:00Z plus 90 min. Owner w1.\n\n"
+            "## Done means\n- ticket: run the tests\n\n## Phase checklist\n- [x] Scope: named\n"
+            f"- [{grilled}] Grilling: plan.md\n- [ ] Implement: tickets\n- [ ] Review: whole branch\n"
+            "- [ ] Retro: session\n- [ ] Report\n\n## Workflow\nMethodology: matt\nExecutor: lead\n"
+            f"Route: build\nPhase: {phase}\nNext gate: tickets accepted\nStart: {'0' * 40}\n"
+            "DDD: n/a: no new API\nUX: n/a: no journey change\n"
+            f"Route decision: multi-session: no; reason: one sitting at:{self.T0}\n"
+            f"{grilling or self.accepted()}{extra}{self.reads(names, 'lead')}")
+        return self.record
+
+    def run_validator(self, *args):
+        return subprocess.run([sys.executable, "-B", str(self.v), *map(str, args)], env=self.env,
+                              capture_output=True, text=True, timeout=120)
+
+    def gate(self, gate):
+        return self.run_validator("workflow", self.record, "--gate", gate)
+
+    def named_gate(self, text, pattern):
+        found = re.search(pattern, " ".join(text.split()))
+        self.assertIsNotNone(found, f"the text names no gate for this moment: {pattern}")
+        return next(g for g in found.groups() if g)
+
+    def assert_passes(self, run):
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def brief(self, task, names, grilling, phase="implement", route="build"):
+        brief = self.record.parent / f"tasks/{task}.md"
+        brief.write_text(
+            f"---\ntask: {task}\nowner: w1\nlatitude: do-tell\nkind: implementation\nreturn: tasks/{task}.md\n"
+            "---\n# Ticket\n\n## Why\nOne ticket of the plan.\n\n## Outcome\nThe ticket built.\n\n"
+            "## Done means\n- ticket: run the tests\n\n## Stop rule\nThree tries.\n\n## Workflow\n"
+            f"Methodology: matt\nExecutor: w1\nRoute: {route}\nPhase: {phase}\nNext gate: return written\n"
+            f"Start: {'0' * 40}\nDDD: n/a: no new API\nUX: n/a: no journey change\n{grilling}"
+            f"State: {self.record}\n" + "".join(self.procedure(n, "w1")[0] for n in names))
+        return brief
+
+    def test_a_workers_return_is_accepted_in_the_middle_of_a_mission(self):
+        gate = self.named_gate(section(SKILL_MD, "M5."), r"For Matt,[^.]*?(?:`(entry|review|accept)` gate|"
+                               r"gate `(entry|review|accept)`|\b(entry|review|accept) gate)")
+        self.state(extra="Implement: n/a: coordination: the worker builds at:" + self.T0 + "\n")
+        self.assert_passes(self.gate(gate))
+
+    def test_a_ticket_review_is_dispatched_in_the_middle_of_a_mission(self):
+        chain = section(HERDR_MD, "Command chains")
+        gate = self.named_gate(chain, r"[Tt]icket's review[^.]*?`(?:--gate )?(entry|review|accept)`|"
+                                      r"For a review dispatch, the gate is `--gate (entry|review|accept)`")
+        self.state(extra="Implement: n/a: coordination: the worker builds at:" + self.T0 + "\n")
+        self.assert_passes(self.gate(gate))
+
+    def test_the_two_thirds_review_runs_in_the_middle_of_a_mission(self):
+        gate = self.named_gate(section(SKILL_MD, "M8."), r"[Gg]ate `(entry|review|accept)`|`(entry|review|accept)` gate")
+        self.state(extra="Implement: n/a: coordination: the workers build at:" + self.T0 + "\n")
+        self.assert_passes(self.gate(gate))
+
+    def test_a_griller_goes_out_through_the_herdr_chain_and_is_stamped_as_grilling(self):
+        template = re.search(r"(?ms)^```bash\n(.*?)^```",
+                             shipped_text(HERDR_MD).split("\n## Command chains\n", 1)[1]).group(1)
+        self.assertIn("step='<step it opens>'", template, "the chain stamps one fixed step for every dispatch")
+        self.state(phase="plan", grilling="Grilling: interview: the file layout\n",
+                   names=("engineering-workflow", "ask-matt", "team-lead",
+                                                                      "grill-me", "grilling"))
+        brief = self.brief("7", ("grill-with-docs", "grilling", "domain-modeling"),
+                           "Grilling: interview: the file layout\n", phase="resolve", route="plan")
+        script = template.replace("record='<record root>'; task='<id>'; brief='<brief path>'; name='<teammate>'",
+                                  f"record={self.record.parent}; task='7'; brief={brief}; name='w1'")
+        script = script.replace("step='<step it opens>'", "step='grilling'")
+        self.assert_passes(subprocess.run(["bash"], input=script, env=self.env, capture_output=True, text=True,
+                                          timeout=120))
+        self.assertRegex(self.record.read_text(), r"(?m)^Check: start grilling \| passed \| ")
+
+    def test_an_implement_spec_implementers_brief_passes_with_the_line_the_lead_is_told_to_record(self):
+        line = re.search(r"`(Implement: n/a: coordination: [^`]*)`", "\n".join(
+            line for line in shipped_text("skills/engineering-workflow/references/workflow-map.md").splitlines()
+            if line.startswith("| implement-spec |")))
+        self.assertIsNotNone(line, "the implement-spec row gives the lead no Implement line")
+        self.state(extra=f"{line.group(1)} at:{self.T0}\n")
+        brief = self.brief("7", ("implement", "tdd"), self.accepted())
+        self.assert_passes(self.run_validator("brief", brief, "--matt"))
+
+    def test_the_record_cards_snapshot_line_opens_the_review_gate(self):
+        card = shipped_text("skills/engineering-workflow/references/record-card.md")
+        self.assertRegex(card, r"`Snapshot: <absolute path of the [^`>]*JSON[^`>]*>`")
+        repo = self.tmp / "repo"
+        repo.mkdir()
+        git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        for args in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "base"]):
+            subprocess.run(git + args, check=True, capture_output=True)
+        (repo / "a.txt").write_text("one\n")
+        snapshot = self.record.parent / "review.json"
+        made = subprocess.run([sys.executable, str(REPO / "tools/review-snapshot.py"), "--repo", str(repo), "--base",
+                               "HEAD", "--path", "a.txt"], env=self.env, capture_output=True, text=True)
+        self.assert_passes(made)
+        snapshot.write_text(made.stdout)
+        self.state(phase="review", extra=f"Implement: n/a: coordination: the workers build at:{self.T0}\n"
+                                         f"Snapshot: {snapshot}\n")
+        self.record.write_text(self.record.read_text().replace("- [ ] Implement", "- [x] Implement"))
+        self.assert_passes(self.gate("review"))
 
 
 class Closure(unittest.TestCase):
@@ -1240,8 +1384,10 @@ class RetroRules(unittest.TestCase):
                 before = state.format(rows=rows)
                 (record / "state.md").write_text(before)
                 trace = tmp / "trace.jsonl"
+                self.assertIn("step='<step it opens>'", template, "the test fills in the step line; update both together")
                 script = template.replace(placeholders, f"record={shlex.quote(str(record))}; task='{task}'; "
                                                         f"brief={shlex.quote(str(brief))}; name='w1'")
+                script = script.replace("step='<step it opens>'", "step='implement'")
                 env = {"HOME": str(home), "PATH": f"{bindir}:/usr/bin:/bin", "LANG": "en_US.UTF-8",
                        "CHAIN_TRACE": str(trace), "CHAIN_FAIL": fail,
                        "CHAIN_VALIDATOR": str(REPO / "skills/team-lead/scripts/validate_contracts.py")}

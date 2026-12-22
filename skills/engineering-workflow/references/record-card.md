@@ -51,11 +51,11 @@ specialist it loads itself.
 
 ```sh
 v=~/.agents/skills/team-lead/scripts/validate_contracts.py
-python3 $v workflow <record> --gate entry      # before a dispatch or a build step
+python3 $v workflow <record> --gate entry      # before a build step, and a ticket's dispatch, review and acceptance
 python3 $v brief <brief> --matt                # each brief, before it is sent
 python3 $v receipt <brief> --matt              # each return, before it is accepted
-python3 $v workflow <record> --gate review     # before a review; needs a Snapshot line
-python3 $v workflow <record> --gate accept     # before the whole task is called done
+python3 $v workflow <record> --gate review     # before the Review step; needs a Snapshot line
+python3 $v workflow <record> --gate accept     # once, before the whole task is called done
 python3 $v stamp <record> "start <step> | passed | <evidence>"
 python3 $v read <SKILL.md>                     # prints a body and the digest for its Loaded line
 ```
@@ -79,11 +79,11 @@ stamped after its step's start Check is late and is refused.
 
 | When | Add to `Workflow` |
 |---|---|
-| The path is chosen | `Route decision: multi-session: no; reason: <why> at:<UTC>`, or the `yes` form naming the spec and tickets |
+| The path is chosen | `Route decision: multi-session: no; reason: <why> at:<UTC>`, or the `yes` form ([phase record](phase-record.md)) |
 | The human cuts a step | `Cut: <steps> | <the human's words> | <where they said it>` |
 | The plan is grilled | `Grilling: accepted: sha256:<digest> | <plan>`; the plan has `## Accepted scope`, and `## Design decisions` with a `Griller:` line, or a `Human-grilled:` line when the human settled them |
 | You coordinate and others write | `Implement: n/a: coordination: <what workers own> at:<UTC>` |
-| Before review | `Snapshot: <review JSON from review-snapshot.py>`, or `sha256:<digest> | <artifact>` for work outside Git |
+| Before review | `Snapshot: <absolute path of the saved review-snapshot.py JSON>`, or `sha256:<digest> | <artifact>` for work outside Git |
 | After a build or fix | `Retro: sha256:<digest> | <retrospective file>` and `Check: retro | passed | <evidence>` |
 | Before acceptance | one `Check: <claim> | passed | <evidence>` per Done-means claim |
 

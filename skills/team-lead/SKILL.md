@@ -36,7 +36,7 @@ specific. Small tasks get small messages.
   re-attached copy may stop short of the full body.
 - **Gate before every dispatch, review and acceptance** in Matt work:
   `validate_contracts.py workflow <state> --gate entry|review|accept` and
-  `brief <brief> --matt`, logged as a `Check:` line (M2).
+  `brief <brief> --matt`, logged as a `Check:` line (which gate: the entry's step 5).
 - **Pane checks before every prompt** when Herdr is the channel: read
   [herdr](references/herdr.md) before the first pane operation.
 - **Review only settled work.** Every worker writing to the reviewed tree has
@@ -113,7 +113,7 @@ first.
 
 - **Read by pointer.** Open the artifact that decides the question, and a
   reference when its moment comes. Before a first dispatch you need this
-  file and the [record card](../engineering-workflow/references/record-card.md).
+  file, the [record card](../engineering-workflow/references/record-card.md) and M1's Matt reads.
 - **Cap what comes back.** A return is claims with pointers, not a
   transcript; the brief states its size.
 - **Write it down when it's said.** A human's instruction, or a decision you
@@ -141,8 +141,8 @@ The record lives in the project's existing team folder (`.team/`,
 Each project is its own dataset: records and judgments of teammates stay in
 the project that produced them.
 
-**Sub-agents.** With your harness's sub-agent tool the brief is still a file
-and the prompt names it. Find out whether a sub-agent may write files; when it
+**Sub-agents.** An assigned task gets a brief file that the prompt
+names, sub-agent or not; a procedure's own sub-agents take its inline prompt. Find out whether a sub-agent may write files; when it
 may not, its final message is the return: save it unedited to the brief's
 `return` path, then run the receipt check.
 
@@ -173,7 +173,7 @@ it, with any branch that drops a main-flow step, on the entry's `Path:` line. On
 cuts a step Ask Matt keeps, and silence is not a cut: record one only as
 `Cut: <steps> | <quote> | <source>`, with the human's own words, and a branch
 as `Route decision: multi-session: no; reason: <why> at:<UTC>` (the `yes` form
-is in the record card), stamped before executing it. With a human there, the
+is in the phase record), stamped before executing it. With a human there, the
 first round proposes the Consult matrix once, as one question with a
 recommended matrix, and the human's actual answer goes in `agreement.md`
 ([team memory](references/team-memory.md)); with the human away, use the
@@ -190,7 +190,7 @@ For Matt, before your first engineering dispatch, load the complete
 it exposes them; a worker's read doesn't count as yours. After compaction or
 resume, reload this skill, the entry and the active phase body (Ask Matt too
 while a routing decision is ahead), and add a new
-`Loaded:` line beside the original for each (the first line stays). Then
+`Loaded:` line beside the original for each (the first line stays; on Herdr, the herdr reference too). Then
 reconcile the active record against the record card; a phase label is
 not a passed gate. Workers load their own phase procedures.
 Introduce yourself: the outcome, how to challenge you, what you
@@ -231,10 +231,8 @@ active record and `brief <brief> --matt` on each brief. Log each pass first as
 `Check: start <step> | passed | <evidence> at:<UTC>`, a new one as each step
 begins (`Check: start to-spec` included, when you run to-spec yourself after the
 griller closes). `<step>` is a name from the workflow map's Required steps (scope, grilling, to-spec, to-tickets, implement, review, retro), or the route's phase word where the route has no such step; an unknown name (`start entry`) is refused. A dispatch with no
-passing Check above it never ran its gate. The order, for you and for the
-worker: load the bodies and write their `Loaded:` lines, run the check, stamp
-it, then act; a worker's brief check is its start Check, so its reads come
-first.
+passing Check above it never ran its gate. Order:
+[record card](../engineering-workflow/references/record-card.md#the-order).
 The brief names the phase procedure and the technology specialists that
 apply, with paths and reach conditions, and says why a relevant one is left
 out; starting identity and applicable UX/DDD are never implicit. On return,
@@ -248,8 +246,7 @@ matrix. Distributed grilling feeds to-spec: run `to-spec` and `to-tickets`
 yourself, reading the round and answer files as the conversation.
 
 **The plan is the main review gate.** Review the decomposition and the done-means before any code exists: a
-wrong direction costs minutes there and hours in the diff, and the diff review then confirms the plan was
-followed.
+wrong direction costs minutes there and hours in the diff.
 <!-- source: 2026-10-16 — management research #2 -->
 
 A weak brief beside a strong one: [messages](references/messages.md#briefs).
@@ -321,7 +318,7 @@ order: the deterministic checks (types, lint, tests) at that revision first,
 then a fresh reviewer, then your own read. Work that fails its own tests
 goes back before a reviewer sees it.
 
-For Matt, run the accept gate, log its pass as a `Check:` line, and check
+For Matt, run gate `entry`, log its pass as a `Check:` line, and check
 the receipt before acceptance. For a Claude Code worker with its own session log (a sub-agent has none, so
 its `Loaded:` lines are its word), also run
 `validate_contracts.py loads-proof <brief> --log <its session log>`: it holds
@@ -415,7 +412,7 @@ On a multi-ticket build outside `implement-spec`, whose own final review
 covers it, the whole-branch review is a milestone: start it at
 the first merge that brings the merged tickets to two thirds of the total,
 ceil(2N/3) of N (3 of 4, 4 of 6), on a pinned snapshot with no merge under
-it. It doesn't cover what merges after it: each later merge or fix gets a
+it. It sits inside Implement: gate `entry`. It doesn't cover what merges after it: each later merge or fix gets a
 fresh bounded review of its diff and the seams it touches, or a whole review
 where a seam warrants it, before final verification.
 
@@ -423,7 +420,7 @@ A reflection is complete only when it names the asset it produced (a rule, a
 check, a test or an eval), or says "none needed" and why. Ask the blameless
 system question: what in the setup or brief made this failure likely? The action item names the brief or setup, not the model. A lesson
 enters `lessons.md` dated, with its evidence; it becomes a rule after it held
-on a later task, and a durable change outside the task's repository is proposed to
+on a later task, and a durable change the task did not ask for is proposed to
 the human (the entry's list).
 <!-- scar: 2026-10-16 — ticket 5: retros that named no asset changed nothing, and blaming the model hid the brief -->
 

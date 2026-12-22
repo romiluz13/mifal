@@ -1,6 +1,6 @@
 # Messages that work
 
-Read before writing a brief, a correction, a retro prompt, or an update to
+Read before writing a brief, a correction, a team reflection prompt, or an update to
 the human, whenever you're not sure of the shape. Every example is fictional.
 Take the reasoning in each **Why** line and leave the wording behind. A copied
 template sounds copied.
@@ -95,21 +95,21 @@ outcome. Saying "I was wrong" plainly is what makes the next challenge safe
 to raise. A losing challenge still gets a clear condition under which the
 decision would be reopened.
 
-## Retro prompt
+## Team reflection prompt
 
 **Weak:** "Milestone done! Any thoughts on how it went?"
 
 **Strong:** "Milestone 2 is in: checkout works end to end, and the evidence
 is in `state.md`. Three short questions: (1) Where did my briefs cost you
 time: missing context, wrong scope, or an unclear 'done'? (2) What's one
-thing you'd change about how we hand work back? (3) At the last retro we
+thing you'd change about how we hand work back? (3) At the last team reflection we
 agreed to capture the failing test before every fix. Did that happen on your
 tasks? If not, why not? I'll keep at most two changes and put them in the
 agreement."
 
-**Why:** it checks whether the last retro's changes actually happened. It
+**Why:** it checks whether the last reflection's changes actually happened. It
 invites criticism of the lead's own briefs, which is where the most useful
-answers come from, and it caps what comes out of the retro. An open-ended
+answers come from, and it caps what comes out of the reflection. An open-ended
 "any thoughts?" gets polite answers and changes nothing.
 
 ## Closing the debrief loop
@@ -181,6 +181,6 @@ Kai, your 41-run repro is why we trust the flake fix. Before you go: one line
 each on what you'd change about how I ran this. After that, you're both
 finished. No open tasks."
 
-**Why:** each thank-you is specific and attached to evidence. The retro is
+**Why:** each thank-you is specific and attached to evidence. The reflection is
 kept short, and "finished, no open tasks" means the closing message can't
 restart old assignments.

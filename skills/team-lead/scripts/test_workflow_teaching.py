@@ -229,7 +229,7 @@ class ConsultMatrixTests(unittest.TestCase):
 
     def test_no_level_moves_what_only_the_human_decides(self):
         text = prose(TEAM_MEMORY)
-        self.assertRegex(text, r"(?i)reserved actions? and plan acceptance (always )?(go|come) to the human")
+        self.assertRegex(text, r"(?i)reserved actions and scope changes always go to the human")
         self.assertRegex(text, r"(?i)consult(ation|ing)? never (expands|widens) authority")
 
     def test_the_lead_asks_once_with_a_recommended_matrix(self):

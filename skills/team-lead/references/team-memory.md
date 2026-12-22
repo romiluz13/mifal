@@ -26,12 +26,12 @@ records and states their persistence limit instead of creating team files.
   state.md             waiting on you, mission, roster, active work, progress log, first resume action
   agreement.md         how this team works: channel, latitude words, this project's
                        brief additions and return deviations, definition of done,
-                       reserved vs authorized — versioned by retros, with scars
+                       reserved vs authorized — versioned by team reflections, with scars
   decisions.md         decision · why · evidence · who challenged it · what would reopen it
   lessons.md           "When <trigger>, do <rule>" + the scar it came from
   people/<member>.md   capacity ledger + strengths + one development target + one role line
                        (accountability · must-not · escalation: who it asks, and when)
-  people/lead.md       the lead's own development, fed by retro answers
+  people/lead.md       the lead's own development, fed by team reflection answers
   tasks/<id>.md        the brief + the worker's return
 ```
 <!-- scar: 2026-10-16 — management research #5: role cards need a boundary and an escalation line -->
@@ -80,11 +80,11 @@ brief and return contract (the full templates live in
 [communication](communication.md)), the definition of done, and what's
 reserved for the human versus authorized without asking. It also names the team record's root (absolute path):
 record-internal paths resolve against that root, never the reader's
-worktree, while code paths resolve in the worktree the brief names. Retros
+worktree, while code paths resolve in the worktree the brief names. Team reflections
 propose changes to the **process** fields; apply them only within explicit
 authorization for durable rules. A change to how the
 team works is a diff here, not a sentiment. The authority boundary itself
-(reserved versus authorized) changes only with the human: a retro works
+(reserved versus authorized) changes only with the human: a team reflection works
 within existing authority and never expands it.
 
 The authority section also holds the **Consult matrix**: how much the human
@@ -102,9 +102,9 @@ one line. The recommended starting matrix:
 
 The default fills any phase left unset. With no matrix recorded, say so, keep
 doing reversible inspection, and hold new material choices that lack
-authority. Consultation never expands authority: reserved actions and plan
-acceptance always go to the human at every level, and confidence is not a
-grant. When a change comes from a
+authority. Consultation never expands authority: reserved actions and scope
+changes always go to the human at every level (away: the entry's rule), a design
+rests on its griller, and confidence is not a grant. When a change comes from a
 failure, add a one-line scar comment saying what happened.
 
 `decisions.md` holds the accepted decisions with their why, evidence, who
@@ -137,7 +137,7 @@ Before the next dispatch:
 2. **If a return proposed a lesson or a correction happened:** `lessons.md`.
 3. **If recognition or correction happened:** `people/<member>.md`, same
    moment, not later.
-4. **If a retro or incident changed how the team works:** `agreement.md`,
+4. **If a team reflection or incident changed how the team works:** `agreement.md`,
    with the scar comment.
 
 Later comes after compaction. A heavy ritual gets faked; a three-line habit

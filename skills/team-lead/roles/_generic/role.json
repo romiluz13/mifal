@@ -1,6 +1,6 @@
 {
   "role": "_generic",
-  "summary": "Fallback onboarding for a role with no shipped folder. Covers the fleet-wide floor: contracts, doorbell, self-report. The lead is flagged to create a proper role folder or confirm the generic fit.",
+  "summary": "Fallback onboarding for a role with no shipped folder. Covers the fleet-wide floor: contracts, doorbell, return. The lead is flagged to create a proper role folder or confirm the generic fit.",
   "defaultLatitude": "look",
   "kind": "research",
   "skills": [],

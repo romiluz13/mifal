@@ -43,10 +43,10 @@ Rules for sessions that load this Mifal Guide, installed by Mifal. Repository in
 ## Delegation
 
 - Delegate bounded, independent research or review when the result justifies the overhead; keep small tasks inline and use only agents that exist.
-- With no sub-agents, run a sub-agent step yourself, sequentially, in a new session or Herdr pane when you have one, and label the result (for example self-review, not independent review).
+- With no sub-agents, run a sub-agent step yourself, sequentially, in a new session or Herdr pane when the human has allowed one, and label the result (for example self-review, not independent review).
 - Brief each worker with one self-contained goal, its constraints, the relevant paths, a stop condition and the evidence to return. Summarize their findings in your own thread and verify the important claims yourself.
-- Keep one writer per file. Run builds, tests and commits one at a time; make parallel file changes only in isolated worktrees, and check for conflicts before merging.
-- After a worker writes, run `git status`. Wait for every running worker to finish before starting a reviewer.
+- Keep one writer per file. In one checkout, run builds, tests and commits one at a time; make parallel file changes only in isolated worktrees, and check for conflicts before merging.
+- After a worker writes, run `git status`. Wait for every worker writing to the reviewed tree before starting a reviewer.
 
 ## External technology
 

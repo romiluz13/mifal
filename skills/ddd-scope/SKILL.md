@@ -21,7 +21,8 @@ That skill owns the procedure.
 Finish with concrete questions, applicable sources and versions, important rules,
 and unresolved gaps saved in the existing plan or one task note. For discovery-
 only work, stop before implementation planning or application edits. If the user
-authorized the whole task, continue through DDD.
+authorized the whole task, continue through DDD, inside the phase the brief or
+workflow is in.
 
 Use [where to look](references/stack-detection.md) and
 [source retrieval](references/adapters.md) when needed. No CLI setup is required.

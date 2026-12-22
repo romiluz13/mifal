@@ -397,7 +397,7 @@ Ticket-level reviews sit inside Implement. A review of one ticket's diff, its
 re-reviews and their acceptances are part of building that ticket, so the
 Checks that open them say `Check: start implement`. `Check: start review`
 opens the Review step, which begins with the whole-branch review of the
-integrated work. A read is held to the earliest start Check of its step, so a
+integrated work. The two-thirds review is still Implement. A read is held to the earliest start Check of its step, so a
 ticket review logged as `start review` opens Review early and makes the lead's
 later code-review read late.
 

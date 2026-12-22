@@ -114,10 +114,11 @@ return: <record root>/tasks/<n>.md
 
 ## Outcome
 - Grill the lead on `<plan path>` with Matt's grilling procedure, in rounds, at most <cap> (normally 2-3).
-- Write round <k> to `<record root>/tasks/<n>/round-<k>.md`: numbered questions, each with your recommended answer, worded so "yes" accepts it. Then ring `HELP <n> grilling round <k>: <record root>/tasks/<n>/round-<k>.md`.
+- Write round <k> to `<record root>/tasks/<n>/round-<k>.md`: numbered questions, each with your recommended answer, worded so "yes" accepts it. Then ring `HELP <n> grilling round <k>: <record root>/tasks/<n>/round-<k>.md` (a sub-agent ends its turn with that line, and the lead continues it).
 - The lead answers in `<record root>/tasks/<n>/answers-<k>.md` and rings you back. Recompute the frontier from the answers and continue until it is empty.
 - The files are authoritative and a ring only points at one. Never ring ROUND: it is not a doorbell type. Never type into, submit or clear another member's composer.
 - Facts are your job: read the real files. Ask the lead only for decisions.
+- Write no `GLOSSARY.md` or ADR: list each settled term and ADR-worthy decision in your Result; the lead writes them.
 - On an empty frontier, run `validate_contracts.py design-digest <plan path>` and write your Return. Its Result carries three lines of their own: `Plan path: <plan path>`, `Design digest: sha256:<digest>` and `Frontier: empty`. Check the Return with `validate_contracts.py receipt <record root>/tasks/<n>.md --matt` until it exits 0, then ring `DONE <n> <record root>/tasks/<n>.md`.
 - Plan-readiness is not the human's acceptance: scope and reserved choices stay with the human.
 
@@ -150,7 +151,7 @@ Procedure: <pool>/grilling/SKILL.md
 Procedure: <pool>/domain-modeling/SKILL.md
 
 ## Stop rule
-Stop after <cap> rounds, or when a round raises nothing new, and write up what is open.
+Stop after <cap> rounds, or when a round raises nothing new, and write up what is open; the lead then briefs a new griller on it.
 
 ## Return
 Write the Return in this file (`Closes: <n>`), then ring `DONE <n> <record root>/tasks/<n>.md`.
@@ -229,7 +230,7 @@ channel.
 
 A review can target uncommitted or non-Git work. Identify the snapshot with
 an accessible copy or patch and its base, plus a digest when versions could
-be confused. Committing only to get a review is optional.
+be confused. A review never needs a commit made for it.
 
 **Research returns** add: the answer, primary sources with version and scope,
 contradicting evidence, and what's still unknown. The lead synthesizes and
@@ -266,7 +267,7 @@ lead, not to whoever argues harder. An implementer's stated rationale never
 lowers a finding's severity.
 <!-- scar: 2026-10-16 — a command-only dispute rule could not carry a recorded decision or a source contract against a reviewer's preference -->
 
-Every re-review after a fix is a new reviewer session, even when the first
+Every code re-review after a fix is a new reviewer session, even when the first
 reviewer is still available, so the second judgment is not anchored on the
 first read. Give it the brief, the review snapshot, the earlier findings, the
 builder's responses and the open objections. A new session resets neither the
