@@ -182,7 +182,8 @@ def _do(step, tmp: Path, planned: dict) -> None:
     _guard(op, planned)
     kind = op["op"]
     if kind == "mkdir":
-        Path(op["path"]).mkdir()
+        # The journal folder holds copies of the person's files.
+        Path(op["path"]).mkdir(mode=0o700 if Path(op["path"]).name == TXN else 0o777)
     elif kind == "move":
         os.rename(op["from"], op["to"])
     elif kind == "write":
@@ -193,7 +194,7 @@ def _do(step, tmp: Path, planned: dict) -> None:
     elif kind in ("block", "key"):
         path = Path(op["path"])
         if op["copy"]:
-            shutil.copy2(path, op["copy"])
+            _copy(path, Path(op["copy"]), False, tmp)
         mf.replace_file(path, step.content.encode("utf-8"), mf.mode_of(path), tmp)
     elif kind == "link":
         os.symlink(op["target"], op["path"])
@@ -353,12 +354,12 @@ def _undo(h, op: dict, planned: dict, fs: Fs, through=()) -> None:
             return
         # A save copy with no block step after it is compared with its source, which was never changed.
         want = planned.get(op["from"]) or fs.state(src)
-        if fs.state(dst) != want:
-            fs.out(f"kept {h.show(dst)}: changed after the interrupted install")
-        elif fs.state(src) == want:
+        unchanged = fs.state(src) == want
+        if unchanged and (fs.state(dst) == want or _partial(dst, src)):
             fs.remove(dst)
         elif h.saved in dst.parents:
-            fs.out(f"kept {h.show(dst)}: {h.show(src)} as it was before the install")
+            why = "changed after the interrupted install" if unchanged else f"{h.show(src)} as it was before the install"
+            fs.out(f"kept {h.show(dst)}: {why}")
         else:
             save_aside(h, dst, src, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"), fs)
         return
@@ -381,6 +382,12 @@ def _undo(h, op: dict, planned: dict, fs: Fs, through=()) -> None:
         fs.remove(path, f"remove {h.show(path)}")
     else:
         fs.out(f"kept {h.show(path)}: changed after the interrupted install")
+
+
+def _partial(copy: Path, src: Path) -> bool:
+    """Whether copy is the start of src and nothing else: what a released version leaves when it is killed while
+    writing a copy in place."""
+    return state(copy)[0] == state(src)[0] == "file" and src.read_bytes().startswith(copy.read_bytes())
 
 
 def _undo_block(h, op: dict, path: Path, fs: Fs) -> None:

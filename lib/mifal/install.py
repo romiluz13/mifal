@@ -176,10 +176,15 @@ def source_info(source: Path) -> dict:
     return {"path": str(source), "revision": _git_out(source, "rev-parse", "HEAD"), "upstream": upstream, "url": url}
 
 
-def _only_folders(path: Path) -> bool:
-    """Whether path holds no file and no link: what a rollback or uninstall stopped just before its end leaves."""
+def _only_leftovers(path: Path) -> bool:
+    """Whether path holds nothing of anyone's: what a run stopped part-way leaves there, which is empty folders and
+    the temporary file of a Manifest it was saving."""
+    def stray(root, name):
+        return (Path(root) == path and name.startswith(".install-manifest.json.") and name.endswith(".mifal-tmp")
+                and not os.path.islink(os.path.join(root, name)))
     return path.is_dir() and not path.is_symlink() and all(
-        not files and not any(os.path.islink(os.path.join(root, d)) for d in dirs) for root, dirs, files in os.walk(path))
+        all(stray(root, f) for f in files) and not any(os.path.islink(os.path.join(root, d)) for d in dirs)
+        for root, dirs, files in os.walk(path))
 
 
 def _depth(path: Path):
@@ -232,7 +237,7 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     with that delivery keeps it."""
     loaded = mf.load(h)
     old, previous = loaded if loaded else (None, None)
-    if old is None and os.path.lexists(h.engine) and not _only_folders(h.engine):
+    if old is None and os.path.lexists(h.engine) and not _only_leftovers(h.engine):
         raise SystemExit(f"mifal: {h.show(h.engine)} exists but holds no Manifest. Move it aside and run the installer again.")
     if old and old.get("state") != "complete":
         raise SystemExit("mifal: an interrupted install must be rolled back first; run the installer again.")
