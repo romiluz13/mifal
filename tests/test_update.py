@@ -169,6 +169,47 @@ class Preview(Update):
         self.assertEqual((self.home / ".agents/skills/grilling/NOTE.md").read_text(), "first\n")
 
 
+class EveryFile(Update):
+    """An update installs every file of the release as committed, whatever the clone's own settings say."""
+
+    def attributes(self, text):
+        (self.clone / ".git/info/attributes").write_text(text)
+
+    def test_a_local_export_attribute_neither_drops_nor_rewrites_a_file(self):
+        self.publish(**{"skills/grilling/NOTE.md": "$Format:%H$\n"})
+        self.attributes("skills/grilling/SKILL.md export-ignore\nskills/grilling/NOTE.md export-subst\n")
+        result = self.update("--yes")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for name in ("SKILL.md", "NOTE.md"):
+            self.assertEqual((self.home / ".agents/skills/grilling" / name).read_bytes(),
+                             (self.work / "skills/grilling" / name).read_bytes(), name)
+
+    def test_a_local_replace_ref_does_not_drop_a_file(self):
+        new = self.publish(**{"skills/grilling/NOTE.md": "note\n"})
+        self.git(self.clone, "fetch", "-q", "origin")
+        self.git(self.clone, "replace", new + "^{tree}", self.old + "^{tree}")
+        result = self.update("--yes")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.home / ".agents/skills/grilling/NOTE.md").read_text(), "note\n")
+
+    def test_a_file_git_cannot_read_stops_the_update_and_is_named(self):
+        self.publish(**{"skills/grilling/NOTE.md": "note\n"})
+        self.fake("git", 'for a; do [ "$a" = --batch ] && { read -r oid; cat >/dev/null; echo "$oid missing"; '
+                         'exit 0; }; done\nexec /usr/bin/git "$@"')
+        result = self.update("--yes")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertRegex(result.stdout, r"mifal: git could not read \S+ of [0-9a-f]{40} in .*Nothing was changed\.")
+        self.assertEqual(snapshot(self.home), self.installed)
+        self.assertEqual(self.head(), self.old)
+
+    def test_an_entry_that_is_not_a_plain_file_stops_the_update_and_is_named(self):
+        (self.work / "skills/grilling/LINK.md").symlink_to("SKILL.md")
+        self.publish("a link")
+        result = self.update("--yes")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("holds skills/grilling/LINK.md, which is not a plain file. Nothing was changed.", result.stdout)
+        self.assertEqual(snapshot(self.home), self.installed)
+
 class Releases(Update):
     """With release tags on the remote the update follows the newest valid vX.Y.Z tag, not the branch."""
 

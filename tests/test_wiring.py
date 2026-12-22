@@ -165,6 +165,21 @@ class Precedence(Wiring):
         path.write_text(text)
         return path
 
+    def test_a_blank_codex_override_is_passed_over_as_codex_does(self):
+        # openai/codex rust-v0.179.0 codex-rs/codex-home/src/instructions/mod.rs: a file that trims to empty is skipped.
+        for blank in ("", " \n\t\n"):
+            with self.subTest(override=blank):
+                self.setUp()
+                self.harness_fakes("codex")
+                (self.home / ".codex").mkdir()
+                override = self.home / ".codex/AGENTS.override.md"
+                override.write_text(blank)
+                result = self.install()
+                self.assertNotIn("skip codex", result.stdout)
+                self.assertEqual(len(self.blocks(RULES["codex"])), 1)
+                self.assertEqual(override.read_text(), blank)
+                self.assertRegex(self.mifal("doctor", check=False).stdout, r"(?m)^PASS guide codex: ")
+
     def test_opencode_with_only_the_claude_fallback_gets_its_own_file_and_a_note_naming_what_it_stops_reading(self):
         self.harness_fakes("opencode")
         fallback = self.fallback("my claude rules\n")
@@ -382,37 +397,43 @@ class Selection(Wiring):
 
 class Limits(Wiring):
     def test_a_rules_file_that_would_pass_32_kib_with_the_block_stops_the_run_with_nothing_written(self):
-        for name in ("codex", "claude"):
+        self.harness_fakes("codex")
+        rules = self.home / RULES["codex"]
+        rules.parent.mkdir()
+        rules.write_text("x" * 32700 + "\n")
+        before = snapshot(self.home)
+        result = self.install(check=False)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertTrue(any(l.startswith(f"~/{RULES['codex']} would be ") and l.endswith(
+            " bytes with Mifal's block, past the 32 KiB (32768 bytes) that Codex reads. Shorten it, then "
+            "run again.") for l in lines), result.stdout)
+        self.assertIn("Nothing was written.", lines)
+        self.assertEqual(snapshot(self.home), before)
+
+    def test_codex_limit_applies_to_no_other_agent(self):
+        for name in ("claude", "droid", "pi", "opencode"):
             with self.subTest(harness=name):
                 self.setUp()
                 self.harness_fakes(name)
                 rules = self.home / RULES[name]
-                rules.parent.mkdir()
-                rules.write_text("x" * 32700 + "\n")
-                before = snapshot(self.home)
-                result = self.install(check=False)
-                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                lines = result.stdout.splitlines()
-                self.assertTrue(any(l.startswith(f"~/{RULES[name]} would be ") and l.endswith(
-                    " bytes with Mifal's block, past the 32 KiB (32768 bytes) that Codex reads. Shorten it, then "
-                    "run again.") for l in lines), result.stdout)
-                self.assertIn("Nothing was written.", lines)
-                self.assertEqual(snapshot(self.home), before)
+                rules.parent.mkdir(parents=True)
+                rules.write_text("x" * 41400 + "\n")
+                result = self.install()
+                self.assertEqual(len(self.blocks(RULES[name])), 1)
+                self.assertNotIn("32 KiB", result.stdout)
 
     def test_a_rules_file_at_nine_tenths_of_32_kib_installs_and_prints_the_near_limit_warning(self):
-        for name, mine in (("codex", 22000), ("claude", 30000)):
-            with self.subTest(harness=name):
-                self.setUp()
-                self.harness_fakes(name)
-                rules = self.home / RULES[name]
-                rules.parent.mkdir()
-                rules.write_text("x" * mine + "\n")
-                result = self.install()
-                size = len(rules.read_bytes())
-                self.assertTrue(29492 <= size <= 32768, size)
-                self.assertEqual(len(self.blocks(RULES[name])), 1)
-                self.assertIn(f"warn {name}: ~/{RULES[name]} would be {size} bytes, near Codex's 32 KiB default cap",
-                              result.stdout.splitlines())
+        self.harness_fakes("codex")
+        rules = self.home / RULES["codex"]
+        rules.parent.mkdir()
+        rules.write_text("x" * 22000 + "\n")
+        result = self.install()
+        size = len(rules.read_bytes())
+        self.assertTrue(29492 <= size <= 32768, size)
+        self.assertEqual(len(self.blocks(RULES["codex"])), 1)
+        self.assertIn(f"warn codex: ~/{RULES['codex']} would be {size} bytes, near Codex's 32 KiB default cap",
+                      result.stdout.splitlines())
 
     def test_the_claude_block_is_never_inside_a_fence(self):
         self.harness_fakes("claude")
