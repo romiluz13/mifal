@@ -400,7 +400,9 @@ def _herdr(r, h):
     show = h.show
     req = herdr.check()
     if req.status == "missing":
-        r.line("FAIL", "herdr", "not found on PATH", "install it with `brew install herdr`, or run ./install.sh again")
+        r.line("FAIL", "herdr", "not found on PATH",
+               "install it with `brew install herdr`, or run ./install.sh again" if herdr.homebrew_is_usual() else
+               "run ./install.sh --herdr-script in your Mifal clone, or install it from https://herdr.dev")
         return
     found = herdr.owner("herdr", herdr.copies("herdr"), show)
     if found:
