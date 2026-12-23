@@ -18,11 +18,7 @@ with these three sections. Everything else in the note is yours.
 - <claim>: <the check that decides it>
 
 ## Phase checklist
-- [ ] Scope: <evidence>
-- [ ] Grilling: <evidence>
-- [ ] Implement: <evidence>
-- [ ] Review: <evidence>
-- [ ] Retro: <evidence>
+- [ ] <step>: <evidence>
 - [ ] Report
 
 ## Workflow
@@ -41,11 +37,10 @@ Loaded: ~/.agents/skills/engineering-workflow/SKILL.md | <your name>: sha256:<di
 Loaded: ~/.agents/skills/ask-matt/SKILL.md | <your name>: sha256:<digest> <how you read it> at:<UTC>
 ```
 
-Checklist items are the route's steps, in order, from the last section of
-[workflow-map.md](workflow-map.md); the build route above is the short branch.
+Checklist items are the route's steps, in order, one line each, from the
+Required steps table at the end of [workflow-map.md](workflow-map.md).
 `Workflow` holds only `Key: value` lines and ends at the next `## ` heading.
-A lead adds `Procedure` and `Loaded` lines for `team-lead` (read before
-`start implement`), and for each specialist picked at a step's start.
+A lead adds `Procedure` and `Loaded` lines for `team-lead` (read before the step that changes code (`implement`, or `fix` on debug)), and for each specialist picked at a step's start.
 
 ## The gates
 
@@ -82,6 +77,7 @@ mid-step takes only `Loaded`.
 |---|---|
 | The path is chosen | `Route decision: multi-session: no; reason: <why> at:<UTC>`, or the `yes` form ([phase record](phase-record.md)) |
 | The human cuts a step | `Cut: <steps> | <the human's words> | <where they said it>` |
+| The request states the behaviour | `Grilling: n/a: stated: <words> | <where>` (small builds only) |
 | The plan is grilled | `Grilling: accepted: sha256:<digest> | <plan>`; the plan has `## Accepted scope`, and `## Design decisions` with a `Griller:` line, or a `Human-grilled:` line when the human settled them |
 | You coordinate and others write | `Implement: n/a: coordination: <what workers own> at:<UTC>` |
 | Before review | `Snapshot: <absolute path of the saved review-snapshot.py JSON>`, or `sha256:<digest> | <artifact>` for work outside Git |
