@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shlex
 import tempfile
 from pathlib import Path
 
@@ -13,6 +14,26 @@ POOL = Path(".agents/skills")
 BIN = Path(".local/bin")
 SAVED = Path(".agents/mifal-saved")
 MISSING = ("missing",)
+REPO_URL = "https://github.com/romiluz13/mifal.git"
+
+
+def manual_commands(url=None, args: str = "") -> list:
+    """The two commands that clone Mifal again and install, for a person whose clone is gone."""
+    return [f"git clone {shlex.quote(url or REPO_URL)} mifal", "cd mifal && ./install.sh" + args]
+
+
+def installer(clone, args: str = "", url=None) -> str:
+    """The command that runs the installer, as every message prints it: the clone's own path, so it works from any
+    folder, or the commands that clone it again when that file is gone. args starts with a space."""
+    script = Path(clone) / "install.sh" if clone else None
+    if script and script.is_file():
+        return shlex.quote(str(script)) + args
+    return " && ".join(manual_commands(url, args))
+
+
+def installer_for(data: dict, args: str = "") -> str:
+    source = data.get("source") or {}
+    return installer(source.get("path"), args, source.get("url"))
 
 
 class Home:

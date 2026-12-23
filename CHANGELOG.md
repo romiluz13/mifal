@@ -4,6 +4,10 @@
 
 **In progress on this branch; written up before the release.**
 
+- Setup works with one command. A linked Codex Home is served through its `config.toml` key without being named, and Herdr's own Codex hook no longer makes it pending. A linked agent you did not name no longer stops the others: it is served through its link when that leads to a file Mifal writes, or skipped and named with the way out.
+- The installer and `mifal doctor` list other accounts and print one command that serves them.
+- Every fix line runs as printed, from any folder: it names your clone's own `install.sh`, or the commands that clone Mifal again.
+- `mifal doctor` starts with the version and clone, and skills of your own are one note with a count.
 - The team lead's steward and recruit tools write to the project's team folder named with `--record`; without it they print the result and write nothing. They no longer write into the installed skill.
 - A skills folder on another filesystem can be updated, and `~/.claude/skills` may be a link to `~/.agents/skills`. A folder of yours that cannot move between filesystems stops the install before anything is written, with the way out.
 - `mifal uninstall --dry-run` after an interrupted update shows what the real run does, and uninstall removes a half-saved Manifest.

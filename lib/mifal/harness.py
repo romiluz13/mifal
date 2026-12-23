@@ -15,6 +15,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from . import codex_config as cc
+from . import manifest as mf
 
 NAMES = ("claude", "codex", "droid", "pi", "opencode")
 TITLES = {"claude": "Claude Code", "codex": "Codex", "droid": "Droid", "pi": "Pi", "opencode": "OpenCode"}
@@ -42,6 +43,16 @@ class Wiring:
     rules: Path
     skip: str | None = None
     warn: str | None = None
+    through: str | None = None
+    new_skip: bool = False
+
+    @property
+    def reason(self) -> str:
+        return self.skip.split(": ", 1)[1].partition(". ")[0] if self.skip else ""
+
+    @property
+    def way(self) -> str:
+        return self.skip.split(": ", 1)[1].partition(". ")[2] if self.skip else ""
 
     @property
     def mode(self) -> str:
@@ -94,7 +105,7 @@ def recorded_env(data: dict, env, show=str):
             shown = [show(r) for r in served]
             listed = shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]
             notes.append(f"note {variable} is {show(shell)}, but Mifal serves {listed}; "
-                         f"to serve another home, run ./install.sh --home {shlex.quote(f'{name}={shell}')}")
+                         f"to serve another home, run `{mf.installer_for(data, ' --home ' + shlex.quote(f'{name}={shell}'))}`")
     return {k: v for k, v in env.items() if k not in VARIABLES.values()}, notes
 
 
@@ -107,7 +118,7 @@ def unserved(home: Path, data: dict, env, show=str, unrecorded_only=False) -> li
     if not records and not unrecorded_only:
         return []
     found = roots(home, env)
-    return [f"note found {name} at {show(found[name])}, not served; run ./install.sh to add it"
+    return [f"note found {name} at {show(found[name])}, not served; run `{mf.installer_for(data)}` to add it"
             for name in detect(home, env, found)
             if not any(r["status"] == "wired" for r in records.get(name, [])) and not (unrecorded_only and name in records)]
 
@@ -765,7 +776,17 @@ def _holds_more_than_block(path: Path) -> bool:
         return True
 
 
-def plan(name, home: Path, env, root: Path, show) -> Wiring:
+def text_block_in(path, guide_sha, imports: bool = False) -> bool:
+    """Whether the file holds Mifal's Guide text block for this Guide; an import line counts only with imports."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return any(f"guide=sha256:{guide_sha}" in found.splitlines()[0] and (imports or found.splitlines()[1] != IMPORT)
+               for found in BLOCK.findall(text))
+
+
+def plan(name, home: Path, env, root: Path, show, again: str = "run the installer again") -> Wiring:
     """Where the Guide goes for this harness, or why Mifal leaves it alone."""
     rules = root / ("CLAUDE.md" if name == "claude" else "AGENTS.md")
     w = Wiring(name, root, rules)
@@ -775,16 +796,16 @@ def plan(name, home: Path, env, root: Path, show) -> Wiring:
     if now is not None and now.name.startswith("AGENTS.override"):
         w.skip = (f"skip {name}: it reads {show(now)}, which overrides {show(rules)}. Mifal does not hide your "
                   f"override. To wire {TITLES[name]}, move what you want to keep into {show(rules)}, remove the "
-                  f"override and run the installer again.")
+                  f"override and {again}.")
     elif now is not None and name != "opencode":
         w.skip = (f"skip {name}: it reads {show(now)} now. Mifal's block belongs in {show(rules)}, and once that "
                   f"file exists {TITLES[name]} stops reading {show(now)}. To wire it, copy what you want to keep "
-                  f"from {show(now)} into {show(rules)} and run the installer again.")
+                  f"from {show(now)} into {show(rules)} and {again}.")
     elif now is not None and _holds_more_than_block(now):
         w.warn = (f"{show(now)}: OpenCode reads it now, and stops once Mifal writes {show(rules)}; copy what you "
                   f"want to keep from it into {show(rules)}")
     elif rules.is_file() and _open_fence(rules.read_text(encoding="utf-8")):
-        w.skip = f"skip {name}: {show(rules)} ends inside an open code fence; close it and run the installer again."
+        w.skip = f"skip {name}: {show(rules)} ends inside an open code fence. Close it and {again}."
     return w
 
 

@@ -163,14 +163,15 @@ class Refusals(OptionC):
         self.refused("holds a Mifal marker this install did not write",
                      "# mifal:begin version=0.0.1\n# mifal:end\n" + CONFIG)
 
-    def test_a_linked_codex_home_nobody_named_is_still_refused(self):
+    def test_a_detected_linked_codex_home_is_served_by_the_key_without_being_named(self):
         self.harness_fakes("codex")
-        before = snapshot(self.home)
-        result = self.install(check=False, CODEX_HOME=str(self.workhome))
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("~/.codex-work/AGENTS.md: is a symbolic link to ~/.ai/AGENTS.md, and Mifal does not write "
-                      "through a link", result.stdout)
-        self.assertEqual(snapshot(self.home), before)
+        shared = (self.home / ".ai/AGENTS.md").read_bytes()
+        result = self.install(CODEX_HOME=str(self.workhome))
+        self.assertIn("note codex: ~/.codex-work/AGENTS.md is a link, so Mifal serves this Home through the "
+                      "developer_instructions key", result.stdout)
+        self.assertTrue((self.workhome / "AGENTS.md").is_symlink())
+        self.assertEqual((self.home / ".ai/AGENTS.md").read_bytes(), shared)
+        self.assertEqual(self.manifest()["harnesses"]["codex"][0]["delivery"], "config")
 
 
 def hooks(*commands, event="SessionStart", handler=None):
