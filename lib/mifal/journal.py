@@ -298,7 +298,7 @@ def update_note(journal: dict):
     if not u:
         return None
     return (f"The interrupted update had moved the clone {u['clone']} from {u['from'][:12]} to {u['to'][:12]}; "
-            f"the install is back at {u['from'][:12]}. To install {u['to'][:12]}, run ./install.sh in {u['clone']}, "
+            f"the install is back at {u['from'][:12]}. To install {u['to'][:12]}, run `{mf.installer(u['clone'])}`, "
             "or run mifal update again.")
 
 

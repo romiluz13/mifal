@@ -46,7 +46,7 @@ class Serves(Recorded):
         self.assert_served(result)
         self.assertIn(
             "note CLAUDE_CONFIG_DIR is ~/.claude-other, but Mifal serves ~/.claude-alt; "
-            "to serve another home, run ./install.sh",
+            "to serve another home, run `",
             result.stdout,
         )
         self.assertEqual(list(other.iterdir()), [])
@@ -94,7 +94,7 @@ class Absent(Recorded):
         self.publish("add a skill", **NEW_SKILL)
         result = self.update("--yes")
         self.assert_served(result)
-        self.assertIn("found codex at ~/.codex, not served; run ./install.sh to add it", result.stdout)
+        self.assertIn(f"found codex at ~/.codex, not served; run `{self.clone}/install.sh` to add it", result.stdout)
         self.assertFalse((self.home / ".codex").exists())
         self.assertNotIn("codex", self.manifest()["harnesses"])
 

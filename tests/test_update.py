@@ -423,7 +423,7 @@ class Recovery(Update):
         result = self.update()
         self.assertIn(self.old[:12], result.stdout)
         self.assertIn(new[:12], result.stdout)
-        self.assertIn(f"run ./install.sh in {self.clone}", result.stdout)
+        self.assertIn(f"run `{self.clone}/install.sh`", result.stdout)
         self.assertEqual(snapshot(self.home), self.installed)
         self.assertEqual(self.manifest()["source"]["revision"], self.old)
         result = self.update("--yes")
@@ -561,7 +561,7 @@ class Skipped(Update):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse(os.path.lexists(alt))
         self.assertIn(f"skip codex: ~/alt-codex no longer exists, so Mifal keeps it recorded as skipped and writes "
-                      f"nothing there. To serve it, run ./install.sh --home codex={os.path.realpath(alt)}; to drop "
+                      f"nothing there. To serve it, run `{self.clone}/install.sh --home codex={os.path.realpath(alt)}`; to drop "
                       "it, run mifal uninstall.", result.stdout.splitlines())
         codex = self.manifest()["harnesses"]["codex"][0]
         self.assertEqual((codex["root"], codex["status"]), (os.path.realpath(alt), "skipped"))
@@ -580,7 +580,7 @@ class Skipped(Update):
         (codex / "AGENTS.override.md").unlink()
         codex.rmdir()
         note = (f"skip codex: ~/.codex no longer exists, so Mifal keeps it recorded as skipped and writes nothing "
-                f"there. To serve it, run ./install.sh --home codex={os.path.realpath(codex)}; to drop it, run mifal "
+                f"there. To serve it, run `{self.clone}/install.sh --home codex={os.path.realpath(codex)}`; to drop it, run mifal "
                 "uninstall.")
         for run in (self.install, lambda: (self.publish(**{"skills/grilling/NOTE.md": "note\n"}), self.update("--yes"))[1]):
             result = run()

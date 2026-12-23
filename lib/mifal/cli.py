@@ -131,7 +131,7 @@ def _plan(h, args, named):
     try:
         return inst.make_plan(h, ROOT, version(), args.overwrite_edits, args.harness, os.environ,
                               args.allow_root_outside_home, named=named,
-                              linked={os.path.realpath(p) for p in named.get("codex", [])})
+                              chosen={(n, os.path.realpath(p)) for n, paths in named.items() for p in paths})
     except harness.Refused as e:
         print(e)
         return None
@@ -169,6 +169,17 @@ def _summary(h, plan):
             yield f"{label}: " + ", ".join(homes)
 
 
+def _trailer(h, plan, args):
+    """The last lines of an install: the other accounts, then each agent left out with its way out."""
+    source = plan.data["source"]
+    guide = (ROOT / "guide" / "AGENTS.md").read_text(encoding="utf-8")
+    for line in inst.further_homes(h, os.environ, plan.data["harnesses"], guide, source.get("path"),
+                                   source.get("url"), args.allow_root_outside_home):
+        print(line)
+    for line in plan.not_wired():
+        print(line)
+
+
 def main(argv) -> int:
     args = _parser().parse_args(argv)
     h = mf.Home(Path.home())
@@ -198,7 +209,8 @@ def main(argv) -> int:
         data = _interrupted(h, args.dry_run, fs)
         return uninst.uninstall(h, data, fs) if data else 0
     if not ((ROOT / "skills").is_dir() and (ROOT / "install.sh").is_file()):
-        print("mifal: install runs from a Mifal clone; run ./install.sh there.")
+        loaded = mf.load(h)
+        print(f"mifal: install runs from a Mifal clone; run `{mf.installer_for(loaded[0] if loaded else {})}`.")
         return 1
     named = _named(h, args.home)
     if named is None:
@@ -223,7 +235,7 @@ def main(argv) -> int:
     plan = _plan(h, args, named)
     if plan is None or _refused(plan):
         return 1
-    record = herdr.ensure(args.herdr_script, args.dry_run, _out, _err,
+    record = herdr.ensure(args.herdr_script, args.dry_run, _out, _err, again=mf.installer(ROOT),
                           previous=plan.data["dependencies"].get("herdr"), show=h.show)
     if record is None:
         return 1
@@ -237,12 +249,14 @@ def main(argv) -> int:
         for line in plan.notes:
             print(line)
         print("Nothing to change: Mifal is installed and current.")
+        _trailer(h, plan, args)
         return 0
     first = plan.old is None and not args.dry_run
     for line in _summary(h, plan) if first else lines:
         print(line)
     if args.dry_run:
         print(f"Dry run: {len(lines)} line(s), nothing written.")
+        _trailer(h, plan, args)
         return 0
     try:
         journal.run(plan, _out)
@@ -259,4 +273,5 @@ def main(argv) -> int:
         print(f"Add {bindir} to your PATH to run mifal, for example: echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> {profile}")
     if first:
         print("Next: run `mifal doctor`, then start a session in any wired agent and ask for engineering work.")
+    _trailer(h, plan, args)
     return 0

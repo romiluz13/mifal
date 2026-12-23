@@ -19,11 +19,9 @@ from . import codex_config as cc
 from . import harness
 from . import herdr
 from . import manifest as mf
-from .install import Unreadable, engine_missing, moved_folders
+from .install import Unreadable, blocker, configured, engine_missing, further_homes, moved_folders
 from .manifest import expected, state
 
-REINSTALL = "run ./install.sh in your Mifal clone; a file you edited stops it until you pass --overwrite-edits, " \
-            "which saves a copy first"
 ROOT_VARIABLES = ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR", "OPENCODE_CONFIG_DIR",
                   "XDG_CONFIG_HOME")
 
@@ -47,18 +45,43 @@ def _validator(h):
     return path, module
 
 
+def _edited(h, data) -> bool:
+    """Whether a plain reinstall would stop on something of Mifal's that the person changed, not merely removed."""
+    for e in data["entries"]:
+        path = Path(e["path"])
+        if e["kind"] in ("file", "symlink") and state(path) not in (expected(e), mf.MISSING):
+            return True
+        if e["kind"] == "block" and path.is_file() and not path.is_symlink():
+            found = harness.BLOCK.findall(path.read_text(encoding="utf-8", errors="replace"))
+            # A block removed from a file that is still there stops a plain reinstall too.
+            if e["sha256"] not in map(harness.digest, found):
+                return True
+    return False
+
+
+def _reinstall(h, data) -> str:
+    if _edited(h, data):
+        return (f"run `{mf.installer_for(data, ' --overwrite-edits')}`; it saves a copy of each file you changed, "
+                "then replaces it")
+    return f"run `{mf.installer_for(data)}`"
+
+
 def doctor(h: mf.Home, env, out) -> int:
     r = Report(out)
     loaded = mf.load(h)
     if loaded is None:
-        r.line("FAIL", "manifest", f"no Manifest at {h.show(h.manifest)}", "run ./install.sh in your Mifal clone")
+        r.line("FAIL", "manifest", f"no Manifest at {h.show(h.manifest)}",
+               f"run `{mf.installer(Path(__file__).resolve().parents[2])}`")
         return 1
     data = loaded[0]
     if data.get("state") != "complete":
-        r.line("FAIL", "manifest", "an install was interrupted", "run ./install.sh in your Mifal clone to roll it back")
+        r.line("FAIL", "manifest", "an install was interrupted", f"run `{mf.installer_for(data)}` to roll it back")
         return 1
+    source = data.get("source") or {}
+    out(f"mifal {data.get('version')}, installed from {source.get('path')} at {(source.get('revision') or 'no revision')[:12]}")
     show = h.show
     shell = env
+    fix_all = _reinstall(h, data)
     env, notes = harness.recorded_env(data, shell, show)
     for line in notes:
         out(line)
@@ -70,7 +93,7 @@ def doctor(h: mf.Home, env, out) -> int:
     missing = [show(p) for p in layout if not p.exists()]
     linked = os.path.islink(h.link) and os.readlink(h.link) == str(h.engine / "bin" / "mifal")
     if missing or not linked:
-        r.line("FAIL", "layout", "missing " + ", ".join(missing + ([] if linked else [show(h.link)])), REINSTALL)
+        r.line("FAIL", "layout", "missing " + ", ".join(missing + ([] if linked else [show(h.link)])), fix_all)
     else:
         r.line("PASS", "layout", f"engine {show(h.engine)}, Pool {show(h.pool)}, command {show(h.link)}")
 
@@ -79,7 +102,7 @@ def doctor(h: mf.Home, env, out) -> int:
     if changed:
         more = f" and {len(changed) - 5} more" if len(changed) > 5 else ""
         r.line("FAIL", "manifest", f"{len(changed)} installed path(s) changed or missing: "
-               + ", ".join(changed[:5]) + more, REINSTALL)
+               + ", ".join(changed[:5]) + more, fix_all)
     else:
         r.line("PASS", "manifest", f"{sum(e['kind'] in ('file', 'symlink') for e in data['entries'])} paths as installed")
 
@@ -87,7 +110,8 @@ def doctor(h: mf.Home, env, out) -> int:
         absent = engine_missing(h, data)
     except Unreadable as e:
         r.line("WARN", "engine", f"completeness could not be checked: {e}",
-               "restore the clone recorded in the Manifest at its installed revision, or clone Mifal again and run ./install.sh")
+               "restore the clone recorded in the Manifest at its installed revision, or run "
+               f"`{mf.installer(None, url=source.get('url'))}`")
     else:
         if absent:
             r.line("WARN", "engine", f"{len(absent)} file(s) the installed revision installs are missing from "
@@ -107,6 +131,7 @@ def doctor(h: mf.Home, env, out) -> int:
             "it back into the clone makes the clone's tracked file differ")
 
     guide = h.engine / "AGENTS.md"
+    guide_text = guide.read_text(encoding="utf-8") if guide.is_file() else ""
     guide_sha = hashlib.sha256(guide.read_bytes()).hexdigest() if guide.is_file() else None
     blocks = {e["path"]: e for e in data["entries"] if e["kind"] == "block"}
     skills = sorted(p.name for p in h.pool.iterdir() if (p / "SKILL.md").is_file()) if h.pool.is_dir() else []
@@ -119,31 +144,41 @@ def doctor(h: mf.Home, env, out) -> int:
             audit = harness.skill_filters(name, h.home, Path(rec["root"]), h.pool, mifal_skills, show, env=env)
             _skill_filters(r, name, audit, rec.get("delivery") == "config")
         if rec.get("delivery") == "config":
-            _key(r, rec, keys.get(rec["config"]), guide_sha, h)
+            _key(r, rec, keys.get(rec["config"]), guide_sha, h, data, fix_all)
             continue
         if rec["status"] != "wired":
-            w = harness.plan(name, h.home, env, Path(rec["root"]), show)
+            again = f"run `{mf.installer_for(data)}`"
+            w = harness.plan(name, h.home, env, Path(rec["root"]), show, again)
+            why = None
+            if not w.skip and w.rules.is_symlink():
+                why = blocker(h, env, name, Path(rec["root"]), guide_text, again)
+                if why and name != "codex" and harness.text_block_in(w.rules, guide_sha):
+                    why = None
             if w.skip:
-                why, _, fix = w.skip.partition(". ")
-                r.line("FAIL", f"guide {name}", "not wired: " + why.split(": ", 1)[-1], fix)
+                r.line("FAIL", f"guide {name}", "not wired: " + w.reason, w.way)
+            elif why:
+                r.line("WARN", f"guide {name}", "not wired: " + why[0], why[1])
             else:
                 # The fix runs in a shell where the variable may be unset, so the command names the recorded root itself.
                 variable = harness.VARIABLES.get(name)
                 if not os.path.lexists(rec["root"]):
-                    run = f"run ./install.sh --home {shlex.quote(name + '=' + rec['root'])}"
+                    run = f"run `{mf.installer_for(data, ' --home ' + shlex.quote(name + '=' + rec['root']))}`"
                 elif variable and Path(rec["root"]) != harness.roots(
                         h.home, {k: v for k, v in env.items() if k != variable})[name]:
-                    run = f"run {variable}={shlex.quote(str(rec['root']))} ./install.sh"
+                    run = f"run `{variable}={shlex.quote(str(rec['root']))} {mf.installer_for(data)}`"
                 else:
-                    run = "run ./install.sh"
-                fix = f"{run} in your Mifal clone"
+                    run = again
+                fix = run
                 if w.warn:
-                    fix = (f"{run} --overwrite-edits in your Mifal clone; {harness.TITLES[name]} then reads "
+                    fix = (f"{run[:-1]} --overwrite-edits`; {harness.TITLES[name]} then reads "
                            f"{show(w.rules)}, not {show(harness.reads_now(name, h.home, env, Path(rec['root'])))}")
                 r.line("WARN", f"guide {name}", f"found at {show(Path(rec['root']))}, not served", fix)
             continue
         rules, root = Path(rec["rules"]), Path(rec["root"])
-        _guide(r, name, rules, root, blocks.get(rec["rules"]), guide_sha, h, env)
+        if rec.get("delivery") == "link":
+            _through(r, name, rules, root, guide_sha, guide_text, h, env, data, fix_all)
+        else:
+            _guide(r, name, rules, root, blocks.get(rec["rules"]), guide_sha, h, env, data, fix_all)
         if name == "claude":
             def exact(n):
                 link = root / "skills" / n
@@ -160,20 +195,20 @@ def doctor(h: mf.Home, env, out) -> int:
             yours = [n for n in skills if n not in mifal_skills and not resolves(n)]
             if wrong:
                 r.line("FAIL", "skills claude", f"{len(wrong)} skill link(s) missing or changed in "
-                       f"{show(root / 'skills')}: " + ", ".join(wrong[:5]), REINSTALL)
+                       f"{show(root / 'skills')}: " + ", ".join(wrong[:5]), fix_all)
             else:
                 r.line("PASS", "skills claude", f"{len(skills) - len(yours)} links in {show(root / 'skills')}")
             if yours:
-                r.line("WARN", "your skills claude", f"{len(yours)} skill(s) of your own in {show(h.pool)} are not "
-                       f"linked into {show(root / 'skills')}, so Claude Code does not see them: " + ", ".join(yours[:5]),
-                       f"ln -s {show(h.pool)}/{yours[0]} {show(root / 'skills')}/{yours[0]}")
+                out(f"note {len(yours)} skills of your own in {show(h.pool)} are not linked into Claude Code; "
+                    "Mifal leaves them alone")
     _elsewhere(r, h, data, shell)
     _readers(r, h, data, shell)
+    _accounts(h, data, shell, guide_text, out)
 
     try:
         path, validator = _validator(h)
     except (OSError, SyntaxError) as e:
-        r.line("FAIL", "validator", f"cannot load the contract validator ({e})", REINSTALL)
+        r.line("FAIL", "validator", f"cannot load the contract validator ({e})", fix_all)
     else:
         run = subprocess.run([sys.executable, "-B", "-I", str(path), "selfcheck"], capture_output=True, text=True,
                              stdin=subprocess.DEVNULL, timeout=120)
@@ -181,15 +216,15 @@ def doctor(h: mf.Home, env, out) -> int:
             r.line("PASS", "validator", "selfcheck passed")
         else:
             r.line("FAIL", "validator", "selfcheck failed: " + (run.stdout + run.stderr).strip().splitlines()[-1],
-                   REINSTALL)
+                   fix_all)
         errors = validator.workflow_map_errors(h.pool, lambda p: Path(p).read_text(encoding="utf-8"))
         if errors:
             r.line("FAIL", "ask-matt pin", errors[0],
-                   "restore ~/.agents/skills/ask-matt/SKILL.md: " + REINSTALL)
+                   "restore ~/.agents/skills/ask-matt/SKILL.md: " + fix_all)
         else:
             r.line("PASS", "ask-matt pin", "the workflow map matches the installed Ask Matt body")
 
-    _herdr(r, h)
+    _herdr(r, h, data)
     _desktop(r, h)
     if shutil.which("agent-browser"):
         r.line("PASS", "agent-browser", "the agent-browser skill's CLI is on PATH")
@@ -207,6 +242,51 @@ def doctor(h: mf.Home, env, out) -> int:
 
     out(f"doctor: {r.counts['PASS']} passed, {r.counts['WARN']} warning(s), {r.counts['FAIL']} failed")
     return 1 if r.counts["FAIL"] else 0
+
+
+def _accounts(h, data, shell, guide_text, out):
+    """The default Home of an agent served elsewhere that is configured and not served, then the other accounts."""
+    records = data.get("harnesses") or {}
+    try:
+        defaults = harness.roots(h.home, {})
+    except harness.Refused:
+        return
+    for name, homes in records.items():
+        default = defaults[name]
+        if any(r["status"] == "wired" for r in homes) and configured(name, default) and \
+                os.path.realpath(default) not in {os.path.realpath(r["root"]) for r in homes}:
+            command = mf.installer_for(data, " --home " + shlex.quote(f"{name}={default}"))
+            why = blocker(h, shell, name, default, guide_text, f"run `{command}`")
+            fix = f"{why[0]}. {why[1]}" if why else f"to add it, run `{command}`"
+            out(f"note default {harness.TITLES[name]} Home {h.show(default)} is not served; {fix}")
+    source = data.get("source") or {}
+    for line in further_homes(h, shell, records, guide_text, source.get("path"), source.get("url")):
+        out(line)
+
+
+def _through(r, name, rules: Path, root: Path, guide_sha, guide_text, h, env, data, fix_all):
+    """An agent served through its link: the file it leads to must still hold this Guide's block."""
+    show, check = h.show, f"guide {name}"
+    target = os.path.realpath(rules)
+    holds = harness.text_block_in(target, guide_sha)
+    if name == "claude" and not holds:
+        try:
+            holds = any(f"guide=sha256:{guide_sha}" in b.splitlines()[0]
+                        for b in harness.BLOCK.findall(Path(target).read_text(encoding="utf-8", errors="replace")))
+        except OSError:
+            holds = False
+    reads = harness.reads_now(name, h.home, env, root)
+    if holds and reads in (None, rules):
+        r.line("PASS", check, f"served through its link to {show(target)}")
+        return
+    fix = fix_all
+    if rules.is_symlink() and name != "codex":
+        way = blocker(h, env, name, root, guide_text, fix_all)
+        fix = way[1] if way else fix_all
+    elif reads not in (None, rules):
+        fix = harness.plan(name, h.home, env, root, show, fix_all).way or fix_all
+    r.line("FAIL", check, f"{show(target)} no longer holds Mifal's block for {show(rules)}" if not holds else
+           f"{harness.TITLES[name]} reads {show(reads)}, not {show(rules)}", fix)
 
 
 def _skill_filters(r, name, audit, guide_config=False):
@@ -299,7 +379,7 @@ def _readers(r, h, data, shell):
                 r.out(f"note {h.show(folder)} reads {h.show(path)}, not served by this install")
 
 
-def _guide(r, name, rules: Path, root: Path, entry, guide_sha, h, env):
+def _guide(r, name, rules: Path, root: Path, entry, guide_sha, h, env, data, fix_all):
     show, check = h.show, f"guide {name}"
     try:
         now = harness.reads_now(name, h.home, env, root)
@@ -309,18 +389,23 @@ def _guide(r, name, rules: Path, root: Path, entry, guide_sha, h, env):
                f"restore read access to {show(root)}, then run mifal doctor again")
         return
     if now is not None and now != rules:
-        w = harness.plan(name, h.home, env, root, show)
-        r.line("FAIL", check, f"{harness.TITLES[name]} reads {show(now)}, not {show(rules)}",
-               (w.skip or "").split(". ", 1)[-1] or REINSTALL)
+        w = harness.plan(name, h.home, env, root, show, fix_all)
+        r.line("FAIL", check, f"{harness.TITLES[name]} reads {show(now)}, not {show(rules)}", w.way or fix_all)
         return
     found = harness.BLOCK.findall(text)
     if entry is None or [b for b in found if harness.digest(b) == entry["sha256"]] == []:
-        r.line("FAIL", check, f"the Mifal block in {show(rules)} is missing or edited",
-               f"restore it: {REINSTALL}")
+        fix = fix_all
+        if len(found) > 1:
+            fix = f"remove the extra Mifal blocks from {show(rules)}, then {fix_all}"
+        elif rules.is_symlink():
+            # The file that replaces the link holds no block, which a plain reinstall stops on.
+            fix = (f"replace the link {show(rules)} with a regular file, then run "
+                   f"`{mf.installer_for(data, ' --overwrite-edits')}`")
+        r.line("FAIL", check, f"the Mifal block in {show(rules)} is missing or edited", f"restore it: {fix}")
         return
     if f"guide=sha256:{guide_sha}" not in found[0].splitlines()[0]:
         r.line("FAIL", check, f"the block in {show(rules)} carries another Guide than {show(h.engine / 'AGENTS.md')}",
-               REINSTALL)
+               fix_all)
         return
     if name == "codex" and len(text.encode("utf-8")) > 0.9 * harness.CODEX_CAP:
         r.line("WARN", check, f"{show(rules)} is {len(text.encode('utf-8'))} bytes, near Codex's 32 KiB default cap")
@@ -328,7 +413,7 @@ def _guide(r, name, rules: Path, root: Path, entry, guide_sha, h, env):
     r.line("PASS", check, f"block in {show(rules)}")
 
 
-def _key(r, rec, entry, guide_sha, h):
+def _key(r, rec, entry, guide_sha, h, data, fix_all):
     """Option C: the owned block's bytes against the record, never a claim that a session loaded it, and the
     Home's hooks.json and config.toml [hooks] read again as data. No config value or hook command is printed."""
     show, check = h.show, "guide codex"
@@ -362,7 +447,7 @@ def _key(r, rec, entry, guide_sha, h):
     try:
         read = harness.read_settings(config, harness.CODEX_SETTINGS, show)
         if read.missing:
-            r.line("FAIL", check, f"{show(config)} is missing", f"restore it: {REINSTALL}")
+            r.line("FAIL", check, f"{show(config)} is missing", f"restore it: {fix_all}")
             return
         if read.invalid_utf8:
             raise cc.Invalid("invalid UTF-8")
@@ -377,16 +462,18 @@ def _key(r, rec, entry, guide_sha, h):
         return
     except cc.Invalid:
         r.line("FAIL", check, f"{show(config)} is not UTF-8 TOML any more",
-               f"fix it so Codex can read it, then {REINSTALL}")
+               f"fix it so Codex can read it, then {fix_all}")
         return
     found = cc.split(text, entry["sha256"]) if text is not None and entry else None
     if found is None:
-        r.line("FAIL", check, f"the Mifal {cc.KEY} key in {show(config)} is missing or edited",
-               f"restore it: {REINSTALL}")
+        fix = fix_all
+        if text is not None and cc.MARKER.search(text):
+            fix = f"remove the lines from # mifal:begin to # mifal:end in {show(config)}, then {fix_all}"
+        r.line("FAIL", check, f"the Mifal {cc.KEY} key in {show(config)} is missing or edited", f"restore it: {fix}")
         return
     if f"guide=sha256:{guide_sha}" not in found[0].splitlines()[0]:
         r.line("FAIL", check, f"the key in {show(config)} carries another Guide than {show(h.engine / 'AGENTS.md')}",
-               REINSTALL)
+               fix_all)
         return
     if status == "unknown":
         r.line("FAIL", check, f"{reason}, beside Mifal's {cc.KEY} key in {show(config)}",
@@ -399,13 +486,14 @@ def _key(r, rec, entry, guide_sha, h):
         r.line("PASS", check, f"Mifal's {cc.KEY} key in {show(config)}, as installed")
 
 
-def _herdr(r, h):
+def _herdr(r, h, data):
     show = h.show
+    command = mf.installer_for(data)
     req = herdr.check()
     if req.status == "missing":
         r.line("FAIL", "herdr", "not found on PATH",
-               "install it with `brew install herdr`, or run ./install.sh again" if herdr.homebrew_is_usual() else
-               "run ./install.sh --herdr-script in your Mifal clone, or install it from https://herdr.dev")
+               f"run `{command}`, or install it with `brew install herdr`" if herdr.homebrew_is_usual() else
+               f"run `{mf.installer_for(data, ' --herdr-script')}`, or install it from https://herdr.dev")
         return
     found = herdr.owner("herdr", herdr.copies("herdr"), show)
     if found:
@@ -416,7 +504,7 @@ def _herdr(r, h):
         return
     if req.status != "ok":
         r.line("FAIL", "herdr", f"{show(req.path)} does not report a Herdr version",
-               "move it aside or fix it, then run ./install.sh again")
+               f"move it aside or fix it, then run `{command}`")
         return
     version = ".".join(map(str, req.version))
     try:

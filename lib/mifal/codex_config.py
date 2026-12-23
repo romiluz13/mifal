@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -119,7 +120,21 @@ def _references(command: str, spellings) -> bool:
     return any(re.search(r"(?<![\w./~${}-])" + re.escape(s) + r"(?![\w./-])", command) for s in spellings)
 
 
-def _session_start(events, spellings):
+HERDR_HOOK = re.compile(r"bash '([^']+)/herdr-agent-state\.sh' session")
+
+
+def _herdr_own(handler, root) -> bool:
+    """Whether a handler is exactly what `herdr integration install codex` writes for this Home: it reports the
+    agent's state to Herdr and delivers no rules."""
+    command = handler.get("command")
+    if handler.get("type") != "command" or not isinstance(command, str) or \
+            handler.get("commandWindows") is not None or handler.get("command_windows") is not None:
+        return False
+    found = HERDR_HOOK.fullmatch(command)
+    return bool(found) and os.path.isabs(found[1]) and os.path.realpath(found[1]) == os.path.realpath(root)
+
+
+def _session_start(events, spellings, root):
     """The kind of one event table in the shape both sources share: clear, reference, other or unknown. A handler that does not name the Guide is one Mifal cannot classify, since it does not read scripts."""
     groups = events.get("SessionStart", []) if isinstance(events, dict) else None
     if not isinstance(groups, list) or not all(isinstance(g, dict) and isinstance(g.get("hooks", []), list)
@@ -134,7 +149,7 @@ def _session_start(events, spellings):
         return "unknown"
     if any(v and _references(v, spellings) for c in commands for v in c):
         return "reference"
-    return "other" if handlers else "clear"
+    return "other" if any(not _herdr_own(x, root) for x in handlers) else "clear"
 
 
 def _file_hooks(path: Path, spellings, show):
@@ -155,7 +170,7 @@ def _file_hooks(path: Path, spellings, show):
         return unknown
     if not isinstance(data, dict) or set(data) - {"description", "hooks"}:
         return unknown
-    kind = _session_start(data.get("hooks", {}), spellings)
+    kind = _session_start(data.get("hooks", {}), spellings, path.parent)
     if kind == "unknown":
         return unknown
     if kind == "reference":
@@ -177,7 +192,7 @@ def _inline_hooks(config: Path, spellings, show):
     unknown = ("unknown", f"Mifal cannot classify the [hooks] table in {show(config)}, so it adds no key")
     if not isinstance(table, dict) or not isinstance(table.get("state", {}), dict):
         return unknown
-    kind = _session_start({k: v for k, v in table.items() if k != "state"}, spellings)
+    kind = _session_start({k: v for k, v in table.items() if k != "state"}, spellings, config.parent)
     if kind == "unknown":
         return unknown
     if kind == "reference":
@@ -238,7 +253,8 @@ def plan(config: Path, version: str, guide_text: str, entry, show) -> Key:
         k.keep = entry is not None
         return k
     k.before = text
-    if entry:
+    # A block that is gone altogether is added again, so the reinstall doctor prints restores it.
+    if entry and MARKER.search(text or ""):
         found = split(text or "", entry["sha256"])
         if found is None:
             k.conflict = (f"{where}: its Mifal {KEY} block changed since install; put it back as it was, or run "
@@ -272,5 +288,6 @@ def plan(config: Path, version: str, guide_text: str, entry, show) -> Key:
     if parsed is None or parsed.pop(KEY, None) != guide_text or parsed != original:
         k.conflict = f"{where}: would not parse with Mifal's {KEY} added"
         return k
-    k.text, k.block, k.created = result, new, text is None
+    k.text, k.block = result, new
+    k.created = text is None or bool(entry) and entry["created"] and not text.strip()
     return k

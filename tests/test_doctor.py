@@ -98,7 +98,7 @@ class Elsewhere(Sandbox):
         self.harness_fakes("droid")
         result = self.doctor()
         self.assertRegex(result.stdout,
-                         r"(?m)^note found droid at ~/\.factory, not served; run \./install\.sh to add it$")
+                         r"(?m)^note found droid at ~/\.factory, not served; run `\S+/install\.sh` to add it$")
         self.assertNotIn("found codex", result.stdout)
 
     def test_a_recorded_skip_that_no_longer_holds_is_not_served_and_the_fix_wires_it(self):
@@ -113,10 +113,9 @@ class Elsewhere(Sandbox):
         result = self.doctor()
         self.assertRegex(result.stdout, r"(?m)^WARN guide opencode: found at ~/\.config/opencode, not served$")
         fix = re.search(r"(?m)^     fix: (.+)$", result.stdout.split("WARN guide opencode", 1)[1]).group(1)
-        self.assertIn(" --overwrite-edits in your Mifal clone", fix)
+        self.assertIn(" --overwrite-edits`", fix)
         self.assertIn("OpenCode then reads ~/.config/opencode/AGENTS.md, not ~/.claude/CLAUDE.md", fix)
-        self.assertTrue(fix.startswith(f"run ./install.sh --home opencode={root} --overwrite-edits in your Mifal "
-                                       "clone; "), fix)
+        self.assertTrue(fix.startswith(f"run `{self.clone}/install.sh --home opencode={root} --overwrite-edits`; "), fix)
         self.assertNotIn("OPENCODE_CONFIG_DIR=", fix)
         self.assertNotIn("not wired yet", result.stdout)
         self.install("--overwrite-edits")
@@ -139,8 +138,7 @@ class Elsewhere(Sandbox):
         result = self.doctor()
         self.assertRegex(result.stdout, r"(?m)^WARN guide opencode: found at ~/alt-opencode, not served$")
         fix = re.search(r"(?m)^     fix: (.+)$", result.stdout.split("WARN guide opencode", 1)[1]).group(1)
-        self.assertTrue(fix.startswith(
-            "run ./install.sh --home opencode=" + root + " --overwrite-edits in your Mifal clone; "), fix)
+        self.assertTrue(fix.startswith(f"run `{self.clone}/install.sh --home opencode={root} --overwrite-edits`; "), fix)
         self.assertIn("OpenCode then reads ~/alt-opencode/AGENTS.md, not ~/.claude/CLAUDE.md", fix)
 
     def test_a_detected_agent_is_listed_when_the_install_served_none(self):
@@ -148,7 +146,7 @@ class Elsewhere(Sandbox):
         self.assertEqual(self.manifest()["harnesses"], {})
         self.harness_fakes("codex")
         self.assertRegex(self.doctor().stdout,
-                         r"(?m)^note found codex at ~/\.codex, not served; run \./install\.sh to add it$")
+                         r"(?m)^note found codex at ~/\.codex, not served; run `\S+/install\.sh` to add it$")
 
     def test_an_agent_the_install_skipped_is_explained_once_by_its_own_line(self):
         override = self.home / ".codex/AGENTS.override.md"
@@ -226,22 +224,20 @@ class Broken(Doctor):
         (self.home / ".claude/skills/tdd").unlink()
         self.assert_fails_with_fix(self.doctor(), "skills claude")
 
-    def test_a_skill_of_the_users_own_in_the_pool_warns_with_its_fix_and_does_not_fail(self):
+    def test_a_skill_of_the_users_own_in_the_pool_is_a_note_with_a_count(self):
         own = self.home / ".agents/skills/my-own-skill"
         own.mkdir()
         (own / "SKILL.md").write_text("mine\n")
         result = self.doctor()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.failed(result), [])
-        lines = result.stdout.splitlines()
-        at = next((i for i, line in enumerate(lines) if line.startswith("WARN your skills claude")), None)
-        self.assertIsNotNone(at, result.stdout)
-        self.assertIn("my-own-skill", lines[at])
-        self.assertIn("ln -s", lines[at + 1])
+        self.assertIn("note 1 skills of your own in ~/.agents/skills are not linked into Claude Code; "
+                      "Mifal leaves them alone", result.stdout.splitlines())
+        self.assertNotIn("my-own-skill", result.stdout)
         (self.home / ".claude/skills/my-own-skill").symlink_to(own)
         result = self.doctor()
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertNotIn("your skills claude", result.stdout)
+        self.assertNotIn("skills of your own", result.stdout)
 
     def own_skill(self):
         own = self.home / ".agents/skills/my-own-skill"
@@ -254,7 +250,7 @@ class Broken(Doctor):
         (self.home / ".claude/skills/my-own-skill").symlink_to("../../.agents/skills/my-own-skill")
         result = self.doctor()
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertNotIn("your skills claude", result.stdout)
+        self.assertNotIn("skills of your own", result.stdout)
 
     def test_a_link_to_a_skill_of_the_users_own_through_a_linked_pool_path_counts_as_linked(self):
         self.own_skill()
@@ -262,16 +258,16 @@ class Broken(Doctor):
         (self.home / ".claude/skills/my-own-skill").symlink_to(self.root / "alias/my-own-skill")
         result = self.doctor()
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertNotIn("your skills claude", result.stdout)
+        self.assertNotIn("skills of your own", result.stdout)
 
-    def test_a_link_that_resolves_elsewhere_still_warns_about_a_skill_of_the_users_own(self):
+    def test_a_link_that_resolves_elsewhere_still_notes_a_skill_of_the_users_own(self):
         self.own_skill()
         elsewhere = self.root / "elsewhere"
         elsewhere.mkdir()
         (self.home / ".claude/skills/my-own-skill").symlink_to(elsewhere)
         result = self.doctor()
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertRegex(result.stdout, r"(?m)^WARN your skills claude.*my-own-skill")
+        self.assertRegex(result.stdout, r"(?m)^note 1 skills of your own")
 
     def test_a_relative_link_to_a_mifal_skill_still_fails_because_uninstall_matches_the_recorded_text(self):
         link = self.home / ".claude/skills/tdd"

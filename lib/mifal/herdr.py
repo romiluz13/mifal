@@ -220,7 +220,7 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def ensure(allow_script: bool, dry_run: bool, out, err, previous=None, show=str):
+def ensure(allow_script: bool, dry_run: bool, out, err, previous=None, show=str, again="./install.sh"):
     """The Manifest's record of Herdr, installing it on a real run when missing; None means the install must stop."""
     req = check()
     if req.status == "ok":
@@ -253,7 +253,7 @@ def ensure(allow_script: bool, dry_run: bool, out, err, previous=None, show=str)
             return None
         record = {"route": "brew"}
     else:
-        record = _run_script(route == "ask", out, err, show)
+        record = _run_script(route == "ask", out, err, show, again)
         if record is None:
             return None
     after = check()
@@ -264,7 +264,7 @@ def ensure(allow_script: bool, dry_run: bool, out, err, previous=None, show=str)
     return dict(record, installed_by_mifal=True, version=_dotted(after.version), path=after.path)
 
 
-def _run_script(ask: bool, out, err, show):
+def _run_script(ask: bool, out, err, show, again):
     target = script_target()
     with tempfile.TemporaryDirectory(prefix="mifal-herdr-") as tmp:
         script = Path(tmp) / "install.sh"
@@ -278,7 +278,7 @@ def _run_script(ask: bool, out, err, show):
         if ask:
             out("Run it now? [y/N] ")
             if sys.stdin.readline().strip().lower() not in ("y", "yes"):
-                err("mifal: Herdr was not installed; nothing was changed. Install Herdr, then run ./install.sh again.")
+                err(f"mifal: Herdr was not installed; nothing was changed. Install Herdr, then run `{again}`.")
                 return None
         if os.environ.get("MIFAL_TEST_FAIL_AT") == TAMPER:
             with script.open("a") as f:

@@ -47,6 +47,10 @@ class Plan:
     data: dict = field(default_factory=dict)
     previous: str | None = None
     old: dict | None = None
+    skips: list = field(default_factory=list)
+
+    def not_wired(self) -> list:
+        return [f"Not wired: {harness.TITLES[name]} ({reason}). {way}" for name, reason, way in self.skips]
 
     @property
     def changes_manifest(self) -> bool:
@@ -239,13 +243,139 @@ def _cannot_move_across(h: Home, src: Path, dest: Path, through) -> str:
             + (", or point the link at a folder on the same filesystem" if link else "") + ", then run again.")
 
 
+def link_skip(h: Home, name: str, rules: Path, again: str) -> str:
+    """The skip line for an agent whose rules file is a link nobody asked Mifal to serve."""
+    dest = os.readlink(rules)
+    dest = h.show(dest) if os.path.isabs(dest) else dest
+    return (f"skip {name}: {h.show(rules)} is a link to {dest}, and Mifal does not write through a link. "
+            f"To wire {harness.TITLES[name]}, replace the link with a regular file and {again}.")
+
+
+def key_skip(h: Home, conflict: str, again: str) -> str:
+    """The skip line for a linked Codex Home whose config.toml Mifal cannot add its key to."""
+    if "symbolic link" in conflict:
+        way = "replace the link with a regular file"
+    elif "already sets" in conflict:
+        way = f"remove your {cc.KEY} key"
+    else:
+        way = "repair that file"
+    return f"skip codex: {conflict}. To wire Codex, {way} and {again}."
+
+
+def serves_through(w, guide_sha: str, planned: dict) -> str | None:
+    """The file Mifal writes that this agent's linked rules file leads to, or None. Claude Code expands an import
+    line, so for it a Claude Code block counts too."""
+    target = os.path.realpath(w.rules)
+    if target in planned["text"] or w.name == "claude" and target in planned["import"]:
+        return target
+    return target if harness.text_block_in(target, guide_sha) else None
+
+
+def blocker(h: Home, env, name: str, root: Path, guide_text: str, again: str, allow_outside: bool = False):
+    """(reason, way out) why `--home name=root` would not serve that Home, or None."""
+    real = Path(os.path.realpath(root))
+    if not allow_outside and not _inside(real, h.real):
+        return f"{h.show(root)} resolves outside your home folder", "Run with --allow-root-outside-home to write there."
+    w = harness.plan(name, h.home, env, real, h.show, again)
+    if not w.skip and w.rules.is_symlink():
+        if name == "codex":
+            if harness.text_block_in(w.rules, harness.guide_digest(guide_text)):
+                return None
+            status, reason, _, _ = cc.hooks(real, cc.spellings(h), h.show)
+            if status != "clear":
+                return reason, "Mifal never edits your hook."
+            conflict = cc.plan(real / "config.toml", "0", guide_text, None, h.show).conflict
+            if conflict:
+                w.skip = key_skip(h, conflict, again)
+        else:
+            w.skip = link_skip(h, name, w.rules, again)
+    elif not w.skip and os.path.lexists(w.rules):
+        if not w.rules.is_file():
+            return f"{h.show(w.rules)} is not a regular file", f"Replace it with a regular file and {again}."
+        if harness.BLOCK.search(w.rules.read_text(encoding="utf-8", errors="replace")):
+            return f"{h.show(w.rules)} holds a Mifal block this install did not write", f"Remove it and {again}."
+    folder = real / "skills"
+    if not w.skip and name == "claude" and folder.is_symlink() and linked_folder(h, folder)[0] != "ok":
+        return f"{h.show(folder)} is a link Mifal does not write through", "Point it at a real folder in your home."
+    return (w.reason, w.way) if w.skip else None
+
+
+CONFIG_FILES = {"claude": ("settings.json", "CLAUDE.md", ".claude.json", ".credentials.json"),
+                "codex": ("config.toml", "AGENTS.md", "auth.json"),
+                "droid": ("AGENTS.md", "settings.json"), "pi": ("AGENTS.md", "settings.json"),
+                "opencode": ("AGENTS.md", "opencode.json", "opencode.jsonc", "config.json")}
+ACCOUNTS = ("claude", "codex")
+COPIES = ("backup", "bak", "old", "copy")
+
+
+def configured(name: str, root: Path):
+    """The first of the agent's own configuration files that root holds; the files are not opened."""
+    return next((n for n in CONFIG_FILES[name] if os.path.lexists(root / n)), None)
+
+
+def further_homes(h: Home, env, records: dict, guide_text: str, clone, url=None, allow_outside=False) -> list:
+    """The lines naming each other account's Home on this machine that the install does not serve, and one command
+    that serves them, default Homes first. records: the Manifest's harness records."""
+    recorded = {os.path.realpath(r["root"]) for homes in records.values() for r in homes}
+    again = f"run `{mf.installer(clone, url=url)}`"
+    listed, left, found = [], [], {}
+    try:
+        folders_in_home = sorted(p for p in h.home.iterdir() if p.is_dir())
+        defaults = harness.roots(h.home, {})
+    except (OSError, harness.Refused):
+        return []
+    seen = set(recorded)
+    for name in ACCOUNTS:
+        for folder in folders_in_home:
+            if not folder.name.startswith(f".{name}-"):
+                continue
+            mark = configured(name, folder)
+            real = os.path.realpath(folder)
+            if not mark or real in seen:
+                continue
+            seen.add(real)
+            if any(word in folder.name[len(name) + 2:].lower() for word in COPIES):
+                left.append(f"{h.show(folder)} (its name says it is a copy)")
+                continue
+            why = blocker(h, env, name, folder, guide_text, again, allow_outside)
+            if why:
+                left.append(f"{h.show(folder)} ({why[0]}. {why[1].rstrip('.')})")
+            else:
+                found.setdefault(name, []).append(folder)
+                listed.append(f"  {h.show(folder)}: has its own {mark}")
+    words = []
+    for name, homes in found.items():
+        default = defaults[name]
+        if configured(name, default):
+            served = any(r["status"] == "wired" and os.path.realpath(r["root"]) == os.path.realpath(default)
+                         for r in records.get(name, []))
+            why = None if served else blocker(h, env, name, default, guide_text, again, allow_outside)
+            if why:
+                left.append(f"{h.show(default)} ({why[0]}. {why[1].rstrip('.')})")
+            else:
+                homes = [default] + homes
+        words += [f" --home {shlex.quote(f'{name}={p}')}" for p in homes]
+    lines = []
+    if listed:
+        lines.append("Further Homes found, not served:")
+        lines += listed
+    if left:
+        lines.append("Further Homes left out: " + "; ".join(left))
+    if words:
+        lines.append("To serve them, run this; remove any account you do not want from it first:")
+        lines.append("  " + mf.installer(clone, "".join(words), url))
+    return lines
+
+
 def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False, selected=None, env=None,
-              allow_outside: bool = False, source_record=None, named=None, linked=()) -> Plan:
+              allow_outside: bool = False, source_record=None, named=None, chosen=(), update: bool = False) -> Plan:
     """named: Homes by Harness, given with --home or taken from an update's records. Every recorded Home of a planned
     Harness is planned again, so none is dropped, and with the named ones; the root the environment points at is
-    planned only for a Harness that has neither, so a re-install never adds a Home nobody named. linked: realpaths of
-    Codex Homes named with --home in this run, which option C serves when their AGENTS.md is a link; a Home recorded
-    with that delivery keeps it."""
+    planned only for a Harness that has neither, so a re-install never adds a Home nobody named. chosen: (name,
+    realpath) of the Homes named with --home in this run; with the names in selected, these are the agents somebody
+    asked for. A linked Codex Home is served by its config.toml key (option C); an agent whose linked rules file
+    leads to a file Mifal writes is served through it; any other linked agent nobody asked for and Mifal does not
+    serve is skipped. An update skips only what it recorded as skipped or served through a link."""
     loaded = mf.load(h)
     old, previous = loaded if loaded else (None, None)
     if old is None and os.path.lexists(h.engine) and not _only_leftovers(h):
@@ -285,19 +415,45 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
         if not allow_outside and not _inside(Path(f["real"]), h.real):
             plan.stops.append(f"{show(f['path'])} resolves to {f['real']}, outside your home folder. "
                               "Run with --allow-root-outside-home to write there.")
-    wirings = [harness.plan(n, h.home, env, Path(os.path.realpath(p)), show) for n, p in homes]
+    record_of = source_record or source_info(source)
+    again = f"run `{mf.installer(record_of.get('path'), url=record_of.get('url'))}`"
+    wirings = [harness.plan(n, h.home, env, Path(os.path.realpath(p)), show, again) for n, p in homes]
     skipped = {(n, r["root"]) for n, r in mf.homes(old or {}) if r["status"] == "skipped"}
     asked = {(n, os.path.realpath(p)) for n, paths in named.items() for p in paths}
     for w in wirings:
         if (w.name, str(w.root)) in skipped - asked and not os.path.lexists(w.root):
+            serve = mf.installer(record_of.get("path"), f" --home {shlex.quote(f'{w.name}={w.root}')}",
+                                 record_of.get("url"))
             w.skip = (f"skip {w.name}: {show(w.root)} no longer exists, so Mifal keeps it recorded as skipped and "
-                      f"writes nothing there. To serve it, run ./install.sh --home "
-                      f"{shlex.quote(f'{w.name}={w.root}')}; to drop it, run mifal uninstall.")
+                      f"writes nothing there. To serve it, run `{serve}`; to drop it, run mifal uninstall.")
     guide_text = (source / "guide" / "AGENTS.md").read_text(encoding="utf-8")
     guide_exact = mf.read_rules(source / "guide" / "AGENTS.md")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     stash_names = itertools.count()
     files = dict(source_files(h, source))
+    guide_sha = harness.guide_digest(guide_text)
+    earlier = {(n, r["root"]): r for n, r in mf.homes(old or {})}
+    served = {k for k, r in earlier.items() if r["status"] == "wired" and r.get("delivery") != "link"}
+    again_each_run = {k for k, r in earlier.items() if r["status"] == "skipped" or r.get("delivery") == "link"}
+    names_asked = set() if update else set(selected or ())
+
+    def asked_for(w):
+        return w.name in names_asked or (w.name, str(w.root)) in chosen
+
+    plain = [w for w in wirings if not w.skip and not w.rules.is_symlink() and str(w.root) not in via_config
+             and (not os.path.lexists(w.rules) or w.rules.is_file())]
+    planned = {"text": {os.path.realpath(w.rules) for w in plain if w.name != "claude"},
+               "import": {os.path.realpath(w.rules) for w in plain if w.name == "claude"}}
+    for w in wirings:
+        key = (w.name, str(w.root))
+        if w.skip or not w.rules.is_symlink() or key in served or w.root / "config.toml" in old_keys:
+            continue
+        target = serves_through(w, guide_sha, planned)
+        ours = not update or key in again_each_run
+        if target and (w.name == "codex" or ours and (not asked_for(w) or key in again_each_run)):
+            w.through = target
+        elif w.name != "codex" and not asked_for(w) and ours:
+            w.skip, w.linked = link_skip(h, w.name, w.rules, again), True
     link_target = str(h.engine / "bin" / "mifal")
     skills = sorted({t.relative_to(h.pool).parts[0] for t in files if _inside(t, h.pool)})
     skill_links = {w.root / "skills" / name: str(h.pool / name)
@@ -437,8 +593,9 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
         records.setdefault(w.name, []).append(record)
         rec = old_blocks.get(w.rules)
         config = w.root / "config.toml"
-        via_key = w.name == "codex" and (str(w.root) in via_config
-                                         or str(w.root) in linked and w.rules.is_symlink())
+        key = (w.name, str(w.root))
+        via_key = w.name == "codex" and not w.through and (
+            str(w.root) in via_config or w.rules.is_symlink() and ((w.name, str(w.root)) in chosen or key not in served))
         if via_key:
             record.update(delivery="config", config=str(config))
         if w.skip:
@@ -449,6 +606,11 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
                 else:
                     entries.append(old_keys[config])
                 record["status"] = "wired"
+            continue
+        if w.through:
+            record.update(delivery="link", target=w.through)
+            plan.notes.append(f"note {w.name}: {show(w.rules)} is served through its link to {show(w.through)}, "
+                              "which Mifal writes; nothing is written to the link")
             continue
         if via_key:
             if not w.rules.is_symlink():
@@ -473,6 +635,13 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
                 continue
             k = cc.plan(config, version, guide_exact, old_keys.get(config), show)
             plan.bound += k.bound
+            if k.conflict and key not in served and not asked_for(w) and config not in old_keys \
+                    and (not update or key in again_each_run):
+                w.skip, w.linked = key_skip(h, k.conflict, again), True
+                plan.notes.append(w.skip)
+                record["status"] = "skipped"
+                del record["delivery"], record["config"]
+                continue
             if k.conflict:
                 plan.conflicts.append(k.conflict)
                 plan.held.append(k.conflict)
@@ -487,7 +656,10 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
                 moves.append(Step({"op": "copy", "from": str(config), "to": str(dest), "why": "backup",
                                    "private": True}, f"backup {show(config)} -> {show(dest)}"))
                 entry.update(backup=str(dest), backup_sha256=cc.digest(k.before))
-            entry["sha256"] = cc.digest(k.block)
+            entry.update(sha256=cc.digest(k.block), created=k.created)
+            if w.rules.is_symlink() and config not in old_keys:
+                plan.notes.append(f"note codex: {show(w.rules)} is a link, so Mifal serves this Home through the "
+                                  f"{cc.KEY} key in {show(config)}, not through the link")
             copy = str(h.engine / TXN / str(next(stash_names))) if k.before is not None else None
             blocks.append(Step({"op": "check", "path": str(w.root / "hooks.json"), "state": list(hook_state)}))
             blocks.append(Step({"op": "key", "path": str(config), "sha256": cc.digest(k.text),
@@ -642,12 +814,18 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
         "state": "complete",
         "version": version,
         "home": str(h.real),
-        "source": source_record or source_info(source),
+        "source": record_of,
         "entries": sorted(entries, key=lambda e: (e["kind"], e["path"])),
         "dependencies": old.get("dependencies", {}) if old else {},
         "harnesses": records,
         "folders": now_folders,
     }
+    by_root = {(w.name, str(w.root)): w for w in wirings if w.skip}
+    plan.skips = [(name, by_root[name, r["root"]].reason, by_root[name, r["root"]].way)
+                  for name, homes_of in records.items() for r in homes_of if r["status"] == "skipped"]
+    if old is None and records and all(r["status"] == "skipped" for rs in records.values() for r in rs) \
+            and any(w.linked for w in wirings) and not (plan.stops or plan.conflicts):
+        plan.stops += ["Every agent found would be skipped."] + plan.not_wired()
     blocked = {u[2] for u in plan.unwritable}
     if not blocked & was_wired:
         # A Harness named with --home can leave out just its refused Home; any other is left out whole, as before.
@@ -679,5 +857,7 @@ def unwritable_advice(plan, can_leave_out: bool) -> list:
         lines[0] += "."
     if can_leave_out and plan.leave_out:
         others = "Homes" if "--home" in plan.leave_out else "agents"
-        lines.append(f"Or wire only the other {others}: ./install.sh " + " ".join(plan.leave_out))
+        source = plan.data["source"]
+        command = mf.installer(source.get("path"), " " + " ".join(plan.leave_out), source.get("url"))
+        lines.append(f"Or wire only the other {others}: {command}")
     return lines

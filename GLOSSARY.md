@@ -10,6 +10,12 @@
 
 **developer_instructions key**: the Guide as one Mifal-marked top-level key in a linked Codex Home's own `config.toml`. Mifal owns only the marked block's bytes and checks their integrity, never that a session loaded it.
 
+**Served through its link**: an agent whose rules file links to a file that holds Mifal's text block. Mifal writes nothing into the link.
+
+**Skipped**: an agent Mifal found and did not wire, with its reason and way out.
+
+**Default Home**: the Home an agent uses when nobody names another.
+
 **pending**: a recorded Codex Home whose own `SessionStart` hook may already deliver the Guide. Mifal writes no key, records the reason, warns in doctor and re-checks the Home on every run; it never edits the hook.
 
 **unknown**: a recorded Codex Home whose hook file or `[hooks]` table Mifal cannot read. No key is written and doctor fails the Home with its fix.
