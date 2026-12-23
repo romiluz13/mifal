@@ -64,6 +64,14 @@ def sha256_file(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def digest_or_none(path):
+    """The digest of a regular file this user can read."""
+    try:
+        return sha256_file(path) if path.is_file() else None
+    except OSError:
+        return None
+
+
 def tilde(path):
     home = str(Path.home())
     text = str(path)
@@ -112,7 +120,7 @@ class Context:
         """{name: digest} of the files Git neither tracks nor ignores."""
         listed = self.tool.git(repo, "ls-files", "--others", "--exclude-standard", "--full-name", "-z", ":/")
         names = [os.fsdecode(n) for n in listed.split(b"\0") if n]
-        return {n: sha256_file(repo / n) if (repo / n).is_file() else None for n in names}
+        return {n: digest_or_none(repo / n) for n in names}
 
     def default_record(self):
         root = self.worktree()
