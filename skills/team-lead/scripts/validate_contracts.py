@@ -424,7 +424,14 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
         errors.append("the record holds a '## Flow log' but no 'Flow: 1' line: restore the line")
     elif not receipt and any(mark != " " for c in record.checklists for mark, _ in c.items):
         READ_NOTES.append("hand-kept record: ticks are not proven")
-    own_form = flow.grilling_errors(SimpleNamespace(**globals()), path, fields.get("grilling", "")) if flow else None
+    own_form = None
+    if flow:
+        own_form = flow.grilling_errors(SimpleNamespace(**globals()), path, fields.get("grilling", ""))
+    elif (re.match(r"(human|self-settled):", fields.get("grilling", ""), re.I)
+          and inherited_workflow_lines(fields, path, read_text, "flow") == ["1"]
+          and inherited_workflow_lines(fields, path, read_text, "grilling") == [fields["grilling"]]):
+        # A worker of a flow record carries its Grilling line; it is judged as that record's own.
+        own_form = flow_strict().grilling_errors(SimpleNamespace(**globals()), parent_record, fields["grilling"])
     if own_form:
         errors.extend(own_form)
     stated = re.fullmatch(r"n/a:\s*stated:\s*(.*)", fields.get("grilling", ""), re.I)
@@ -566,9 +573,10 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
             if len(latest.claims) != 1:
                 errors.append("latest return needs exactly one Claims section")
             claims = latest.claims[0] if len(latest.claims) == 1 else ""
-            errors.extend(validate_run_citations(claims, path))
-            reported = [m["claim"].strip() for m in (CLAIM_RE.match(line.strip()) for line in claims.splitlines()) if m]
             declared = [claim for claim, _, _ in record.done_means.claims]
+            errors.extend(validate_run_citations(claims, path, declared))
+            reported = [found[0] for found in (claim_line(line.strip(), declared) for line in claims.splitlines())
+                        if found]
             for claim in sorted(set(reported) - set(declared)):
                 errors.append(f"latest return reports claim '{run_display_path(claim)}' absent from Done means")
             for claim in declared:
@@ -693,11 +701,15 @@ def flow_log(path, read_text):
 
 def flow_strict():
     """The rules of a `Flow: 1` record, from the files beside this one."""
+    return flow_module("flow_strict")
+
+
+def flow_module(name):
     here = str(Path(__file__).resolve().parent)
     dont_write, sys.dont_write_bytecode = sys.dont_write_bytecode, True
     sys.path.insert(0, here)
     try:
-        return importlib.import_module("flow_strict")
+        return importlib.import_module(name)
     finally:
         sys.path.remove(here)
         sys.dont_write_bytecode = dont_write
@@ -922,15 +934,13 @@ def griller_task_errors(value, evidence, ours, executors, read_text, body_digest
     latest = visible(portion)
     if scan_markdown(portion)[1]:
         problems.append(f"Griller task {target}: " + UNCLOSED_MESSAGE.format(target))
-    stated = re.findall(r"(?mi)^Frontier:[ \t]*(.*?)[ \t]*$", latest)
-    if [line.lower() for line in stated] != ["empty"]:
-        found = "none" if not stated else f"'Frontier: {stated[0]}'" if len(stated) == 1 else f"{len(stated)} lines"
-        problems.append(f"Griller task {target} does not return an empty frontier: its latest return needs "
-                        f"exactly one 'Frontier: empty' line, found {found}")
+    problems.extend(griller_frontier_errors(target, latest))
     problems.extend(griller_binding_errors(target, latest, evidence, ours))
-    unpassed = [f"{m['claim'].strip()}: {m['status']}" for body in
+    names = done_means_names(text)
+    unpassed = [f"{found[0]}: {found[1]}" for body in
                 (b for h, b in sections(latest, 3) if h.lower().startswith("claims"))
-                for m in (CLAIM_RE.match(line.strip()) for line in body.splitlines()) if m and m["status"] != "passed"]
+                for found in (claim_line(line.strip(), names) for line in body.splitlines())
+                if found and found[1] != "passed"]
     if unpassed:
         problems.append(f"Griller task {target}: the griller's return reports a failed or untested claim "
                         f"({'; '.join(unpassed)}); a griller that did not pass its own claims has not grilled the plan")
@@ -939,6 +949,16 @@ def griller_task_errors(value, evidence, ours, executors, read_text, body_digest
     if owner.strip().casefold() in executors:
         problems.append(f"Griller task {target} is owned by {owner}, the same agent as the "
                         f"{executors[owner.strip().casefold()]} Executor; accepted means grilled by someone else")
+    return problems
+
+
+def griller_frontier_errors(target, latest):
+    problems = []
+    stated = re.findall(r"(?mi)^Frontier:[ \t]*(.*?)[ \t]*$", latest)
+    if [line.lower() for line in stated] != ["empty"]:
+        found = "none" if not stated else f"'Frontier: {stated[0]}'" if len(stated) == 1 else f"{len(stated)} lines"
+        problems.append(f"Griller task {target} does not return an empty frontier: its latest return needs "
+                        f"exactly one 'Frontier: empty' line, found {found}")
     return problems
 
 
@@ -2581,15 +2601,43 @@ def check_run_record(args):
         return 1
 
 
-def validate_run_citations(claims, task):
+CLAIM_STATUS_RE = re.compile(r":\s*(passed|failed|untested)\b")
+
+
+def claim_line(line, names=()):
+    """(claim, status, end) of a Claims line, or None.
+
+    `- CLAIM: CHECK: passed` counts as CLAIM when CLAIM is one of the Done-means `names`; a line that could also
+    be read as another claim, or that holds two statuses, counts for none.
+    """
+    strict = CLAIM_RE.match(line)
+    if strict:
+        return strict["claim"].strip(), strict["status"], strict.end()
+    head = line.split("|", 1)[0]
+    name, colon, rest = head[1:].partition(":")
+    name = name.strip()
+    statuses = list(CLAIM_STATUS_RE.finditer(head, head.find(":")))
+    if (not line.startswith("-") or not colon or len(statuses) != 1 or list(names).count(name) != 1
+            or any(part.strip() in names and part.strip() != name for part in rest.split(":"))):
+        return None
+    return name, statuses[0].group(1), statuses[0].end()
+
+
+def done_means_names(text):
+    """The claim names of a task file's Done means, above its Return."""
+    return [name for name, _, _ in parse_requirements(workflow_text(text).split("\n## Return", 1)[0])[1].claims]
+
+
+def validate_run_citations(claims, task, names=()):
     errors = []
     for line in claims.splitlines():
         item = line.strip()
-        claim = CLAIM_RE.match(item)
-        if not claim:
+        found = claim_line(item, names)
+        if not found:
             continue
-        tail = item[claim.end():]
-        name, status = run_display_path(claim["claim"].strip()), claim["status"]
+        claim, status, end = found
+        tail = item[end:]
+        name = run_display_path(claim)
         if not re.search(r"(?:^|[\s|])run:", tail):
             if status == "passed":
                 READ_NOTES.append(f"passed claim '{name}' has no run record")
@@ -2651,9 +2699,10 @@ def split_returns(text: str):
     return returns
 
 
-def validate_receipt(text: str, name: str):
+def validate_receipt(text: str, name: str, names=None):
     errors = []
     returns = split_returns(text)
+    names = done_means_names(text) if names is None else names  # a caller holding only the return names them
     multi = len(returns) > 1
 
     # Cross-check 'Closes:' ids against the file's own frontmatter, when
@@ -2697,6 +2746,10 @@ def validate_receipt(text: str, name: str):
                     f"present in this file ({known})"
                 )
 
+        if label == "Return — your receipt":
+            for blank in flow_module("flow_briefs").unfilled(visible(portion)):
+                errors.append(prefix + f"the receipt form still holds {blank}; write what it asks for")
+
         secs = sections(portion, 3)
         for name_ in REQUIRED_RECEIPT_SECTIONS:
             if find_section(secs, name_) is None:
@@ -2721,7 +2774,7 @@ def validate_receipt(text: str, name: str):
                     "revision checked"
                 )
             for item in items:
-                if not CLAIM_RE.match(item):
+                if not claim_line(item, names):
                     errors.append(
                         prefix +
                         f"claim line '{item}' has no status; end it with "

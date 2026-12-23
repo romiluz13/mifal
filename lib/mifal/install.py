@@ -14,7 +14,7 @@ from pathlib import Path
 from . import codex_config as cc
 from . import harness
 from . import manifest as mf
-from .journal import TXN, check_filesystems
+from .journal import TXN, find_disks
 from .manifest import MISSING, Home, expected, sha256_file, state
 
 ENGINE_SOURCES = ("bin", "lib", "tools", "LICENSE", "NOTICE", "VERSION", "third_party")
@@ -42,6 +42,7 @@ class Plan:
     held: list = field(default_factory=list)
     stops: list = field(default_factory=list)
     unwritable: list = field(default_factory=list)
+    leftover: list = field(default_factory=list)
     fallbacks: list = field(default_factory=list)
     leave_out: list = field(default_factory=list)
     data: dict = field(default_factory=dict)
@@ -431,9 +432,6 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
         raise SystemExit(f"mifal: {h.show(h.engine)} exists but holds no Manifest. Move it aside and run the installer again.")
     if old and old.get("state") != "complete":
         raise SystemExit("mifal: an interrupted install must be rolled back first; run the installer again.")
-    if old:
-        # A plan made while a disk is away would write a second copy under its mount point.
-        check_filesystems(h, old, [])
     owned = {Path(e["path"]): e for e in old["entries"] if e["kind"] in OWNED} if old else {}
     old_blocks = {Path(e["path"]): e for e in old["entries"] if e["kind"] == "block"} if old else {}
     old_keys = {Path(e["path"]): e for e in old["entries"] if e["kind"] == "key"} if old else {}
@@ -463,6 +461,24 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     now_folders = folders(h, homes)
     plan.stops += moved_folders(h, {k: f for k, f in (old or {}).get("folders", {}).items()
                                     if k in now_folders or k.startswith("harness:") and k.split(":")[1] in names})
+    disks = find_disks(h, old) if old else None
+    if disks and disks.off:
+        # An install begins only with every recorded folder on its disk, so that nothing it writes or takes, and
+        # nothing its recovery puts back, is ever where a disk is not.
+        uninstall = mf.uninstaller_for(old, " --disk-gone" if disks.gone else "")
+        named_off = [f for f in disks.off  # not a folder inside one that already says the same of it
+                     if not any(p in disks.off and (p in disks.gone) == (f in disks.gone) for p in f.parents)]
+        folders_off = "".join(
+            f"\n  {show(f)}: Mifal's files are not here; --disk-gone leaves what was on its disk" if f in disks.gone else
+            f"\n  {show(f)}: Mifal's files are here, as after copying its disk" for f in named_off)
+        first = "Put each moved folder back first. " if moved_folders(h, old.get("folders", {}), disks.gone) else ""
+        way = (f"a disk may not be mounted. These folders are not on the disk Mifal found them on:{folders_off}\n"
+               f"Nothing was changed. {first}Mount the disks, then run again. If none is coming back (gone for good, "
+               f"copied here, or a folder meant to be a plain one now), run `{uninstall}`, then "
+               f"`{mf.installer_for(old)}`.")
+        if not plan.stops:
+            raise SystemExit(f"mifal: {way}")
+        plan.stops.append(way)  # after the folders that moved, which is the likelier cause
     for key, f in now_folders.items():
         if not allow_outside and not _inside(Path(f["real"]), h.real):
             plan.stops.append(f"{show(f['path'])} resolves to {f['real']}, outside your home folder. "
@@ -708,6 +724,8 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
             if k.conflict:
                 plan.conflicts.append(k.conflict)
                 plan.held.append(k.conflict)
+                if k.leftover:
+                    plan.leftover.append(k.conflict)
             if k.keep:
                 entries.append(old_keys[config])
             if k.text is None:
@@ -772,6 +790,7 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
             plan.conflicts.append(f"{show(w.rules)}: holds a Mifal block this install did not write; "
                                   "delete the lines from mifal:begin to mifal:end, then run again")
             plan.held.append(plan.conflicts[-1])
+            plan.leftover.append(plan.conflicts[-1])
             continue
         if found and found[0] == new_block and rec:
             block_entries[w.rules] = rec
@@ -898,7 +917,7 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     touched = [e["path"] for e in entries + (old or {}).get("entries", [])] + [s.op["from"] for s in moves]
     away = sorted({str(Path(p).parent) for p in touched if mf.device(Path(p).parent) != mf.device(h.engine)})
     if away:
-        plan.data["elsewhere"] = {folder: mf.mount_of(Path(folder)) for folder in away}
+        plan.data["elsewhere"] = {folder: mf.mount_of(Path(os.path.realpath(folder))) for folder in away}
     blocked = {u[2] for u in plan.unwritable}
     if not blocked & was_wired:
         # A Harness named with --home can leave out just its refused Home; any other is left out whole, as before.

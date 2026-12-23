@@ -32,7 +32,7 @@ You are a bounded worker: follow this brief's phase; do not restart the parent w
 A read made after the work began cannot establish that a procedure was followed, so load each procedure the
 brief names before its work. After a compaction, load them again. Where a procedure says to confirm with the user
 (`tdd` seams), settle it from this brief, else ring HELP. A `Loaded:` line records the sha256 of the body you read (`validate_contracts.py
-read <path>` prints it); put each under your return's Evidence.
+read <path>` prints it).
 Check each finding against the code before applying it, one at a time; settle an unclear one from sources, else ask the lead or the human.
 
 ## Reserved
@@ -58,13 +58,8 @@ pending. Repeat the premortem as the first line of your return's Result, with wh
 
 ## Return
 
-Write the return in `$return` below this brief (per the receipt contract:
-`Closes: $task`, Result with commit identity, Claims with
-passed/failed/untested per claim, Evidence pointers, Sidecars), then ring
-the doorbell: `DONE $task $return`.
+The receipt form below is your return, in `$return`; sidecars go in `tasks/$task/`. Then ring
+`DONE $task $return`.
 
-Claims lists only the names under Done means; a limit, a decision you need
-or a lesson has its own section in the receipt contract. Unless this brief
-asks for more, keep the whole return to at most 60 lines: point at files and
-sidecars instead of pasting output. If you cannot write the file or
-ring, give the same return as your final message.
+Unless this brief asks for more, keep the whole return to at most 60 lines: point at files and sidecars instead
+of pasting output. If you cannot write the file or ring, give the same return as your final message.

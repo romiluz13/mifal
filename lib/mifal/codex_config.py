@@ -230,6 +230,7 @@ class Key:
     created: bool = False
     conflict: str | None = None
     keep: bool = False
+    leftover: bool = False  # the conflict is a Mifal block no install recorded
     bound: list = field(default_factory=list)
 
 
@@ -276,6 +277,7 @@ def plan(config: Path, version: str, guide_text: str, entry, show, restore: bool
     if text is not None and MARKER.search(text):
         k.conflict = (f"{where}: holds a Mifal marker this install did not write; delete the lines from mifal:begin "
                       "to mifal:end, then run again")
+        k.leftover = True
         return k
     if sets_key(original):
         k.conflict = f"{where}: already sets {KEY}, so Mifal adds none"
