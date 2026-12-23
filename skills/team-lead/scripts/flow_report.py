@@ -63,7 +63,7 @@ def report(ctx, record):
                  f"Retrospective: {records.tilde(retro['files'][0][0])}")
     if retro["pr"]:
         lines.append(f"Pull request: {retro['pr']}")
-    lines.append("Flow proves files, digests and order, not that anyone read or thought.")
+    lines.append("Flow proves files, digests and order, not that anyone read or thought, or that a fix mends its finding.")
     return lines
 
 

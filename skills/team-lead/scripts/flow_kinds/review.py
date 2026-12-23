@@ -224,7 +224,8 @@ def collect(ctx, record, args, rules):
         files.append([str(path), digest])
         runs = [digest]
     snapshot(ctx, record, repo, head)
-    return {"kind": NAME, "files": files, "runs": runs, "head": head, "skipped": why, "repo": str(repo),
+    skipped = why if rounds(record)[-1]["reviewed"] != head else None
+    return {"kind": NAME, "files": files, "runs": runs, "head": head, "skipped": skipped, "repo": str(repo),
             "check": str(files[-1][0]) if runs else "", "covers": f"commit {head}"}
 
 

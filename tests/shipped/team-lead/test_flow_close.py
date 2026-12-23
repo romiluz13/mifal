@@ -131,6 +131,12 @@ class Review(Closing):
                                   f"sum: {env.repo / '.mifal' / 'after.json'}"))
         self.assertIn("does not change calc.py", report)
 
+    def test_nothing_to_skip_is_not_reported_as_skipped(self):
+        env = self.built()
+        self.ok(env.flow("findings", self.findings(env)))
+        self.ok(env.flow("done", "review", "--no-rereview", "nothing"))
+        self.assertNotIn("No re-review", self.ok(self.finish(env)))
+
     def test_later_closes_and_is_reported_as_not_fixed(self):
         env = self.built()
         self.ok(env.flow("findings", self.findings(env, "- F1 | calc.py | t | c")))
