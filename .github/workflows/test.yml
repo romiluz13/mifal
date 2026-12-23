@@ -22,6 +22,8 @@ jobs:
         continue-on-error: true
         run: echo "MIFAL_JOB_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # tests update an install of an earlier release tag
       # Linux's system python3 is newer than the oldest Mifal supports, so both ends are set up here.
       # ubuntu-24.04 is named because setup-python has no Python 3.9 for ubuntu-latest (26.04).
       - uses: actions/setup-python@v5
@@ -56,6 +58,8 @@ jobs:
         continue-on-error: true
         run: echo "MIFAL_JOB_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # tests update an install of an earlier release tag
       # Linux's system python3 is newer than the oldest Mifal supports, so both ends are set up here.
       # ubuntu-24.04 is named because setup-python has no Python 3.9 for ubuntu-latest (26.04).
       - uses: actions/setup-python@v5
