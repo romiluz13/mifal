@@ -2354,6 +2354,10 @@ def execute_run(args):
         tool = run_snapshot_tool()
         cwd = Path.cwd().resolve()
         repo = Path(os.fsdecode(tool.git(Path(args.repo or cwd).resolve(), "rev-parse", "--show-toplevel")).strip())
+        try:
+            tool.git(repo, "rev-parse", "--verify", "HEAD")
+        except ValueError:
+            raise ValueError("this repository has no commit yet | fix: git commit --allow-empty -m start") from None
         paths = sorted({(repo / path).parent.resolve() / (repo / path).name for path in args.path})
         ignored = run_ignore_checker(tool, repo)
         before = run_identity(tool, repo, paths)
