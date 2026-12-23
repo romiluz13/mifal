@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+**In progress on this branch; written up before the release.**
+
+- The team lead's steward and recruit tools write to the project's team folder named with `--record`; without it they print the result and write nothing. They no longer write into the installed skill.
+
 ## 0.6.0
 
 **Mifal installs on Linux as well as macOS, an edit you make while it works is no longer lost, and Matt's skills match his current workflow.**

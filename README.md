@@ -85,7 +85,7 @@ Mifal 0.1 was built by a Mifal team: a Claude lead, a Codex reviewer, a Claude r
 
 ## Status
 
-**Alpha**, version 0.6.0. The installer, update, uninstall, doctor and validator are covered by tests. The test suite runs on GitHub's macOS and Linux machines. By hand, this version has been checked on one Linux machine, and not on a Mac. What a program checks, and what still relies on the agent following the Guide, is spelled out in [docs/TRUST.md](docs/TRUST.md).
+**Alpha**, version 0.7.0. The installer, update, uninstall, doctor and validator are covered by tests. The test suite runs on GitHub's macOS and Linux machines. By hand, this version has not been checked yet. What a program checks, and what still relies on the agent following the Guide, is spelled out in [docs/TRUST.md](docs/TRUST.md).
 
 ## Support
 
