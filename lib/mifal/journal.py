@@ -453,6 +453,7 @@ def save_aside(h, held: Path, path: Path, stamp: str, fs: Fs) -> None:
     while fs.exists(saved):
         saved = saved.with_name(saved.name + ".1")
     fs.save(held, saved, f"save {h.show(path)} as it was -> {h.show(saved)}")
+    return saved
 
 
 def _undo(h, op: dict, planned: dict, fs: Fs, through=()) -> None:

@@ -139,11 +139,11 @@ def _remove_key(h, e, fs, kept):
     every other byte, and its backup with it; an edited block stays, and so does the backup."""
     path, backup = Path(e["path"]), Path(e["backup"]) if e["backup"] else None
     where = f"the Mifal {cc.KEY} key in {h.show(path)}"
-    yours = f"; your copy from before install is {h.show(backup)}" if backup and fs.exists(backup) else ""
+    held = bool(backup) and fs.exists(backup)
     if not fs.exists(path):
-        if yours:
-            kept.append(f"kept your copy from before install: {h.show(path)} is gone")
-            _save_backup(h, path, backup, fs)
+        if held:
+            saved = _save_backup(h, path, backup, fs)
+            kept.append(f"kept {h.show(saved)}: {h.show(path)} is gone, and this is your copy from before install")
         return
     try:
         found = cc.split(cc.read(fs.source_of(path)), e["sha256"]) if fs.state(path)[0] == "file" else None
@@ -152,9 +152,10 @@ def _remove_key(h, e, fs, kept):
     if found is None:
         text = _unmarked(path, fs)
         if text is None:
-            kept.append(f"kept {where}: changed since install")
-            if yours:
-                _save_backup(h, path, backup, fs)
+            yours = ""
+            if held:
+                yours = f"; your copy from before install is {h.show(_save_backup(h, path, backup, fs))}"
+            kept.append(f"kept {where}: changed since install{yours}")
         else:
             # The block is gone already, as after an uninstall stopped here.
             _drop_backup(h, e, path, backup, text, fs)
@@ -170,7 +171,7 @@ def _remove_key(h, e, fs, kept):
 
 def _save_backup(h, path, backup, fs):
     """Keep the person's copy from before install among their saved files, out of Mifal's own folder."""
-    save_aside(h, backup, path, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"), fs)
+    return save_aside(h, backup, path, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"), fs)
 
 
 def _unmarked(path, fs):

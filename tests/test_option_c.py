@@ -436,10 +436,12 @@ class Lifecycle(Update, OptionC):
         self.edit_inside()
         edited = self.config.read_bytes()
         text = self.checked(self.mifal("uninstall"))
+        # The backup leaves Mifal's folder, which with no Manifest would block the next install.
+        [saved] = (self.home / ".agents/mifal-saved").rglob("config.toml")
         self.assertIn("kept the Mifal developer_instructions key in ~/.codex-work/config.toml: changed since install; "
-                      "your copy from before install is ~/" + str(self.backup.relative_to(self.home)), text)
+                      "your copy from before install is ~/" + str(saved.relative_to(self.home)), text)
         self.assertEqual(self.config.read_bytes(), edited)
-        self.assertEqual(self.backup.read_text(), CONFIG)
+        self.assertEqual(saved.read_text(), CONFIG)
 
     def test_a_change_during_approval_stops_the_update(self):
         self.new_release()
