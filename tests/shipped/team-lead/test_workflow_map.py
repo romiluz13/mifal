@@ -92,7 +92,8 @@ class MapFixture(unittest.TestCase):
         return f"Ask Matt body: sha256:{self.digest('ask-matt')}"
 
     def row(self, name):
-        lines = [line for line in (self.pool / MAP).read_text().splitlines() if line.startswith(f"| {name} |")]
+        skills = (self.pool / MAP).read_text().split("\n## Required steps\n")[0]  # a route shares some skill names
+        lines = [line for line in skills.splitlines() if line.startswith(f"| {name} |")]
         self.assertEqual(len(lines), 1, name)
         return lines[0]
 
@@ -408,7 +409,8 @@ class ShippedMapTests(unittest.TestCase):
     def test_map_lists_each_shipped_skill_exactly_once(self):
         self.assertTrue((POOL / MAP).is_file(), f"workflow map missing: {POOL / MAP}")
         text = (POOL / MAP).read_text()
-        names =[row[0] for row in table_rows(text) if row[0] not in ("Skill", "Start")]
+        skills = text.split("\n## Required steps\n")[0]
+        names = [row[0] for row in table_rows(skills) if row[0] not in ("Skill", "Start")]
         expected = ASK_MATT_ROWS + LOCAL_ATTACHMENTS + FACTORY_CORE + FACTORY_STARTS
         self.assertEqual(sorted(names), sorted(expected))
 

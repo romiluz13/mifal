@@ -779,17 +779,16 @@ class CutSourceReachTests(WorkerCutFixture):
                         self.assertIn("Cut source session.jsonl is larger than 2097152 bytes", result.stderr)
 
 class RequiredStepsInTheMapTests(MapFixture):
-    def steps_line(self, prefix):
-        lines = [l for l in (self.pool / MAP).read_text().splitlines() if l.startswith(prefix)]
-        self.assertEqual(len(lines), 1, prefix)
-        return lines[0]
+    def rows(self, route, branch="-"):
+        return [line for line in (self.pool / MAP).read_text().splitlines()
+                if line.startswith(f"| {route} | {branch} |")]
 
-    def test_the_shipped_map_lists_required_steps_for_each_route_and_branch(self):
-        text = (self.pool / MAP).read_text()
-        self.assertEqual(text.count("\n## Required steps\n"), 1)
-        for prefix in ("- research:", "- plan:", "- build, multi-session yes:", "- build, multi-session no:",
-                       "- debug:", "- review:"):
-            self.steps_line(prefix)
+    def test_the_shipped_map_holds_one_table_of_steps_for_each_route_and_branch(self):
+        self.assertEqual((self.pool / MAP).read_text().count("\n## Required steps\n"), 1)
+        for route, branch in (("research", "-"), ("plan", "-"), ("build", "yes"), ("build", "no"), ("debug", "-"),
+                              ("review", "-"), ("triage", "-"), ("wayfinder", "chart"), ("wayfinder", "work")):
+            with self.subTest(route=route, branch=branch):
+                self.assertTrue(self.rows(route, branch))
 
     def test_the_map_states_the_rule_the_gates_enforce(self):
         text = (self.pool / MAP).read_text()
@@ -802,33 +801,38 @@ class RequiredStepsInTheMapTests(MapFixture):
 
     def test_a_repeated_section_holds_the_gate(self):
         map_file = self.pool / MAP
-        map_file.write_text(map_file.read_text() + "\n## Required steps\n\n- build, multi-session no: scope\n")
+        map_file.write_text(map_file.read_text() + "\n## Required steps\n\nMore.\n")
         self.refused("'## Required steps' 2 times")
 
     def test_a_missing_route_or_branch_holds_the_gate(self):
-        for prefix, name in (("- research:", "research"), ("- build, multi-session yes:", "multi-session yes")):
+        for route, branch, name in (("research", "-", "research"), ("build", "yes", "build, yes")):
             with self.subTest(name):
-                line = self.steps_line(prefix)
-                self.edit_map(line + "\n", "")
+                map_file = self.pool / MAP
+                original = map_file.read_text()
+                map_file.write_text("\n".join(l for l in original.splitlines() if l not in self.rows(route, branch)))
                 try:
                     self.refused("Required steps", name)
                 finally:
-                    self.edit_map("\n## Required steps\n", "\n## Required steps\n\n" + line + "\n")
+                    map_file.write_text(original)
 
-    def test_a_malformed_or_repeated_step_line_holds_the_gate(self):
-        line = self.steps_line("- plan:")
-        for label, bad, needle in (("unknown route", "- sprint: scope, plan", "sprint"),
-                                   ("placeholder step", "- plan: scope, <phase>", "step"),
-                                   ("empty list", "- plan:", "plan"),
-                                   ("repeated step", "- plan: scope, scope, plan", "repeats a step")):
+    def test_a_malformed_or_repeated_step_row_holds_the_gate(self):
+        row = self.rows("plan")[1]
+        for label, old, new, needle in (("unknown route", "| plan |", "| sprint |", "sprint"),
+                                        ("placeholder step", "| inspect |", "| <phase> |", "step name"),
+                                        ("repeated step", "| inspect |", "| scope |", "repeats a step"),
+                                        ("unshipped skill", "| inspect | - |", "| inspect | nothing |", "shipped"),
+                                        ("unknown gate", "| entry |", "| later |", "gate"),
+                                        ("missing cell", "| continue |", "|", "cells")):
             with self.subTest(label):
-                self.edit_map(line, bad)
+                bad = row.replace(old, new, 1)
+                self.assertNotEqual(bad, row)
+                self.edit_map(row, bad)
                 try:
                     self.refused("Required steps", needle)
                 finally:
-                    self.edit_map(bad, line)
+                    self.edit_map(bad, row)
 
-    def test_a_table_in_the_section_still_counts_as_a_fifth_table(self):
+    def test_a_second_table_in_the_section_still_counts_as_one_too_many(self):
         self.edit_map("\n## Required steps\n", "\n## Required steps\n\n| a |\n|---|\n| b |\n")
         self.refused("tables")
 

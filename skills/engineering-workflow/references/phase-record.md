@@ -87,8 +87,12 @@ in its own words, plus
 this evidence; calling work concrete does not establish acceptance. Keep it in
 the existing plan, not a new tracker. The checker verifies the current bytes
 and required sections; the lead verifies the approval, decisions and task fit.
-The same evidence is required when a debug task starts a fix. A worker brief copies
-the parent's `Grilling:` line (it is not read from `State:`) rather than
+A debug record owes no `Grilling` line, because Matt's debug path has no
+interview; a fix that is hard to reverse still goes to a griller or the human. A small build whose
+request already states the behaviour (Ask Matt: `tdd` on its own) may record
+`Grilling: n/a: stated: <the request's own words> | <where>`; it waives the `grilling` step, is refused
+with `multi-session: yes` and, when the source is a file, the file must hold the words. A worker brief
+copies the parent's `Grilling:` line with its path made absolute (it is not read from `State:`) rather than
 conducting another interview. Matt adapter
 task JSON forwards the optional `workflow.grilling` value into the brief.
 
@@ -316,9 +320,8 @@ and does not read every technical reference merely to duplicate the worker.
 
 ## Only the human cuts; reads come before the work
 
-`workflow-map.md` ends with a `## Required steps` section: one line per route,
-and for build one per Ask Matt branch (`- build, multi-session yes: scope,
-grilling, to-spec, ...`). The Phase checklist is the record of the phase
+The one list of a route's steps is the Required steps table at the end of
+[workflow-map.md](workflow-map.md). The Phase checklist is the record of the phase
 sequence. A step shows as done when a checked item's label, or its words
 before the first colon, are the step's name (`- [x] To-spec: ...`; case,
 punctuation and a leading "to" do not matter). `- [x] To-spec skipped` and
@@ -341,21 +344,16 @@ the record is pending, never a skip. A step that is listed but unchecked while
 a later one is done is a skip, and the message says it is listed but not done.
 
 A brief that keeps its own checklist copies its route's step names from that
-section, in order, and ticks them as the phases finish. A research brief:
+table, in order, and ticks them as the phases finish:
 
 ```text
 ## Phase checklist
-- [x] Scope: questions named
-- [ ] Source: sources chosen
-- [ ] Investigate: sources read
-- [ ] Synthesize: findings written
-- [ ] Review: claims checked
-- [ ] Verify: report matches the sources
+- [x] <first step>: <evidence>
+- [ ] <next step>: <evidence>
 ```
 
-A list such as Scope, Investigate, Report is refused once Investigate is
-ticked, because `source`, a required step before it, is owed. Every other route
-builds its checklist the same way from its own line of the section.
+A list that leaves out a step before a ticked one is refused, because that step
+is owed.
 
 Only the human cuts a step. Record it as
 
@@ -392,8 +390,7 @@ Reads carry their time. Write a `Loaded:` line's read pointer with
 run that opens a step as `Check: start <step> | passed | <evidence> at:<UTC time>`,
 a new one as each step begins: `Check: start to-spec` when the lead runs
 to-spec itself after the griller closes. `<step>` is a name from the workflow map's Required steps
-(scope, grilling, to-spec, to-tickets, implement, review, retro, and each
-route's own), or the route's phase word where the route has no such step; an
+table, or the route's phase word where the route has no such step; an
 unknown name such as `start entry` is refused, because it would leave every read
 unheld.
 
@@ -412,20 +409,22 @@ appends `Check: <value> at:<UTC now>` as the last line of the record's
 Check or already carries an `at:`.
 
 A read is held when the work promised it: the body has a `Procedure:` line in
-the record or brief, or it is `ask-matt`, `engineering-workflow` or a body with
-a step listed below. Any other body with a `Loaded:` line was reached mid-step:
+the record or brief, or it is `ask-matt`, `engineering-workflow`, a body the
+route's rows in the Required steps table name, or a body with a step listed below. Any other body with a `Loaded:` line was reached mid-step:
 it is recorded and never refused as late, though a malformed stamp still is. A
 held body is on time when at least one `Loaded:` line for it is stamped no later
 than the earliest start Check of the step its row governs. A later reload never
 makes an earlier on-time read late; a late read is refused only when no read of
 that body is on time, and it stays refused after the record's `Phase` moves on.
-The steps: grilling, grill-with-docs and domain-modeling govern `grilling`;
+The steps: grilling, grill-with-docs and domain-modeling govern `grilling` (grill-me also `resolve`);
 to-spec governs `to-spec`; to-tickets governs `to-tickets`; implement governs
 `implement`; tdd governs `implement`, and `fix` on the debug route (a debug record
 with no `fix` start Check leaves the read unverified); `team-lead` governs the
 same step as tdd, so a lead may begin alone and load it once tickets exist;
 code-review governs `review`; retro and writing-for-agents govern `retro`;
 ddd-scope and ddd-ground govern `implement`.
+On the research, plan and review routes there is no `implement` or `fix` step, so
+a route with no such step leaves the `team-lead` read unverified.
 `ask-matt` and `engineering-workflow` are held to the earliest start
 Check of any step. Any other held body is held to the phase word its row in
 `workflow-map.md` names, and a body whose row names none to the record's `Phase`.

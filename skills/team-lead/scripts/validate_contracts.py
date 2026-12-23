@@ -394,9 +394,11 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
     map_path = pool.joinpath(*WORKFLOW_MAP)
     try:
         map_text = workflow_text(read_text(map_path))
-        map_steps, map_phases = workflow_map_steps(map_text)[0], workflow_map_phases(map_text)
+        table, map_phases = read_steps(map_text)[0], workflow_map_phases(map_text)
     except (OSError, UnicodeError):
-        map_steps, map_phases = {}, {}
+        table, map_phases = {}, {}
+    map_steps = {key: [row.step for row in rows] for key, rows in table.items() if key[0] in STEP_ROUTES}
+    owes = {step_key(n) for (r, _), names in map_steps.items() if r == route for n in names}
     # A receipt honours the same verified Cut as the gates: the brief's own (before its Return) or the parent State's.
     decided = fields.get("route decision") or next(
         iter(inherited_workflow_lines(fields, path, read_text, "route decision")), "")
@@ -406,6 +408,12 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
         + [(v, parent_record) for v in inherited_workflow_lines(fields, path, read_text, "cut")],
         record_steps(map_steps, route, strip_stamp(decided)), read_text)
     errors.extend(cut_problems)
+    stated = re.fullmatch(r"n/a:\s*stated:\s*(.*)", fields.get("grilling", ""), re.I)
+    if stated:
+        problems = stated_grilling_errors(stated.group(1), route, strip_stamp(decided), path, read_text)
+        errors.extend(problems)
+        if not problems:
+            cut = cut | {"grilling"}
     router_missing = [message for name, message in (
         ("ask-matt", "Procedure must include the canonical Ask Matt SKILL.md routing body"),
         ("engineering-workflow", "Procedure must include the current Engineering Workflow SKILL.md"))
@@ -430,22 +438,21 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
                       + (placeholder_note(diagnosis_only.group(1))
                          if route == "debug" and diagnosis_only and phase != "fix" else ""))
         diagnosis_only = None
-    retro_required = (route in {"build", "debug"} and gate == "accept" and not receipt and not diagnosis_only
+    retro_required = ("retro" in owes and gate == "accept" and not receipt and not diagnosis_only
                       and "retro" not in cut)
     if phase == "retro" or retro_required:
-        required.extend(("retro", "writing-for-agents"))
+        required.extend(required_bodies(table, route, "retro", phase))
     if retro_required or (phase == "retro" and fields.get("retro")):
         _, evidence_errors, _ = workflow_evidence(
             fields.get("retro", ""), path, read_text, "Retro", ("Sources", "Findings"), suffixed=True)
         errors.extend(evidence_errors)
     grilling = re.fullmatch(r"(interview|accepted):\s*(.+)", fields.get("grilling", ""), re.I)
-    grilling_needed = (route == "build" and "grilling" not in cut) or (
-        route == "debug" and (phase == "fix" or retro_required))
+    grilling_needed = "grilling" in owes and "grilling" not in cut
     if (route == "plan" and phase in PLAN_GRILLING_PHASES and not receipt and not fields.get("grilling")
             and "resolve" not in cut):
         errors.append(f"A plan record at resolve or later needs a Grilling line, and phase '{phase}' has none: record "
                       "'interview: <unsettled decisions>' while grilling or 'accepted: sha256:<digest> | <scope/decisions artifact>'")
-    elif grilling_needed or fields.get("grilling"):
+    elif not stated and (grilling_needed or fields.get("grilling")):
         if not grilling or not workflow_value(grilling.group(2)):
             errors.append("Grilling needs 'interview: <reason>' or 'accepted: sha256:<digest> | <scope/decisions artifact>'"
                           + (placeholder_note(grilling.group(2)) if grilling else ""))
@@ -496,7 +503,7 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
     if earliest and exemption:
         errors.extend(implement_exemption_order_errors(fields["implement"], *earliest))
     if route == "build" and not exemption and "implement" not in cut and (phase in BUILD_IMPLEMENT_PHASES or started):
-        required.extend(("implement", "tdd"))
+        required.extend(required_bodies(table, route, "implement", phase))
         if phase not in BUILD_IMPLEMENT_PHASES:
             because = dict.fromkeys(("implement", "tdd"), f"The {earliest[0]:%Y-%m-%dT%H:%M:%SZ} start Check of "
                                     f"{earliest[1]}" if earliest else "A 'Check: start' line of implement work")
@@ -508,12 +515,10 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
             READ_NOTES.append("this implement brief names no State:, so no lead's ownership of the implement step was "
                               "checked; a brief a lead dispatches names the lead's record as State:")
     if route == "debug" and phase in {"reproduce", "hypothesis", "diagnose", "fix"}:
-        required.append("diagnosing-bugs")
-    if route == "debug" and phase == "fix" and not exemption and "implement" not in cut:
-        required.append("tdd")
-    if route == "review" or (route in {"build", "debug"} and (phase == "review" or gate in {"review", "accept"})
-                             and "review" not in cut):
-        required.append("code-review")
+        required.extend(name for name in required_bodies(table, route, "diagnose" if phase == "fix" else phase, phase)
+                        if name != "tdd" or (not exemption and "implement" not in cut))
+    if route == "review" or ((phase == "review" or gate in {"review", "accept"}) and "review" not in cut):
+        required.extend(required_bodies(table, route, "review", phase))
     loaded_bodies = {workflow_path(v.partition("|")[0].strip(), path).resolve()
                      for v in record.loaded if v.partition("|")[0].strip()}
     for name in required:
@@ -562,8 +567,11 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
         for procedure in procedures:
             if procedure not in loads:
                 errors.append(f"missing Loaded read record for {procedure}")
-        errors.extend(late_read_errors(load_values, checks, phase, map_phases, valid_start_steps(map_steps), record=path, pool=pool,
-                                     route=route, procedures=procedures))
+        loads_of_route = {name for (r, _), rows in table.items() if r == route for row in rows for name, *_ in row.skills}
+        if fields.get("ddd", "").lower().startswith("applies:"):
+            loads_of_route.add("ddd-verify")  # ddd-scope and ddd-ground are governed, ddd is required at every phase
+        errors.extend(late_read_errors(load_values, checks, phase, map_phases, valid_start_steps(map_steps), record=path,
+                                       pool=pool, route=route, procedures=procedures, held_names=loads_of_route))
     if fields.get("ux", "").lower().startswith("applies:") and (
             pool / "team-lead" / "references" / "ux-acceptance.md").resolve() not in procedures:
         errors.append("UX applies: include the planning/acceptance reference in Procedure/Loaded")
@@ -1036,8 +1044,11 @@ def parent_executors(fields, record, read_text):
 
 # ---------------------------------------------------------------- required steps, cuts and read order
 
-STEP_ROUTES = ("research", "plan", "build", "debug", "review")
+STEP_ROUTES = ("research", "plan", "build", "debug", "review")  # the routes a record's `Route` line may name
 STEPS_SECTION = "Required steps"
+STEPS_COLUMNS = ("Route", "Branch", "Step", "Skills", "Evidence", "Gate", "Boundary", "Offers", "Anchor")
+ROUTE_BRANCHES = {"research": (None,), "plan": (None,), "build": ("yes", "no"), "debug": (None,), "review": (None,),
+                  "triage": (None,), "wayfinder": ("chart", "work")}
 READ_NOTES = []  # timing the record leaves unverified, printed after a pass; main() resets it per run
 CUT_SOURCE_LIMIT = 2 * 1024 * 1024  # the per-file ceiling of the Herdr adapter's bounded reader, so both say the same
 STAMP_RE = re.compile(r"(?i)(?<![\w-])at:\s*(\d\S*)")  # case and a space after the colon do not matter; "looked at: it" is prose
@@ -1055,41 +1066,88 @@ def step_matches(step, label):
     return label == step
 
 
-def workflow_map_steps(map_text):
-    """The map's `## Required steps` section: ({(route, branch): [step, ...]}, errors). Each line is
-    `- <route>[, multi-session yes|no]: <step>, <step>, ...`; build needs both branches, every other route none."""
+class Step(NamedTuple):
+    """One row of the workflow map's Required steps table. `skills` holds (name, required, phase): a required body
+    must be in the record, at that phase only when one is named; `offers` holds (condition, skill)."""
+    step: str
+    skills: tuple
+    evidence: str
+    gate: str
+    boundary: str
+    offers: tuple
+    anchor: str
+
+
+def step_skills(cell):
+    """`a!, b! (fix) or c` as ((name, required, phase), ...); None when a part is not that form."""
+    skills = []
+    for part in [] if cell == "-" else re.split(r",\s*|\s+or\s+", cell):
+        found = re.fullmatch(r"([a-z][a-z0-9-]*)(!?)(?:\s+\(([a-z]+)\))?", part.strip())
+        if not found:
+            return None
+        skills.append((found[1], bool(found[2]), found[3]))
+    return tuple(skills)
+
+
+def step_offers(cell):
+    """`condition: skill; condition: skill` as ((condition, skill), ...); None when a part is not that form."""
+    offers = []
+    for part in [] if cell == "-" else cell.split(";"):
+        found = re.fullmatch(r"\s*(\S.*?): ([a-z][a-z0-9-]*)\s*", part)
+        if not found:
+            return None
+        offers.append((found[1], found[2]))
+    return tuple(offers)
+
+
+def read_steps(map_text):
+    """The map's Required steps table, the one place that lists a route's steps: ({(route, branch): [Step, ...]},
+    errors), in row order. `branch` is None where the route has none. The gates and `mifal flow` read only this."""
     secs = [b for h, b in sections(map_text, 2) if h.casefold() == STEPS_SECTION.casefold()]
     if not secs:
         return {}, [f"needs the section '## {STEPS_SECTION}', which lists the steps each route and branch requires"]
     repeats = [t for t in map_headings(map_text) if t.casefold() == STEPS_SECTION.casefold()]
     if len(repeats) > 1:
         return {}, [f"has the section '## {STEPS_SECTION}' {len(repeats)} times; it needs exactly one"]
+    header, rows = workflow_map_rows(secs[0])
+    if tuple(header) != STEPS_COLUMNS:
+        return {}, [f"'{STEPS_SECTION}' table needs the columns " + " | ".join(STEPS_COLUMNS)]
+    shipped = {n for table in WORKFLOW_MAP_TABLES for n in table[4]}
     found, errors = {}, []
-    for line in secs[0].splitlines():
-        if not line.startswith("- ") or THEMATIC_BREAK_RE.match(line):
+    for cells in rows:
+        line = f"'| {' | '.join(cells[:3])} |'"
+        if len(cells) != len(STEPS_COLUMNS):
+            errors.append(f"'{STEPS_SECTION}' row {line} needs {len(STEPS_COLUMNS)} cells, found {len(cells)}")
             continue
-        m = re.fullmatch(r"- (\w+)(?:, multi-session (yes|no))?:[ \t]*(.*?)[ \t]*", line)
-        names = [n.strip() for n in m.group(3).split(",")] if m else []
-        if not m or m.group(1) not in STEP_ROUTES or not names or any(
-                not re.fullmatch(r"[a-z][a-z-]*", n) for n in names):
-            errors.append(f"has a malformed line in its 'Required steps' section, '{line[:80]}'; use "
-                          f"'- <route>[, multi-session yes|no]: <step>, <step>' with route one of "
-                          f"{', '.join(STEP_ROUTES)} and lower-case step names")
-            continue
-        key = (m.group(1), m.group(2))
-        if key in found:
-            errors.append(f"lists '{m.group(1)}{', multi-session ' + m.group(2) if m.group(2) else ''}' twice in its 'Required steps' section")
-        elif len({step_key(n) for n in names}) != len(names):
-            errors.append(f"repeats a step in the 'Required steps' line of '{m.group(1)}'")
+        route, branch, step, skills, evidence, gate, boundary, offers, anchor = cells
+        skills, offers = step_skills(skills), step_offers(offers)
+        key = (route, None if branch == "-" else branch)
+        if (route not in ROUTE_BRANCHES or key[1] not in ROUTE_BRANCHES[route]
+                or not re.fullmatch(r"[a-z][a-z-]*", step)):
+            errors.append(f"'{STEPS_SECTION}' row {line} needs a route of {', '.join(ROUTE_BRANCHES)}, its branch "
+                          "or '-', and a lower-case step name")
+        elif skills is None or offers is None or {n for n, *_ in skills + tuple((o[1],) for o in offers)} - shipped:
+            errors.append(f"'{STEPS_SECTION}' row {line} names its skills as 'name[!] [(phase)]' and its offers as "
+                          "'condition: skill', each a shipped skill")
+        elif gate not in ("entry", "review", "accept") or not all(map(workflow_value, (evidence, boundary, anchor))):
+            errors.append(f"'{STEPS_SECTION}' row {line} needs evidence, a gate of entry, review or accept, a "
+                          "boundary and an anchor")
+        elif step_key(step) in {step_key(row.step) for row in found.get(key, [])}:
+            errors.append(f"repeats a step in the '{STEPS_SECTION}' rows of '{route}'")
         else:
-            found[key] = names
-    for route in STEP_ROUTES:
-        wanted = (("build", "yes"), ("build", "no")) if route == "build" else ((route, None),)
-        for key in wanted:
-            if key not in found:
-                errors.append(f"has no 'Required steps' line for '{key[0]}{', multi-session ' + key[1] if key[1] else ''}'; "
-                              "every route, and build under each branch, needs one")
+            found.setdefault(key, []).append(Step(step, skills, evidence, gate, boundary, offers, anchor))
+    for route, branches in ROUTE_BRANCHES.items():
+        for branch in branches:
+            if (route, branch) not in found:
+                errors.append(f"has no '{STEPS_SECTION}' row for '{route}{', ' + branch if branch else ''}'; every "
+                              "route, and each of its branches, needs its rows")
     return found, errors
+
+
+def required_bodies(table, route, step, phase):
+    """The skills whose bodies a record at `phase` holds for `step` of `route`, in row order."""
+    return list(dict.fromkeys(name for (r, _), rows in table.items() if r == route for row in rows if row.step == step
+                              for name, required, only in row.skills if required and only in (None, phase)))
 
 
 def read_stamp(text):
@@ -1130,28 +1188,43 @@ def record_steps(map_steps, route, decision):
     return keys or {step_key(n) for names in map_steps.values() for n in names}
 
 
-def cut_source_problem(quote, source, record, read_text):
+def cut_source_problem(quote, source, record, read_text, label="Cut"):
     """Why a cut's source does not hold its quote: a path (with an optional #anchor) must exist and contain the
     quote. Any other pointer ("the user, in the chat of 2026-10-17") is the reviewer's to read."""
     ref = source.split("#", 1)[0].strip()
     if not re.fullmatch(r"\S+", ref) or not ("/" in ref or re.search(r"\.[A-Za-z0-9]{1,6}$", ref)):
         return None
     target = workflow_path(ref, record)
-    too_big = (f"Cut source {ref} is larger than {CUT_SOURCE_LIMIT} bytes ({target}); "
+    too_big = (f"{label} source {ref} is larger than {CUT_SOURCE_LIMIT} bytes ({target}); "
                "cite the part the human wrote in a smaller file")
     try:
         if os.stat(target).st_size > CUT_SOURCE_LIMIT:  # before the read, so every reader gives this one answer
             return too_big
         text = read_text(target)
     except (OSError, UnicodeError) as e:
-        return f"Cut source {ref} is unavailable at {target} ({e})"
+        return f"{label} source {ref} is unavailable at {target} ({e})"
     if len(text.encode("utf-8")) > CUT_SOURCE_LIMIT:  # grew between the stat and the read
         return too_big
     def words(s):
         return " ".join(s.casefold().split())
     if words(quote.strip(" \t\"'\u201c\u201d\u2018\u2019")) not in words(text):
-        return f"Cut source {ref} does not contain the quote {quote.strip()[:60]!r} ({target})"
+        return f"{label} source {ref} does not contain the quote {quote.strip()[:60]!r} ({target})"
     return None
+
+
+def stated_grilling_errors(value, route, decision, record, read_text):
+    """`Grilling: n/a: stated: <quote> | <source>`: a small build whose request already states the behaviour
+    (Ask Matt: tdd on its own) owes no interview."""
+    if route != "build":
+        return ["Grilling 'n/a: stated:' is only a build's; this route keeps its own rule"]
+    if re.match(r"multi-session:[ \t]*yes\b", decision or "", re.I):
+        return ["Grilling 'n/a: stated:' is for a small build; 'multi-session: yes' needs its interview"]
+    if not quote_has_source(value):
+        return ["Grilling 'n/a: stated:' needs a quote and a source, 'n/a: stated: <the request's own words> | <where>'"
+                + placeholder_note(value)]
+    quote, _, source = value.strip().rpartition(" | ")
+    problem = cut_source_problem(quote, source, record, read_text, "Grilling")
+    return [problem] if problem else []
 
 
 def cut_errors(values, known, read_text):
@@ -1222,7 +1295,8 @@ def workflow_map_phases(map_text):
     """{skill: {phase, ...}}: the phase words each map row's 'Route and phase' cell names after a colon, before any
     parenthesis. A row that names none (all: any phase boundary) maps to an empty set."""
     found = {}
-    for line in map_text.splitlines():
+    steps = next((b for h, b in sections(map_text, 2) if h.casefold() == STEPS_SECTION.casefold()), "")
+    for line in map_text.replace(steps, "").splitlines() if steps else map_text.splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if not line.startswith("|") or map_separator(line) or len(cells) < 2:
             continue
@@ -1241,6 +1315,7 @@ def workflow_map_phases(map_text):
 # no start step and precede implement.
 GOVERNED_STEP = {
     **dict.fromkeys(("grilling", "grill-with-docs", "domain-modeling"), {"grilling"}),
+    "grill-me": {"grilling", "resolve"},
     "to-spec": {"to-spec"}, "to-tickets": {"to-tickets"}, "implement": {"implement"}, "tdd": {"implement"},
     "team-lead": {"implement"},
     "code-review": {"review"}, "retro": {"retro"}, "writing-for-agents": {"retro"},
@@ -1262,8 +1337,7 @@ def start_times(checks, valid=None):
         named = re.fullmatch(r"start[ \t]+(.+)", " ".join(parts[0].casefold().split()))
         if named and valid is not None and named.group(1) not in valid:
             errors.append(f"Check '{parts[0]}' names an unknown step '{named.group(1)}': a start Check names a step of "
-                          "the workflow map's Required steps (scope, grilling, to-spec, to-tickets, implement, review, "
-                          "retro, ...) or the route's phase word")
+                          "the workflow map's Required steps or the route's phase word")
         elif named and len(parts) == 3 and parts[1] == "passed":
             state, when = read_stamp(parts[2])
             if state == "ok":
@@ -1606,9 +1680,10 @@ def read_skill_names(body, roles):
     return roles.get(body) or ([body.parent.name] if body.name == "SKILL.md" else [""])
 
 
-def late_read_errors(load_values, checks, phase, map_phases, valid=None, *, record, procedures, pool=None, route=None):
-    """A body is held when the work promised it: it has a `Procedure:` line (`procedures`), or it is an entry body or
-    one with a GOVERNED_STEP. Any other `Loaded:` body was reached mid-step: recorded, never late. Every body a gate
+def late_read_errors(load_values, checks, phase, map_phases, valid=None, *, record, procedures, pool=None, route=None,
+                     held_names=frozenset()):
+    """A body is held when the work promised it: it has a `Procedure:` line (`procedures`), or it is an entry body,
+    one with a GOVERNED_STEP or one the route's steps load (`held_names`). Any other `Loaded:` body was reached mid-step: recorded, never late. Every body a gate
     requires needs a `Procedure:` line, so none escapes. A held body is on time when at least one `Loaded:` read of it
     is stamped no later than the earliest passed start Check (`Check: start <step> | passed | ... at:<UTC time>`) of
     the step its map row governs: any step for the entry bodies, the row's own step otherwise, and the record's
@@ -1644,7 +1719,8 @@ def late_read_errors(load_values, checks, phase, map_phases, valid=None, *, reco
                 errors.append(f"Loaded {target} has an at: stamp that is not an ISO-8601 UTC time (2026-10-17T10:00:00Z)")
         if any(state == "bad" for _, state, _ in reads):
             continue
-        if not (body in procedures or ROUTER_SKILLS.intersection(names) or GOVERNED_STEP.keys() & set(names)):
+        if not (body in procedures or ROUTER_SKILLS.intersection(names) or GOVERNED_STEP.keys() & set(names)
+                or held_names & set(names)):
             continue
         stamped = [when for _, state, when in reads if state == "ok"]
         if not held or not stamped:
@@ -1740,8 +1816,8 @@ def workflow_map_errors(pool, read_text):
             errors.append(f"workflow map {map_path} has the section '{'#' * level} {name}' {count} times; "
                           "it needs exactly one")
     tables = sum(1 for line in map_text.splitlines() if map_separator(line))
-    if tables != len(WORKFLOW_MAP_TABLES):
-        errors.append(f"workflow map {map_path} has {tables} tables; it needs {len(WORKFLOW_MAP_TABLES)}, "
+    if tables != len(WORKFLOW_MAP_TABLES) + 1:
+        errors.append(f"workflow map {map_path} has {tables} tables; it needs {len(WORKFLOW_MAP_TABLES) + 1}, "
                       "one under each of its table sections")
     if errors:
         return errors
@@ -1798,7 +1874,7 @@ def workflow_map_errors(pool, read_text):
                     if target not in ask_matt_rows:
                         errors.append(f"workflow map {map_path} row '{name}' attaches to '{target}', which is not an Ask Matt row")
     errors.extend(workflow_map_left_out(map_text, map_path, ask_matt, all_rows))
-    errors.extend(f"workflow map {map_path} {e}" for e in workflow_map_steps(map_text)[1])
+    errors.extend(f"workflow map {map_path} {e}" for e in read_steps(map_text)[1])
     return errors
 
 
@@ -1971,6 +2047,9 @@ def workflow_snapshot(value, record, body_digest=None, read_text=None, guard=Fal
         except OSError as e:
             return [f"Snapshot cannot be checked: {e}"]
         return [] if digest == artifact.group(1).lower() else ["Snapshot artifact changed; review the affected work again"]
+    if value.lstrip().startswith(("{", "[")):
+        return ["Snapshot takes the path of the saved review-snapshot.py JSON file, not its contents: save the "
+                "tool's output to a file and record 'Snapshot: <that file's absolute path>'"]
     snapshot = workflow_path(value, record)
     if guard and read_text:
         try:

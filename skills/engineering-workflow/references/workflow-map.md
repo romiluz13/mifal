@@ -14,7 +14,7 @@ The same check refuses a map that omits a shipped skill, lists one that is not s
 - **Local attachments** attach to an Ask Matt row by name. They add a specialist at a phase, never a branch.
 - **Factory section** holds what Ask Matt does not name: the factory core, and the starts Ask Matt does not cover.
 
-It also refuses a map with a repeated authoritative section, or with more tables than its four. Both are read the way GitHub-flavored Markdown reads them: a heading is ATX (up to 3 spaces of indent, an optional closing `#` run) or setext (`===` or `---` underline), matched without regard to case or level; a table is any delimiter row outside a fence, with or without outer pipes, one or more hyphens per cell and up to 3 spaces of indent. Headings and tables written as raw HTML, or nested in a blockquote or a list item, are not recognised. The check covers structure, coverage, category and body freshness. It does not show that a row's prose matches Ask Matt or describes what the skill does; a reviewer reads the rows against the installed body.
+It also refuses a map with a repeated authoritative section, or with more tables than its four skill tables and the steps table. Both are read the way GitHub-flavored Markdown reads them: a heading is ATX (up to 3 spaces of indent, an optional closing `#` run) or setext (`===` or `---` underline), matched without regard to case or level; a table is any delimiter row outside a fence, with or without outer pipes, one or more hyphens per cell and up to 3 spaces of indent. Headings and tables written as raw HTML, or nested in a blockquote or a list item, are not recognised. The check covers structure, coverage, category and body freshness. It does not show that a row's prose matches Ask Matt or describes what the skill does; a reviewer reads the rows against the installed body.
 
 Columns: Route and phase also decides which step's start Check a body's read is held against (only a body with a `Procedure:` line or a step of its own is held; the steps are in the phase record, 'Only the human cuts; reads come before the work'). Route and phase uses the route words of the engineering-workflow route table (research, plan, build, debug, review), plus `all` and `standalone`. Invoker is the lead (a solo agent counts as the lead) or a worker by brief. Evidence is what a gate or a reviewer can check; a `Loaded:` line records a read declaration and a hash, never that the skill was retrieved completely or applied. Anything not listed here is not shipped; the steward inventory discovers it from the user's own library.
 
@@ -38,7 +38,7 @@ Columns: Route and phase also decides which step's start Check a body's read is 
 | pr | build: report (when the work goes up as a pull request) | lead or worker, whoever writes the PR body | model-invoked (Ask Matt: the agent reaches for it whenever it writes a PR) | no dependencies | the PR body with its visual, its before-and-after evidence and its one-way or two-way door call; opening or pushing the PR stays a reserved action | ask-matt: main flow step 3 |
 | retro | build and debug: retro | lead (one parent retrospective closes a coordinated build) | engineering-workflow Build and Debug rows; brief `Procedure:` line | writing-for-agents | `Retro:` line pinned by digest to a report with `## Sources` and `## Findings`; the `Check:` line for retro; `Loaded:` lines for retro and writing-for-agents | ask-matt: main flow step 4 |
 | triage | plan: scope (an on-ramp for incoming issues and external pull requests you did not create) | lead | Skill tool (lead) | grilling, domain-modeling | agent-ready issues on the tracker, each with its triage state, and its comments to reporters (tracker writes setup authorizes); `Loaded:` line | ask-matt: On-ramps |
-| diagnosing-bugs | debug: reproduce, hypothesis, diagnose and fix | lead (solo) or worker (by brief) | brief `Procedure:` line; the validator requires it in those phases | no dependencies | `Loaded:` line; in a record, `Grilling: accepted:` before Phase `fix`; the failing one-command loop; the regression test; a retro after the fix | ask-matt: On-ramps |
+| diagnosing-bugs | debug: reproduce, hypothesis, diagnose and fix | lead (solo) or worker (by brief) | brief `Procedure:` line; the validator requires it in those phases | no dependencies | `Loaded:` line; the failing one-command loop; the regression test; a retro after the fix | ask-matt: On-ramps |
 | wayfinder | plan: scope and resolve (a foggy effort too big for one session) | lead | Skill tool (lead) | grilling, domain-modeling, research, prototype | the shared map of decision tickets on the tracker, one ticket per fresh session; its research branch commits are the skill's own and any push it asks for is the human's; it hands off at to-spec | ask-matt: On-ramps |
 | improve-codebase-architecture | plan: inspect (the upkeep survey of deepening opportunities) | lead | Skill tool (lead) | codebase-design, grilling, domain-modeling | the visual HTML report; the chosen opportunity continues at grill-with-docs | ask-matt: Codebase health |
 | codebase-design | all: reference vocabulary for design, loaded by tdd and improve-codebase-architecture, or used directly when the shape of a module is the problem | lead or worker (by brief), directly or through tdd or improve-codebase-architecture | a direct Skill tool call or brief `Procedure:` line; otherwise called by those skills | no dependencies | `Loaded:` line when a design question arises | ask-matt: Vocabulary underneath |
@@ -88,11 +88,63 @@ Starts and parts that Ask Matt does not name. Nothing here claims an Ask Matt br
 
 ## Required steps
 
-The steps each route, and for build each recorded Ask Matt branch, requires, in order. A step is a checklist item whose label, or whose words before the first colon, are the step's name (case, punctuation and a leading "to" do not matter: `- [x] To-spec: done` counts; `- [x] To-spec skipped` does not). The gates read this section: a step before one that is already done, or before the review or accept gate, must show as done on the Phase checklist, or a `Cut:` line must quote the human who cut it. A step still ahead of the record is pending, never a skip. The branch is the record's `Route decision`; it is read from the parent `State:` when the record has none. This restates the route table of engineering-workflow and Ask Matt's main flow; it decides no branch, and Ask Matt stays the only branch map.
+The one list of every route's steps, in order, with build split by Ask Matt's multi-session branch and wayfinder by its two modes. The gates and `mifal flow` read only this table. A gated route is research, plan, build, debug or review; the triage and wayfinder rows are the steps their skills take. It restates the engineering entry and Ask Matt; it decides no branch, and when this table and Ask Matt disagree, Ask Matt is right. A row anchored `factory:` is Mifal's own step, which no skill of Matt's states.
 
-- research: scope, source, investigate, synthesize, review, verify
-- plan: scope, inspect, resolve, plan, review, verify
-- build, multi-session yes: scope, grilling, to-spec, to-tickets, implement, review, retro
-- build, multi-session no: scope, grilling, implement, review, retro
-- debug: scope, reproduce, hypothesis, diagnose, review, regression, retro
-- review: scope, inspect, review, substantiate, verify
+A step is a checklist item whose label, or whose words before the first colon, are the step's name (case, punctuation and a leading "to" do not matter: `- [x] To-spec: done` counts; `- [x] To-spec skipped` does not). A step before one that is already done, or before the review or accept gate, must show as done on the Phase checklist, or a `Cut:` line must quote the human who cut it. A step still ahead of the record is pending, never a skip. The branch is the record's `Route decision`; it is read from the parent `State:` when the record has none.
+
+Skills: `!` marks a body the gates require in the record, `(fix)` only at that phase, `or` an alternative. Offers are `condition: skill`, shown at the step and never owed.
+
+| Route | Branch | Step | Skills | Evidence | Gate | Boundary | Offers | Anchor |
+|---|---|---|---|---|---|---|---|---|
+| research | - | scope | - | file | entry | continue | a message did not land: wait-what | factory: the entry route table |
+| research | - | source | - | file | entry | continue | - | factory: the entry route table |
+| research | - | investigate | research | file | entry | continue | - | ask-matt: Standalone |
+| research | - | synthesize | - | file | entry | continue | - | ask-matt: Standalone |
+| research | - | review | - | review | review | continue | - | factory: the entry route table |
+| research | - | verify | - | file | accept | continue | - | factory: the entry route table |
+| plan | - | scope | - | file | entry | continue | no docs/agents/issue-tracker.md: setup-matt-pocock-skills; a message did not land: wait-what | factory: the entry route table |
+| plan | - | inspect | - | file | entry | continue | - | factory: the entry route table |
+| plan | - | resolve | grill-with-docs or grill-me, grilling, domain-modeling | grilling | entry | continue | a question needs a runnable answer: prototype; the detour needs a fresh session: handoff; the missing answer sits with someone else: to-questionnaire; a fact needs outside reading: research; the shape of a module is the problem: codebase-design | ask-matt: main flow step 1 |
+| plan | - | plan | - | file | entry | continue | the build is multi-session: to-spec; a spec needs tickets: to-tickets | factory: the entry route table |
+| plan | - | review | - | review | review | continue | - | factory: the entry route table |
+| plan | - | verify | - | file | accept | continue | - | factory: the entry route table |
+| build | yes | scope | - | file | entry | continue | no docs/agents/issue-tracker.md: setup-matt-pocock-skills; a message did not land: wait-what | factory: the entry route table |
+| build | yes | grilling | grill-with-docs or grill-me, grilling, domain-modeling | grilling | entry | continue | a question needs a runnable answer: prototype; the detour needs a fresh session: handoff; the missing answer sits with someone else: to-questionnaire; a fact needs outside reading: research; the shape of a module is the problem: codebase-design | ask-matt: main flow step 1 |
+| build | yes | to-spec | to-spec | spec | entry | continue | - | ask-matt: main flow step 3 |
+| build | yes | to-tickets | to-tickets | tickets | entry | continue | - | ask-matt: main flow step 3 |
+| build | yes | implement | implement! or implement-spec, tdd! | implement | entry | fresh context per ticket | a step only the human can take: wizard; a new harness, directory or colleague: handoff; the shape of a module is the problem: codebase-design | ask-matt: main flow step 3 |
+| build | yes | review | code-review! | review | review | continue | the work goes up as a pull request: pr | ask-matt: main flow step 3 |
+| build | yes | retro | retro!, writing-for-agents! | retro | accept | continue | - | ask-matt: main flow step 4 |
+| build | no | scope | - | file | entry | continue | no docs/agents/issue-tracker.md: setup-matt-pocock-skills; a message did not land: wait-what | factory: the entry route table |
+| build | no | grilling | grill-with-docs or grill-me, grilling, domain-modeling | grilling | entry | continue | a question needs a runnable answer: prototype; the detour needs a fresh session: handoff; the missing answer sits with someone else: to-questionnaire; a fact needs outside reading: research; the shape of a module is the problem: codebase-design | ask-matt: main flow step 1 |
+| build | no | implement | implement!, tdd! | implement | entry | continue | a step only the human can take: wizard; a new harness, directory or colleague: handoff; the shape of a module is the problem: codebase-design | ask-matt: main flow step 3 |
+| build | no | review | code-review! | review | review | continue | the work goes up as a pull request: pr | ask-matt: main flow step 3 |
+| build | no | retro | retro!, writing-for-agents! | retro | accept | continue | - | ask-matt: main flow step 4 |
+| debug | - | scope | - | file | entry | continue | no docs/agents/issue-tracker.md: setup-matt-pocock-skills; a message did not land: wait-what | factory: the entry route table |
+| debug | - | reproduce | diagnosing-bugs! | reproduce | entry | continue | - | ask-matt: On-ramps |
+| debug | - | hypothesis | diagnosing-bugs! | file | entry | continue | - | ask-matt: On-ramps |
+| debug | - | diagnose | diagnosing-bugs!, tdd! (fix) | diagnose | entry | continue | no good seam locks the fix: improve-codebase-architecture; a step only the human can take: wizard; a new harness, directory or colleague: handoff; the shape of a module is the problem: codebase-design | ask-matt: On-ramps |
+| debug | - | review | code-review! | review | review | continue | the work goes up as a pull request: pr | factory: every behavioural fix is reviewed |
+| debug | - | regression | - | regression | review | continue | - | ask-matt: On-ramps |
+| debug | - | retro | retro!, writing-for-agents! | retro | accept | continue | no good seam locks the fix: improve-codebase-architecture | ask-matt: On-ramps |
+| review | - | scope | - | file | entry | continue | a message did not land: wait-what | factory: the entry route table |
+| review | - | inspect | - | file | entry | continue | - | ask-matt: main flow step 3 |
+| review | - | review | code-review! | review | review | continue | - | ask-matt: main flow step 3 |
+| review | - | substantiate | - | file | review | continue | - | factory: the entry route table |
+| review | - | verify | - | file | accept | continue | - | factory: the entry route table |
+| triage | - | scope | triage | tracker | entry | continue | no docs/agents/issue-tracker.md: setup-matt-pocock-skills; a message did not land: wait-what | ask-matt: On-ramps |
+| triage | - | context | - | tracker | entry | continue | - | ask-matt: On-ramps |
+| triage | - | recommend | - | tracker | entry | continue | - | ask-matt: On-ramps |
+| triage | - | verify-claim | - | verify-claim | entry | continue | - | ask-matt: On-ramps |
+| triage | - | grill | grilling, domain-modeling | grilling | entry | continue | - | ask-matt: On-ramps |
+| triage | - | outcome | - | tracker | accept | continue | - | ask-matt: On-ramps |
+| wayfinder | chart | scope | wayfinder | tracker | entry | continue | no docs/agents/issue-tracker.md: setup-matt-pocock-skills; a message did not land: wait-what | ask-matt: On-ramps |
+| wayfinder | chart | destination | grilling, domain-modeling | grilling | entry | continue | - | ask-matt: On-ramps |
+| wayfinder | chart | frontier | grilling, domain-modeling | grilling | entry | continue | - | ask-matt: On-ramps |
+| wayfinder | chart | map | - | tracker | entry | continue | - | ask-matt: On-ramps |
+| wayfinder | chart | tickets | - | tracker | entry | continue | - | ask-matt: On-ramps |
+| wayfinder | chart | research | research | tracker | accept | continue | the map is clear: to-spec | ask-matt: On-ramps |
+| wayfinder | work | scope | wayfinder | tracker | entry | continue | a message did not land: wait-what | ask-matt: On-ramps |
+| wayfinder | work | claim | - | tracker | entry | continue | - | ask-matt: On-ramps |
+| wayfinder | work | resolve | grilling, domain-modeling | tracker | entry | continue | a research ticket: research; a prototype ticket: prototype | ask-matt: On-ramps |
+| wayfinder | work | record | - | tracker | accept | new session per ticket | the map is clear: to-spec | ask-matt: On-ramps |

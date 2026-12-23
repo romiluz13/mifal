@@ -113,11 +113,11 @@ class StartChecksNameAStepTests(StepFixture):
                 self.assertRegex(text, r"(?i)the route's phase word")
                 self.assertRegex(text, r"(?i)`start entry`[^.]{0,40}refused")
 
-    def test_every_step_the_entry_lists_is_a_name_the_validator_reads(self):
-        listed = re.search(r"Required steps \(([^)]+)\)", prose(ENTRY))
-        self.assertTrue(listed, "the entry lists no step names after 'Required steps ('")
-        names = [name.strip(" `") for name in listed.group(1).split(",")]
-        self.assertEqual(names, ["scope", "grilling", "to-spec", "to-tickets", "implement", "review", "retro"])
+    def test_every_step_of_a_gated_route_in_the_table_is_a_name_the_validator_reads(self):
+        rows = [line.split("|") for line in WORKFLOW_MAP.read_text().split("## Required steps")[1].splitlines()
+                if line.startswith("| build |")]
+        names = list(dict.fromkeys(row[3].strip() for row in rows))
+        self.assertIn("to-tickets", names)
         for name in names:
             with self.subTest(step=name):
                 self.passes(self.at_implement(self.line(name)))
@@ -368,22 +368,18 @@ class BriefPinTeachingTests(StepFixture):
 class ResearchChecklistTeachingTests(unittest.TestCase):
     """A lead that copies the taught research checklist gets one that stays valid as its phases are ticked."""
 
-    def map_steps(self):
-        found = re.search(r"(?m)^- research: (.+)$", WORKFLOW_MAP.read_text())
-        self.assertTrue(found, "the workflow map lists no research steps")
-        return [name.strip() for name in found.group(1).split(",")]
-
     def test_the_communication_guide_sends_a_brief_with_its_own_checklist_to_the_maps_steps(self):
         text = prose(COMMUNICATION)
         self.assertIn("A brief that keeps its own Phase checklist uses its route's step names in order from "
                       "[workflow-map.md](../../engineering-workflow/references/workflow-map.md) Required steps; "
                       "otherwise it points to the parent checklist with `State:`.", text)
 
-    def test_the_phase_record_example_is_the_maps_research_steps_in_order(self):
-        example = re.search(r"```text\n## Phase checklist\n(.*?)```", PHASE_RECORD.read_text(), re.S)
-        self.assertTrue(example, "the phase record shows no example Phase checklist")
-        labels = re.findall(r"(?m)^- \[[ x]\] ([A-Za-z-]+):", example.group(1))
-        self.assertEqual([label.lower() for label in labels], self.map_steps())
+    def test_no_teaching_file_keeps_its_own_list_of_a_routes_steps(self):
+        listed = re.compile(r"(?i)\bscope\b[^`.|]{0,60}(\u2192|,)[^`.|]{0,80}\b(implement|investigate|reproduce|inspect)\b")
+        for body in (ENTRY, TEAM_LEAD, PHASE_RECORD, COMMUNICATION, PHASE_RECORD.parent / "record-card.md"):
+            with self.subTest(body=body.name):
+                self.assertNotRegex(prose(body), listed)
+        self.assertNotRegex(PHASE_RECORD.read_text(), r"(?m)^- \[[ x]\] (Source|Investigate|Synthesize):")
 
 
 class DoorbellTeachingTests(unittest.TestCase):
