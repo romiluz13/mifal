@@ -11,7 +11,7 @@ onboarding step reads the decision from that file — never from a flag.
                            Read-only; exit 0 whether or not gaps exist.
   pitch --mission FILE     For each gap, search the pool (generated skill
                            inventory) for candidate skills and write a durable
-                           pitch file per gap into pitches/. Writes NOTHING
+                           pitch file per gap into stewardship/pitches/. Writes NOTHING
                            when the fleet covers the mission (no false
                            positives). Gaps with no pool candidate are logged
                            in gaps.md and skipped.
@@ -36,6 +36,12 @@ is the search space for candidates, never coverage — otherwise nothing would
 ever be a gap. A capability is covered when its token set is contained in a
 claimed capability's or ledgered tool's token set (or exact name match).
 
+--record TEAM-FOLDER names the project's team folder. pitch, onboard and record
+write under TEAM-FOLDER/stewardship/, and onboard puts the member's files under
+TEAM-FOLDER/people/<member>/. Without it they print the result and write
+nothing. gaps reads the folder's briefs and ledger. The installed skill is
+never written.
+
 Exit codes (family convention): 0 success, 1 refusal/failure, 2 usage.
 
 Stdlib only. Reuses steward.py as a module (frontmatter parsing, tokenizer,
@@ -45,13 +51,16 @@ resolve_role.py as subprocesses for the write paths they own.
 
 import argparse
 import re
+import shlex
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+sys.dont_write_bytecode = True  # a cache file would change the installed skill
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 STEWARDSHIP = SKILL_ROOT / "stewardship"
-RECRUITMENT = SKILL_ROOT / "recruitment"
 sys.path.insert(0, str(STEWARDSHIP))
 
 # Module reuse of ticket 02's steward.py: this imports the on-disk version at
@@ -61,17 +70,31 @@ sys.path.insert(0, str(STEWARDSHIP))
 # keep them.
 import steward  # noqa: E402  (team-lead stewardship CLI, ticket 02)
 
-INVENTORY_JSON = STEWARDSHIP / "generated" / "skill-inventory.json"
 STEWARD_PY = STEWARDSHIP / "steward.py"
 RESOLVE_ROLE_PY = SKILL_ROOT / "scripts" / "resolve_role.py"
-PITCHES_DIR = RECRUITMENT / "pitches"
-GAPS_LEDGER = RECRUITMENT / "gaps.md"
-ONBOARDED_DIR = RECRUITMENT / "onboarded"
 
 DECISIONS = ("undecided", "approved", "declined")
 # Role names are role-folder names (`implementer`, `_generic`): bare names,
 # never flags or paths (a `role: --help` must never reach a subprocess).
 ROLE_NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
+
+
+def pitches_dir():
+    return steward.RECORD / "pitches"
+
+
+def gaps_ledger():
+    return steward.RECORD / "gaps.md"
+
+
+def record_flag():
+    return f"--record {steward.RECORD.parent}" if steward.RECORD else "--record TEAM-FOLDER"
+
+
+def command(name, *args):
+    """A command line to copy into a shell."""
+    flag = ["--record", str(steward.RECORD.parent) if steward.RECORD else "TEAM-FOLDER"]
+    return shlex.join(["python3", str(Path(__file__).resolve()), name, *map(str, args), *flag])
 
 
 def as_dict(value):
@@ -165,14 +188,17 @@ def detect_gaps(mission):
 
 
 def load_pool():
-    if not INVENTORY_JSON.exists():
-        print(f"error: no generated inventory at {INVENTORY_JSON}; run "
-              f"`python3 stewardship/steward.py build` first", file=sys.stderr)
+    path = steward.inventory_file()
+    if not path.exists():
+        path = steward.INVENTORY_JSON  # the shipped one, until the project builds its own
+    if not path.exists():
+        print(f"error: no generated inventory at {path}; run "
+              f"`steward.py build {record_flag()}` first", file=sys.stderr)
         sys.exit(1)
-    inv = steward.load_json(INVENTORY_JSON, None)
+    inv = steward.load_json(path, None)
     if not isinstance(inv, dict) or not isinstance(inv.get("skills"), dict):
-        print(f"error: {INVENTORY_JSON} is not a steward.py inventory; "
-              f"rebuild with `python3 stewardship/steward.py build`",
+        print(f"error: {path} is not a steward.py inventory; "
+              f"rebuild with `steward.py build {record_flag()}`",
               file=sys.stderr)
         sys.exit(1)
     # warn-and-skip hand-edited malformed entries (iter_ledger_tools
@@ -215,8 +241,12 @@ def find_candidates(gap, skills, limit=3):
 
 
 def ledger_append(date, mission, gap, pitch, status, note=""):
-    if not GAPS_LEDGER.exists():
-        GAPS_LEDGER.write_text(
+    if not steward.RECORD:
+        return
+    path = gaps_ledger()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists():
+        path.write_text(
             "# Known capability gaps (append-only)\n\n"
             "One row per event; the current state of a gap/pitch is its LAST "
             "row. A declined or unfilled gap stays visible here as OPEN — it "
@@ -225,7 +255,7 @@ def ledger_append(date, mission, gap, pitch, status, note=""):
             "|------|---------|-----|-------|--------|------|\n",
             encoding="utf-8")
     cells = [ledger_cell(x) for x in (date, mission, gap, pitch, status, note)]
-    with GAPS_LEDGER.open("a", encoding="utf-8") as fh:
+    with path.open("a", encoding="utf-8") as fh:
         fh.write("| " + " | ".join(cells) + " |\n")
 
 
@@ -242,6 +272,7 @@ def slugify(text):
 def render_pitch(pitch_id, mission, gap, member, role, candidate, candidates,
                  skill, covered, gaps):
     created = steward.now_iso()
+    pitch_file = pitches_dir() / f"{pitch_id}.md" if steward.RECORD else "PITCH-FILE"
     origin = as_dict(skill.get("origin"))
     if origin.get("type") == "github-lock":
         origin_line = f"github-lock (source: {origin.get('source')}); the skill is already installed — nothing to fetch"
@@ -355,25 +386,28 @@ Only the human edits the three frontmatter lines at the top of this file:
 The tooling reads the decision from this file only, never from a flag. After
 deciding, tell the lead (or run yourself):
 
-- approved: `python3 recruitment/recruit.py onboard recruitment/pitches/{pitch_id}.md`
-- declined: `python3 recruitment/recruit.py record recruitment/pitches/{pitch_id}.md`
+- approved: `{command("onboard", pitch_file)}`
+- declined: `{command("record", pitch_file)}`
 """
     return "\n".join(fm) + body
 
 
 def write_pitch(mission, gap, member, role, candidate, candidates, skill,
                 covered, gaps):
+    """Write the pitch into the record, or print it when there is none."""
     date = steward.now_iso()[:10]
     base = f"p-{date}-{slugify(gap)}"
-    pitch_id, n = base, 2
-    while (PITCHES_DIR / f"{pitch_id}.md").exists():
+    pitch_id, n, path = base, 2, None
+    while steward.RECORD and (pitches_dir() / f"{pitch_id}.md").exists():
         pitch_id, n = f"{base}-{n}", n + 1
-    PITCHES_DIR.mkdir(parents=True, exist_ok=True)
-    path = PITCHES_DIR / f"{pitch_id}.md"
-    path.write_text(
-        render_pitch(pitch_id, mission, gap, member, role, candidate,
-                     candidates, skill, covered, gaps),
-        encoding="utf-8")
+    text = render_pitch(pitch_id, mission, gap, member, role, candidate,
+                        candidates, skill, covered, gaps)
+    if steward.RECORD:
+        pitches_dir().mkdir(parents=True, exist_ok=True)
+        path = pitches_dir() / f"{pitch_id}.md"
+        path.write_text(text, encoding="utf-8")
+    else:
+        print(text)
     return pitch_id, path
 
 
@@ -409,6 +443,11 @@ def read_pitch(path):
               f"valid member name ({steward.MEMBER_NAME_RE.pattern})",
               file=sys.stderr)
         sys.exit(1)
+    if steward.RECORD and SKILL_ROOT in p.resolve().parents:
+        print(f"error: {p} is inside the installed skill, which the tools do "
+              f"not rewrite; move it to {pitches_dir()}/ and run again",
+              file=sys.stderr)
+        sys.exit(1)
     fm["_path"] = p
     return fm
 
@@ -423,7 +462,11 @@ def rewrite_pitch_status(pitch, new_status, outcome_lines):
               file=sys.stderr)
         sys.exit(1)
     new_text += "\n## Outcome\n\n" + outcome_lines + "\n"
-    pitch["_path"].write_text(new_text, encoding="utf-8")
+    if steward.RECORD:
+        pitch["_path"].write_text(new_text, encoding="utf-8")
+    else:
+        print(f"status: {new_status}\n\n{outcome_lines}\n\nnot written: "
+              f"{steward.NO_RECORD}")
 
 
 # ---------------------------------------------------------------------------
@@ -444,8 +487,7 @@ def cmd_gaps(args):
     print()
     if gaps:
         print(f"{len(gaps)} gap(s): {', '.join(gaps)}")
-        print("next: `python3 recruitment/recruit.py pitch --mission "
-              f"{mission['path']}`")
+        print(f"next: `{command('pitch', '--mission', mission['path'])}`")
     else:
         print("the fleet covers this mission — nothing to pitch")
     return 0
@@ -486,13 +528,15 @@ def cmd_pitch(args):
         ledger_append(date, mission["title"], gap, pitch_id,
                       "pitched — awaiting human decision")
         wrote += 1
-        print(f"pitch written: {path}")
+        print(f"pitch written: {path}" if path else
+              f"pitch not written: {steward.NO_RECORD}")
         print(f"  who: {member} (skill: {candidate}, role: {mission['role']})")
         print(f"  why: gap `{gap}` — no fleet coverage")
-        print("  next: the HUMAN edits the decision lines in the pitch file")
-    if wrote:
-        print(f"\n{wrote} pitch(es) awaiting the human in {PITCHES_DIR}/; "
-              f"ledger: {GAPS_LEDGER}")
+        if path:
+            print("  next: the HUMAN edits the decision lines in the pitch file")
+    if wrote and steward.RECORD:
+        print(f"\n{wrote} pitch(es) awaiting the human in {pitches_dir()}/; "
+              f"ledger: {gaps_ledger()}")
     return 0
 
 
@@ -511,7 +555,7 @@ def cmd_onboard(args):
         return 1
     if pitch["decision"] == "declined":
         print(f"REFUSED: the human declined pitch {pid}. Record it instead: "
-              f"`python3 recruitment/recruit.py record {pitch['_path']}`",
+              f"`{command('record', pitch['_path'])}`",
               file=sys.stderr)
         return 1
     decided_by = pitch.get("decided-by", "").strip()
@@ -535,7 +579,16 @@ def cmd_onboard(args):
               f"{ROLE_NAME_RE.pattern} — a bare role-folder name, never a "
               f"flag or path); refusing to run the resolver", file=sys.stderr)
         return 1
-    out = Path(args.out) if args.out else ONBOARDED_DIR / member
+    if steward.RECORD:
+        out = Path(args.out) if args.out else steward.RECORD.parent / "people" / member
+        return hire(args, pitch, decided_by, out)
+    with tempfile.TemporaryDirectory() as scratch:
+        return hire(args, pitch, decided_by, Path(scratch) / member)
+
+
+def hire(args, pitch, decided_by, out):
+    member, role, gap = pitch["proposed-member"], pitch["role"], pitch["gap"]
+    pid = pitch["pitch"]
     date = steward.now_iso()[:10]
 
     # 1. onboarding through the role folder resolver (ticket 05)
@@ -547,7 +600,8 @@ def cmd_onboard(args):
         cmd += ["--project", str(args.project)]
     print(f"onboarding {member} through role folder '{role}'...")
     result = subprocess.run(cmd, capture_output=True, text=True)
-    sys.stdout.write(result.stdout)
+    if steward.RECORD:
+        sys.stdout.write(result.stdout)
     if result.returncode != 0:
         sys.stderr.write(result.stderr)
         print(f"error: resolve_role.py failed ({result.returncode}); hire "
@@ -563,6 +617,7 @@ def cmd_onboard(args):
     # 2. capability brief through the steward's validated path (ticket 02)
     brief_path = out / "capability-brief.md"
     caps = sorted({gap, pitch["candidate-skill"]})
+    resolution = f"{out}/RESOLUTION.md" if steward.RECORD else "not written"
     brief_path.write_text(
         "---\n"
         f"member: {member}\n"
@@ -576,10 +631,11 @@ def cmd_onboard(args):
         f"Recruited specialist carrying pool skill "
         f"`{pitch['candidate-skill']}` to close the `{gap}` capability gap "
         f"for mission \"{pitch['mission']}\". Onboarding resolution: "
-        f"{out}/RESOLUTION.md.\n",
+        f"{resolution}.\n",
         encoding="utf-8")
     result = subprocess.run(
-        [sys.executable, str(STEWARD_PY), "brief", "add", str(brief_path)],
+        [sys.executable, str(STEWARD_PY), "brief", "add", str(brief_path),
+         *(["--record", str(steward.RECORD.parent)] if steward.RECORD else [])],
         capture_output=True, text=True)
     sys.stdout.write(result.stdout)
     if result.returncode != 0:
@@ -589,17 +645,21 @@ def cmd_onboard(args):
               file=sys.stderr)
         return 1
 
+    if not steward.RECORD:
+        print((out / "RESOLUTION.md").read_text(encoding="utf-8"))
+
     # 3. record the hire
     rewrite_pitch_status(
         pitch, "hired",
         f"- decision: **approved** by {decided_by}"
         + (f" — {pitch['decision-reason']}" if pitch.get("decision-reason", "").strip() else "")
-        + f"\n- onboarded {date}: role `{role}` via `scripts/resolve_role.py` -> {out}/ (see RESOLUTION.md)"
+        + f"\n- onboarded {date}: role `{role}` via `scripts/resolve_role.py` -> {out if steward.RECORD else 'people/' + member}/ (see RESOLUTION.md)"
         f"\n- capability brief installed -> stewardship/briefs/{member}.md (surfaces in the inventory on the next `steward.py build`)")
     ledger_append(date, pitch["mission"], gap, pid,
                   f"FILLED — hired {member}")
-    print(f"\nhired {member} (skill: {pitch['candidate-skill']}); pitch {pid} "
-          f"-> status: hired; gap recorded FILLED in {GAPS_LEDGER}")
+    if steward.RECORD:
+        print(f"\nhired {member} (skill: {pitch['candidate-skill']}); pitch {pid} "
+              f"-> status: hired; gap recorded FILLED in {gaps_ledger()}")
     return 0
 
 
@@ -617,7 +677,7 @@ def cmd_record(args):
         return 1
     if pitch["decision"] == "approved":
         print(f"REFUSED: the human APPROVED pitch {pid}. Onboard instead: "
-              f"`python3 recruitment/recruit.py onboard {pitch['_path']}`",
+              f"`{command('onboard', pitch['_path'])}`",
               file=sys.stderr)
         return 1
     reason = pitch.get("decision-reason", "").strip()
@@ -632,12 +692,13 @@ def cmd_record(args):
         pitch, "declined",
         f"- decision: **declined** by {decided_by}\n"
         f"- reason (human's words): {reason}\n"
-        f"- the gap stays OPEN in {GAPS_LEDGER} — information, not a failure")
+        f"- the gap stays OPEN in the gap ledger — information, not a failure")
     ledger_append(date, pitch["mission"], pitch["gap"], pid,
                   "DECLINED — gap remains OPEN", note=reason)
-    print(f"decline recorded: pitch {pid} -> status: declined")
-    print(f"  reason: {reason}")
-    print(f"  gap `{pitch['gap']}` remains OPEN in {GAPS_LEDGER}")
+    if steward.RECORD:
+        print(f"decline recorded: pitch {pid} -> status: declined")
+        print(f"  reason: {reason}")
+        print(f"  gap `{pitch['gap']}` remains OPEN in {gaps_ledger()}")
     return 0
 
 
@@ -645,28 +706,36 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
+    record = argparse.ArgumentParser(add_help=False)
+    record.add_argument("--record", metavar="TEAM-FOLDER",
+                        help="the project's team folder; without it nothing is written")
 
-    p_gaps = sub.add_parser("gaps", help="detect capability gaps for a mission")
+    p_gaps = sub.add_parser("gaps", parents=[record], help="detect capability gaps for a mission")
     p_gaps.add_argument("--mission", required=True, help="mission file")
 
-    p_pitch = sub.add_parser("pitch", help="write pitch files for the gaps")
+    p_pitch = sub.add_parser("pitch", parents=[record], help="write pitch files for the gaps")
     p_pitch.add_argument("--mission", required=True, help="mission file")
     p_pitch.add_argument("--role", help="override the mission's hire role")
     p_pitch.add_argument("--member", help="override the proposed member name")
 
-    p_onb = sub.add_parser("onboard", help="approval-gated hire from a pitch")
-    p_onb.add_argument("pitch", help="pitch file under pitches/")
+    p_onb = sub.add_parser("onboard", parents=[record], help="approval-gated hire from a pitch")
+    p_onb.add_argument("pitch", help="pitch file")
     p_onb.add_argument("--project", type=Path,
                        help="project root with .team/roles/<role>/ overrides")
     p_onb.add_argument("--out", help="onboarding output dir "
-                                     "(default: recruitment/onboarded/<member>/)")
+                                     "(default: TEAM-FOLDER/people/<member>/); needs --record")
     p_onb.add_argument("--task", default="1",
                        help="starter brief task id (default: 1)")
 
-    p_rec = sub.add_parser("record", help="record a human decline (+ reason)")
-    p_rec.add_argument("pitch", help="pitch file under pitches/")
+    p_rec = sub.add_parser("record", parents=[record], help="record a human decline (+ reason)")
+    p_rec.add_argument("pitch", help="pitch file")
 
     args = parser.parse_args()
+    steward.use_record(args.record)
+    if getattr(args, "out", None) and not args.record:
+        parser.error("--out needs --record: without it nothing is written")
+    if getattr(args, "out", None):
+        steward.refuse_inside_skill(args.out)
     if args.command == "gaps":
         sys.exit(cmd_gaps(args))
     if args.command == "pitch":
