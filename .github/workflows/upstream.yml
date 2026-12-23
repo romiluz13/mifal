@@ -15,7 +15,7 @@ jobs:
   check:
     if: github.ref == 'refs/heads/main'
     runs-on: macos-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     permissions:
       contents: read
     steps:
@@ -44,6 +44,8 @@ jobs:
           name: change
           path: ${{ runner.temp }}/report
       - name: Run the tests
+        env:
+          MIFAL_PARALLEL_PYTHONS: "1"
         run: |
           report="$RUNNER_TEMP/report"
           [ -s "$report/change.patch" ] || exit 0
