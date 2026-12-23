@@ -245,17 +245,17 @@ def find_section(secs, name):
 # ---------------------------------------------------------------- brief
 
 class Checklist(NamedTuple):
-    """One '## Phase checklist' section."""
-    items: list  # [(mark, label)]
+    """One '## Phase checklist' section; `items` are (mark, label) pairs."""
+    items: list
     has_item: bool
     malformed: bool
 
 
 class DoneMeans(NamedTuple):
-    """The '## Done means' surface; the claim and stray lines come from its sections."""
+    """The '## Done means' surface: the '- ' lines of the first section, and every section's marker lines that are not."""
     sections: int
-    claim_lines: list  # the '- ' lines of the first section
-    stray_lines: list  # marker lines that are not '- ' claims, in any section
+    claim_lines: list
+    stray_lines: list
 
     @property
     def claims(self):
@@ -263,11 +263,11 @@ class DoneMeans(NamedTuple):
 
 
 class Return(NamedTuple):
-    """The latest '## Return' of a task file."""
+    """The latest '## Return' of a task file; `claims` holds the text of each '### Claims' section."""
     check: list
     loaded: list
     closes: list
-    claims: list  # the text of each '### Claims' section
+    claims: list
 
 
 class Record(NamedTuple):
@@ -279,12 +279,12 @@ class Record(NamedTuple):
     check: list = ()
     cut: list = ()
     checklists: list = ()
-    done_means: DoneMeans = DoneMeans(0, [], [])
+    done_means: DoneMeans = DoneMeans(0, (), ())
     frontmatter: dict | None = None
-    latest_return: Return = Return([], [], [], [])
+    latest_return: Return = Return((), (), (), ())
     workflow_sections: int = 1
-    field_errors: list = ()  # duplicate and unknown Workflow fields
-    hidden: list = ()  # Workflow lines below another heading
+    field_errors: list = ()
+    hidden: list = ()
 
 
 def parse_requirements(body):
@@ -1806,13 +1806,6 @@ def workflow_map_rows(block):
     rows = [[cell.strip() for cell in line.strip().strip("|").split("|")]
             for line in block.splitlines() if line.startswith("|") and not map_separator(line)]
     return (rows[0], rows[1:]) if rows else ([], [])
-
-
-def workflow_claims(body):
-    """One parsing rule for the opt-in brief and acceptance claim surface."""
-    done = find_section(sections(body, 2), "Done means") or ""
-    return [tuple(part.strip() for part in line.strip()[2:].partition(":"))
-            for line in done.splitlines() if line.strip().startswith("- ")]
 
 
 CHECKBOX_RE = re.compile(r"^\s*- \[[ xX]\]\s+\S")
