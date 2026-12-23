@@ -697,7 +697,7 @@ class LeadMechanisms(unittest.TestCase):
         self.assertRegex(stop, r"Not verified natively:[^.]*`team-stop\.sh` itself")
         self.assertNotRegex(stop, r"Not verified natively:[^.]*\binteractive sessions\b")
         self.assertTerms(stop, "captured natively", "Claude Code 2.1.316", "capture-only hook", "`claude -p`",
-                         "one interactive session", "tests/fixtures/stop-*.json")
+                         "one interactive session", "tests/shipped/herdr_adapter/fixtures/stop-*.json")
         self.assertRegex(stop, r"`team-stop\.sh`[^.]*\b(?:only|never)\b[^.]*\breplay")
         self.assertNotRegex(stop, r"`team-stop\.sh` (?:was|is|has been) (?:run|verified) natively")
 
