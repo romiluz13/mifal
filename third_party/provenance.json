@@ -457,6 +457,7 @@
       "version": "4.13.20",
       "paths": [
         "skills/frontend-design/references/interface/design.md",
+        "skills/frontend-design/references/interface/interface.md",
         "skills/frontend-design/references/interface/motion.md",
         "skills/frontend-design/references/interface/licenses/IMPECCABLE-LICENSE"
       ],

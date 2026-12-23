@@ -74,3 +74,5 @@ checks an omitted applicable specialist and its evidence before acceptance.
 
 These are local, content-only adaptations of the reviewed design sources,
 not their full plugin installs. [Sources and refresh policy](SOURCES.md).
+
+<!-- Modified by Mifal: Mifal adapted selected Impeccable guidance into this file. Upstream, revision and licence: third_party/provenance.json. -->

@@ -5,6 +5,7 @@
 **In progress on this branch; written up before the release.**
 
 - The team lead's steward and recruit tools write to the project's team folder named with `--record`; without it they print the result and write nothing. They no longer write into the installed skill.
+- The design guidance is reviewed against Impeccable 4.13.20: locale-aware casing, fresh captures after a fix, alternatives on the real page, and quoting page text in commands.
 
 ## 0.6.0
 
