@@ -9,8 +9,8 @@ from . import codex_config as cc
 from . import harness
 from .herdr import removal_hint
 from .install import moved_folders
-from .journal import Fs, save_aside
-from .manifest import Home, diverted, expected, linked_skill_folders, read_rules, state, write_text
+from .journal import Fs, clear_temps, copied_only, save_aside
+from .manifest import Home, diverted, expected, is_temp_of, linked_skill_folders, read_rules, write_text
 
 
 def _depth_first(entries):
@@ -88,11 +88,14 @@ def _uninstall(h: Home, data: dict, fs: Fs) -> int:
     for e in entries:
         if e["kind"] == "backup":
             original, saved = Path(e["path"]), Path(e["backup"])
+            clear_temps(fs, original)
             if not fs.exists(saved):
                 if fs.exists(original):
                     kept.append(f"kept {h.show(original)}: its saved copy is missing; leaving the existing path alone")
                 else:
                     kept.append(f"missing backup {h.show(saved)} for {h.show(original)}")
+            elif fs.exists(original) and copied_only(fs, saved, original):
+                fs.remove(saved)
             elif fs.exists(original):
                 kept.append(f"kept backup {h.show(saved)}: {h.show(original)} exists again")
             else:
@@ -102,6 +105,10 @@ def _uninstall(h: Home, data: dict, fs: Fs) -> int:
         elif e["kind"] == "saved" and fs.exists(Path(e["path"])):
             kept.append(f"kept {h.show(e['path'])}: your edited copy of {h.show(e['original'])}")
 
+    # Without this the engine folder would outlive the uninstall, holding what a run killed mid-save left.
+    for stray in sorted(h.engine.iterdir()) if h.engine.is_dir() else ():
+        if is_temp_of(stray.name, h.manifest) and stray.is_file() and not stray.is_symlink():
+            fs.remove(stray, f"remove {h.show(stray)}")
     fs.remove(h.manifest, f"remove {h.show(h.manifest)}")
     _remove_empty(h, [path for path in dirs if not restored(path)], fs)
     for line in kept:
@@ -129,11 +136,11 @@ def _remove_key(h, e, fs, kept):
             kept.append(f"kept {h.show(backup)}: {h.show(path)} is gone, and this is your copy from before install")
         return
     try:
-        found = cc.split(cc.read(path), e["sha256"]) if state(path)[0] == "file" else None
+        found = cc.split(cc.read(fs.source_of(path)), e["sha256"]) if fs.state(path)[0] == "file" else None
     except (cc.Invalid, OSError):
         found = None
     if found is None:
-        text = _unmarked(path)
+        text = _unmarked(path, fs)
         if text is None:
             kept.append(f"kept {where}: changed since install{yours}")
         else:
@@ -149,10 +156,10 @@ def _remove_key(h, e, fs, kept):
     _drop_backup(h, e, path, backup, found[1], fs)
 
 
-def _unmarked(path):
+def _unmarked(path, fs):
     """The text of a config.toml with no Mifal marker in it, else None."""
     try:
-        text = cc.read(path) if state(path)[0] == "file" else None
+        text = cc.read(fs.source_of(path)) if fs.state(path)[0] == "file" else None
     except (cc.Invalid, OSError):
         return None
     return None if text is None or cc.MARKER.search(text) else text
@@ -163,7 +170,7 @@ def _drop_backup(h, e, path, backup, text, fs):
     path does not, it is kept among the person's saved files, out of Mifal's own folder."""
     if not backup or fs.state(backup) != ("file", e["backup_sha256"]):
         return
-    if _without_block(backup.read_bytes().decode("utf-8")) == text:
+    if _without_block(fs.source_of(backup).read_bytes().decode("utf-8")) == text:
         fs.remove(backup, f"remove {h.show(backup)}")
     else:
         save_aside(h, backup, path, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"), fs)
@@ -181,11 +188,11 @@ def _remove_block(h, e, fs, kept):
     path = Path(e["path"])
     if not fs.exists(path):
         return
-    if state(path)[0] != "file":
+    if fs.state(path)[0] != "file":
         kept.append(f"kept the Mifal block in {h.show(path)}: it is not a plain file now, so Mifal leaves it alone; "
                     "remove the block between the mifal:begin and mifal:end lines yourself")
         return
-    text = read_rules(path)
+    text = read_rules(fs.source_of(path))
     found = harness.BLOCK.findall(text)
     mine = [b for b in found if harness.digest(b) == e["sha256"]]
     if not mine:

@@ -146,7 +146,10 @@ def doctor(h: mf.Home, env, out) -> int:
         _guide(r, name, rules, root, blocks.get(rec["rules"]), guide_sha, h, env)
         if name == "claude":
             def exact(n):
-                return os.path.islink(root / "skills" / n) and os.readlink(root / "skills" / n) == str(h.pool / n)
+                link = root / "skills" / n
+                if os.path.realpath(root / "skills") == str(h.pool):
+                    return os.path.isdir(link)
+                return os.path.islink(link) and os.readlink(link) == str(h.pool / n)
 
             def resolves(n):
                 link = root / "skills" / n

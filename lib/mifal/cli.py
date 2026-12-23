@@ -60,7 +60,7 @@ def _err(line):
     print(line, file=sys.stderr, flush=True)
 
 
-def _interrupted(h, dry_run):
+def _interrupted(h, dry_run, fs=None):
     """The Manifest's data after rolling back an interrupted install, or the Manifest as it is."""
     loaded = mf.load(h)
     if loaded is None or loaded[0].get("state") != "installing":
@@ -74,7 +74,7 @@ def _interrupted(h, dry_run):
         print("Nothing was rolled back. Put those folders back where they were, then run mifal again.")
         raise SystemExit(1)
     print("An interrupted install was found. " + ("It would be rolled back first:" if dry_run else "Rolling it back:"))
-    journal.rollback(h, data, journal.Fs(dry_run, print))
+    journal.rollback(h, data, fs or journal.Fs(dry_run, print))
     note = journal.update_note(data)
     if note:
         print(note)
@@ -193,8 +193,10 @@ def main(argv) -> int:
         if mf.load(h) is None:
             print(f"mifal: no Manifest at {h.show(h.manifest)}; nothing to uninstall.")
             return 1
-        data = _interrupted(h, args.dry_run)
-        return uninst.uninstall(h, data, journal.Fs(args.dry_run, print)) if data else 0
+        # One Fs, so a preview of the removal sees what the preview of the rollback would have restored.
+        fs = journal.Fs(args.dry_run, print)
+        data = _interrupted(h, args.dry_run, fs)
+        return uninst.uninstall(h, data, fs) if data else 0
     if not ((ROOT / "skills").is_dir() and (ROOT / "install.sh").is_file()):
         print("mifal: install runs from a Mifal clone; run ./install.sh there.")
         return 1
