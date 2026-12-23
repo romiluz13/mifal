@@ -115,6 +115,21 @@ def same_repository(ctx, record, repo, rules, fix, later=False):
     rules.check("same-repository", ok, f"{repo} shares no Git folder with the repository at start", fix)
 
 
+def place(ctx, record):
+    """The one way a later step finds the repository: the worktree implement names while it is there, else the
+    caller's, when it is the same repository and holds the commit implement checked."""
+    entry = record.evidence()["implement"]
+    named, commit = Path(entry["repo"]), entry["covers"].split()[-1]
+    for repo in (named, ctx.worktree()):
+        if repo is not None and ctx.worktree(repo) == repo and ctx.holds(repo, commit):
+            rules = records.Rules()
+            same_repository(ctx, record, repo, rules, "")
+            if not rules.lines:
+                return repo
+    raise records.Refused([f"refused: the repository holding {commit[:12]} is not here | fix: run it from "
+                           f"{records.tilde(named)} or another worktree of that repository: {ctx.command()}"])
+
+
 def loose_files(ctx, record, repo, head):
     """Tracked changes, and new files in no commit since start."""
     clean = ctx.tool.snapshot(repo, head, ["."])
@@ -146,7 +161,7 @@ def collect(ctx, record, args, rules):
                                              "then " + again)
     rules.stop()
     head = ctx.head(repo)
-    used = {d for e in record.evidence().values() for d in e.get("runs", [])}
+    used = record.used_runs()
     digests = {name: records.sha256_file(target) for name, (target, _) in loaded.items()}
     for name, digest in digests.items():
         rules.check("run-used", digest not in used, f"--{name} already served another step", again)

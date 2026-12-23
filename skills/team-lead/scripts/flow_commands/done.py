@@ -75,13 +75,18 @@ def finish(ctx, record, step, entry, when):
     """The last step closed: hold the record to the accept gate, write the report into it and close it."""
     record.set("Phase", "report")
     record.set("Next gate", "report")
-    lines = flow_report.report(ctx, record)
-    record._replace_section("Report", [f"- {line.lstrip('- ')}" for line in lines])
+    lines = []
+
+    def write_report():
+        lines[:] = flow_report.report(ctx, record)
+        record._replace_section("Report", [f"- {line.lstrip('- ')}" for line in lines])
+
+    write_report()
     errors = record.gate("accept")
     if errors:
         flags = flow_kinds.load()[entry["kind"]].hint(ctx, record)[1]
         raise records.Refused(record.refusals(errors, "correct the evidence, then " + ctx.command(f"done {step} {flags}")))
-    where = flow_report.close(ctx, record, "finished", when)
+    where = flow_report.close(ctx, record, "finished", when, write_report)
     print(f"Closed {step}. Finished; the record is {records.tilde(where)}")
     print("\n".join(lines))
     return 0

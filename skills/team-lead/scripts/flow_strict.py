@@ -9,13 +9,13 @@ import flow_record as records
 
 def context(vc, path):
     path = Path(path).resolve()
-    return records.Context(vc, vc.FLOW_PROGRAM, str(path), path.parent)
+    return records.Context(vc, vc.FLOW_PROGRAM, str(path), getattr(vc, "FLOW_CWD", None) or path.parent)
 
 
 def errors(vc, path, text):
     """Every ticked step carries evidence flow checked, and that evidence still holds."""
     ctx = context(vc, path)
-    record = records.Record(ctx, path, text)
+    record = records.Record(ctx, path, records.expanded(text, path))
     rules = records.Rules()
     try:
         kinds = flow_kinds.load()
@@ -30,11 +30,11 @@ def errors(vc, path, text):
                             f"'{label}' is ticked but flow holds no evidence for it",
                             f"untick it, then {fix}")
         seen = {}
-        for step, entry in evidence.items():
-            for digest in entry.get("runs", []):
+        for step, digest in [(e["step"], d) for e in record.logged("evidence") for d in e.get("runs", [])]:
                 rules.check("run-reused", seen.get(digest, step) == step, f"one run record serves both {seen.get(digest)} and {step}",
                             f"run the command again for {step}: {ctx.command()}")
                 seen[digest] = step
+        for step, entry in evidence.items():
             kind = kinds.get(entry.get("kind"))
             row = rows.get(step)
             if step == "scope" and entry.get("kind") == "start":
@@ -60,4 +60,4 @@ def errors(vc, path, text):
 def grilling_errors(vc, path, value):
     """The two Grilling forms only a flow record may use; None when `value` is neither."""
     import flow_kinds.grilling as grilling
-    return grilling.line_errors(context(vc, path), path, value)
+    return grilling.line_errors(context(vc, path), path, records.expanded(value, path))

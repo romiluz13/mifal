@@ -75,7 +75,7 @@ def run(ctx, args):
     for name in read:
         rules.check("read-known", ctx.skill_path(name).is_file(), f"no skill '{name}' in ~/.agents/skills",
                     ctx.command("load NAME"))
-    rules.check("single", args.single is None or (args.single.strip() and "\n" not in args.single
+    rules.check("single", args.single is None or (records.filled(args.single) and "\n" not in args.single
                                                   and ";" not in args.single), "--single needs one line of why", fix)
     rules.check("stated-single", args.stated is None or args.single is not None,
                 "--stated is for a small build, which --single declares", ctx.command(

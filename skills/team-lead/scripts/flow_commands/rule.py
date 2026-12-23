@@ -5,7 +5,7 @@ import os
 
 import flow_record as records
 from flow_commands import show
-from flow_kinds import review
+from flow_kinds import implement, review
 
 NAME = "rule"
 ORDER = 6
@@ -48,7 +48,7 @@ def run(ctx, args):
     rules.check("rule-fix", args.fix is None or args.verdict == "upheld", "only an upheld finding has a fix", again)
     rules.stop()
     finding, seen = known[args.finding]
-    repo = review.code_repo(record)
+    repo = implement.place(ctx, record)
     fix, hit = None, None
     if args.fix is not None:
         fix = ctx.commit(repo, args.fix)

@@ -21,8 +21,15 @@ def run(ctx, args):
         raise records.Refused(record.refusals(held))
     rules = records.Rules()
     step, row = record.current()
-    rules.check("findings-step", step == "review", f"the current step is {step}, not review", ctx.command())
+    rules.check("findings-step", step in ("review", "retro"), f"the current step is {step}, not review",
+                ctx.command())
     rules.stop()
+    if step == "retro":
+        rules.check("findings-reopen", review.stale(ctx, record) is not None,
+                    "the delivered content is the reviewed one, so there is nothing to look at", ctx.command())
+        rules.stop()
+        record.reopen("review")
+        step, row = record.current()
     for name in record.missing_reads(row):
         rules.check("step-reads", False, f"step review needs the read of {name}", ctx.command(f"load {name}"))
     rules.stop()

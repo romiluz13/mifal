@@ -358,7 +358,8 @@ def forge(env, name, run):
     (env.repo / ".mifal" / f"{name}.json").write_text(Path(run).read_text(encoding="utf-8"), encoding="utf-8")
     events = [json.loads(line[2:]) for line in env.text().splitlines() if line.startswith("- {")]
     entry = next(e for e in events if e.get("step") == "implement" and e.get("event") == "evidence")
-    files = [[p, sha(p)] for p, _ in entry["files"]]
+    paths = (p.replace("././", f"{env.repo / '.mifal'}/") for p, _ in entry["files"])
+    files = [[p, sha(p)] for p in paths]
     env.log_edit("implement", files=files, runs=[digest for _, digest in files])
 
 
@@ -452,6 +453,8 @@ REVIEW_CLOSE = (
     Case("review-ruled", "a finding with no verdict", "F1 has no ruling", d("review"), received),
     Case("review-fix", "upheld with no fix", "upheld with no fix commit", d("review"),
          lambda env: (received(env), env.flow("rule", "F1", "upheld", "yes"))),
+    Case("review-fix-held", "a ruled fix reset away", "the commit being closed", d("review"),
+         lambda env: (fixed(env), env.git("reset", "-q", "--hard", "HEAD~1"))),
     Case("review-current", "fixes nobody looked at", "ones nobody reviewed", d("review"), fixed),
     Case("review-why", "a printed reason", "--no-rereview needs your reason",
          lambda env: ["done", "review", "--no-rereview", "WHY", *checked(env)], fixed),
@@ -523,6 +526,14 @@ RETRO = (
          lambda env: reports(env), None),
     Case("gate", "a report with no findings section", "Retro evidence needs", lambda env: ["done", "retro", "--retro",
          put(env, "retro.md", "## Sources\n- x\n"), "--met", "sum: x"]),
+    Case("delivered-loose", "a lesson left uncommitted", "nobody looked at the uncommitted",
+         lambda env: smooth(env, "--met", "sum: x"), lambda env: env.write("LESSONS.md", "x\n")),
+    Case("delivered-reviewed", "a commit after the review", "the review is not finished",
+         lambda env: smooth(env, "--met", "sum: x"), lambda env: (env.write("LESSONS.md", "x\n"), env.commit("l"))),
+    Case("findings-reopen", "a second look at the same content", "nothing to look at",
+         lambda env: ["findings", findings(env, name="again.md")]),
+    Case("review-ruling-log", "the rulings the review closed on, rewritten", "not the ones review closed on",
+         d("retro"), lambda env: env.log_edit("review", rulings={"F9": ["later", None]})),
     Case("retro-exists", "a smooth retro over a file", "is in the way", lambda env: smooth(env, "--met", "sum: x"),
          lambda env: (env.repo / ".mifal" / "retro-smooth.md").write_text("mine\n")),
 )

@@ -109,7 +109,7 @@ class Review(Closing):
         self.ok(env.flow("done", "review", "--no-rereview", "one line, checked", "--check", env.check_run("after")))
         report = self.ok(env.flow("done", "retro", "--smooth", "the diff", "--met",
                                   f"sum: {env.repo / '.mifal' / 'after.json'}"))
-        self.assertIn("No re-review of the fixes: one line, checked", report)
+        self.assertRegex(report, r"No re-review of the fixes at \w+: one line, checked")
 
     def test_skipping_the_re_review_does_not_cover_a_commit_no_ruling_names(self):
         env = self.built()
@@ -250,7 +250,7 @@ class FinishedRecord(Closing):
 
     def test_a_findings_file_changed_afterwards(self):
         env, record = self.finished()
-        findings = env.out / "findings.md"
+        findings = record.with_suffix("") / "review-1.md"
         findings.write_text(findings.read_text() + "- F9 | a | b | c\n")
         self.assertIn("review evidence changed", subprocess_gate(env, record).stderr)
 

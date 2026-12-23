@@ -88,6 +88,32 @@ def tilde(path):
     return "~" + text[len(home):] if text.startswith(home + os.sep) else text
 
 
+# How a path inside the record's own folder is written, so a renamed project keeps its evidence.
+HERE = "././"
+# The folders flow and a team lead keep records in; what lies beside one is its project.
+RECORD_FOLDERS = (".mifal", ".team")
+
+
+def _swap(text, folder, stored):
+    """`text` with the record's folder written as HERE (`stored`), or the reverse; log lines hold JSON strings."""
+    pairs = [(str(folder) + os.sep, HERE)]
+    if Path(folder).name in RECORD_FOLDERS:
+        above = (str(Path(folder).parent) + os.sep, HERE + "../")
+        pairs = [*pairs, above] if stored else [above, *pairs]
+    lines = []
+    for line in text.split("\n"):
+        for full, short in pairs:
+            if line.startswith("- {"):
+                full = json.dumps(full)[1:-1]
+            line = line.replace(full, short) if stored else line.replace(short, full)
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def expanded(text, path):
+    return _swap(text, Path(path).parent, False)
+
+
 class Context:
     def __init__(self, vc, prog, named, cwd):
         self.vc, self.prog, self.cwd = vc, prog, Path(cwd).resolve()
@@ -122,6 +148,19 @@ class Context:
         except (OSError, ValueError):
             return False
         return True
+
+    def tree(self, repo, commit):
+        """The content of `commit`, or None."""
+        try:
+            return self.tool.git(repo, "rev-parse", "--verify", "--end-of-options", f"{commit}^{{tree}}").decode().strip()
+        except (OSError, ValueError):
+            return None
+
+    def ancestor(self, repo, commit, of):
+        try:
+            return self.tool.git(repo, "rev-list", "--count", f"{of}..{commit}").decode().strip() == "0"
+        except (OSError, ValueError):
+            return False
 
     def head(self, repo=None):
         try:
@@ -165,7 +204,7 @@ class Context:
                            f" | fix: {self.prog} --record PATH"])
         if not path.is_file():
             return None
-        return Record(self, path, path.read_text(encoding="utf-8"))
+        return Record(self, path, expanded(path.read_text(encoding="utf-8"), path))
 
     def open_record(self):
         record = self.record()
@@ -301,7 +340,31 @@ class Record:
         return min(times, default=None)
 
     def evidence(self):
-        return {e["step"]: e for e in self.events() if e.get("event") == "evidence"}
+        """{step: the evidence that holds it closed}; a reopened step holds none."""
+        found = {}
+        for e in self.events():
+            if e.get("event") == "evidence":
+                found[e["step"]] = e
+            elif e.get("event") == "reopened":
+                found.pop(e["step"], None)
+        return found
+
+    def used_runs(self):
+        """Every run record any step was ever closed on."""
+        return {d for e in self.logged("evidence") for d in e.get("runs", [])}
+
+    def first_opened(self, step):
+        times = [log_time(e["at"]) for e in self.events() if e.get("event") == "opened" and e.get("step") == step]
+        return times[0] if times else None
+
+    def reopen(self, step):
+        self.log(event="reopened", step=step, at=log_stamp(now()))
+        body = self._trimmed(CHECKLIST)
+        key = self.ctx.vc.step_key(step)
+        body = [re.sub(r"\[[xX]\]", "[ ]", line) if self.ctx.vc.step_key(line.partition("]")[2]) == key else line
+                for line in body]
+        self._replace_section(CHECKLIST, body)
+        self.settle(now())
 
     def opened_from(self, step):
         """What flow saw of the repository when `step` opened."""
@@ -467,6 +530,7 @@ class Record:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(text)
             self.ctx.vc.READ_NOTES.clear()
+            self.ctx.vc.FLOW_CWD = self.ctx.cwd
             try:
                 errors = self.ctx.vc.validate_workflow(text, Path(name), level)
             except (OSError, ValueError) as e:
@@ -489,7 +553,7 @@ class Record:
         fd, name = tempfile.mkstemp(dir=self.path.parent, prefix=".flow-", suffix=".md")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write(self.text)
+                f.write(_swap(self.text, self.path.parent, True))
                 f.flush()
                 os.fsync(f.fileno())
             os.chmod(name, 0o644)
