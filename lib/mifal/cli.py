@@ -62,13 +62,14 @@ def _err(line):
     print(line, file=sys.stderr, flush=True)
 
 
-def _interrupted(h, dry_run, fs=None, disk_gone=False):
+def _interrupted(h, dry_run, fs=None, disk_gone=False, disks=None, then_uninstall=False):
     """The Manifest's data after rolling back an interrupted install, or the Manifest as it is."""
     loaded = mf.load(h)
     if loaded is None or loaded[0].get("state") != "installing":
         return loaded[0] if loaded else None
     data = loaded[0]
-    moved = inst.moved_folders(h, data.get("folders", {}), journal.missing_folders(h, data) if disk_gone else [])
+    disks = disks or journal.find_disks(h, data)
+    moved = inst.moved_folders(h, data.get("folders", {}), disks.gone if disk_gone else [])
     if moved:
         print("An interrupted install was found, but folders it wrote into have moved since:")
         for line in moved:
@@ -76,16 +77,11 @@ def _interrupted(h, dry_run, fs=None, disk_gone=False):
         print("Nothing was rolled back. Put those folders back where they were, then run mifal again.")
         raise SystemExit(1)
     print("An interrupted install was found. " + ("It would be rolled back first:" if dry_run else "Rolling it back:"))
-    journal.rollback(h, data, fs or journal.Fs(dry_run, print), disk_gone)
+    journal.rollback(h, data, fs or journal.Fs(dry_run, print), disk_gone, disks, then_uninstall)
     note = journal.update_note(data)
     if note:
         print(note)
-    if data["previous"] is None:
-        return None
-    previous = mf.migrate(h, json.loads(data["previous"]))
-    # A released version recorded no disks, so what the interrupted install saw of them is passed on.
-    elsewhere = {**data.get("elsewhere", {}), **previous.get("elsewhere", {})}
-    return dict(previous, elsewhere=elsewhere) if elsewhere else previous
+    return mf.migrate(h, json.loads(data["previous"])) if data["previous"] is not None else None
 
 
 def _refused(plan) -> bool:
@@ -94,13 +90,18 @@ def _refused(plan) -> bool:
     for line in plan.stops:
         print(line)
     if plan.conflicts:
-        hard = {line for line, *_ in plan.unwritable} | set(plan.held)
+        if plan.leftover:
+            print("These hold a block or key of Mifal's that no install here recorded:")
+            for line in plan.leftover:
+                print(f"  {line}")
+        hard = {line for line, *_ in plan.unwritable} | set(plan.held) - set(plan.leftover)
         held = {line for line, *_ in plan.fallbacks}
-        soft = [line for line in plan.conflicts if line not in hard and line not in held]
+        rest = [line for line in plan.conflicts if line not in plan.leftover]
+        soft = [line for line in rest if line not in hard and line not in held]
         if soft or hard:
             print("These paths changed since Mifal wrote them, or are not Mifal's:" if soft else
                   "Mifal cannot write these rules files:" if plan.unwritable else "Mifal cannot write these files:")
-        for line in plan.conflicts:
+        for line in rest:
             print(f"  {line}" if line not in held else line)
         if plan.unwritable:
             for line in inst.unwritable_advice(plan, True):
@@ -209,13 +210,15 @@ def main(argv) -> int:
             return 1
         return upd.update(h, loaded[0], args, _out)
     if args.command == "uninstall":
-        if mf.load(h) is None:
+        loaded = mf.load(h)
+        if loaded is None:
             print(f"mifal: no Manifest at {h.show(h.manifest)}; nothing to uninstall.")
             return 1
         # One Fs, so a preview of the removal sees what the preview of the rollback would have restored.
         fs = journal.Fs(args.dry_run, print)
-        data = _interrupted(h, args.dry_run, fs, args.disk_gone)
-        return uninst.uninstall(h, data, fs, args.disk_gone) if data else 0
+        disks = journal.find_disks(h, loaded[0])
+        data = _interrupted(h, args.dry_run, fs, args.disk_gone, disks, then_uninstall=True)
+        return uninst.uninstall(h, data, fs, args.disk_gone, disks) if data else 0
     if not ((ROOT / "skills").is_dir() and (ROOT / "install.sh").is_file()):
         loaded = mf.load(h)
         print(f"mifal: install runs from a Mifal clone; run `{mf.installer_for(loaded[0] if loaded else {})}`.")

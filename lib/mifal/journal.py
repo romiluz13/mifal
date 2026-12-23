@@ -18,6 +18,7 @@ import shutil
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import NamedTuple
 
 from . import codex_config as cc
 from . import harness
@@ -307,30 +308,37 @@ def clear_save_temp(h, fs: Fs, line=None) -> None:
         fs.remove(tmp, line)
 
 
-def _off_their_disk(h, data: dict) -> dict:
-    """The recorded folders on another disk that are not where it was: the folder is on the engine's filesystem, or
-    its mount point is none any more. Each with that mount point."""
+class Disks(NamedTuple):
+    """The recorded folders on another disk as one run found them, before it changed anything."""
+    off: dict    # Those not where the disk was: on the engine's filesystem, or their mount point is none any more.
+    gone: list   # Those of off with nothing recorded under their mount point as recorded: the disk is missing.
+    said: set    # The lines say_left has printed.
+
+
+def find_disks(h, data: dict) -> Disks:
+    """A disk copied onto the home's own is there: something recorded under its mount point is as recorded. Judged by
+    mount point, so that a folder in which the person changed or deleted a file, or that an upgrade emptied, counts
+    with the rest of its disk. That guess decides only about Mifal's own files (see check_filesystems)."""
+    previous = json.loads(data.get("previous") or "{}")
+    # A released version recorded no disks, so an interrupted install over one knows of them only in its own journal.
+    elsewhere = {Path(f): m for f, m in {**data.get("elsewhere", {}), **previous.get("elsewhere", {})}.items()}
     engine = mf.device(h.engine)
-    return {Path(folder): mount for folder, mount in data.get("elsewhere", {}).items()
-            if mf.device(Path(folder)) == engine or not os.path.ismount(mount)}
+    off = {f: m for f, m in elsewhere.items() if mf.device(f) == engine or not os.path.ismount(m)}
+    found = {m for f, m in elsewhere.items()
+             if any(f in Path(e["path"]).parents and _present(e) for e in _recorded(data))}
+    return Disks(off, [f for f, m in off.items() if m not in found], set())
 
 
-def missing_folders(h, data: dict) -> list:
-    """The folders off their disk that are not there now. A disk copied onto the home's own is there: something
-    recorded under its mount point is as recorded. Judged by mount point, so that a folder in which the person changed
-    or deleted a file, or that an upgrade emptied, counts with the rest of its disk."""
-    off = _off_their_disk(h, data)
-    found = {mount for folder, mount in data.get("elsewhere", {}).items()
-             if any(Path(folder) in Path(e["path"]).parents and _present(e) for e in _recorded(data))}
-    return [folder for folder, mount in off.items() if mount not in found]
+def _entries(data: dict) -> list:
+    """The entries data records, and, of an interrupted install, those from before it."""
+    return data["entries"] + json.loads(data.get("previous") or "{}").get("entries", [])
 
 
 def _recorded(data: dict) -> list:
-    """Every file, link and block the data records, and, of an interrupted install, those from before it."""
-    previous = json.loads(data.get("previous") or "{}").get("entries", [])
+    """Every file, link and block the data records, and, of an interrupted install, the rules files as before it."""
     before = [{"kind": "file", "path": op["path"], "sha256": op["before"]} for op in data.get("steps", [])
               if op["op"] in ("block", "key") and op["before"]]
-    return [e for e in data["entries"] + previous + before if e["kind"] in ("file", "symlink", "block", "key")]
+    return [e for e in _entries(data) + before if e["kind"] in ("file", "symlink", "block", "key")]
 
 
 def _present(entry: dict) -> bool:
@@ -349,34 +357,53 @@ def within(path: Path, folders: list) -> bool:
     return any(path == f or f in path.parents for f in folders)
 
 
-def check_filesystems(h, data: dict, moves, disk_gone: bool = False) -> list:
+def check_filesystems(h, data: dict, disks: Disks, moves, disk_gone: bool = False) -> list:
     """Stop, before anything is written, when a disk the install used is not there, or when putting back a file of
-    the person's, (its place, where it is saved) in moves, would take it to another filesystem. With disk_gone the
-    folders of a missing disk do not stop the run; they are returned, to be left as they are."""
-    gone = missing_folders(h, data)
+    the person's, (its place, where it is saved) in moves, would put it where its disk is not or take it to another
+    filesystem. With disk_gone the folders of a missing disk do not stop the run; they are returned, to be left as
+    they are."""
+    gone = disks.gone
     if gone and not disk_gone:
         raise SystemExit(f"mifal: {h.show(gone[0])} was on another filesystem than {h.show(h.engine)} when Mifal "
                          "installed, and is not there now; a disk may not be mounted. Nothing was changed. Mount it, "
                          "then run again. If that disk is gone for good, run "
                          f"`{mf.uninstaller_for(data, ' --disk-gone')}`: it leaves what was on it, names each path, "
                          "and removes the rest.")
+    moves = [(path, saved) for path, saved in dict.fromkeys(moves)
+             if not within(path, gone) and os.path.lexists(saved)]
+    # Whether a disk counts as there is a guess, and no file of the person's follows a guess: it would be hidden once
+    # the disk came back.
+    held = [(path, saved) for path, saved in moves if within(path, list(disks.off))]
+    if held:
+        mounts = sorted({mount for folder, mount in disks.off.items() for path, _ in held if within(path, [folder])})
+        ways = "".join(
+            "\n  " + (f"move aside {h.show(path)}, then " if os.path.lexists(path) else "")
+            + f"move {h.show(saved)} to {h.show(path)}" for path, saved in held)
+        raise SystemExit(f"mifal: a disk may not be mounted at {', '.join(h.show(m) for m in mounts)}, and Mifal does "
+                         "not put your saved files back where their disk is not. Nothing was changed. Mount it, then "
+                         f"run again. If you copied the disk here, do this yourself, then run again:{ways}")
     for path, saved in moves:
-        if not within(path, gone) and os.path.lexists(saved) and mf.device(path.parent) != mf.device(saved.parent):
+        if mf.device(path.parent) != mf.device(saved.parent):
             raise SystemExit(f"mifal: {h.show(path)} is on another filesystem than your saved {h.show(saved)}, and "
                              "Mifal does not move your files between filesystems. Nothing was changed. Move the saved "
                              "one back yourself, then run again.")
     return gone
 
 
-def say_left(h, data: dict, paths, gone: list, fs: Fs) -> None:
-    """Name what the run leaves behind: each path on a missing disk, and each recorded one that is not found where a
-    disk was, since that disk may still hold it."""
-    off = _off_their_disk(h, data)
-    for path in sorted({p for p in paths if within(p, gone)}):
-        fs.out(f"left {h.show(path)}: its disk is missing")
-    for path in sorted({Path(e["path"]) for e in _recorded(data)}):
-        if not within(path, gone) and within(path, list(off)) and not os.path.lexists(path):
-            fs.out(f"left {h.show(path)}: not there; if the disk it was installed on is elsewhere, it stays on it")
+def say_left(h, data: dict, disks: Disks, paths, fs: Fs) -> None:
+    """Name what the run leaves behind: each path on a missing disk, each recorded one that is not found where a disk
+    was, and each disk that counts as there while it is not mounted as it was, since it may still hold them."""
+    off, gone = list(disks.off), disks.gone
+    lines = [f"left {h.show(p)}: its disk is missing" for p in sorted({p for p in paths if within(p, gone)})]
+    lines += [f"left {h.show(p)}: not there; if the disk it was installed on is elsewhere, it stays on it"
+              for p in sorted({Path(e["path"]) for e in _recorded(data)})
+              if not within(p, gone) and within(p, off) and not os.path.lexists(p)]
+    lines += [f"note the disk that was at {h.show(mount)} is not mounted there; if its disk comes back, Mifal's files "
+              "are still on it" for mount in sorted({m for f, m in disks.off.items() if f not in gone})]
+    for line in lines:
+        if line not in disks.said:
+            disks.said.add(line)
+            fs.out(line)
 
 
 def use_token(h, data: dict, fs: Fs) -> None:
@@ -399,24 +426,28 @@ def update_note(journal: dict):
             "or run mifal update again.")
 
 
-def rollback(h, journal: dict, fs: Fs, disk_gone: bool = False) -> None:
+def rollback(h, journal: dict, fs: Fs, disk_gone: bool = False, disks: Disks | None = None,
+             then_uninstall: bool = False) -> None:
+    """then_uninstall: the run goes on to uninstall, so what that would put back is checked before anything here."""
     try:
-        _rollback(h, journal, fs, disk_gone)
+        _rollback(h, journal, fs, disk_gone, disks or find_disks(h, journal), then_uninstall)
     except OSError as e:
         raise SystemExit(f"mifal: the rollback stopped: {e}. Nothing it still needs was deleted; its copies are in "
                          f"{h.show(h.engine / TXN)}. Fix the cause, then run mifal again to finish.")
 
 
-def _rollback(h, journal: dict, fs: Fs, disk_gone: bool) -> None:
+def _rollback(h, journal: dict, fs: Fs, disk_gone: bool, disks: Disks, then_uninstall: bool) -> None:
     steps, pre = journal["steps"], journal["pre"]
-    gone = check_filesystems(h, journal, [(Path(op["from"]), Path(op["to"])) for op in steps
-                                          if op["op"] == "move" and op["why"] != "stash"], disk_gone)
+    moves = [(Path(op["from"]), Path(op["to"])) for op in steps if op["op"] == "move" and op["why"] != "stash"]
+    if then_uninstall:
+        moves += [(Path(e["path"]), Path(e["backup"])) for e in _entries(journal) if e["kind"] == "backup"]
+    gone = check_filesystems(h, journal, disks, moves, disk_gone)
     use_token(h, journal, fs)
     clear_save_temp(h, fs)
     through = mf.linked_skill_folders(journal)
     planned = _planned(steps, journal["previous"])
     displaced = [(Path(op["from"]), Path(op["to"])) for op in steps if op["op"] == "move"]
-    say_left(h, journal, [Path(op[k]) for op in steps for k in ("path", "from") if k in op], gone, fs)
+    say_left(h, journal, disks, [Path(op[k]) for op in steps for k in ("path", "from") if k in op], fs)
     clear_temps(fs, [p for p in _paths(steps) if not within(p, gone)], fs.token)
     for op in reversed(steps[pre:]):
         # A copy only ever removes or saves what is on the engine's side, so it is undone whatever is missing.

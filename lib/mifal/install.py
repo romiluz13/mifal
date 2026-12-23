@@ -14,7 +14,7 @@ from pathlib import Path
 from . import codex_config as cc
 from . import harness
 from . import manifest as mf
-from .journal import TXN, check_filesystems
+from .journal import TXN, check_filesystems, find_disks
 from .manifest import MISSING, Home, expected, sha256_file, state
 
 ENGINE_SOURCES = ("bin", "lib", "tools", "LICENSE", "NOTICE", "VERSION", "third_party")
@@ -42,6 +42,7 @@ class Plan:
     held: list = field(default_factory=list)
     stops: list = field(default_factory=list)
     unwritable: list = field(default_factory=list)
+    leftover: list = field(default_factory=list)
     fallbacks: list = field(default_factory=list)
     leave_out: list = field(default_factory=list)
     data: dict = field(default_factory=dict)
@@ -431,9 +432,6 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
         raise SystemExit(f"mifal: {h.show(h.engine)} exists but holds no Manifest. Move it aside and run the installer again.")
     if old and old.get("state") != "complete":
         raise SystemExit("mifal: an interrupted install must be rolled back first; run the installer again.")
-    if old:
-        # A plan made while a disk is away would write a second copy under its mount point.
-        check_filesystems(h, old, [])
     owned = {Path(e["path"]): e for e in old["entries"] if e["kind"] in OWNED} if old else {}
     old_blocks = {Path(e["path"]): e for e in old["entries"] if e["kind"] == "block"} if old else {}
     old_keys = {Path(e["path"]): e for e in old["entries"] if e["kind"] == "key"} if old else {}
@@ -463,6 +461,11 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     now_folders = folders(h, homes)
     plan.stops += moved_folders(h, {k: f for k, f in (old or {}).get("folders", {}).items()
                                     if k in now_folders or k.startswith("harness:") and k.split(":")[1] in names})
+    if old and not plan.stops:
+        # A plan made while a disk is unplugged would write a second copy under its mount point. A folder the person
+        # moved is reported as moved, above, and one gone from a disk still mounted is made again.
+        disks = find_disks(h, old)
+        check_filesystems(h, old, disks._replace(gone=[f for f in disks.gone if not os.path.ismount(disks.off[f])]), [])
     for key, f in now_folders.items():
         if not allow_outside and not _inside(Path(f["real"]), h.real):
             plan.stops.append(f"{show(f['path'])} resolves to {f['real']}, outside your home folder. "
@@ -708,6 +711,8 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
             if k.conflict:
                 plan.conflicts.append(k.conflict)
                 plan.held.append(k.conflict)
+                if k.leftover:
+                    plan.leftover.append(k.conflict)
             if k.keep:
                 entries.append(old_keys[config])
             if k.text is None:
@@ -772,6 +777,7 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
             plan.conflicts.append(f"{show(w.rules)}: holds a Mifal block this install did not write; "
                                   "delete the lines from mifal:begin to mifal:end, then run again")
             plan.held.append(plan.conflicts[-1])
+            plan.leftover.append(plan.conflicts[-1])
             continue
         if found and found[0] == new_block and rec:
             block_entries[w.rules] = rec
