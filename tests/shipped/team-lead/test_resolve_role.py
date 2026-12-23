@@ -96,6 +96,8 @@ class ReservedSectionTests(unittest.TestCase):
                     for name in re.findall(r"(?m)^- ([^:\n]+):", claims):
                         self.assertIn(f"\n- {name}: untested\n", form)
                     self.assertIn("its own `###` section", form)
+                    for line in ("\nPlan path: ", "\nDesign digest: ", "\nFrontier: "):
+                        self.assertEqual(line in form, role == "griller", line)
 
     def test_every_brief_template_carries_the_identical_reserved_section_before_the_stop_rule(self):
         self.assertEqual(sorted(p.parent.name for p in ROLES.glob("*/brief-template.md")), SHIPPED, "a template for every shipped role, and no other")
