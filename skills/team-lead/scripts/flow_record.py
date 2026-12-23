@@ -1,0 +1,438 @@
+"""The record `flow` reads and writes: the same Markdown the gates read, edited in place, never rewritten whole.
+
+`## Workflow` holds the `Key: value` lines, `## Phase checklist` the boxes, `## Flow log` one JSON line per
+event: when a step opened and the evidence that closed it.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shlex
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+LOG = "Flow log"
+CHECKLIST = "Phase checklist"
+REQUIRED_AT_START = ("engineering-workflow", "ask-matt")
+# NAMES stays a placeholder: a printed command must never claim a read.
+START_EXAMPLE = 'start build --goal GOAL --done "CLAIM: CHECK" --read NAMES'
+GRILLING_SKILLS = {"grill-with-docs", "grill-me", "grilling", "domain-modeling"}
+
+
+class Refused(Exception):
+    def __init__(self, lines):
+        super().__init__("\n".join(lines))
+        self.lines = lines
+
+
+class Rules:
+    """Collects the faults of one command; `rid` names the rule, so each can be tested alone."""
+
+    def __init__(self):
+        self.lines = []
+
+    def check(self, rid, ok, fault, fix):
+        if not ok:
+            self.lines.append(f"refused: {fault} | fix: {fix}")
+        return ok
+
+    def stop(self):
+        if self.lines:
+            raise Refused(self.lines)
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def stamp(when):
+    return f"{when:%Y-%m-%dT%H:%M:%SZ}"
+
+
+def log_stamp(when):
+    return f"{when:%Y-%m-%dT%H:%M:%S.%fZ}"
+
+
+def log_time(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def sha256_file(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def tilde(path):
+    home = str(Path.home())
+    text = str(path)
+    return "~" + text[len(home):] if text.startswith(home + os.sep) else text
+
+
+class Context:
+    def __init__(self, vc, prog, named, cwd):
+        self.vc, self.prog, self.cwd = vc, prog, Path(cwd).resolve()
+        self.named = Path(named).expanduser() if named else None
+        self._tool = None
+
+    @property
+    def tool(self):
+        if self._tool is None:
+            self._tool = self.vc.run_snapshot_tool()
+        return self._tool
+
+    def worktree(self):
+        """The worktree's root, or None outside Git."""
+        try:
+            return Path(os.fsdecode(self.tool.git(self.cwd, "rev-parse", "--show-toplevel")).strip()).resolve()
+        except (OSError, ValueError):
+            return None
+
+    def head(self, repo=None):
+        try:
+            return self.tool.git(repo or self.cwd, "rev-parse", "--verify", "HEAD").decode().strip()
+        except (OSError, ValueError):
+            return None
+
+    def typed(self, path):
+        """`path` as an agent standing in `cwd` types it."""
+        short = self.cwd == self.worktree() and self.cwd in path.parents
+        return shlex.quote(str(path.relative_to(self.cwd) if short else path))
+
+    def common_dir(self, repo):
+        """The Git folder a repository and its worktrees share, or None."""
+        try:
+            found = os.fsdecode(self.tool.git(repo, "rev-parse", "--git-common-dir")).strip()
+        except (OSError, ValueError):
+            return None
+        return str((Path(repo) / found).resolve())
+
+    def untracked(self, repo):
+        """{name: digest} of the files Git neither tracks nor ignores."""
+        listed = self.tool.git(repo, "ls-files", "--others", "--exclude-standard", "--full-name", "-z", ":/")
+        names = [os.fsdecode(n) for n in listed.split(b"\0") if n]
+        return {n: sha256_file(repo / n) if (repo / n).is_file() else None for n in names}
+
+    def default_record(self):
+        root = self.worktree()
+        return root / ".mifal" / "flow.md" if root else None
+
+    def path(self):
+        if self.named:
+            return (self.cwd / self.named).resolve()
+        return self.default_record()
+
+    def record(self):
+        path = self.path()
+        if path is None:
+            raise Refused(["refused: this folder is not in a Git worktree, so the record has no default place"
+                           f" | fix: {self.prog} --record PATH"])
+        if not path.is_file():
+            return None
+        return Record(self, path, path.read_text(encoding="utf-8"))
+
+    def open_record(self):
+        record = self.record()
+        if record is None or not record.is_flow():
+            raise Refused([f"refused: there is no open flow record at {tilde(self.path())}"
+                           f" | fix: {self.command(START_EXAMPLE)}"])
+        return record
+
+    def command(self, rest=""):
+        """The exact command to type, in the form flow was called with, naming the record only when it must."""
+        words = [self.prog]
+        if rest:
+            words.append(rest)
+        if self.named:
+            words.append("--record " + shlex.quote(str(self.path())))
+        return " ".join(words)
+
+    def validator_command(self, rest):
+        script = Path(self.vc.__file__).resolve()
+        pooled = Path.home() / ".agents" / "skills" / "team-lead" / "scripts" / script.name
+        if pooled.is_file() and pooled.samefile(script):
+            return f"python3 {tilde(pooled)} {rest}"
+        return f"python3 {shlex.quote(str(script))} {rest}"
+
+    def skill_path(self, name):
+        return Path.home() / ".agents" / "skills" / name / "SKILL.md"
+
+    def table(self):
+        map_path = Path.home() / ".agents" / "skills"
+        map_path = map_path.joinpath(*self.vc.WORKFLOW_MAP)
+        table, errors = self.vc.read_steps(self.vc.workflow_text(self.vc.regular_text(map_path)))
+        if errors:
+            raise Refused([f"refused: the workflow map {errors[0]} | fix: mifal doctor"])
+        return table
+
+
+class Record:
+    def __init__(self, ctx, path, text):
+        self.ctx, self.path, self.text = ctx, path, text
+
+    # ------------------------------------------------------------ sections
+
+    def _span(self, heading):
+        """(start, end) line indexes of the body of `## heading`, or None."""
+        rows, _, _ = self.ctx.vc.scan_markdown(self.text)
+        heads = [i for i, row in enumerate(rows) if not row.fenced and re.match(r"^##\s", row.line)]
+        for n, i in enumerate(heads):
+            if rows[i].line[2:].strip().lower() == heading.lower():
+                return i + 1, heads[n + 1] if n + 1 < len(heads) else len(rows)
+        return None
+
+    def section(self, heading):
+        span = self._span(heading)
+        return [] if not span else self.text.splitlines()[span[0]:span[1]]
+
+    def _replace_section(self, heading, body):
+        lines = self.text.splitlines()
+        span = self._span(heading)
+        if span is None:
+            lines += ["", f"## {heading}", *body]
+        else:
+            tail = lines[span[1]:]
+            lines[span[0]:span[1]] = [*body, ""] if tail else body
+        self.text = "\n".join(lines).rstrip("\n") + "\n"
+
+    def _trimmed(self, heading):
+        body = self.section(heading)
+        while body and not body[-1].strip():
+            body.pop()
+        return body
+
+    # ------------------------------------------------------------ workflow lines
+
+    def values(self, key):
+        found = []
+        for line in self.section("Workflow"):
+            m = re.match(rf"^\s*(?:- )?{re.escape(key)}:\s*(.*)$", line, re.I)
+            if m:
+                found.append(m.group(1).strip())
+        return found
+
+    def value(self, key):
+        found = self.values(key)
+        return found[0] if found else ""
+
+    def set(self, key, value):
+        body = self._trimmed("Workflow")
+        for i, line in enumerate(body):
+            if re.match(rf"^\s*(?:- )?{re.escape(key)}:", line, re.I):
+                body[i] = f"{key}: {value}"
+                break
+        else:
+            body.append(f"{key}: {value}")
+        self._replace_section("Workflow", body)
+
+    def add(self, key, value):
+        self._replace_section("Workflow", self._trimmed("Workflow") + [f"{key}: {value}"])
+
+    # ------------------------------------------------------------ log and checklist
+
+    def events(self):
+        found = []
+        for line in self.section(LOG):
+            if line.startswith("- "):
+                try:
+                    found.append(json.loads(line[2:]))
+                except ValueError:
+                    raise Refused([f"refused: a '## {LOG}' line is not the JSON flow wrote | fix: restore {tilde(self.path)}"])
+        return found
+
+    def log(self, **event):
+        self._replace_section(LOG, self._trimmed(LOG) + ["- " + json.dumps(event, ensure_ascii=True)])
+
+    def at_start(self):
+        return next((e for e in self.events() if e.get("event") == "start"), {})
+
+    def first_read(self, name):
+        times = [log_time(e["at"]) for e in self.events() if e.get("event") == "read" and e.get("name") == name]
+        return min(times, default=None)
+
+    def evidence(self):
+        return {e["step"]: e for e in self.events() if e.get("event") == "evidence"}
+
+    def opened(self, step):
+        times = [log_time(e["at"]) for e in self.events() if e.get("event") == "opened" and e.get("step") == step]
+        return times[-1] if times else None
+
+    def checklist(self):
+        return [(m.group(1) != " ", m.group(2).strip()) for m in
+                (re.match(r"^\s*- \[([ xX])\]\s+(.+)$", line) for line in self.section(CHECKLIST)) if m]
+
+    def set_checklist(self, names, done):
+        self._replace_section(CHECKLIST, [f"- [{'x' if n.lower() in done else ' '}] {n[0].upper() + n[1:]}"
+                                          for n in names])
+
+    def tick(self, step):
+        body = self._trimmed(CHECKLIST)
+        for i, line in enumerate(body):
+            m = re.match(r"^\s*- \[ \]\s+(.+)$", line)
+            if m and self.ctx.vc.step_key(m.group(1)) == self.ctx.vc.step_key(step):
+                body[i] = f"- [x] {m.group(1)}"
+                break
+        self._replace_section(CHECKLIST, body)
+
+    # ------------------------------------------------------------ what the record says
+
+    def is_flow(self):
+        return self.value("Flow") == "1"
+
+    def goal(self):
+        return " ".join(line.strip() for line in self.section("Goal")).strip()
+
+    def route(self):
+        return self.value("Route").lower()
+
+    def branch(self):
+        m = re.match(r"multi-session:\s*(yes|no)\b", self.value("Route decision"), re.I)
+        return m.group(1).lower() if m else None
+
+    def steps(self):
+        """The table rows of this route and branch; before the branch is recorded, only the shared ones."""
+        table = self.ctx.table()
+        if self.route() != "build":
+            return table.get((self.route(), None), [])
+        branch = self.branch()
+        rows = table.get(("build", branch or "yes"), [])
+        if branch:
+            return rows
+        shared = {row.step for row in table.get(("build", "no"), [])}
+        return [row for row in rows if row.step in shared]
+
+    def cuts(self):
+        keys = {self.ctx.vc.step_key(r.step) for rows in self.ctx.table().values() for r in rows}
+        cut, _ = self.ctx.vc.cut_errors([(v, self.path) for v in self.values("Cut")], keys, self.ctx.vc.regular_text)
+        return cut
+
+    def current(self):
+        """(step name, row or None): the first step with no evidence; 'branch' when that must be chosen first."""
+        done = self.evidence()
+        cut = self.cuts()
+        for row in self.steps():
+            if row.step not in done and self.ctx.vc.step_key(row.step) not in cut:
+                if self.route() == "build" and not self.branch() and row.step not in ("scope", "grilling"):
+                    return "branch", None
+                return row.step, row
+        return "report", None
+
+    # ------------------------------------------------------------ reads
+
+    def read_names(self):
+        """Skills with a Loaded line at the body's current digest."""
+        found = set()
+        for value in self.values("Loaded"):
+            target, _, evidence = value.partition("|")
+            path = self.ctx.vc.workflow_path(target.strip(), self.path)
+            proof = re.search(r"sha256:([0-9a-f]{64})", evidence)
+            if proof and path.is_file() and sha256_file(path.resolve()) == proof.group(1):
+                found.add(path.parent.name)
+        return found
+
+    def needed_reads(self, row):
+        """The bodies `done` on this step needs: the row's, one of an alternative, none for grilling."""
+        if row is None:
+            return []
+        names = [name for name, _, only in row.skills
+                 if only is None and name not in GRILLING_SKILLS]
+        if "implement-spec" in names:
+            builder = next((e["builder"] for e in self.events() if e.get("event") == "branch" and e.get("builder")),
+                           "implement")
+            names = [n for n in names if n not in ("implement", "implement-spec") or n == builder]
+            names = list(dict.fromkeys(["implement", *names]))
+        return names
+
+    def missing_reads(self, row):
+        have = self.read_names()
+        return [n for n in self.needed_reads(row) if n not in have]
+
+    def record_read(self, name, pointer, when):
+        body = self.ctx.skill_path(name)
+        shown = tilde(body)
+        if shown not in self.values("Procedure"):
+            self.add("Procedure", shown)
+        self.add("Loaded", f"{shown} | {self.value('Executor')}: sha256:{sha256_file(body.resolve())} "
+                           f"{pointer} at:{stamp(when)}")
+        self.log(event="read", name=name, at=log_stamp(when))
+
+    def started(self, step):
+        return any(re.match(rf"start {re.escape(step)}\s*\|\s*passed\b", v, re.I) for v in self.values("Check"))
+
+    def start_step(self, step, when, how):
+        if not self.started(step):
+            self.add("Check", f"start {step} | passed | {how} at:{stamp(when)}")
+
+    def settle(self, when):
+        """Set Phase and Next gate for the current step, and stamp its start once its bodies are all read.
+
+        A step with no body to read, or with grilling bodies, starts when it is closed: a start Check written
+        earlier would turn a read made during the step into a late one.
+        """
+        step, row = self.current()
+        ready = row is not None and self.needed_reads(row) and not self.missing_reads(row)
+        phase = {"scope": "scope", "grilling": "context grilling", "branch": "context branch",
+                 "to-spec": "plan to-spec", "to-tickets": "plan to-tickets"}.get(step)
+        if step == "implement":
+            phase = "implement" if ready else "plan next implement"
+        elif step == "review":
+            phase = "review" if ready else "implement done, review next"
+        elif phase is None:
+            phase = step
+        self.set("Phase", phase)
+        self.set("Next gate", f"evidence for {step}" if step != "report" else "report")
+        if ready:
+            self.start_step(step, when, "flow read every body of the step")
+
+    def advance(self):
+        """Open the current step and settle the record on it."""
+        when = now()
+        self.log(event="opened", step=self.current()[0], at=log_stamp(when))
+        self.settle(when)
+
+    def close(self, step, entry):
+        """Log the evidence of `step` and tick it."""
+        self.log(step=step, event="evidence", by=self.value("Executor"), at=log_stamp(now()), **entry)
+        self.tick(step)
+
+    # ------------------------------------------------------------ gate and write
+
+    def gate(self, text=None):
+        """The entry gate on `text`, read from a file beside the record so relative paths resolve."""
+        text = self.text if text is None else text
+        fd, name = tempfile.mkstemp(dir=self.path.parent, prefix=".flow-gate-", suffix=".md")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(text)
+            self.ctx.vc.READ_NOTES.clear()
+            try:
+                errors = self.ctx.vc.validate_workflow(text, Path(name), "entry")
+            except (OSError, ValueError) as e:
+                errors = [f"{name}: invalid record: {e}"]
+            return [e.replace(name, str(self.path)).replace(str(self.path) + ": ", "", 1) for e in errors]
+        finally:
+            os.unlink(name)
+
+    def refusals(self, errors, fix=None):
+        """Gate errors as refusal lines: flow's own already name a fix; the others get `fix`."""
+        fix = fix or f"repair {tilde(self.path)}, then {self.ctx.command()}"
+        lines = []
+        for error in errors:
+            stale = re.match(r"Loaded body changed: .*/([^/]+)/SKILL\.md", error)
+            repair = self.ctx.command(f"load {stale.group(1)}") if stale else fix
+            lines.append(error if error.startswith("refused: ") else f"refused: {error} | fix: {repair}")
+        return lines
+
+    def write(self):
+        fd, name = tempfile.mkstemp(dir=self.path.parent, prefix=".flow-", suffix=".md")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(self.text)
+                f.flush()
+                os.fsync(f.fileno())
+            os.chmod(name, 0o644)
+            os.replace(name, self.path)
+        finally:
+            if os.path.exists(name):
+                os.unlink(name)
