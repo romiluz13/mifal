@@ -80,7 +80,12 @@ def _interrupted(h, dry_run, fs=None, disk_gone=False):
     note = journal.update_note(data)
     if note:
         print(note)
-    return mf.migrate(h, json.loads(data["previous"])) if data["previous"] is not None else None
+    if data["previous"] is None:
+        return None
+    previous = mf.migrate(h, json.loads(data["previous"]))
+    # A released version recorded no disks, so what the interrupted install saw of them is passed on.
+    elsewhere = {**data.get("elsewhere", {}), **previous.get("elsewhere", {})}
+    return dict(previous, elsewhere=elsewhere) if elsewhere else previous
 
 
 def _refused(plan) -> bool:

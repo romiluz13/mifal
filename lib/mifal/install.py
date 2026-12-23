@@ -14,7 +14,7 @@ from pathlib import Path
 from . import codex_config as cc
 from . import harness
 from . import manifest as mf
-from .journal import TXN
+from .journal import TXN, check_filesystems
 from .manifest import MISSING, Home, expected, sha256_file, state
 
 ENGINE_SOURCES = ("bin", "lib", "tools", "LICENSE", "NOTICE", "VERSION", "third_party")
@@ -431,6 +431,9 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
         raise SystemExit(f"mifal: {h.show(h.engine)} exists but holds no Manifest. Move it aside and run the installer again.")
     if old and old.get("state") != "complete":
         raise SystemExit("mifal: an interrupted install must be rolled back first; run the installer again.")
+    if old:
+        # A plan made while a disk is away would write a second copy under its mount point.
+        check_filesystems(h, old, [])
     owned = {Path(e["path"]): e for e in old["entries"] if e["kind"] in OWNED} if old else {}
     old_blocks = {Path(e["path"]): e for e in old["entries"] if e["kind"] == "block"} if old else {}
     old_keys = {Path(e["path"]): e for e in old["entries"] if e["kind"] == "key"} if old else {}
@@ -466,13 +469,24 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
                               "Run with --allow-root-outside-home to write there.")
     record_of = source_record or source_info(source)
     planned_install = {"source": record_of, "home": str(h.real), "folders": now_folders}
-    again = f"run `{mf.installer_for(planned_install)}`"
-    wirings = [harness.plan(n, h.home, env, Path(os.path.realpath(p)), show, again) for n, p in homes]
+    linked = [p / "skills" for n, p in homes if n == "claude" and (p / "skills").is_symlink()]
+    again = f"run `{mf.installer_for(planned_install, extra=linked)}`"
+    wirings = []
+    for n, p in homes:
+        root = Path(os.path.realpath(p))
+        try:
+            wirings.append(harness.plan(n, h.home, env, root, show, again))
+        except (OSError, UnicodeError) as e:
+            what = getattr(e, "filename", None) or root / ("CLAUDE.md" if n == "claude" else "AGENTS.md")
+            why = "is not UTF-8" if isinstance(e, UnicodeError) else "cannot be read"
+            plan.stops.append(f"{show(what)} {why}, so Mifal cannot add its block. Repair it, then run again.")
+    if len(wirings) < len(homes):
+        return plan
     skipped = {(n, r["root"]) for n, r in mf.homes(old or {}) if r["status"] == "skipped"}
     asked = {(n, os.path.realpath(p)) for n, paths in named.items() for p in paths}
     for w in wirings:
         if (w.name, str(w.root)) in skipped - asked and not os.path.lexists(w.root):
-            serve = mf.installer_for(planned_install, f" --home {shlex.quote(f'{w.name}={w.root}')}")
+            serve = mf.installer_for(planned_install, f" --home {shlex.quote(f'{w.name}={w.root}')}", linked)
             w.skip = (f"skip {w.name}: {show(w.root)} no longer exists, so Mifal keeps it recorded as skipped and "
                       f"writes nothing there. To serve it, run `{serve}`; to drop it, run mifal uninstall.")
     guide_text = (source / "guide" / "AGENTS.md").read_text(encoding="utf-8")
@@ -755,7 +769,9 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
                               f"save {show(w.rules)} -> {show(dest)}"))
             entries.append({"kind": "saved", "path": str(dest), "original": str(w.rules)})
         elif not rec and found:
-            plan.conflicts.append(f"{show(w.rules)}: holds a Mifal block this install did not write")
+            plan.conflicts.append(f"{show(w.rules)}: holds a Mifal block this install did not write; "
+                                  "delete the lines from mifal:begin to mifal:end, then run again")
+            plan.held.append(plan.conflicts[-1])
             continue
         if found and found[0] == new_block and rec:
             block_entries[w.rules] = rec

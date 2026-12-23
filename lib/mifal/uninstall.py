@@ -37,7 +37,7 @@ def _uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool) -> int:
                                        if e["kind"] == "backup"], disk_gone)
     use_token(h, data, fs)
     on_gone = [e for e in data["entries"] if within(Path(e["path"]), gone)]
-    say_left(h, [Path(e["path"]) for e in on_gone], gone, fs)
+    say_left(h, data, [Path(e["path"]) for e in on_gone], gone, fs)
     # A backup of what was there must not stay in Mifal's folder, which outlives no Manifest.
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     for e in on_gone:

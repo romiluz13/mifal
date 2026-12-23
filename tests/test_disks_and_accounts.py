@@ -1,7 +1,10 @@
 """A disk that is gone, unplugged or bound over, an account nobody named that cannot be read, and the commands
 Mifal prints. In a disposable HOME."""
 
+import itertools
+import json
 import os
+import re
 import shlex
 import shutil
 import socket
@@ -160,6 +163,81 @@ class Mounted(Disk):
                 self.clone_mifal("uninstall")
                 self.assertFalse(self.manifest_left())
                 self.assertEqual(os.listdir(self.disk / "skills"), [])
+
+    def merged(self):
+        """The disk's contents copied onto the home's filesystem, where its mount point was."""
+        self.mounted = False
+        shutil.copytree(self.disk, self.point, symlinks=True, dirs_exist_ok=True)
+
+    def test_a_merged_disk_with_an_edited_and_a_deleted_file_needs_no_flag(self):
+        for crash in (False, True):
+            with self.subTest(crash=crash):
+                self.setUp()
+                self.mount(crash=crash)
+                self.merged()
+                (self.point / "skills/grilling/SKILL.md").write_text("mine now\n")
+                next(p for p in sorted(self.point.rglob("*.md")) if p.parent.name != "grilling").unlink()
+                result = self.clone_mifal("uninstall", check=False)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertFalse(self.manifest_left())
+                self.assertEqual((self.point / "skills/grilling/SKILL.md").read_text(), "mine now\n")
+                self.assertEqual((self.home / ".claude/CLAUDE.md").read_text(), "mine\n")
+
+    def test_a_merged_disk_after_an_upgrade_that_dropped_a_skill_needs_no_flag(self):
+        going = self.clone / "skills/going"
+        going.mkdir()
+        (going / "SKILL.md").write_text("going\n")
+        self.mount()
+        shutil.rmtree(going)
+        self.release("9.9.9")
+        self.install(*OUTSIDE)
+        self.merged()
+        result = self.clone_mifal("uninstall", check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(list((self.point / "skills").iterdir()), [])
+
+    def test_one_old_file_under_the_mount_point_loses_nothing_and_the_rest_is_named(self):
+        self.mount()
+        self.mounted = False
+        (self.point / "skills/grilling").mkdir(parents=True)
+        shutil.copy(self.disk / "skills/grilling/SKILL.md", self.point / "skills/grilling/SKILL.md")
+        before = snapshot(self.disk)
+        result = self.clone_mifal("uninstall", check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(snapshot(self.disk), before)
+        away = [p for p in (self.disk / "skills").rglob("*") if p.is_file()]
+        for path in away:
+            if path.relative_to(self.disk / "skills") != Path("grilling/SKILL.md"):
+                self.assertIn(f"left {self.point / path.relative_to(self.disk)}: not there", result.stdout)
+
+    def test_an_install_stops_while_a_disk_is_missing(self):
+        for third in (False, True):
+            with self.subTest(third=third):
+                self.setUp()
+                self.mount(third=third)
+                self.mounted = False
+                before = snapshot(self.home)
+                for args in ((), ("--dry-run",)):
+                    result = self.install(*OUTSIDE, *args, check=False)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn("may not be mounted", result.stderr)
+                self.assertEqual(snapshot(self.home), before)
+                self.assertEqual(os.listdir(self.point), [])
+
+    def test_recovering_an_upgrade_over_a_manifest_without_disks_names_each_path(self):
+        self.mount()
+        record = self.home / ".agents/mifal/install-manifest.json"
+        data = json.loads(record.read_text())
+        del data["elsewhere"]  # as v0.6.0 wrote it
+        record.write_text(json.dumps(data))
+        self.release("9.9.9", **{"SKILL.md": "g 9\n"})
+        self.assertEqual(self.install(*OUTSIDE, check=False, **CRASH).returncode, 70)
+        self.mounted = False
+        result = self.clone_mifal("uninstall", "--disk-gone", check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for path in (self.disk / "skills").rglob("*"):
+            if path.is_file() and not path.name.endswith(".mifal-tmp"):
+                self.assertIn(f"left {self.point / path.relative_to(self.disk)}: its disk is missing", result.stdout)
 
     def test_a_bind_mount_never_takes_your_file_by_copy(self):
         self.harness_fakes("claude", "droid")
@@ -371,6 +449,59 @@ class Printed(Plug):
 
 
 class LowOnes(Plug):
+    def test_a_block_no_install_wrote_is_removed_by_the_way_printed(self):
+        self.harness_fakes("claude")
+        rules = self.claude(rules="mine\n") / "CLAUDE.md"
+        self.install()
+        left = rules.read_text()
+        self.clone_mifal("uninstall")
+        rules.write_text(left)
+        result = self.install("--overwrite-edits", check=False)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("delete the lines from mifal:begin to mifal:end, then run again", result.stdout)
+        self.assertNotIn("--overwrite-edits", result.stdout)
+        self.assertEqual(rules.read_text(), left)
+        rules.write_text(re.sub(r"(?ms)^<!-- mifal:begin.*?mifal:end -->\n", "", left))
+        self.install()
+
+    def test_the_command_for_a_skipped_agent_carries_the_flag_a_linked_skills_folder_needs(self):
+        self.harness_fakes("claude", "droid")
+        claude = self.claude(rules="mine\n")
+        away = self.root / "away"
+        away.mkdir()
+        (claude / "skills").symlink_to(away)
+        (self.home / ".factory").mkdir()
+        (self.home / ".factory/AGENTS.md").symlink_to(self.shared())
+        result = self.install("--allow-root-outside-home")
+        line = next(l for l in result.stdout.splitlines() if l.startswith("Not wired"))
+        (self.home / ".factory/AGENTS.md").unlink()
+        (self.home / ".factory/AGENTS.md").write_text("droid\n")
+        self.shell(self.command_in(line))
+
+    def test_a_rules_file_of_a_served_account_that_cannot_be_read_stops_with_its_name(self):
+        if os.geteuid() == 0:
+            self.skipTest("root ignores file permissions")
+        files = (".claude/CLAUDE.md", ".codex/AGENTS.md", ".factory/AGENTS.md")
+        for name, kind, installed in itertools.product(files, ("latin1", "unreadable"), (False, True)):
+            with self.subTest(name=name, kind=kind, installed=installed):
+                self.setUp()
+                self.harness_fakes("claude", "codex", "droid")
+                for other in files:
+                    (self.home / other).parent.mkdir()
+                    (self.home / other).write_text("mine\n")
+                if installed:
+                    self.install()
+                rules = self.home / name
+                rules.write_bytes(b"caf\xe9\n") if kind == "latin1" else rules.chmod(0)
+                before = os.lstat(rules).st_mtime_ns
+                for args in ((), ("--dry-run",)):
+                    result = self.install(*args, check=False)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertIn(f"~/{name} ", result.stdout)
+                    self.assertIn("Nothing was written", result.stdout)
+                self.assertEqual(os.lstat(rules).st_mtime_ns, before)
+
     def test_your_skill_left_in_the_backup_is_named_when_claude_stops_being_served(self):
         self.harness_fakes("claude", "droid")
         (self.home / ".factory").mkdir()

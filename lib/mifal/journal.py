@@ -307,20 +307,30 @@ def clear_save_temp(h, fs: Fs, line=None) -> None:
         fs.remove(tmp, line)
 
 
-def missing_folders(h, data: dict) -> list:
-    """The recorded folders on another disk that are not there now: the folder is on the engine's filesystem, or its
-    mount point is none any more, and what the Manifest records inside it is not there as recorded. A disk copied
-    onto the home's own is there."""
+def _off_their_disk(h, data: dict) -> dict:
+    """The recorded folders on another disk that are not where it was: the folder is on the engine's filesystem, or
+    its mount point is none any more. Each with that mount point."""
     engine = mf.device(h.engine)
-    return [Path(folder) for folder, mount in data.get("elsewhere", {}).items()
-            if (mf.device(Path(folder)) == engine or not os.path.ismount(mount))
-            and not _as_recorded(Path(folder), data)]
+    return {Path(folder): mount for folder, mount in data.get("elsewhere", {}).items()
+            if mf.device(Path(folder)) == engine or not os.path.ismount(mount)}
 
 
-def _as_recorded(folder: Path, data: dict) -> bool:
-    inside = [e for e in data["entries"] if e["kind"] in ("file", "symlink", "dir", "block", "key")
-              and folder in Path(e["path"]).parents]
-    return bool(inside) and all(map(_present, inside))
+def missing_folders(h, data: dict) -> list:
+    """The folders off their disk that are not there now. A disk copied onto the home's own is there: something
+    recorded under its mount point is as recorded. Judged by mount point, so that a folder in which the person changed
+    or deleted a file, or that an upgrade emptied, counts with the rest of its disk."""
+    off = _off_their_disk(h, data)
+    found = {mount for folder, mount in data.get("elsewhere", {}).items()
+             if any(Path(folder) in Path(e["path"]).parents and _present(e) for e in _recorded(data))}
+    return [folder for folder, mount in off.items() if mount not in found]
+
+
+def _recorded(data: dict) -> list:
+    """Every file, link and block the data records, and, of an interrupted install, those from before it."""
+    previous = json.loads(data.get("previous") or "{}").get("entries", [])
+    before = [{"kind": "file", "path": op["path"], "sha256": op["before"]} for op in data.get("steps", [])
+              if op["op"] in ("block", "key") and op["before"]]
+    return [e for e in data["entries"] + previous + before if e["kind"] in ("file", "symlink", "block", "key")]
 
 
 def _present(entry: dict) -> bool:
@@ -358,9 +368,15 @@ def check_filesystems(h, data: dict, moves, disk_gone: bool = False) -> list:
     return gone
 
 
-def say_left(h, paths, gone: list, fs: Fs) -> None:
+def say_left(h, data: dict, paths, gone: list, fs: Fs) -> None:
+    """Name what the run leaves behind: each path on a missing disk, and each recorded one that is not found where a
+    disk was, since that disk may still hold it."""
+    off = _off_their_disk(h, data)
     for path in sorted({p for p in paths if within(p, gone)}):
         fs.out(f"left {h.show(path)}: its disk is missing")
+    for path in sorted({Path(e["path"]) for e in _recorded(data)}):
+        if not within(path, gone) and within(path, list(off)) and not os.path.lexists(path):
+            fs.out(f"left {h.show(path)}: not there; if the disk it was installed on is elsewhere, it stays on it")
 
 
 def use_token(h, data: dict, fs: Fs) -> None:
@@ -400,7 +416,7 @@ def _rollback(h, journal: dict, fs: Fs, disk_gone: bool) -> None:
     through = mf.linked_skill_folders(journal)
     planned = _planned(steps, journal["previous"])
     displaced = [(Path(op["from"]), Path(op["to"])) for op in steps if op["op"] == "move"]
-    say_left(h, [Path(op[k]) for op in steps for k in ("path", "from") if k in op], gone, fs)
+    say_left(h, journal, [Path(op[k]) for op in steps for k in ("path", "from") if k in op], gone, fs)
     clear_temps(fs, [p for p in _paths(steps) if not within(p, gone)], fs.token)
     for op in reversed(steps[pre:]):
         # A copy only ever removes or saves what is on the engine's side, so it is undone whatever is missing.
@@ -447,7 +463,7 @@ def _save_unrestored(h, steps: list, planned: dict, fs: Fs) -> None:
             save_aside(h, held, path, stamp, fs)
 
 
-def save_aside(h, held: Path, path: Path, stamp: str, fs: Fs) -> None:
+def save_aside(h, held: Path, path: Path, stamp: str, fs: Fs) -> Path:
     """Keep held, a copy of path as it was, under the folder of the person's saved files."""
     saved = h.under(h.saved / stamp, path)
     while fs.exists(saved):

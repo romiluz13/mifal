@@ -274,7 +274,8 @@ def plan(config: Path, version: str, guide_text: str, entry, show, restore: bool
         k.text, k.block = new + rest, new
         return k
     if text is not None and MARKER.search(text):
-        k.conflict = f"{where}: holds a Mifal marker this install did not write"
+        k.conflict = (f"{where}: holds a Mifal marker this install did not write; delete the lines from mifal:begin "
+                      "to mifal:end, then run again")
         return k
     if sets_key(original):
         k.conflict = f"{where}: already sets {KEY}, so Mifal adds none"
