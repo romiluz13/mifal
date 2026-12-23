@@ -53,7 +53,7 @@ START = (
          lambda env: ["start", "build", "--goal", "g", "--done", "a: b", "--done", "a: c", *READ_ENTRY]),
     Case("executor", "an executor with a bar", "--executor needs a plain name",
          lambda env: start(env, "--executor", "a|b")),
-    Case("start-reads", "router bodies not read", "needs the reads of engineering-workflow and ask-matt",
+    Case("start-reads", "router bodies not read", "needs the read of engineering-workflow",
          lambda env: start(env, read=[])),
     Case("read-known", "a read of no skill", "no skill 'nope'",
          lambda env: start(env, read=["--read", "engineering-workflow,ask-matt,nope"])),
@@ -95,6 +95,8 @@ GRILLING = (
     Case("grilling-one", "two kinds of grilling", "exactly one of",
          lambda env: ["done", "grilling", "--quote", "x", "--source", "chat", "--plan", str(env.plan())]),
     Case("grilling-empty", "empty quote", "--quote is empty", d("grilling", "--quote", " ", "--source", "chat")),
+    Case("placeholder", "the printed placeholders", "stand for what was said",
+         d("grilling", "--quote", "WORDS", "--source", "WHERE")),
     Case("grilling-source", "a quote with no source", "--quote needs --source", d("grilling", "--quote", "yes")),
     Case("grilling-file", "an empty plan", "is not a non-empty file",
          lambda env: ["done", "grilling", "--plan", put(env, "empty.md", "")]),
@@ -133,6 +135,10 @@ BRANCH = (
     Case("branch-first", "done before the branch is recorded", "record Ask Matt's branch", d()),
     Case("branch-answer", "neither yes nor no", "the answer is yes or no", lambda env: ["branch", "maybe"]),
     Case("branch-reason", "no without a reason", "no needs --reason alone", lambda env: ["branch", "no"]),
+    Case("placeholder", "the printed reason", "WHY stands for your reason",
+         lambda env: ["branch", "no", "--reason", "WHY"]),
+    Case("placeholder", "the printed paths", "FILE stands for a path",
+         lambda env: ["branch", "yes", "--spec", "FILE", "--tickets", "FILE", "--builder", "implement"]),
     Case("settled-read", "the self-settled file removed", "self-settled file is unavailable",
          lambda env: ["branch", "no", "--reason", "x"], lambda env: (env.out / "decisions.md").unlink()),
     Case("branch-outputs", "yes without its outputs", "yes needs --spec and --tickets",
@@ -157,32 +163,30 @@ def ticket_file(env):
 
 
 SPEC = (
-    Case("spec-file", "no spec file", "is not a non-empty file", d("to-spec", "--read", "to-spec")),
+    Case("spec-file", "no spec file", "is not a non-empty file", d("to-spec")),
     Case("wrong-evidence", "evidence of another step", "takes spec evidence",
-         lambda env: ["done", "to-spec", "--read", "to-spec", "--plan", str(env.plan())]),
-    Case("step-reads", "the step's skill not read", "needs the read of to-spec",
-         lambda env: ["done", "to-spec", "--spec", spec_file(env)]),
+         lambda env: ["done", "to-spec", "--plan", str(env.plan())]),
     Case("branch-once", "a second branch", "already recorded", lambda env: ["branch", "no", "--reason", "x"]),
 )
 
 TICKETS = (
-    Case("tickets-some", "empty evidence", "at least one --ticket", d("to-tickets", "--read", "to-tickets")),
+    Case("tickets-some", "empty evidence", "at least one --ticket", d("to-tickets")),
     Case("ticket-file", "an empty ticket", "non-empty file of its own",
-         lambda env: ["done", "to-tickets", "--read", "to-tickets", "--ticket", put(env, "t.md", "")]),
+         lambda env: ["done", "to-tickets", "--ticket", put(env, "t.md", "")]),
     Case("tickets-index", "an index somebody else wrote", "flow did not write it",
-         lambda env: ["done", "to-tickets", "--read", "to-tickets", "--ticket", ticket_file(env)],
+         lambda env: ["done", "to-tickets", "--ticket", ticket_file(env)],
          lambda env: put(env, "tickets.md", "my notes\n")),
     Case("file-changed", "the accepted spec changed", "to-spec evidence changed",
-         lambda env: ["done", "to-tickets", "--read", "to-tickets", "--ticket", ticket_file(env)],
+         lambda env: ["done", "to-tickets", "--ticket", ticket_file(env)],
          lambda env: put(env, "spec.md", "A different spec.\n")),
     Case("spec-pin", "the pin edited out of the Route decision", "no longer pins the accepted spec",
-         lambda env: ["done", "to-tickets", "--read", "to-tickets", "--ticket", ticket_file(env)],
+         lambda env: ["done", "to-tickets", "--ticket", ticket_file(env)],
          lambda env: unpin(env, "spec")),
 )
 
 # ------------------------------------------------------------ implement
 
-IMPL = ["done", "implement", "--read", "implement,tdd"]
+IMPL = ["done", "implement"]
 
 
 def implement(build):
@@ -277,7 +281,7 @@ def away(env):
 
 def elsewhere(env):
     flags = env.implemented()
-    flags[5] = away(env)
+    flags[1] = away(env)
     return flags
 
 
@@ -317,6 +321,8 @@ IMPLEMENT = (
     Case("run-readable", "an empty run record", "not a complete run record",
          implement(lambda env: [*env.implemented()[:5], put(env, "none.json", "")])),
     Case("run-here", "a run in another repository", "ran in another repository", implement(elsewhere)),
+    Case("same-repository", "a check in another repository", "shares no Git folder",
+         implement(lambda env: [*env.implemented()[:5], away(env)])),
     Case("run-fresh", "a run older than the step", "ran before the implement step opened", implement(early_red)),
     Case("run-used", "a run that served another step", "already served another step", implement(used_already)),
     Case("run-distinct", "one record twice", "is named twice", implement(lambda env: runs(env, check="green"))),
@@ -333,8 +339,6 @@ IMPLEMENT = (
     Case("check-head", "a check on an older commit", "ran on an older commit", implement(older_head)),
     Case("check-current", "content changed after the check", "content changed during or after",
          implement(changed_after)),
-    Case("step-reads", "tdd not read", "needs the read of tdd",
-         lambda env: ["done", "implement", "--read", "implement", *env.implemented()]),
     Case("boundary-option", "an unknown boundary", "--boundary is one of",
          lambda env: [*IMPL, "--boundary", "teleport", "--reason", "x", *env.implemented()]),
     Case("boundary-reason", "a boundary without a reason", "--boundary needs --reason",
@@ -371,6 +375,8 @@ REVIEW = (
          forged("check", "raise SystemExit(1)")),
     Case("run-here", "a forged run from another repository", "ran in another repository", d("review"),
          lambda env: forge(env, "check", away(env))),
+    Case("same-repository", "a forged entry in another repository", "shares no Git folder", d("review"),
+         lambda env: (away(env), env.log_edit("implement", repo=str(env.tmp / "other")))),
     Case("impl-runs", "digests that are not the files'", "does not list its run records' digests", d("review"),
          lambda env: env.log_edit("implement", runs=["1", "2", "3"])),
     Case("log-forged", "evidence of a kind that is not the step's", "the log holds 'spec' evidence", d("review"),
@@ -381,7 +387,7 @@ REVIEW = (
 
 
 def to_implement(env):
-    return ["done", "implement", "--read", "implement,tdd", *env.implemented()]
+    return ["done", "implement", *env.implemented()]
 
 
 SINGLE = (
@@ -395,20 +401,20 @@ MULTI = (
     Stage("grilling", (), lambda env: ["done", "grilling", "--plan", str(env.plan())]),
     Stage("branch", (), lambda env: ["branch", "yes", "--spec", str(env.out / "spec.md"), "--tickets",
                                      str(env.out / "tickets.md"), "--builder", "implement"]),
-    Stage("to-spec", ("to-spec",), lambda env: ["done", "to-spec", "--read", "to-spec", "--spec", spec_file(env)],
+    Stage("to-spec", ("to-spec",), lambda env: ["done", "to-spec", "--spec", spec_file(env)],
           SPEC),
     Stage("to-tickets", ("to-tickets",),
-          lambda env: ["done", "to-tickets", "--read", "to-tickets", "--ticket", ticket_file(env)],
+          lambda env: ["done", "to-tickets", "--ticket", ticket_file(env)],
           TICKETS),
     Stage("implement", ("implement", "tdd"), to_implement, (
         Case("tickets-pin", "the tickets pin edited out", "no longer pins the accepted tickets",
-             lambda env: ["done", "implement", "--read", "implement,tdd", "--quote", "x"],
+             lambda env: ["done", "implement", "--quote", "x"],
              lambda env: unpin(env, "tickets")),
         Case("file-changed", "the accepted plan changed", "grilling evidence changed",
-             lambda env: ["done", "implement", "--read", "implement,tdd"],
+             lambda env: ["done", "implement"],
              lambda env: put(env, "plan.md", (env.out / "plan.md").read_text() + "\nAnother decision.\n")),
         Case("grilling-line", "the Grilling line replaced", "no longer matches",
-             lambda env: ["done", "implement", "--read", "implement,tdd"],
+             lambda env: ["done", "implement"],
              lambda env: env.edit("Grilling: accepted:", "Grilling: interview: again, was")),
     )),
     Stage("review", ("code-review",), None),

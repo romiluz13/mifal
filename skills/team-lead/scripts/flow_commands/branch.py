@@ -38,12 +38,14 @@ def run(ctx, args):
         reason = (args.reason or "").strip()
         rules.check("branch-reason", bool(reason) and not set(";\n") & set(reason)
                     and args.spec is args.tickets is args.builder is None, "no needs --reason alone, one line", no)
+        rules.check("placeholder", reason != "WHY", "WHY stands for your reason", no)
         rules.stop()
         value = f"multi-session: no; reason: {reason}"
     else:
         rules.check("branch-outputs", bool(args.spec and args.tickets) and args.reason is None
                     and not set("|;\n") & set(args.spec + args.tickets), "yes needs --spec and --tickets", yes)
         rules.check("branch-builder", args.builder in BUILDERS, "yes needs --builder implement or implement-spec", yes)
+        rules.check("placeholder", "FILE" not in (args.spec, args.tickets), "FILE stands for a path", yes)
         rules.stop()
         builder = args.builder
         value = f"multi-session: yes; spec: {(ctx.cwd / args.spec).resolve()}; tickets: {(ctx.cwd / args.tickets).resolve()}"

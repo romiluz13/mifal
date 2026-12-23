@@ -56,6 +56,14 @@ class PrintedWords(Case):
         self.ok(self.stated(env))
         self.assertIn("unrecognized arguments: --read", env.flow("done", "implement", "--read", "tdd").stderr)
 
+    def test_a_placeholder_is_not_evidence(self):
+        env = self.env()
+        self.ok(env.flow(*START, *READ_ENTRY))
+        refused = env.flow("done", "grilling", "--quote", "WORDS", "--source", "WHERE")
+        self.assertIn("stand for", refused.stderr)
+        self.ok(env.flow("done", "grilling", "--plan", str(env.plan())))
+        self.assertIn("stands for", env.flow("branch", "no", "--reason", "WHY").stderr)
+
     def test_no_printed_start_fills_the_read_flag_in(self):
         env = self.env()
         printed = [env.flow().stdout, env.flow(*START).stderr, env.flow("done").stderr,

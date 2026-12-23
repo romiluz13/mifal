@@ -24,6 +24,10 @@ class FlowCase(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
+    def have(self, env, *names, record=()):
+        for name in names:
+            self.ok(env.flow("load", name, "--have", *record))
+
     def stated(self, env, *extra):
         return env.flow(*START, "--single", "one function", "--stated", "make add return the sum", "--source",
                         str(env.repo / "request.md"), *READ_ENTRY, *extra)
@@ -42,7 +46,8 @@ class PlaceTests(FlowCase):
         for path in [env.repo / ".git", *(env.repo / ".git").rglob("*")]:
             path.chmod(path.stat().st_mode & ~0o222)
         self.ok(env.flow())
-        self.ok(env.flow("done", "implement", "--read", "implement,tdd", *flags))
+        self.have(env, "implement", "tdd")
+        self.ok(env.flow("done", "implement", *flags))
         self.passes(env)
 
     def test_nothing_new_in_git_status(self):
@@ -60,8 +65,8 @@ class PlaceTests(FlowCase):
         self.ok(self.stated(env, "--record", str(record)))
         self.assertIn("step: implement", self.ok(env.flow("--record", str(record))))
         self.passes(env, record)
-        done = env.flow("done", "implement", "--read", "implement,tdd", "--no-behaviour", "docs", "--check",
-                        "x.json", "--record", str(record))
+        self.have(env, "implement", "tdd", record=("--record", str(record)))
+        done = env.flow("done", "implement", "--no-behaviour", "docs", "--check", "x.json", "--record", str(record))
         self.assertIn("need a Git repository", done.stderr)
 
     def test_a_linked_worktree_keeps_its_own_record(self):
@@ -83,7 +88,8 @@ class PlaceTests(FlowCase):
 
         other = self.env(name="my repo")
         self.ok(self.stated(other))
-        self.ok(other.flow("done", "implement", "--read", "implement,tdd", *other.implemented()))
+        self.have(other, "implement", "tdd")
+        self.ok(other.flow("done", "implement", *other.implemented()))
         self.passes(other)
 
     def test_a_printed_command_runs_as_printed(self):
@@ -115,13 +121,17 @@ class FixLineTests(FlowCase):
         env = self.env(name="my repo")
         self.ok(self.stated(env))
         flags = env.implemented()
-        self.ok(self.shell(env, self.fix(env, env.flow("done", "implement", *flags))))
+        refused = env.flow("done", "implement", *flags)
+        for line in refused.stderr.splitlines():
+            self.ok(self.shell(env, line.split(" | fix: ", 1)[1]))
+        self.ok(env.flow("done", "implement", *flags))
         self.assertIn("- [x] Implement", env.text())
 
     def test_missing_router_reads(self):
         env = self.env()
-        self.ok(self.shell(env, self.fix(env, env.flow(*START))))
-        self.assertTrue(env.record.is_file())
+        command = self.fix(env, env.flow(*START)).split("to print it: ", 1)[1]
+        self.assertIn("-- end of body ", self.ok(self.shell(env, command)))
+        self.assertFalse(env.record.exists())
 
     def test_an_index_somebody_else_wrote(self):
         env = self.env(name="my repo")
@@ -133,9 +143,11 @@ class FixLineTests(FlowCase):
         index = env.out / "notes.txt"
         index.write_text("mine\n")
         self.ok(env.flow("branch", "yes", "--spec", str(spec), "--tickets", str(index), "--builder", "implement"))
-        self.ok(env.flow("done", "to-spec", "--read", "to-spec"))
-        command = self.fix(env, env.flow("done", "to-tickets", "--read", "to-tickets", "--ticket", str(ticket)))
-        self.ok(self.shell(env, command.replace("--ticket FILE --ticket FILE", f"--ticket {ticket} --read to-tickets")))
+        self.have(env, "to-spec")
+        self.ok(env.flow("done", "to-spec"))
+        self.have(env, "to-tickets")
+        command = self.fix(env, env.flow("done", "to-tickets", "--ticket", str(ticket)))
+        self.ok(self.shell(env, command.replace("--ticket FILE --ticket FILE", f"--ticket {ticket}")))
         self.assertEqual(index.with_name("notes.txt.bak").read_text(), "mine\n")
 
     def test_the_run_command_from_a_folder_below_the_root(self):
@@ -178,6 +190,7 @@ class ViewTests(FlowCase):
     def test_long_paths_never_cut_the_next_command(self):
         env = self.env(name=("a repository with a long name " * 4).strip())
         self.ok(self.stated(env))
+        self.have(env, "implement", "tdd")
         below = env.repo / "below"
         below.mkdir()
         shown = self.ok(env.flow(cwd=below))
@@ -215,8 +228,8 @@ class RecordTests(FlowCase):
         env = self.env()
         self.ok(self.stated(env))
         flags = env.implemented()
-        self.ok(env.flow("done", "implement", "--read", "implement,tdd", "--boundary", "clear", "--reason",
-                         "the window is full", *flags))
+        self.have(env, "implement", "tdd")
+        self.ok(env.flow("done", "implement", "--boundary", "clear", "--reason", "the window is full", *flags))
         boundary = [e for e in self.events(env) if e["event"] == "boundary"]
         self.assertEqual([(e["step"], e["value"], e["reason"]) for e in boundary],
                          [("implement", "clear", "the window is full")])
@@ -245,8 +258,8 @@ class RecordTests(FlowCase):
         env.write("notes.md", "add\n")
         env.commit("docs")
         check = env.run("check", sys.executable, "-B", "-c", "pass")
-        self.ok(env.flow("done", "implement", "--read", "implement,tdd", "--no-behaviour", "docs only",
-                         "--check", check))
+        self.have(env, "implement", "tdd")
+        self.ok(env.flow("done", "implement", "--no-behaviour", "docs only", "--check", check))
         self.passes(env)
 
     def test_an_unchanged_accepted_plan_is_reused_by_a_later_record(self):

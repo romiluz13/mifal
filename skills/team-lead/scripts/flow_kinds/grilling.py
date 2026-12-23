@@ -106,6 +106,8 @@ def close(ctx, record, name, value, source, rules, fix=None):
     needs_source = name in ("quote", "stated")
     rules.check("grilling-source", not needs_source or (source or "").strip(), f"{flag} needs --source",
                 command(f'{flag} "WORDS" --source WHERE'))
+    rules.check("placeholder", not needs_source or (value.strip() != "WORDS" and (source or "").strip() != "WHERE"),
+                "WORDS and WHERE stand for what was said and where", command(f'{flag} "WORDS" --source WHERE'))
     rules.stop()
     files = []
     said = None

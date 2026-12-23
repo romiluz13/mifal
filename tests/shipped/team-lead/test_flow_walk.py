@@ -2,10 +2,13 @@
 
 A walk file in flow_walks/ lists, per step, the good command and the refusals. The walker adds the refusals every
 step owes (D16). Each refusal names its rule; the control test removes that rule and the refusal must disappear.
+At every step it also types each printed `Next` and fix as it stands: doing so may record only a body it printed.
 """
 import importlib
 import os
 import pkgutil
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -14,7 +17,7 @@ import unittest
 from pathlib import Path
 
 import flow_walks
-from flow_env import Env
+from flow_env import READ_ENTRY, Env
 from flow_walks import Case
 from paths import SCRIPTS
 
@@ -27,11 +30,15 @@ def walks():
             yield f"{module.name}:{name}", path
 
 
+def printed_commands(text):
+    """Every flow command in `text`, from the program's name to the end of its line."""
+    return [m.group(0) for m in (re.search(r"python3 \S*flow\.py.*$", line) for line in text.splitlines()) if m]
+
+
 def generic(stage, env):
-    """What every step owes: skip it, tick it by hand, empty evidence, a second start over the open record."""
-    step, read = stage.step, stage.read
+    """What every step owes: skip it, tick it by hand, a second start over the open record."""
+    step = stage.step
     tick = lambda e: e.edit(f"- [ ] {step[0].upper()}{step[1:]}\n", f"- [x] {step[0].upper()}{step[1:]}\n")
-    flags = ["--read", ",".join(read)] if read else []
     cases = [Case("second-start", "a second start over an open record", "a record is open",
                   lambda e: ["start", "build", "--goal", "other", "--done", "a: b",
                              "--read", "engineering-workflow,ask-matt"])]
@@ -39,7 +46,7 @@ def generic(stage, env):
         cases.append(Case("step-order", "skip the step", f"the current step is {step}",
                           lambda e: ["done", "retro"]))
         cases.append(Case("tick-unproven", "tick it by hand", "is ticked but flow holds no evidence",
-                          lambda e: ["done", step, *flags], tick))
+                          lambda e: ["done", step], tick))
     return tuple(cases)
 
 
@@ -80,6 +87,38 @@ class Walker:
             shutil.copytree(backup / "tree", env.tmp, symlinks=True)
             shutil.rmtree(backup)
 
+    def follow(self, label, *commands):
+        """Type what flow printed, unchanged, on a copy of the tree: the view, then each refusal it draws."""
+        if self.skip:
+            return
+        env, test = self.env, self.test
+        texts = [env.flow(*argv) for argv in ((), *commands)]
+        todo = [c for result in texts for c in printed_commands(result.stdout + result.stderr)]
+        backup = Path(tempfile.mkdtemp(prefix="flow-back-"))
+        shutil.copytree(env.tmp, backup / "tree", symlinks=True)
+        try:
+            seen = set()
+            while todo:
+                command = todo.pop(0)
+                if command in seen:
+                    continue
+                seen.add(command)
+                before = env.record.read_text() if env.record.is_file() else ""
+                words = shlex.split(command.split("  ")[0])
+                result = env.flow(*words[2:])
+                after = env.record.read_text() if env.record.is_file() else ""
+                if after != before:
+                    test.assertEqual(words[2], "load", f"{label}: typed as printed, this wrote: {command}")
+                    for line in set(after.splitlines()) - set(before.splitlines()):
+                        if line.startswith("Loaded: "):
+                            test.assertIn("printed by flow load", line, label)
+                            test.assertIn("-- end of body ", result.stdout, label)
+                todo += printed_commands(result.stderr)
+        finally:
+            shutil.rmtree(env.tmp)
+            shutil.copytree(backup / "tree", env.tmp, symlinks=True)
+            shutil.rmtree(backup)
+
     def command(self, argv, label):
         result = self.env.flow(*argv)
         self.test.assertEqual(result.returncode, 0, f"{label}: {result.stderr}")
@@ -92,6 +131,8 @@ class Walker:
         env = self.env
         for case in start_cases:
             self.attempt(case, f"{name} start: {case.label}")
+        unread = [a for a in start(env) if a not in READ_ENTRY]
+        self.follow(f"{name} start", unread, ["done", "grilling"])
         self.command(start(env), f"{name} start")
         if name.endswith(":stated"):
             self.test.assertIn("step: implement", env.flow().stdout)
@@ -100,6 +141,13 @@ class Walker:
             view = env.flow()
             self.test.assertIn(f"step: {stage.step}", view.stdout, label)
             self.view_is_small(label)
+            self.follow(label, ["done", stage.step], ["done", "retro"])
+            for body in stage.read if stage.good else ():
+                self.attempt(Case("step-reads", f"{body} not read", f"needs the read of {body}",
+                                  lambda e: ["done", stage.step]), f"{label}: {body} not read")
+            for body in stage.read:
+                self.command(["load", body, "--have"], label)
+            self.follow(label, ["done", stage.step])
             for case in (*generic(stage, env), *stage.cases):
                 self.attempt(case, f"{label}: {case.label}")
             if stage.good:
