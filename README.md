@@ -8,7 +8,7 @@ A brief that names every claim, a receipt that answers each one, and a validator
 
 **[The Mifal website](https://romiluz13.github.io/mifal/)**: the build replay you can scrub through, the gate, and the install run.
 
-An agent's "done" message is not independent proof that the work passed its checks. Mifal detects five agent families (Claude Code, Codex, Droid, Pi and OpenCode) and installs one Guide into the selected Homes it can wire, one or several per agent; a precedence conflict or a symbolic rules file can make it skip an agent or refuse the install. It also installs the same 37 skills in each (Matt Pocock's engineering skills run as ordered phases, plus DDD, review and team leading) and a contract validator for the briefs, receipts and phase records they write.
+An agent's "done" message is not independent proof that the work passed its checks. Mifal detects five agent families (Claude Code, Codex, Droid, Pi and OpenCode) and installs one Guide into the selected Homes it can wire, one or several per agent; a precedence conflict or a symbolic rules file can make it skip an agent or refuse the install. It also installs the same 36 skills in each (Matt Pocock's engineering skills run as ordered phases, plus DDD, review and team leading) and a contract validator for the briefs, receipts and phase records they write.
 
 ## What you get
 

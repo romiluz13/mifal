@@ -56,7 +56,7 @@ They check recorded metadata, read declarations, checklist shape and snapshot
 identity; the lead still verifies selection and semantic compliance. General
 brief/receipt behavior remains unchanged, including legacy adapter callers.
 `workflow --gate review|accept` checks the corresponding boundary;
-`python3 scripts/test_workflow_contracts.py` exercises its public CLI seam.
+in a Mifal clone, `tests/shipped/team-lead/test_workflow_contracts.py` exercises its public CLI seam (the tests are not installed).
 
 ## Standing rules
 

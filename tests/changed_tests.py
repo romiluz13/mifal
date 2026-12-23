@@ -3,7 +3,7 @@
 The change set is every path that differs from BASE...HEAD, in the index, in the working tree, or untracked:
 both sides of a rename and every deletion. Selection is sound or wide. test_readme and test_content always run;
 a docs-only path adds nothing; any file under tests/ runs all of tests/, because test modules import each other;
-shipped code runs all of tests/ and all four shipped suites, which read each other's code and the Pool; any
+shipped code and its suites under tests/shipped/ run all of tests/ and all four shipped suites, which read each other's code and the Pool; any
 other path runs everything. A deleted file under tests/, a changed path that is a symlink, and a repository that
 records any symlink or submodule also run everything: a symlink lets a reader reach a file by another path, and
 Git can't fully show a change inside a submodule.
@@ -21,7 +21,7 @@ from pathlib import Path
 
 ALL = "all"
 ALWAYS = ("test_readme", "test_content")
-SHIPPED = ("skills/team-lead/scripts", "skills/team-lead/stewardship", "tools", "tools/herdr_adapter/tests")
+SHIPPED = ("tests/shipped/team-lead", "tests/shipped/stewardship", "tests/shipped/tools", "tests/shipped/herdr_adapter")
 # Read only by test_readme and test_content; test_changed.DocsConsumers fails when another file starts reading one.
 DOCS = ("CHANGELOG.md", "CONTRIBUTING.md", "GLOSSARY.md", "MAINTAINING.md", "README.md", "SECURITY.md",
         "docs/INSTALL.md")
@@ -68,7 +68,9 @@ def group(path, repo):
     if path in DOCS or path.startswith(DOCS_FOLDERS):
         return DOCS_ONLY
     if path.startswith("tests/") and path != "tests/run.sh":
-        return TESTS if os.path.lexists(os.path.join(str(repo), path)) else DELETED_TEST
+        if not os.path.lexists(os.path.join(str(repo), path)):
+            return DELETED_TEST
+        return SHIPPED_CODE if path.startswith("tests/shipped/") else TESTS
     if path.startswith(("skills/", "tools/")):
         return SHIPPED_CODE
     return UNKNOWN

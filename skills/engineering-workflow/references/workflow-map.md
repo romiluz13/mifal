@@ -8,7 +8,7 @@ A hand-written table of the shipped skills: where each one runs, who invokes it,
 
 The `Ask Matt body:` line pins the Ask Matt body this map was reviewed against. When the installed body differs, every Matt gate holds with a message naming this map. To clear it, read the new Ask Matt body, fix the rows that no longer match, then replace the digest with the one that `validate_contracts.py read ~/.agents/skills/ask-matt/SKILL.md` prints in its footer.
 
-The same check refuses a map that omits a shipped skill, lists one that is not shipped, or places a skill the wrong way:
+The same check refuses a map that omits a shipped skill, lists one that is not shipped, gives a `/skill` that Ask Matt names neither a row nor a line under **Named by Ask Matt, not shipped**, lists a shipped skill there, or places a skill the wrong way:
 
 - **Ask Matt rows** hold only skills that the installed Ask Matt body names as `/skill`. The Anchor says where Ask Matt places the skill.
 - **Local attachments** attach to an Ask Matt row by name. They add a specialist at a phase, never a branch.
@@ -46,9 +46,12 @@ Columns: Route and phase also decides which step's start Check a body's read is 
 | to-questionnaire | plan: resolve (when the missing answer sits with someone else) | lead | Skill tool (lead) | no dependencies | the questionnaire file sent to its recipient; the answers feed grill-with-docs or to-spec | ask-matt: Standalone |
 | wizard | build: implement (steps only a human can take: credentials, dashboards, cutovers) | lead hands the script to the human | model-invoked when the agent reaches a step only the human can pass | no dependencies | the generated wizard script and the human's own completion of each step | ask-matt: Standalone |
 | wait-what | all: any phase in which a message did not land | lead | Skill tool (lead), when the human says the message did not land | no dependencies | the re-pitched message in plain words | ask-matt: Standalone |
-| teach | standalone: a learning workspace over several sessions | lead, on the human's request | Skill tool (lead) | no dependencies | the workspace files in the current directory | ask-matt: Standalone |
 | writing-for-agents | standalone (also build and debug: retro, where it is loaded with retro) | lead or worker (by brief) | Skill tool; brief `Procedure:` line with retro | no dependencies | `Loaded:` line (the validator requires it with retro) | ask-matt: Standalone |
 | setup-matt-pocock-skills | plan: scope (the precondition before the first engineering flow in a repository) | lead | Skill tool (lead) | no dependencies | the repository's docs/agents files for tracker, triage labels and domain layout | ask-matt: Precondition |
+
+## Named by Ask Matt, not shipped
+
+- teach: it teaches a person a topic over several sessions, which is not engineering work. When Ask Matt points to `/teach`, say that Mifal does not ship it, and go on.
 
 ## Local attachments
 

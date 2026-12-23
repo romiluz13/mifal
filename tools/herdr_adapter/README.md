@@ -26,7 +26,7 @@ started. No delivery wait, focus, draft clearing or automatic retry occurs.
 
 `composer.py` owns the dialog signature table and captured profiles. A known
 dialog footer refuses before profile selection, on any agent. The shipped
-[frame evidence](tests/fixtures/composers/README.md) covers Codex 0.166.0 and 0.167.0,
+frame evidence (`tests/shipped/herdr_adapter/fixtures/composers/README.md` in a Mifal clone) covers Codex 0.166.0 and 0.167.0,
 Claude Code 2.1.317 and Pi 1.4.0 clear profiles, plus Codex hook review and
 Droid 1.2.0 login dialogs. Droid's clear composer and OpenCode 1.19.4's profile
 are unverified. The captured OpenCode frame is retained as evidence only:
@@ -251,15 +251,15 @@ authoritative snapshots expose sequence changes, not replayable history.
 ## Verification
 
 ```sh
-cd "$HOME/.agents"
-python3 -m unittest discover -s tools/herdr_adapter/tests -v
-python3 -m py_compile tools/herdr_adapter/*.py tools/herdr_adapter/tests/*.py
+cd "$HOME/mifal"   # a Mifal clone: the tests are not installed
+python3 -m unittest discover -s tests/shipped/herdr_adapter -v
+python3 -m py_compile tools/herdr_adapter/*.py tests/shipped/herdr_adapter/*.py
 
 # OPT-IN: creates then closes its own four-pane ADAPTER-TEST-* workspace.
-python3 tools/herdr_adapter/tests/live_acceptance.py --live --safe-defaults
+python3 tests/shipped/herdr_adapter/live_acceptance.py --live --safe-defaults
 
 # OPT-IN: own four-pane ADAPTER-LOOP-TEST-* fleet; fault injections + 3-minute soak.
-python3 tools/herdr_adapter/tests/live_event_loop.py --live --soak-seconds 180
+python3 tests/shipped/herdr_adapter/live_event_loop.py --live --soak-seconds 180
 ```
 
 Offline tests exercise the public JSON CLI against a disposable Unix peer.

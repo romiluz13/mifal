@@ -9,6 +9,8 @@
 - Every fix line runs as printed, from any folder: it names your clone's own `install.sh`, or the commands that clone Mifal again.
 - `mifal doctor` starts with the version and clone, and skills of your own are one note with a count.
 - The team lead's steward and recruit tools write to the project's team folder named with `--record`; without it they print the result and write nothing. They no longer write into the installed skill.
+- No test is installed: the tests that sat inside `skills/` and `tools/` are now under `tests/shipped/`. An update removes unedited copies and keeps one you edited, with a note.
+- `teach` no longer ships, so 36 skills do. Ask Matt still names it; the workflow map lists it as not shipped. An update removes an unedited copy and keeps one you edited, with a note.
 - A skills folder on another filesystem can be updated, and `~/.claude/skills` may be a link to `~/.agents/skills`. Mifal never moves a file, link or folder of yours between filesystems: an install that would have to stops before anything is written, with the way out. Recovery and uninstall stop when a disk the install used is not mounted, and delete a temporary file only by the exact name Mifal recorded.
 - `mifal uninstall --dry-run` after an interrupted update shows what the real run does, and a half-saved Manifest is not left behind.
 - The design guidance is reviewed against Impeccable 4.13.20: locale-aware casing, fresh captures after a fix, alternatives on the real page, and quoting page text in commands.
