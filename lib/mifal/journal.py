@@ -14,6 +14,7 @@ from __future__ import annotations
 import errno
 import json
 import os
+import shlex
 import shutil
 import uuid
 from datetime import datetime, timezone
@@ -257,6 +258,8 @@ def run(plan, out, last=None, update=None) -> None:
     for step, tmp in zip(steps[:pre], tmps):
         _do(step, tmp, planned, token)
     journal = dict(plan.data, state="installing", previous=plan.previous, steps=[s.op for s in steps], pre=pre)
+    if plan.off:
+        journal["off_at_start"] = plan.off
     if update:
         journal["update"] = update
     mf.save(h, journal)
@@ -357,11 +360,18 @@ def within(path: Path, folders: list) -> bool:
     return any(path == f or f in path.parents for f in folders)
 
 
-def check_filesystems(h, data: dict, disks: Disks, moves, disk_gone: bool = False) -> list:
+def _word(h, path: Path) -> str:
+    """path as printed in a command, quoted for a shell when it needs it, with ~ left for the shell to expand."""
+    shown = h.show(path)
+    return "~/" + shlex.quote(shown[2:]) if shown.startswith("~/") else shlex.quote(shown)
+
+
+def check_filesystems(h, data: dict, disks: Disks, moves, disk_gone: bool = False, taken=()) -> list:
     """Stop, before anything is written, when a disk the install used is not there, or when putting back a file of
     the person's, (its place, where it is saved) in moves, would put it where its disk is not or take it to another
     filesystem. With disk_gone the folders of a missing disk do not stop the run; they are returned, to be left as
-    they are."""
+    they are. taken: the saved places of files an interrupted run took from a folder that was off its disk already,
+    which go back where they came from."""
     gone = disks.gone
     if gone and not disk_gone:
         raise SystemExit(f"mifal: {h.show(gone[0])} was on another filesystem than {h.show(h.engine)} when Mifal "
@@ -373,12 +383,12 @@ def check_filesystems(h, data: dict, disks: Disks, moves, disk_gone: bool = Fals
              if not within(path, gone) and os.path.lexists(saved)]
     # Whether a disk counts as there is a guess, and no file of the person's follows a guess: it would be hidden once
     # the disk came back.
-    held = [(path, saved) for path, saved in moves if within(path, list(disks.off))]
+    held = [(path, saved) for path, saved in moves if within(path, list(disks.off)) and saved not in taken]
     if held:
         mounts = sorted({mount for folder, mount in disks.off.items() for path, _ in held if within(path, [folder])})
         ways = "".join(
-            "\n  " + (f"move aside {h.show(path)}, then " if os.path.lexists(path) else "")
-            + f"move {h.show(saved)} to {h.show(path)}" for path, saved in held)
+            "\n  " + (f"move aside {_word(h, path)}, then " if os.path.lexists(path) else "")
+            + f"move {_word(h, saved)} to {_word(h, path)}" for path, saved in held)
         raise SystemExit(f"mifal: a disk may not be mounted at {', '.join(h.show(m) for m in mounts)}, and Mifal does "
                          "not put your saved files back where their disk is not. Nothing was changed. Mount it, then "
                          f"run again. If you copied the disk here, do this yourself, then run again:{ways}")
@@ -438,14 +448,18 @@ def rollback(h, journal: dict, fs: Fs, disk_gone: bool = False, disks: Disks | N
 
 def _rollback(h, journal: dict, fs: Fs, disk_gone: bool, disks: Disks, then_uninstall: bool) -> None:
     steps, pre = journal["steps"], journal["pre"]
-    moves = [(Path(op["from"]), Path(op["to"])) for op in steps if op["op"] == "move" and op["why"] != "stash"]
+    planned = _planned(steps, journal["previous"])
+    # A stash holds Mifal's own file, unless a released version moved one the person had edited.
+    moves = [(Path(op["from"]), Path(op["to"])) for op in steps
+             if op["op"] == "move" and (op["why"] != "stash" or not _spare(Path(op["to"]), planned.get(op["from"])))]
+    was_off = [Path(f) for f in journal.get("off_at_start", [])]
+    taken = {Path(op["to"]) for op in steps if op["op"] == "move" and within(Path(op["from"]), was_off)}
     if then_uninstall:
         moves += [(Path(e["path"]), Path(e["backup"])) for e in _entries(journal) if e["kind"] == "backup"]
-    gone = check_filesystems(h, journal, disks, moves, disk_gone)
+    gone = check_filesystems(h, journal, disks, moves, disk_gone, taken)
     use_token(h, journal, fs)
     clear_save_temp(h, fs)
     through = mf.linked_skill_folders(journal)
-    planned = _planned(steps, journal["previous"])
     displaced = [(Path(op["from"]), Path(op["to"])) for op in steps if op["op"] == "move"]
     say_left(h, journal, disks, [Path(op[k]) for op in steps for k in ("path", "from") if k in op], fs)
     clear_temps(fs, [p for p in _paths(steps) if not within(p, gone)], fs.token)
@@ -474,6 +488,11 @@ def _rollback(h, journal: dict, fs: Fs, disk_gone: bool, disks: Disks, then_unin
             mf.save_text(h, journal["previous"])
     for op in reversed(steps[:pre]):
         _undo(h, op, planned, fs, through)
+
+
+def _spare(held: Path, planned: tuple | None) -> bool:
+    """Whether a stash is what Mifal moved aside and nothing of anyone's: as planned, and if a folder, empty."""
+    return state(held) == planned and not mf.holds_something(held)
 
 
 def _save_unrestored(h, steps: list, planned: dict, fs: Fs) -> None:

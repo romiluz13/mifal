@@ -239,23 +239,24 @@ class Mounted(Disk):
             if path.is_file() and not path.name.endswith(".mifal-tmp"):
                 self.assertIn(f"left {self.point / path.relative_to(self.disk)}: its disk is missing", result.stdout)
 
-    def moved_to_a_disk(self, hidden, crash=False):
+    def moved_to_a_disk(self, hidden, crash=False, home=".claude"):
         """~/.claude was on the home with your own skill in it, then copied to a disk mounted over it and upgraded
         there. The disk is then unplugged; below its mount point lies the whole old copy, or one old link of it."""
         self.harness_fakes("claude")
-        claude = self.home / ".claude"
+        claude = self.home / home
+        served = CLAUDE if home == ".claude" else CLAUDE + ["--home", f"claude={claude}"]
         (claude / "skills/grilling").mkdir(parents=True)
         (claude / "skills/grilling/SKILL.md").write_text("MY OWN SKILL\n")
         (claude / "CLAUDE.md").write_text("mine\n")
-        self.install(*CLAUDE)
+        self.install(*served)
         self.disk = other_filesystem(self) / "disk"
         shutil.copytree(claude, self.disk, symlinks=True)
         self.point, self.binds, self.mounted = claude, [(self.disk, claude)], True
         self.release("9.9.9", **{"SKILL.md": "g 9\n"})
-        self.install(*CLAUDE)
+        self.install(*served)
         if crash:
             self.release("9.9.10", **{"SKILL.md": "g 10\n"})
-            self.assertEqual(self.install(*CLAUDE, check=False, **CRASH).returncode, 70)
+            self.assertEqual(self.install(*served, check=False, **CRASH).returncode, 70)
         self.mounted = False
         if hidden == "one old link":
             shutil.rmtree(claude)
@@ -281,23 +282,84 @@ class Mounted(Disk):
                 self.assertEqual(snapshot(self.home), before)
                 self.assertEqual(snapshot(self.disk), disk)
 
+    def follow(self, said):
+        """Run the moves a stop printed, as a shell reads them."""
+        steps = re.findall(r"^  (?:move aside (.+?), then )?move (.+?) to (.+)$", said, re.M)
+        self.assertTrue(steps, said)
+        for number, (aside, saved, place) in enumerate(steps):
+            if aside:
+                self.run_cmd("/bin/bash", "-c", f"mv {aside} {shlex.quote(str(self.root / f'aside{number}'))}")
+            self.run_cmd("/bin/bash", "-c", f"mv {saved} {place}")
+
     def test_the_way_printed_for_a_skill_copied_home_leads_to_a_finished_uninstall(self):
-        for hidden, crash in (("whole", False), ("one old link", False), ("whole", True)):
-            with self.subTest(hidden=hidden, crash=crash):
+        for hidden, crash, home in (("whole", False, ".claude"), ("one old link", False, ".claude"),
+                                    ("whole", True, ".claude"), ("whole", False, "my claude's")):
+            with self.subTest(hidden=hidden, crash=crash, home=home):
                 self.setUp()
-                self.moved_to_a_disk(hidden, crash)
-                said = self.clone_mifal("uninstall", check=False).stderr
-                path = lambda text: Path(text.replace("~", str(self.home), 1))
-                steps = re.findall(r"^  (?:move aside (\S+), then )?move (\S+) to (\S+)$", said, re.M)
-                self.assertTrue(steps, said)
-                for aside, saved, place in steps:
-                    if aside:
-                        shutil.move(path(aside), self.root / "aside")
-                    shutil.move(path(saved), path(place))
+                self.moved_to_a_disk(hidden, crash, home)
+                self.follow(self.clone_mifal("uninstall", check=False).stderr)
                 result = self.clone_mifal("uninstall", check=False)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertFalse(self.manifest_left())
-                self.assertEqual((self.home / ".claude/skills/grilling/SKILL.md").read_text(), "MY OWN SKILL\n")
+                self.assertEqual((self.home / home / "skills/grilling/SKILL.md").read_text(), "MY OWN SKILL\n")
+
+    def test_an_install_while_unplugged_does_not_forget_the_disk(self):
+        self.moved_to_a_disk("one old link")
+        disk = snapshot(self.disk)
+        for _ in range(2):
+            self.install(*CLAUDE)
+        self.assertTrue(self.manifest()["elsewhere"])
+        saved = self.backed_up()
+        result = self.clone_mifal("uninstall", check=False)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("a disk may not be mounted", result.stderr)
+        self.assertTrue((saved / "SKILL.md").is_file())
+        self.assertEqual(snapshot(self.disk), disk)
+        self.mounted = True
+        self.install(*CLAUDE)
+        self.assertTrue(self.manifest()["elsewhere"])
+
+    def test_a_disk_copied_home_stays_recorded_after_a_reinstall_and_costs_only_a_note(self):
+        self.mount()
+        self.merged()
+        self.install(*OUTSIDE)
+        self.assertTrue(self.manifest()["elsewhere"])
+        result = self.clone_mifal("uninstall")
+        self.assertIn("if its disk comes back", result.stdout)
+        self.assertFalse(self.manifest_left())
+
+    def test_a_failed_install_into_a_folder_copied_home_puts_your_file_back_where_it_was(self):
+        self.mount()
+        self.merged()
+        going = self.clone / "skills/going"
+        going.mkdir()
+        (going / "SKILL.md").write_text("going\n")
+        yours = self.point / "skills/going/SKILL.md"
+        yours.parent.mkdir()
+        yours.write_text("MY OWN SKILL\n")
+        self.release("9.9.9")
+        result = self.install(*OUTSIDE, "--overwrite-edits", check=False, MIFAL_TEST_FAIL_AT="before-publication")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("rolled back", result.stdout)
+        self.assertEqual(yours.read_text(), "MY OWN SKILL\n")
+
+    def test_a_file_you_edited_that_an_interrupted_run_moved_aside_is_not_put_where_its_disk_is_not(self):
+        self.mount()
+        self.release("9.9.9", **{"SKILL.md": "g 9\n"})
+        self.assertEqual(self.install(*OUTSIDE, check=False, **CRASH).returncode, 70)
+        self.mounted = False
+        original = (self.clone / "skills/tdd/SKILL.md").read_bytes()
+        (self.point / "skills/tdd").mkdir(parents=True)
+        (self.point / "skills/tdd/SKILL.md").write_bytes(original)
+        [held] = [p for p in (self.home / ".agents/mifal/.txn").iterdir()
+                  if p.name.isdigit() and p.read_text().startswith("---\nname: grilling")]
+        held.write_text("MY EDIT\n")  # as a released version moved it, without looking
+        before = snapshot(self.home)
+        result = self.clone_mifal("uninstall", check=False)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("a disk may not be mounted", result.stderr)
+        self.assertEqual(snapshot(self.home), before)
+        self.assertEqual(os.listdir(self.point / "skills"), ["tdd"])
 
     def test_files_left_on_a_disk_that_counts_as_there_are_told_of(self):
         self.mount()
