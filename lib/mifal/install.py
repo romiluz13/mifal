@@ -51,7 +51,7 @@ class Plan:
     @property
     def changes_manifest(self) -> bool:
         return bool(self.steps) or self.old is None or json.loads(self.previous) != self.old or any(
-            self.old.get(k) != self.data.get(k) for k in ("version", "home", "source", "entries", "dependencies", "harnesses", "folders"))
+            self.old.get(k) != self.data.get(k) for k in ("version", "home", "source", "entries", "dependencies", "harnesses", "folders", "elsewhere"))
 
     def lines(self):
         yield from self.notes
@@ -235,7 +235,7 @@ def _cannot_move_across(h: Home, src: Path, dest: Path, through) -> str:
     link = next(((f, real) for f, real in links if _inside(src, real)), None)
     where = (f"{h.show(link[0])} is a link to {link[1]}, on another filesystem than {h.show(dest)}" if link else
              f"{h.show(src)} is on another filesystem than {h.show(dest)}")
-    return (f"{where}, so Mifal cannot move your {h.show(src)} there. Move that folder out of the way yourself"
+    return (f"{where}, so Mifal cannot move your {h.show(src)} there. Move it out of the way yourself"
             + (", or point the link at a folder on the same filesystem" if link else "") + ", then run again.")
 
 
@@ -619,7 +619,8 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     for step in moves:
         if step.op["op"] == "move" and step.op["why"] != "stash":
             src, dest = Path(step.op["from"]), Path(step.op["to"])
-            if mf.holds_something(src) and mf.device(src.parent) != mf.device(dest.parent):
+            # A person's own file, link or folder is never moved between filesystems: a copy and a delete are two steps.
+            if mf.device(src.parent) != mf.device(dest.parent):
                 plan.stops.append(_cannot_move_across(h, src, dest, through))
 
     outer, inner = [], []
@@ -647,7 +648,13 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
         "dependencies": old.get("dependencies", {}) if old else {},
         "harnesses": records,
         "folders": now_folders,
+        "token": (old or {}).get("token") or mf.new_token(),
     }
+    # Folders on another filesystem than the engine, so that recovery and uninstall can tell an unmounted disk.
+    touched = [e["path"] for e in entries + (old or {}).get("entries", [])] + [s.op["from"] for s in moves]
+    away = sorted({str(Path(p).parent) for p in touched if mf.device(Path(p).parent) != mf.device(h.engine)})
+    if away:
+        plan.data["elsewhere"] = away
     blocked = {u[2] for u in plan.unwritable}
     if not blocked & was_wired:
         # A Harness named with --home can leave out just its refused Home; any other is left out whole, as before.

@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import tempfile
+import uuid
 from pathlib import Path
 
 FORMAT = 1
@@ -116,23 +116,28 @@ def temp_prefix(path: Path) -> str:
 
 
 def is_temp_of(name: str, path: Path) -> bool:
-    """Whether name is that of a temporary file replace_file makes for path: with a random part, so a file named
-    like a plain backup of path is not one."""
+    """Whether name has the shape of a temporary file for path. A shape proves nothing about whose the file is, so
+    nothing is deleted because of it."""
     head = temp_prefix(path)
     return name.startswith(head) and name.endswith(TEMP_SUFFIX) and len(name) > len(head) + len(TEMP_SUFFIX)
 
 
-def replace_file(path: Path, data: bytes, mode: int, tmp: Path | None = None) -> None:
-    """Put data at path through a temporary file this call creates, never one that already exists and never through
-    a link, then rename it over path. tmp is a name in a folder the caller owns; without one, or when path is on
-    another filesystem, the temporary file is a fresh random name beside path."""
-    if tmp is not None and device(tmp.parent) != device(path.parent):
-        tmp = None
-    if tmp is None:
-        fd, name = tempfile.mkstemp(dir=path.parent, prefix=temp_prefix(path), suffix=TEMP_SUFFIX)
-        tmp = Path(name)
-    else:
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+def new_token() -> str:
+    return uuid.uuid4().hex[:12]
+
+
+def temp_for(path: Path, token: str, own: Path | None = None) -> Path:
+    """The temporary name to write path through: own, in a folder Mifal made, when it can be renamed onto path, else
+    the name beside path that token, recorded in the Manifest before any such file is made, gives exactly."""
+    if own is not None and device(own.parent) == device(path.parent):
+        return own
+    return path.with_name(f"{temp_prefix(path)}{token}{TEMP_SUFFIX}")
+
+
+def replace_file(path: Path, data: bytes, mode: int, tmp: Path) -> None:
+    """Put data at path through tmp, which this call creates, never one that already exists and never through a
+    link, then rename it over path."""
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
         with os.fdopen(fd, "wb") as f:
             os.fchmod(f.fileno(), mode)
@@ -238,8 +243,21 @@ def _link_advice(h: Home) -> str:
 
 
 def save(h: Home, data: dict) -> None:
-    write_text(h.manifest, json.dumps(data, indent=2, sort_keys=True) + "\n")
+    save_text(h, json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 
-def write_text(path: Path, text: str) -> None:
-    replace_file(path, text.encode("utf-8"), mode_of(path))
+def save_temp(h: Home) -> Path:
+    """The one temporary name the Manifest is saved through. It is fixed, and Mifal's own: before the first save
+    there is no journal to record a name in."""
+    return h.engine / f"{temp_prefix(h.manifest)}save{TEMP_SUFFIX}"
+
+
+def save_text(h: Home, text: str) -> None:
+    tmp = save_temp(h)
+    if tmp.is_file() and not tmp.is_symlink():
+        tmp.unlink()
+    replace_file(h.manifest, text.encode("utf-8"), mode_of(h.manifest), tmp)
+
+
+def write_text(path: Path, text: str, tmp: Path) -> None:
+    replace_file(path, text.encode("utf-8"), mode_of(path), tmp)

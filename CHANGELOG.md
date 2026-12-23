@@ -5,8 +5,8 @@
 **In progress on this branch; written up before the release.**
 
 - The team lead's steward and recruit tools write to the project's team folder named with `--record`; without it they print the result and write nothing. They no longer write into the installed skill.
-- A skills folder on another filesystem can be updated, and `~/.claude/skills` may be a link to `~/.agents/skills`. A folder of yours that cannot move between filesystems stops the install before anything is written, with the way out.
-- `mifal uninstall --dry-run` after an interrupted update shows what the real run does, and uninstall removes a half-saved Manifest.
+- A skills folder on another filesystem can be updated, and `~/.claude/skills` may be a link to `~/.agents/skills`. Mifal never moves a file, link or folder of yours between filesystems: an install that would have to stops before anything is written, with the way out. Recovery and uninstall stop when a disk the install used is not mounted, and delete a temporary file only by the exact name Mifal recorded.
+- `mifal uninstall --dry-run` after an interrupted update shows what the real run does, and a half-saved Manifest is not left behind.
 - The design guidance is reviewed against Impeccable 4.13.20: locale-aware casing, fresh captures after a fix, alternatives on the real page, and quoting page text in commands.
 
 ## 0.6.0
