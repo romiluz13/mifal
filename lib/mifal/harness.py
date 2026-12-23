@@ -134,7 +134,7 @@ def _binary(name, env) -> bool:
 def detect(home: Path, env, found_roots: dict) -> list:
     """Harnesses whose real binary is on PATH or whose home folder exists."""
     homes = dict(found_roots, pi=found_roots["pi"] if "PI_CODING_AGENT_DIR" in env else home / ".pi")
-    return [n for n in NAMES if _binary(n, env) or homes[n].is_dir()]
+    return [n for n in NAMES if _binary(n, env) or os.path.isdir(homes[n])]
 
 
 def _names(folder: Path) -> set:
@@ -779,6 +779,9 @@ def _holds_more_than_block(path: Path) -> bool:
 def text_block_in(path, guide_sha, imports: bool = False) -> bool:
     """Whether the file holds Mifal's Guide text block for this Guide; an import line counts only with imports."""
     try:
+        # A FIFO behind a link would hold the read for ever.
+        if not Path(path).is_file():
+            return False
         text = Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return False

@@ -63,7 +63,7 @@ def latest_release(clone, upstream):
     return max(found)[1:] if found else None
 
 
-def candidate(source: dict, branch: bool = False) -> tuple:
+def candidate(source: dict, branch: bool = False, data=None) -> tuple:
     """(clone, label, candidate sha, clone HEAD) after fetching; refuses before any write.
 
     The candidate is the newest release tag, so a commit that is on the branch but not yet released is never offered.
@@ -72,7 +72,7 @@ def candidate(source: dict, branch: bool = False) -> tuple:
     upstream = source.get("upstream")
     if not upstream:
         raise Refused(f"{clone} has no upstream branch recorded; set one with "
-                      f"`git -C {clone} branch --set-upstream-to=origin/main` and run `{mf.installer(clone)}`.")
+                      f"`git -C {clone} branch --set-upstream-to=origin/main` and run `{mf.installer_for(data or {'source': source})}`.")
     if _git(clone, "status", "--porcelain", "--untracked-files=no").stdout.strip():
         raise Refused(f"{clone} has uncommitted changes to tracked files; commit or stash them first.")
     remote = upstream.split("/", 1)[0]
@@ -225,7 +225,7 @@ def update(h, data, args, out) -> int:
     # So is an agent served through its link, since Mifal wrote nothing into that rules file.
     recheck = bool(installed) and any(r.get("delivery") in ("config", "link") for _, r in mf.homes(data))
     try:
-        clone, upstream, sha, head = candidate(source, getattr(args, "branch", False))
+        clone, upstream, sha, head = candidate(source, getattr(args, "branch", False), data)
     except Current as e:
         if not recheck:
             out(f"Mifal is up to date: the installed revision already includes {e}.")

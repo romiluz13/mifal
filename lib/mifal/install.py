@@ -205,12 +205,13 @@ def folders(h: Home, homes) -> dict:
     return {k: {"path": str(p), "real": os.path.realpath(p)} for k, p in named.items()}
 
 
-def moved_folders(h: Home, recorded: dict) -> list:
-    """A line for each recorded folder whose realpath changed since install."""
+def moved_folders(h: Home, recorded: dict, gone=()) -> list:
+    """A line for each recorded folder whose realpath changed since install, those of a disk that is gone aside."""
     lines = []
     for key, f in sorted(recorded.items()):
         now = os.path.realpath(f["path"])
-        if now != f["real"]:
+        real = Path(f["real"])
+        if now != f["real"] and not any(_inside(real, g) or _inside(g, real) for g in gone):
             lines.append(f"{h.show(f['path'])} now resolves to {h.show(now)}, not {h.show(f['real'])} as installed")
     return lines
 
@@ -273,7 +274,17 @@ def serves_through(w, guide_sha: str, planned: dict) -> str | None:
 
 def blocker(h: Home, env, name: str, root: Path, guide_text: str, again: str, allow_outside: bool = False,
             skills=(), records=None):
-    """(reason, way out) why `--home name=root` would not serve that Home, or None."""
+    """(reason, way out) why `--home name=root` would not serve that Home, or None. A Home nobody named never fails
+    the run that looks at it, so what cannot be read there is a reason too."""
+    try:
+        return _blocker(h, env, name, root, guide_text, again, allow_outside, skills, records)
+    except (OSError, UnicodeError) as e:
+        what = getattr(e, "filename", None) or root / ("CLAUDE.md" if name == "claude" else "AGENTS.md")
+        why = "is not UTF-8" if isinstance(e, UnicodeError) else "cannot be read"
+        return f"{h.show(what)} {why}", f"Repair it and {again}."
+
+
+def _blocker(h: Home, env, name, root, guide_text, again, allow_outside, skills, records):
     real = Path(os.path.realpath(root))
     if not allow_outside and not _inside(real, h.real):
         return f"{h.show(root)} resolves outside your home folder", "Run with --allow-root-outside-home to write there."
@@ -328,29 +339,43 @@ def configured(name: str, root: Path):
     return next((n for n in CONFIG_FILES[name] if os.path.lexists(root / n)), None)
 
 
+# Signs that a further Claude folder is an account someone signs in to or uses: tools keep settings.json of their own.
+CLAUDE_USE = ("CLAUDE.md", ".claude.json", ".credentials.json", "projects", "history.jsonl")
+
+
 def further_homes(h: Home, env, records: dict, guide_text: str, clone, url=None, allow_outside=False,
                   skills=()) -> list:
     """The lines naming each other account's Home on this machine that the install does not serve, and one command
     that serves them, default Homes first. records: the Manifest's harness records."""
     recorded = {os.path.realpath(r["root"]) for homes in records.values() for r in homes}
-    again = f"run `{mf.installer(clone, url=url)}`"
+    data = {"source": {"path": clone, "url": url}, "home": str(h.real), "harnesses": records,
+            "folders": {str(f): {"real": str(f)} for f in (h.engine, h.pool, h.bin, *map(Path, recorded))}}
+    again = f"run `{mf.installer_for(data)}`"
     listed, left, found = [], [], {}
     try:
-        folders_in_home = sorted(p for p in h.home.iterdir() if p.is_dir())
+        in_home = sorted(h.home.iterdir())
         defaults = harness.roots(h.home, {})
     except (OSError, harness.Refused):
         return []
     seen = set(recorded)
     for name in ACCOUNTS:
-        for folder in folders_in_home:
+        for folder in in_home:
             if not folder.name.startswith(f".{name}-"):
                 continue
-            mark = configured(name, folder)
+            try:
+                if not folder.is_dir():
+                    continue
+                os.listdir(folder)
+            except OSError:
+                left.append(f"{h.show(folder)} (Mifal cannot read it)")
+                continue
+            signs = CLAUDE_USE if name == "claude" else CONFIG_FILES[name]
+            mark = next((n for n in signs if os.path.lexists(folder / n)), None)
             real = os.path.realpath(folder)
             if not mark or real in seen:
                 continue
             seen.add(real)
-            if any(word in folder.name[len(name) + 2:].lower() for word in COPIES):
+            if set(re.split(r"[-_.]+", folder.name[len(name) + 2:].lower())) & set(COPIES):
                 left.append(f"{h.show(folder)} (its name says it is a copy)")
                 continue
             why = blocker(h, env, name, folder, guide_text, again, allow_outside, skills, records)
@@ -359,7 +384,7 @@ def further_homes(h: Home, env, records: dict, guide_text: str, clone, url=None,
             else:
                 found.setdefault(name, []).append(folder)
                 listed.append(f"  {h.show(folder)}: has its own {mark}")
-    words = []
+    words, wired = [], []
     for name, homes in found.items():
         default = defaults[name]
         if configured(name, default):
@@ -371,6 +396,7 @@ def further_homes(h: Home, env, records: dict, guide_text: str, clone, url=None,
             else:
                 homes = [default] + homes
         words += [f" --home {shlex.quote(f'{name}={p}')}" for p in homes]
+        wired += homes
     lines = []
     if listed:
         lines.append("Further Homes found, not served:")
@@ -379,8 +405,15 @@ def further_homes(h: Home, env, records: dict, guide_text: str, clone, url=None,
         lines.append("Further Homes left out: " + "; ".join(left))
     if words:
         lines.append("To serve them, run this; remove any account you do not want from it first:")
-        lines.append("  " + mf.installer(clone, "".join(words), url))
+        lines.append("  " + mf.installer_for(data, "".join(words), extra=wired))
     return lines
+
+
+def _still_saved(h: Home, root: Path, entries: list) -> str:
+    """Which of the person's skills an earlier install moved aside from a Home it no longer serves."""
+    return "".join(f" Your {h.show(e['path'])} is saved in {h.show(e['backup'])}; mifal uninstall puts it back."
+                   for e in entries
+                   if e["kind"] == "backup" and Path(e["path"]).parent == root / "skills" and os.path.lexists(e["backup"]))
 
 
 def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False, selected=None, env=None,
@@ -432,14 +465,14 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
             plan.stops.append(f"{show(f['path'])} resolves to {f['real']}, outside your home folder. "
                               "Run with --allow-root-outside-home to write there.")
     record_of = source_record or source_info(source)
-    again = f"run `{mf.installer(record_of.get('path'), url=record_of.get('url'))}`"
+    planned_install = {"source": record_of, "home": str(h.real), "folders": now_folders}
+    again = f"run `{mf.installer_for(planned_install)}`"
     wirings = [harness.plan(n, h.home, env, Path(os.path.realpath(p)), show, again) for n, p in homes]
     skipped = {(n, r["root"]) for n, r in mf.homes(old or {}) if r["status"] == "skipped"}
     asked = {(n, os.path.realpath(p)) for n, paths in named.items() for p in paths}
     for w in wirings:
         if (w.name, str(w.root)) in skipped - asked and not os.path.lexists(w.root):
-            serve = mf.installer(record_of.get("path"), f" --home {shlex.quote(f'{w.name}={w.root}')}",
-                                 record_of.get("url"))
+            serve = mf.installer_for(planned_install, f" --home {shlex.quote(f'{w.name}={w.root}')}")
             w.skip = (f"skip {w.name}: {show(w.root)} no longer exists, so Mifal keeps it recorded as skipped and "
                       f"writes nothing there. To serve it, run `{serve}`; to drop it, run mifal uninstall.")
     guide_text = (source / "guide" / "AGENTS.md").read_text(encoding="utf-8")
@@ -839,7 +872,8 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
         "token": (old or {}).get("token") or mf.new_token(),
     }
     by_root = {(w.name, str(w.root)): w for w in wirings if w.skip}
-    plan.skips = [(name, by_root[name, r["root"]].reason, by_root[name, r["root"]].way)
+    plan.skips = [(name, by_root[name, r["root"]].reason,
+                   by_root[name, r["root"]].way + _still_saved(h, Path(r["root"]), entries))
                   for name, homes_of in records.items() for r in homes_of if r["status"] == "skipped"]
     if old is None and records and all(r["status"] == "skipped" for rs in records.values() for r in rs) \
             and any(w.new_skip for w in wirings) and not (plan.stops or plan.conflicts):
@@ -848,7 +882,7 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     touched = [e["path"] for e in entries + (old or {}).get("entries", [])] + [s.op["from"] for s in moves]
     away = sorted({str(Path(p).parent) for p in touched if mf.device(Path(p).parent) != mf.device(h.engine)})
     if away:
-        plan.data["elsewhere"] = away
+        plan.data["elsewhere"] = {folder: mf.mount_of(Path(folder)) for folder in away}
     blocked = {u[2] for u in plan.unwritable}
     if not blocked & was_wired:
         # A Harness named with --home can leave out just its refused Home; any other is left out whole, as before.
@@ -880,7 +914,6 @@ def unwritable_advice(plan, can_leave_out: bool) -> list:
         lines[0] += "."
     if can_leave_out and plan.leave_out:
         others = "Homes" if "--home" in plan.leave_out else "agents"
-        source = plan.data["source"]
-        command = mf.installer(source.get("path"), " " + " ".join(plan.leave_out), source.get("url"))
+        command = mf.installer_for(plan.data, " " + " ".join(plan.leave_out))
         lines.append(f"Or wire only the other {others}: {command}")
     return lines

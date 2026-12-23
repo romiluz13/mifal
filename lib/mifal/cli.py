@@ -41,6 +41,8 @@ def _parser():
                    help="write into a folder whose realpath lies outside your home folder")
     u = sub.add_parser("uninstall", help="remove everything the install wrote and restore what it displaced")
     u.add_argument("--dry-run", action="store_true", help="print what would be removed or restored")
+    u.add_argument("--disk-gone", action="store_true",
+                   help="a disk the install used is gone for good: leave what was on it and remove the rest")
     up = sub.add_parser("update", help="fetch in the recorded clone, preview the new revision, then install it")
     up.add_argument("--yes", action="store_true", help="apply without asking")
     up.add_argument("--branch", action="store_true",
@@ -60,13 +62,13 @@ def _err(line):
     print(line, file=sys.stderr, flush=True)
 
 
-def _interrupted(h, dry_run, fs=None):
+def _interrupted(h, dry_run, fs=None, disk_gone=False):
     """The Manifest's data after rolling back an interrupted install, or the Manifest as it is."""
     loaded = mf.load(h)
     if loaded is None or loaded[0].get("state") != "installing":
         return loaded[0] if loaded else None
     data = loaded[0]
-    moved = inst.moved_folders(h, data.get("folders", {}))
+    moved = inst.moved_folders(h, data.get("folders", {}), journal.missing_folders(h, data) if disk_gone else [])
     if moved:
         print("An interrupted install was found, but folders it wrote into have moved since:")
         for line in moved:
@@ -74,7 +76,7 @@ def _interrupted(h, dry_run, fs=None):
         print("Nothing was rolled back. Put those folders back where they were, then run mifal again.")
         raise SystemExit(1)
     print("An interrupted install was found. " + ("It would be rolled back first:" if dry_run else "Rolling it back:"))
-    journal.rollback(h, data, fs or journal.Fs(dry_run, print))
+    journal.rollback(h, data, fs or journal.Fs(dry_run, print), disk_gone)
     note = journal.update_note(data)
     if note:
         print(note)
@@ -207,8 +209,8 @@ def main(argv) -> int:
             return 1
         # One Fs, so a preview of the removal sees what the preview of the rollback would have restored.
         fs = journal.Fs(args.dry_run, print)
-        data = _interrupted(h, args.dry_run, fs)
-        return uninst.uninstall(h, data, fs) if data else 0
+        data = _interrupted(h, args.dry_run, fs, args.disk_gone)
+        return uninst.uninstall(h, data, fs, args.disk_gone) if data else 0
     if not ((ROOT / "skills").is_dir() and (ROOT / "install.sh").is_file()):
         loaded = mf.load(h)
         print(f"mifal: install runs from a Mifal clone; run `{mf.installer_for(loaded[0] if loaded else {})}`.")
@@ -236,7 +238,7 @@ def main(argv) -> int:
     plan = _plan(h, args, named)
     if plan is None or _refused(plan):
         return 1
-    record = herdr.ensure(args.herdr_script, args.dry_run, _out, _err, again=mf.installer(ROOT),
+    record = herdr.ensure(args.herdr_script, args.dry_run, _out, _err, again=mf.installer_for(plan.data),
                           previous=plan.data["dependencies"].get("herdr"), show=h.show)
     if record is None:
         return 1
