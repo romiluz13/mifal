@@ -567,11 +567,11 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
         for procedure in procedures:
             if procedure not in loads:
                 errors.append(f"missing Loaded read record for {procedure}")
-        loads_of_route = {name for (r, _), rows in table.items() if r == route for row in rows for name, *_ in row.skills}
+        route_skills = {name for (r, _), rows in table.items() if r == route for row in rows for name, *_ in row.skills}
         if fields.get("ddd", "").lower().startswith("applies:"):
-            loads_of_route.add("ddd-verify")  # ddd-scope and ddd-ground are governed, ddd is required at every phase
+            route_skills.add("ddd-verify")  # ddd-scope and ddd-ground are governed, ddd is required at every phase
         errors.extend(late_read_errors(load_values, checks, phase, map_phases, valid_start_steps(map_steps), record=path,
-                                       pool=pool, route=route, procedures=procedures, held_names=loads_of_route))
+                                       pool=pool, route=route, procedures=procedures, held_names=route_skills))
     if fields.get("ux", "").lower().startswith("applies:") and (
             pool / "team-lead" / "references" / "ux-acceptance.md").resolve() not in procedures:
         errors.append("UX applies: include the planning/acceptance reference in Procedure/Loaded")
@@ -1102,7 +1102,7 @@ def step_offers(cell):
 
 def read_steps(map_text):
     """The map's Required steps table, the one place that lists a route's steps: ({(route, branch): [Step, ...]},
-    errors), in row order. `branch` is None where the route has none. The gates and `mifal flow` read only this."""
+    errors), in row order. `branch` is None where the route has none."""
     secs = [b for h, b in sections(map_text, 2) if h.casefold() == STEPS_SECTION.casefold()]
     if not secs:
         return {}, [f"needs the section '## {STEPS_SECTION}', which lists the steps each route and branch requires"]
@@ -1214,15 +1214,18 @@ def cut_source_problem(quote, source, record, read_text, label="Cut"):
 
 def stated_grilling_errors(value, route, decision, record, read_text):
     """`Grilling: n/a: stated: <quote> | <source>`: a small build whose request already states the behaviour
-    (Ask Matt: tdd on its own) owes no interview."""
+    (Ask Matt: tdd on its own) owes no interview. The record cannot be its own source."""
     if route != "build":
         return ["Grilling 'n/a: stated:' is only a build's; this route keeps its own rule"]
-    if re.match(r"multi-session:[ \t]*yes\b", decision or "", re.I):
-        return ["Grilling 'n/a: stated:' is for a small build; 'multi-session: yes' needs its interview"]
+    if not re.match(r"multi-session:[ \t]*no\b", decision or "", re.I):
+        return ["Grilling 'n/a: stated:' is for a small build: record 'Route decision: multi-session: no; reason: ...' "
+                "first; 'multi-session: yes' needs its interview"]
     if not quote_has_source(value):
         return ["Grilling 'n/a: stated:' needs a quote and a source, 'n/a: stated: <the request's own words> | <where>'"
                 + placeholder_note(value)]
     quote, _, source = value.strip().rpartition(" | ")
+    if workflow_path(source.split("#", 1)[0].strip(), record).resolve() == record.resolve():
+        return ["Grilling 'n/a: stated:' cites the record that holds it; cite where the request was made"]
     problem = cut_source_problem(quote, source, record, read_text, "Grilling")
     return [problem] if problem else []
 

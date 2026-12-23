@@ -80,6 +80,13 @@ class PlainBugTests(StepFixture):
             with self.subTest(label):
                 self.refused(self.build(line), needle)
 
+    def test_the_record_cannot_be_its_own_source(self):
+        self.refused(self.build('Grilling: n/a: stated: "invented words" | task.md\n'), "cites the record")
+
+    def test_the_stated_line_needs_the_single_session_branch_recorded(self):
+        text = self.build(self.STATED).replace(f"Route decision: {NO_BRANCH}\n", "")
+        self.refused(text, "multi-session: no")
+
     def test_a_multi_session_build_and_a_plan_record_are_not_small_builds(self):
         self.refused(self.build(self.STATED, decision=self.yes), "multi-session")
         plan = self.build(self.STATED, checklist=steps("Scope", pending=("Plan",)), phase="plan")
@@ -109,6 +116,20 @@ class RequiredBodiesAreHeldTests(StepFixture):
     def test_a_route_body_read_late_is_refused_after_the_phase_moved_on_without_a_procedure_line(self):
         self.refused(self.debug_review(self.LATE), "diagnosing-bugs", "after", "'reproduce'")
         self.passes(self.debug_review(self.EARLY))
+
+    def test_grill_me_and_ddd_verify_read_late_are_refused_without_a_procedure_line(self):
+        for name, start, ddd in (("grill-me", "grilling", False), ("ddd-verify", "review", True)):
+            with self.subTest(name):
+                path = (POOL / name / "SKILL.md").resolve()
+                line = (f"Loaded: {path} | worker: sha256:{hashlib.sha256(path.read_bytes()).hexdigest()} "
+                        f"read event fixture at:{self.LATE}\n")
+                text = self.record(steps("Scope", pending=("Grilling",)), f"{NO_BRANCH} at:2026-10-17T09:00:00Z",
+                                   "implement", f"Check: start {start} | passed | gate at:2026-10-17T10:00:00Z\n")
+                if ddd:
+                    text = text.replace("DDD: n/a: no unfamiliar API assumption", "DDD: applies: unfamiliar API")
+                text = text.replace("\n## Phase checklist", "\n" + line + "\n## Phase checklist", 1)
+                result = self.gate(text)
+                self.assertRegex(result.stderr, name + r"/SKILL\.md is stamped .* step '" + start)
 
     def test_a_skill_no_route_step_loads_stays_mid_step(self):
         text = self.debug_review(self.LATE)

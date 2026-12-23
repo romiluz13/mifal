@@ -90,8 +90,8 @@ and required sections; the lead verifies the approval, decisions and task fit.
 A debug record owes no `Grilling` line, because Matt's debug path has no
 interview; a fix that is hard to reverse still goes to a griller or the human. A small build whose
 request already states the behaviour (Ask Matt: `tdd` on its own) may record
-`Grilling: n/a: stated: <the request's own words> | <where>`; it waives the `grilling` step, is refused
-with `multi-session: yes` and, when the source is a file, the file must hold the words. A worker brief
+`Grilling: n/a: stated: <the request's own words> | <where>`; it waives the `grilling` step and needs
+`Route decision: multi-session: no`. A source file must hold the words and cannot be the record itself. A worker brief
 copies the parent's `Grilling:` line with its path made absolute (it is not read from `State:`) rather than
 conducting another interview. Matt adapter
 task JSON forwards the optional `workflow.grilling` value into the brief.
@@ -423,7 +423,7 @@ with no `fix` start Check leaves the read unverified); `team-lead` governs the
 same step as tdd, so a lead may begin alone and load it once tickets exist;
 code-review governs `review`; retro and writing-for-agents govern `retro`;
 ddd-scope and ddd-ground govern `implement`.
-On the research, plan and review routes there is no `implement` or `fix` step, so
+On the research, plan and review routes there is no `implement` or `fix` step:
 a route with no such step leaves the `team-lead` read unverified.
 `ask-matt` and `engineering-workflow` are held to the earliest start
 Check of any step. Any other held body is held to the phase word its row in
