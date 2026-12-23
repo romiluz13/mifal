@@ -701,11 +701,15 @@ def flow_log(path, read_text):
 
 def flow_strict():
     """The rules of a `Flow: 1` record, from the files beside this one."""
+    return flow_module("flow_strict")
+
+
+def flow_module(name):
     here = str(Path(__file__).resolve().parent)
     dont_write, sys.dont_write_bytecode = sys.dont_write_bytecode, True
     sys.path.insert(0, here)
     try:
-        return importlib.import_module("flow_strict")
+        return importlib.import_module(name)
     finally:
         sys.path.remove(here)
         sys.dont_write_bytecode = dont_write
@@ -930,11 +934,7 @@ def griller_task_errors(value, evidence, ours, executors, read_text, body_digest
     latest = visible(portion)
     if scan_markdown(portion)[1]:
         problems.append(f"Griller task {target}: " + UNCLOSED_MESSAGE.format(target))
-    stated = re.findall(r"(?mi)^Frontier:[ \t]*(.*?)[ \t]*$", latest)
-    if [line.lower() for line in stated] != ["empty"]:
-        found = "none" if not stated else f"'Frontier: {stated[0]}'" if len(stated) == 1 else f"{len(stated)} lines"
-        problems.append(f"Griller task {target} does not return an empty frontier: its latest return needs "
-                        f"exactly one 'Frontier: empty' line, found {found}")
+    problems.extend(griller_frontier_errors(target, latest))
     problems.extend(griller_binding_errors(target, latest, evidence, ours))
     names = done_means_names(text)
     unpassed = [f"{found[0]}: {found[1]}" for body in
@@ -949,6 +949,16 @@ def griller_task_errors(value, evidence, ours, executors, read_text, body_digest
     if owner.strip().casefold() in executors:
         problems.append(f"Griller task {target} is owned by {owner}, the same agent as the "
                         f"{executors[owner.strip().casefold()]} Executor; accepted means grilled by someone else")
+    return problems
+
+
+def griller_frontier_errors(target, latest):
+    problems = []
+    stated = re.findall(r"(?mi)^Frontier:[ \t]*(.*?)[ \t]*$", latest)
+    if [line.lower() for line in stated] != ["empty"]:
+        found = "none" if not stated else f"'Frontier: {stated[0]}'" if len(stated) == 1 else f"{len(stated)} lines"
+        problems.append(f"Griller task {target} does not return an empty frontier: its latest return needs "
+                        f"exactly one 'Frontier: empty' line, found {found}")
     return problems
 
 
@@ -2731,6 +2741,10 @@ def validate_receipt(text: str, name: str, names=None):
                     f"task '{fm_task}'; close '{fm_task}' or an attempt "
                     f"present in this file ({known})"
                 )
+
+        if label == "Return — your receipt":
+            for blank in flow_module("flow_briefs").unfilled(visible(portion)):
+                errors.append(prefix + f"the receipt form still holds {blank}; write what it asks for")
 
         secs = sections(portion, 3)
         for name_ in REQUIRED_RECEIPT_SECTIONS:

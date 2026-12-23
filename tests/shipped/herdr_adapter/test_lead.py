@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import re
 import shutil
 import subprocess
 import sys
@@ -144,8 +145,16 @@ class LeadTest(unittest.TestCase):
         sidecar.write_bytes(b"hello\n")
         digest = hashlib.sha256(b"hello\n").hexdigest()
         head, form = text.split("\n## Return — your receipt\n")
+        self.assertIn(f"receipt {path}", form)
+        self.assertNotIn("Append your receipt", head)
         form = form.replace("<write 7 here>", "7").replace(
             "- greeting: untested", f"- greeting: the written file: passed (sha256 {digest})")
+        half = head + "\n## Return — your receipt\n" + form
+        form = re.sub(r"<what changed[^>]*>", "hello written", form).replace(
+            "<what you inspected or produced, as paths>", str(sidecar))
+        path.write_text(half)
+        self.ring("DONE 7 tasks/7.md")
+        self.assertEqual(self.turn()["action"], "receipt-pending", "a half-filled form is not accepted")
         path.write_text(head + "\n## Return — your receipt\n" + form)
         self.ring("DONE 7 tasks/7.md")
         result = self.turn()

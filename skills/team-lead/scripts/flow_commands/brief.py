@@ -1,6 +1,7 @@
 """`brief`: write a worker's brief from the record; refuse to write one the brief check would refuse."""
 from __future__ import annotations
 
+import hashlib
 import re
 import shlex
 from pathlib import Path
@@ -27,6 +28,8 @@ def add_arguments(parser):
     parser.add_argument("--owner", help="who does it; default: ROLE-ID")
     parser.add_argument("--start", help="the commit the worker starts at; default: the record's")
     parser.add_argument("--plan", help="griller: the plan to grill")
+    parser.add_argument("--end", help="reviewer: the last commit to review; default: HEAD")
+    parser.add_argument("--of", help="reviewer: the ID of the worker's brief whose return is under review")
 
 
 def brief_path(record, number):
@@ -39,6 +42,22 @@ def absolute_grilling(record, value):
     if not pinned:
         return value
     return pinned.group(1) + str(record.ctx.vc.workflow_path(pinned.group(2).strip(), record.path).resolve())
+
+
+def commit(ctx, name):
+    """The full commit `name` stands for, or None."""
+    try:
+        return ctx.tool.git(ctx.cwd, "rev-parse", "--verify", "--quiet", f"{name}^{{commit}}").decode().strip()
+    except (OSError, ValueError):
+        return None
+
+
+def free_id(record, number):
+    base = number.partition(".")[0]
+    n = 2
+    while brief_path(record, f"{base}.{n}").exists():
+        n += 1
+    return f"{base}.{n}"
 
 
 def workflow_lines(ctx, record, role, owner, goal, start):
@@ -92,19 +111,38 @@ def run(ctx, args):
     said = [args.goal.strip(), args.stop.strip(), *(part for claim in claims for part in (claim[0], claim[2]))]
     rules.check("placeholder", not {"GOAL", "RULE", "CLAIM", "CHECK"} & set(said),
                 "GOAL, CLAIM, CHECK and RULE stand for your own words", fix)
-    rules.check("brief-plan", args.plan is None or (args.role == "griller" and (ctx.cwd / args.plan).is_file()),
-                "--plan names the griller's plan file", fix)
+    plan = (ctx.cwd / args.plan).resolve() if args.plan else None
+    rules.check("brief-plan", (plan is not None and plan.is_file()) if args.role == "griller" else plan is None,
+                "a griller brief needs --plan FILE, the plan to grill, and no other role takes it", fix)
+    rules.check("brief-review", args.role == "reviewer" or (args.end is None and args.of is None),
+                "--end and --of are the reviewer's", fix)
+    rules.check("brief-of", args.of is None or brief_path(record, args.of).is_file(),
+                f"flow wrote no brief {args.of}", fix)
+    start = end = None
+    if args.start:
+        start = commit(ctx, args.start)
+        rules.check("brief-start", start, f"--start {args.start} is no commit here", fix)
+    if args.role == "reviewer":
+        start = start or commit(ctx, record.value("Start"))
+        end = commit(ctx, args.end or "HEAD")
+        rules.check("brief-range", start and end and start != end,
+                    "a reviewer brief names the range to review and there is none: commit the work, or pass "
+                    "--start and --end", fix)
     rules.stop()
     path = brief_path(record, args.number)
     rules.check("brief-exists", not path.exists(), f"{records.tilde(path)} exists; a brief is never overwritten",
-                "give a correction its own ID, such as " + args.number.partition(".")[0] + ".2")
+                "give a changed task its own ID, such as " + free_id(record, args.number))
     rules.stop()
 
     owner = args.owner or f"{args.role}-{args.number}"
     goal = args.goal.strip()
     how = list(args.how)
-    if args.plan:
-        how.insert(0, f"The plan to grill: {(ctx.cwd / args.plan).resolve()}")
+    if plan:
+        how.insert(0, f"The plan to grill: {plan}")
+    if end:
+        how.insert(0, f"Review `git diff {start}..{end}`.")
+    if args.of:
+        how.insert(1, f"Return under review: {brief_path(record, args.of)}")
     selected = procedures(ctx, record, args.role)
     if args.role == "implementer" and any(p.endswith("/code-review/SKILL.md") for p in selected):
         how.append("Run code-review's two fresh sub-agents on your diff, write their findings and your ruling on "
@@ -116,8 +154,9 @@ def run(ctx, args):
         "number": args.number, "role": args.role, "owner": owner, "path": str(path), "goal": goal,
         "title": show.clip(goal, 60), "why": args.why or f"This task serves: {record.goal()}",
         "claims": [(name, check) for name, _, check in claims], "stop": args.stop.strip(),
-        "least": args.least_sure, "how": how, "reserved": reserved, "procedures": selected,
-        "workflow": workflow_lines(ctx, record, args.role, owner, goal, args.start),
+        "least": args.least_sure, "how": how, "reserved": reserved, "procedures": selected, "worker": args.of,
+        "self_check": ctx.validator_command(f"receipt {shlex.quote(str(path))} --matt"),
+        "workflow": workflow_lines(ctx, record, args.role, owner, goal, start),
         "check": ctx.validator_command(f"brief {shlex.quote(str(path))} --matt"),
         "read": ctx.validator_command("read BODY")})
 
@@ -132,7 +171,10 @@ def run(ctx, args):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8") as out:
         out.write(text)
-    record.log(event="brief", ticket=args.number, role=args.role, claims=[name for name, _, _ in claims])
+    agreed = text.split("\n" + briefs.FORM + "\n")[0]
+    record.log(event="brief", ticket=args.number, role=args.role, plan=str(plan) if plan else None,
+               agreed=[len(agreed), hashlib.sha256(agreed.encode("utf-8")).hexdigest()])
     record.write()
-    print(f"Wrote {records.tilde(path)}. Hand it to the worker, then: {ctx.command('accept ' + args.number)}")
+    print(f"Wrote {records.tilde(path)}. Hand it to the worker unchanged, then: "
+          f"{ctx.command('accept ' + args.number)}")
     return 0

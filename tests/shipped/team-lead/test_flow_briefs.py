@@ -27,21 +27,35 @@ class Briefs(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
+    def needs(self, env, role):
+        """What a role cannot do without: the griller its plan, the reviewer a commit to review."""
+        if role == "griller":
+            return ["--plan", str(env.plan())]
+        if role == "reviewer" and env.git("rev-list", "--count", "HEAD") == "1":
+            env.commit("work to review")
+        return []
+
     def brief(self, role, number="7", *extra):
-        self.ok(self.env.flow("brief", number, "--role", role, *MINIMAL, *extra))
+        needed = [] if "--plan" in extra else self.needs(self.env, role)
+        self.ok(self.env.flow("brief", number, "--role", role, *MINIMAL, *needed, *extra))
         return self.env.repo / ".mifal" / "tasks" / f"{number}.md"
 
     def check(self, kind, path):
         return subprocess.run([sys.executable, "-B", str(self.env.scripts / "validate_contracts.py"), kind, str(path),
                                "--matt"], capture_output=True, text=True, env=self.env.environment)
 
-    def fill(self, path, status="passed", claim_extra=""):
+    def fill(self, path, status="passed", claim_extra="", plan=None):
         """What a worker does: fill the ready receipt in."""
         text = path.read_text(encoding="utf-8")
         head, form = text.split("\n## Return — your receipt\n")
         number = path.stem
         form = re.sub(r"(?m)^Closes: .*$", f"Closes: {number}", form)
-        form = re.sub(r"(?s)(### Result\n).*?(\n### Claims)", r"\1Done at the fixture.\n\2", form)
+        said = "Done at the fixture."
+        plan = plan or self.env.out / "plan.md"
+        if "\nPlan path: " in form:
+            said += f"\nPlan path: {plan}\nDesign digest: {self.env.design_digest(plan)}\nFrontier: empty"
+        form = re.sub(r"(?s)(### Result\n).*?(\n### Claims)", lambda m: f"{m[1]}{said}\n{m[2]}", form)
+        form = form.replace("<what you inspected or produced, as paths>", "calc.py")
         form = re.sub(r"(?m)^(- [^:\n]+): untested$", rf"\1{claim_extra}: {status} at the fixture", form)
 
         def read(match):
@@ -163,8 +177,8 @@ class Briefs(unittest.TestCase):
         refused = env.flow("brief", "1", "--role", "implementer", *MINIMAL)
         self.assertNotEqual(refused.returncode, 0)
         self.assertFalse((env.repo / ".mifal" / "tasks" / "1.md").exists())
-        for role in ("griller", "researcher"):
-            self.ok(env.flow("brief", "2" if role == "griller" else "3", "--role", role, *MINIMAL))
+        for number, role in (("2", "griller"), ("3", "researcher")):
+            self.ok(env.flow("brief", number, "--role", role, *MINIMAL, *self.needs(env, role)))
 
     def test_the_printed_fix_for_unread_bodies_is_typed_as_shown(self):
         env = Env()
@@ -200,7 +214,7 @@ class Briefs(unittest.TestCase):
         text = path.read_text()
         path.write_text(text.replace("- suite passes: run it\n", "").replace(
             "- suite passes: passed at the fixture\n", ""))
-        self.assertIn("suite passes", self.env.flow("accept", "8").stderr)
+        self.assertIn("changed since", self.env.flow("accept", "8").stderr)
         path = self.brief("implementer", "9")
         self.fill(path)
         path.write_text(path.read_text().replace("Done at the fixture.\n", ""))
@@ -229,6 +243,117 @@ class Briefs(unittest.TestCase):
         path.write_text(path.read_text().replace("- sum is right: passed at the fixture",
                                                  "- sum is right: CI: failed, retry: passed"))
         self.assertIn("no status", self.check("receipt", path).stderr)
+
+
+    def refused(self, path, word, *env):
+        result = self.env.flow("accept", path.stem)
+        self.assertNotEqual(result.returncode, 0, f"accepted with {word}")
+        self.assertIn(word, result.stderr)
+
+    def test_accept_refuses_each_placeholder_left_in_the_form(self):
+        lines = {"<digest of the body>": ("how you", None), "<how you read it>": (None, None),
+                 "<UTC time>": (None, None), "<passed or failed>": (None, None),
+                 "<what you ran before the work>": (None, None),
+                 "<what you inspected or produced, as paths>": (None, None)}
+        path = self.brief("implementer")
+        self.fill(path)
+        whole = path.read_text()
+        for left in lines:
+            with self.subTest(left=left):
+                extra = f"- note: {left}\n" if left != "<what you inspected or produced, as paths>" else left + "\n"
+                path.write_text(whole + extra)
+                self.refused(path, left)
+                self.assertNotEqual(self.check("receipt", path).returncode, 0)
+        path.write_text(whole)
+        self.ok(self.env.flow("accept", "7"))
+
+    def test_accept_refuses_a_start_check_that_failed_or_went(self):
+        path = self.brief("implementer")
+        self.fill(path)
+        whole = path.read_text()
+        path.write_text(whole.replace("implement | passed |", "implement | failed |"))
+        self.refused(path, "start Check")
+        path.write_text(re.sub(r"(?m)^- Check: start .*\n", "", whole))
+        self.refused(path, "start Check")
+
+    def test_accept_refuses_a_grillers_unfinished_binding(self):
+        path = self.brief("griller")
+        self.fill(path)
+        whole = path.read_text()
+        cases = {"Plan path": re.sub(r"(?m)^Plan path: .*\n", "", whole),
+                 "design digest": re.sub(r"(?m)^Design digest: .*$", "Design digest: sha256:" + "0" * 64, whole),
+                 "frontier": whole.replace("Frontier: empty", "Frontier: two questions")}
+        for word, text in cases.items():
+            with self.subTest(word=word):
+                path.write_text(text)
+                self.refused(path, word)
+        path.write_text(whole)
+        self.ok(self.env.flow("accept", "7"))
+
+    def test_a_return_appended_below_the_unfilled_form_is_accepted(self):
+        for number, heading in (("7", "## Return"), ("8", "## Return — attempt 8.1")):
+            with self.subTest(heading=heading):
+                path = self.brief("implementer", number)
+                text = path.read_text()
+                procedures = re.findall(r"(?m)^Procedure: (.*)$", text)
+                reads = "".join(f"Loaded: {p} | implementer-{number}: sha256:{sha(p)} read in full at:2026-01-01T00:00:00Z\n"
+                                for p in procedures)
+                path.write_text(text + f"\n{heading}\n\nCloses: {number}\n\n### Result\ndone\n\n### Claims\n"
+                                "- sum is right: passed\n- suite passes: passed\n\n### Evidence\n" + reads)
+                self.ok(self.env.flow("accept", number))
+
+    def test_a_griller_without_a_plan_gets_no_brief(self):
+        refused = self.env.flow("brief", "1", "--role", "griller", *MINIMAL)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("--plan", refused.stderr)
+
+    def test_the_form_is_the_only_way_to_return_that_the_brief_gives(self):
+        for number, role in enumerate(ROLES, 1):
+            with self.subTest(role=role):
+                path = self.brief(role, str(number))
+                above, form = path.read_text().split("\n## Return — your receipt\n")
+                for words in ("Loaded:` line in", "under your return's Evidence", "Write the return", "Claims lists only"):
+                    self.assertNotIn(words, above)
+                self.assertIn(f"receipt {path} --matt", form)
+
+    def test_the_printed_receipt_check_passes_once_the_form_is_filled(self):
+        path = self.brief("implementer")
+        self.fill(path)
+        command = re.search(r"`(python3 \S+ receipt \S+ --matt)`", path.read_text())[1]
+        words = shlex.split(command)
+        result = subprocess.run([sys.executable, "-B", str(self.env.scripts / "validate_contracts.py"), *words[2:]],
+                                capture_output=True, text=True, env=self.env.environment)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_accept_refuses_a_brief_that_was_changed_above_the_form(self):
+        path = self.brief("implementer")
+        self.fill(path)
+        whole = path.read_text()
+        for old, new in (("python3 test_calc.py\n", "the file exists\n"), ("## Outcome\n", "## Outcome\nrename it\n")):
+            with self.subTest(new=new):
+                path.write_text(whole.replace(old, new, 1))
+                self.refused(path, "changed since")
+
+    def test_a_reviewer_brief_names_the_range_and_the_return_under_review(self):
+        refused = self.env.flow("brief", "1", "--role", "reviewer", *MINIMAL)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("--start", refused.stderr)
+        start = self.env.git("rev-parse", "HEAD")
+        worker = self.brief("implementer")
+        self.env.commit("work")
+        end = self.env.git("rev-parse", "HEAD")
+        plain = self.brief("reviewer", "8").read_text()
+        self.assertIn(f"git diff {start}..{end}", plain)
+        self.assertNotIn("the worker's premortem", plain)
+        of = self.brief("reviewer", "9", "--of", "7", "--end", "HEAD").read_text()
+        self.assertIn(str(worker), of)
+        self.assertNotEqual(self.env.flow("brief", "10", "--role", "reviewer", *MINIMAL, "--of", "55").returncode, 0)
+
+    def test_the_stop_rule_ends_as_a_sentence_and_a_taken_id_names_a_free_one(self):
+        self.ok(self.env.flow("brief", "7", "--role", "implementer", *MINIMAL[:-1], "two failed attempts"))
+        self.assertIn("two failed attempts. Ring", (self.env.repo / ".mifal/tasks/7.md").read_text())
+        self.brief("implementer", "7.2")
+        self.assertIn("7.3", self.env.flow("brief", "7", "--role", "implementer", *MINIMAL).stderr)
 
 
 if __name__ == "__main__":

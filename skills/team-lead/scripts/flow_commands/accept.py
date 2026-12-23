@@ -1,6 +1,10 @@
 """`accept`: check the return in a brief this record wrote."""
 from __future__ import annotations
 
+import hashlib
+import re
+from pathlib import Path
+
 import flow_briefs as briefs
 import flow_record as records
 from flow_commands import brief
@@ -33,13 +37,26 @@ def run(ctx, args):
     errors += vc.validate_workflow(text, path, "entry", require_loads=True, receipt=True)
     for error in errors:
         rules.check("accept-receipt", False, error.replace(f"{path}: ", "", 1), fix)
-    latest = vc.split_returns(text)[-1][1]
-    secs = vc.sections(vc.visible(latest), 3)
-    result = (vc.find_section(secs, "Result") or "").strip()
-    rules.check("accept-result", result and briefs.RESULT not in result, "the receipt's Result is not filled in", fix)
+    said = written[-1]
+    size, digest = said["agreed"]
+    rules.check("accept-agreed", hashlib.sha256(text[:size].encode("utf-8")).hexdigest() == digest,
+                "the brief above the receipt form changed since flow wrote it",
+                "restore it, or brief the changed task as a new attempt with its own ID")
+    label, portion = vc.split_returns(text)[-1]
+    latest = vc.visible(portion)
+    secs = vc.sections(latest, 3)
+    rules.check("accept-result", (vc.find_section(secs, "Result") or "").strip(),
+                "the receipt's Result is empty", fix)
+    checks = [v.split("|") for v in re.findall(r"(?mi)^\s*(?:- )?Check:\s*(start\b.+)$", latest)]
+    # A return appended below the form may hold no start Check; the form's own must be there.
+    rules.check("accept-start", all(len(c) > 2 and c[1].strip() == "passed" for c in checks)
+                and (checks or label != briefs.FORM[3:]), "the receipt's start Check is not passed", fix)
+    if said["plan"]:
+        design = vc.design_digest(vc.regular_text(Path(said["plan"])))
+        for error in (vc.griller_frontier_errors(path, latest)
+                      + vc.griller_binding_errors(path, latest, Path(said["plan"]), design)):
+            rules.check("accept-grilled", False, error, fix)
     names = [name for name, _, _ in vc.parse_record(text, path).done_means.claims]
-    for name in written[-1]["claims"]:
-        rules.check("accept-claim-kept", name in names, f"the brief no longer holds the claim '{name}'", fix)
     for line in (vc.find_section(secs, "Claims") or "").splitlines():
         found = vc.claim_line(line.strip(), names)
         if found:

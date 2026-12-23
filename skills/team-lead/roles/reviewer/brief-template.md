@@ -34,7 +34,7 @@ with severity, location, and fix direction, and coverage is stated.
 You are a bounded worker: follow this brief's phase; do not restart the parent workflow; recruit no workers beyond the sub-agents your listed procedures call for.
 A read made after the work began cannot establish that a procedure was followed, so load each procedure the
 brief names before its work. After a compaction, load them again. A `Loaded:` line records the sha256 of the body you read (`validate_contracts.py
-read <path>` prints it); put each under your return's Evidence.
+read <path>` prints it).
 Give each finding an id (F1, F2, ...) and keep the id on every later round.
 
 ## Reserved
@@ -58,19 +58,13 @@ Before the work, reply in chat: restate the goal in one sentence, ask at most on
 tradeoff, and give one premortem line, "this fails if ...". Authorized work proceeds while an answer is
 pending. Repeat the premortem as the first line of your return's Result, with what became of it.
 
-As the reviewer, also check each failure mode in the worker's premortem (the first line of its return's
-Result) and say whether it occurred.
+Also say whether each failure in the worker's premortem occurred.
 <!-- scar: 2026-10-16 — management research #1 and #9: a misread goal surfaces late; a restated goal and a premortem at dispatch are cheap -->
 
 ## Return
 
-Write the return in `$return` below this brief (per the receipt contract:
-`Closes: $task`, Result with the revision reviewed, Claims with
-passed/failed/untested, Evidence pointers; findings as a sidecar in
-`tasks/$task/` if long), then ring the doorbell: `DONE $task $return`.
+The receipt form below is your return, in `$return`; sidecars go in `tasks/$task/`. Findings go in `tasks/$task/` if long. Then ring
+`DONE $task $return`.
 
-Claims lists only the names under Done means; a limit, a decision you need
-or a lesson has its own section in the receipt contract. Unless this brief
-asks for more, keep the whole return to at most 60 lines: point at files and
-sidecars instead of pasting output. If you cannot write the file or
-ring, give the same return as your final message.
+Unless this brief asks for more, keep the whole return to at most 60 lines: point at files and sidecars instead
+of pasting output. If you cannot write the file or ring, give the same return as your final message.

@@ -11,6 +11,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import signal
 import stat
@@ -1073,14 +1074,16 @@ def deliver(root, task, path):
     return rows, relative
 
 
-def ready_receipt(task):
+def ready_receipt(task, path):
     """The receipt the member fills in below the brief: the same part `mifal flow brief` writes."""
     workflow = task.get("workflow") or {}
     matt = matt_task(task)
     phase = str(workflow.get("phase") or "").split()
+    check = (f"python3 {shlex.quote(str(SCRIPTS / 'validate_contracts.py'))} receipt {shlex.quote(str(path))}"
+             + (" --matt" if matt else ""))
     return briefs.receipt_part(task["active"], list(task["claims"]),
                                workflow.get("skills", []) if matt else [], task["owner"],
-                               phase[0] if matt and phase else None)
+                               phase[0] if matt and phase else None, check)
 
 
 def brief(task, path=None, delivery=None):
@@ -1131,7 +1134,7 @@ def brief(task, path=None, delivery=None):
         text += "".join(f"- {row['selected']} | sha256:{row['sha256']} bytes:{row['bytes']} | "
                         f"{row['copy']}\n" for row in rows)
     return checked("brief", text + f"\n## Stop rule\n{task['stop_rule']}\n\n"
-                   f"## Return\nAppend your receipt here. Ring DONE {task['active']} {task['return']}.\n",
+                   f"## Return\nFill in the receipt below. Ring DONE {task['active']} {task['return']}.\n",
                    path, matt=matt_task(task))
 
 
@@ -1345,7 +1348,7 @@ def send_task(client, root, state, task, options):
     delivery = deliver(root, task, path) if matt_task(task) else None
     text = brief(task, path, delivery)
     task.setdefault("git_base", {})[task["active"]] = git_head(state["project_root"])
-    write(root, task["return"], text + "\n" + ready_receipt(task))
+    write(root, task["return"], text + "\n" + ready_receipt(task, path))
     task["brief_text"] = text
     task["status"] = "dispatching"
     record(root, state, {"moment": "M2", "action": "prepared", "task": task["active"],

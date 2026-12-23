@@ -31,7 +31,7 @@ return file.
 You are a bounded worker: follow this brief's phase; do not restart the parent workflow; recruit no workers beyond the sub-agents your listed procedures call for.
 A read made after the work began cannot establish that a procedure was followed, so load each procedure the
 brief names before its work. After a compaction, load them again. A `Loaded:` line records the sha256 of the body you read (`validate_contracts.py
-read <path>` prints it); put each under your return's Evidence.
+read <path>` prints it).
 
 ## Reserved
 
@@ -56,12 +56,8 @@ pending. Repeat the premortem as the first line of your return's Result, with wh
 
 ## Return
 
-Write the return in `$return` below this brief (per the receipt contract:
-`Closes: $task`, Result / Claims / Evidence), then ring the doorbell:
+The receipt form below is your return, in `$return`; sidecars go in `tasks/$task/`. Then ring
 `DONE $task $return`.
 
-Claims lists only the names under Done means; a limit, a decision you need
-or a lesson has its own section in the receipt contract. Unless this brief
-asks for more, keep the whole return to at most 60 lines: point at files and
-sidecars instead of pasting output. If you cannot write the file or
-ring, give the same return as your final message.
+Unless this brief asks for more, keep the whole return to at most 60 lines: point at files and sidecars instead
+of pasting output. If you cannot write the file or ring, give the same return as your final message.

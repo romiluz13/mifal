@@ -8,7 +8,19 @@ import re
 import string
 
 FORM = "## Return — your receipt"
-RESULT = "<what changed, with commit, path or digest; first, your premortem and what became of it>"
+# What the form leaves to the worker: written from here, and refused from here while it is still there.
+BLANK = {
+    "result": "<what changed, with commit, path or digest>",
+    "digest": "<digest of the body>",
+    "how": "<how you read it>",
+    "when": "<UTC time>",
+    "verdict": "<passed or failed>",
+    "ran": "<what you ran before the work>",
+    "seen": "<what you inspected or produced, as paths>",
+    "plan": "<the plan you grilled>",
+    "design": "<what design-digest prints>",
+    "frontier": "<empty, when no question is left>",
+}
 # phase is also the word a start Check names for the role, except the griller, whose bodies belong to grilling.
 ROLES = {
     "implementer": {"route": "build", "phase": "implement", "step": "implement", "latitude": "own",
@@ -21,22 +33,29 @@ ROLES = {
     "researcher": {"route": "research", "phase": "investigate", "step": "investigate", "latitude": "look",
                    "kind": "research", "skills": ("research",), "gate": "the question is answered with sources"},
 }
-BINDING = ("Plan path: <the plan you grilled>", "Design digest: sha256:<what design-digest prints>",
-           "Frontier: <empty, when no question is left>")
+BINDING = (f"Plan path: {BLANK['plan']}", f"Design digest: sha256:{BLANK['design']}",
+           f"Frontier: {BLANK['frontier']}")
 
 
-def receipt_part(closes, claims, procedures, owner, step=None, result=()):
+def unfilled(portion):
+    """The form's blanks still in a return."""
+    return [blank for blank in BLANK.values() if blank in portion]
+
+
+def receipt_part(closes, claims, procedures, owner, step=None, check=None, result=()):
     """The receipt the worker fills: nothing in it says a body was read, a check ran or a claim holds."""
-    loaded = [f"- Loaded: {p} | {owner}: sha256:<digest of the body> <how you read it> at:<UTC time>"
+    loaded = [f"- Loaded: {p} | {owner}: sha256:{BLANK['digest']} {BLANK['how']} at:{BLANK['when']}"
               for p in procedures]
-    check = [f"- Check: start {step} | <passed or failed> | <what you ran before the work> at:<UTC time>"] if step else []
+    started = [f"- Check: start {step} | {BLANK['verdict']} | {BLANK['ran']} at:{BLANK['when']}"] if step else []
+    ask = f" Before you ring, run `{check}` until it exits 0." if check else ""
     return "\n".join([
         FORM, "",
-        "Fill this in place. Change only the status word of a claim and add your evidence after it.", "",
+        "Fill this in place. Change only a claim's status word and add evidence after it. A limit, a decision you "
+        "need or a lesson gets its own `###` section." + ask, "",
         f"Closes: <write {closes} here>", "",
-        "### Result", RESULT, *result, "",
+        "### Result", BLANK["result"], *result, "",
         "### Claims", *[f"- {name}: untested" for name in claims], "",
-        "### Evidence", *loaded, *check, "<what you inspected or produced, as paths>"]) + "\n"
+        "### Evidence", *loaded, *started, BLANK["seen"]]) + "\n"
 
 
 def template_sections(template, values):
@@ -53,14 +72,15 @@ def render(template, spec):
     base = number.partition(".")[0]
     path = spec["path"]
     role = ROLES[spec["role"]]
-    parts = template_sections(template, {"task": number, "return": path, "stop_rule": spec["stop"],
+    stop = spec["stop"] if spec["stop"].endswith((".", "!", "?")) else spec["stop"] + "."
+    parts = template_sections(template, {"task": number, "return": path, "stop_rule": stop,
                                          "owner": spec["owner"]})
     front = [f"task: {base}", *([f"attempt: {number}"] if number != base else []), f"owner: {spec['owner']}",
              f"latitude: {role['latitude']}", f"kind: {role['kind']}", f"return: {path}"]
     procedures = spec["procedures"]
     out = ["---", *front, "---", f"# Task {number} — {spec['title']}", "",
-           f"Read these completely before anything else: {', '.join(procedures)}. Then record each on its `Loaded:` "
-           f"line in the receipt below and run `{spec['check']}`. `{spec['read']}` prints a body with its digest.",
+           f"Read these completely before anything else: {', '.join(procedures)}. Then run `{spec['check']}`. "
+           f"`{spec['read']}` prints a body with its digest.",
            "", "## Why", spec["why"], "", "## Outcome", spec["goal"]]
     if spec["least"]:
         out += ["", "## Least sure of", *[f"- {line}" for line in spec["least"]]]
@@ -73,8 +93,10 @@ def render(template, spec):
             "", "## Workflow", *[f"{key}: {value}" for key, value in spec["workflow"]],
             *[f"Procedure: {p}" for p in procedures],
             "", "## Stop rule", parts["Stop rule"]]
+    if not spec["worker"]:
+        parts["First reply"] = parts["First reply"].split("\n\nAlso say")[0]
     for heading in ("First reply", "Return"):
         out += ["", f"## {heading}", parts[heading]]
     out += ["", receipt_part(number, [name for name, _ in spec["claims"]], procedures, spec["owner"], role["step"],
-                             BINDING if spec["role"] == "griller" else ())]
+                             spec["self_check"], BINDING if spec["role"] == "griller" else ())]
     return "\n".join(out)
