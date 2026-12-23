@@ -2,6 +2,7 @@
 check passing on the committed content."""
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
 
@@ -65,24 +66,43 @@ def judge(ctx, record, loaded, repo, rules, trees):
                 "nothing is committed since the record started", "commit the work, then " + again)
 
 
-def trees_of(ctx, record, repo, commit):
-    """The trees at the record's Start and at `commit`, or None when `repo` cannot say; an empty commit changes none.
+def committed_sha256(ctx, repo, commit):
+    """{path: digest of the committed bytes} of every file `commit` holds."""
+    listed = ctx.tool.git(repo, "ls-tree", "-r", "-z", "--full-tree", commit)
+    rows = [row.split(b"\t", 1) for row in listed.split(b"\0") if row]
+    return {os.fsdecode(name): hashlib.sha256(ctx.tool.git(repo, "cat-file", "blob", meta.split()[2].decode())
+                                             ).hexdigest() for meta, name in rows if meta.split()[1] == b"blob"}
 
-    A Start that is not a commit (none existed, or no Git) stands for the empty tree.
+
+def trees_of(ctx, record, repo, commit):
+    """[tree before the work, tree of `commit`], or None when `repo` cannot say; equal trees mean nothing was done.
+
+    A Start that is a commit is the tree before. With no commit at start, the head seen when implement opened is;
+    with none then either, the work is what differs from the files logged at start, or, started outside Git, what
+    was committed after the start.
     """
-    start = record.value("Start")
+    start, began = record.value("Start"), record.at_start()
+    head = record.opened_from("implement").get("head")
+    base = start if not start.startswith("sha256:") else head
     try:
-        before = (ctx.tool.git(repo, "hash-object", "-t", "tree", os.devnull) if start.startswith("sha256:")
-                  else ctx.tool.git(repo, "rev-parse", "--verify", f"{start}^{{tree}}"))
-        after = ctx.tool.git(repo, "rev-parse", "--verify", f"{commit}^{{tree}}")
-    except (OSError, ValueError):
+        empty = ctx.tool.git(repo, "hash-object", "-t", "tree", os.devnull).decode().strip()
+        after = ctx.tool.git(repo, "rev-parse", "--verify", f"{commit}^{{tree}}").decode().strip()
+        if base:
+            return [ctx.tool.git(repo, "rev-parse", "--verify", f"{base}^{{tree}}").decode().strip(), after]
+        if began.get("common"):
+            listed = began.get("files", {})
+            done = any(listed.get(n) != d for n, d in committed_sha256(ctx, repo, commit).items())
+        else:
+            committed = int(ctx.tool.git(repo, "show", "-s", "--format=%ct", commit).decode().strip())
+            done = committed >= int(records.log_time(began["at"]).timestamp())
+    except (OSError, ValueError, KeyError):
         return None
-    return [before.decode().strip(), after.decode().strip()]
+    return [empty if done else after, after]
 
 
 def same_repository(ctx, record, repo, rules, fix):
     """A worktree may move or go, but code from another repository is not this task's."""
-    expected = record.at_start().get("common")
+    expected = record.at_start().get("common") or record.opened_from("implement").get("common")
     found = ctx.common_dir(repo) if expected else None
     return rules.check("same-repository", found == expected or (found is None and not repo.is_dir()),
                        f"{repo} shares no Git folder with the repository at start", fix)
@@ -128,7 +148,7 @@ def collect(ctx, record, args, rules):
     rules.check("check-untracked", not new, f"new files are in no commit: {', '.join(new[:3])}",
                 "commit or ignore them, then " + again)
     left = sorted(set(now) & set(before))
-    changed = [n for n in left if now[n] != before[n]]
+    changed = [n for n in left if before[n] is not None and now[n] != before[n]]
     rules.check("untracked-changed", not changed,
                 f"changed since start and in no commit: {', '.join(changed[:3])}",
                 "commit or ignore them, then " + again)

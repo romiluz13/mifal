@@ -101,8 +101,9 @@ def run(ctx, args):
         record.record_read(name, "named at start by the agent", when)
     record.start_step("scope", when, "flow start")
     root = ctx.worktree()
-    record.log(event="start", untracked=ctx.untracked(root) if root else {},
-               common=ctx.common_dir(root) if root else None)
+    record.log(event="start", at=records.log_stamp(when), untracked=ctx.untracked(root) if root else {},
+               common=ctx.common_dir(root) if root else None,
+               **({"files": ctx.untracked(root, staged=True)} if root and not head else {}))
     record.log(event="opened", step="scope", at=records.log_stamp(when))
     record.close("scope", {"kind": "start", "covers": "goal and done means"})
     record.advance()

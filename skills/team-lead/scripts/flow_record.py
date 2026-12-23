@@ -116,9 +116,10 @@ class Context:
             return None
         return str((Path(repo) / found).resolve())
 
-    def untracked(self, repo):
-        """{name: digest} of the files Git neither tracks nor ignores."""
-        listed = self.tool.git(repo, "ls-files", "--others", "--exclude-standard", "--full-name", "-z", ":/")
+    def untracked(self, repo, staged=False):
+        """{name: digest} of the files Git neither tracks nor ignores; `staged` adds the files in the index."""
+        listed = self.tool.git(repo, "ls-files", *["--cached"] * staged, "--others", "--exclude-standard",
+                               "--full-name", "-z", ":/")
         names = [os.fsdecode(n) for n in listed.split(b"\0") if n]
         return {n: digest_or_none(repo / n) for n in names}
 
@@ -262,6 +263,10 @@ class Record:
     def evidence(self):
         return {e["step"]: e for e in self.events() if e.get("event") == "evidence"}
 
+    def opened_from(self, step):
+        """What flow saw of the repository when `step` opened."""
+        return next((e for e in reversed(self.events()) if e.get("event") == "opened" and e.get("step") == step), {})
+
     def opened(self, step):
         times = [log_time(e["at"]) for e in self.events() if e.get("event") == "opened" and e.get("step") == step]
         return times[-1] if times else None
@@ -396,7 +401,13 @@ class Record:
     def advance(self):
         """Open the current step and settle the record on it."""
         when = now()
-        self.log(event="opened", step=self.current()[0], at=log_stamp(when))
+        step = self.current()[0]
+        seen = {}
+        if step == "implement":
+            root = self.ctx.worktree()
+            if root:
+                seen = {"head": self.ctx.head(root), "common": self.ctx.common_dir(root)}
+        self.log(event="opened", step=step, at=log_stamp(when), **seen)
         self.settle(when)
 
     def close(self, step, entry):
