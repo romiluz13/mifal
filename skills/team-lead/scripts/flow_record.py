@@ -96,10 +96,14 @@ RECORD_FOLDERS = (".mifal", ".team")
 
 def _swap(text, folder, stored):
     """`text` with the record's folder written as HERE (`stored`), or the reverse; log lines hold JSON strings."""
-    pairs = [(str(folder) + os.sep, HERE)]
-    if Path(folder).name in RECORD_FOLDERS:
-        above = (str(Path(folder).parent) + os.sep, HERE + "../")
-        pairs = [*pairs, above] if stored else [above, *pairs]
+    folder = Path(folder)
+    # A finished record lies one folder deeper, in done/.
+    roots = [folder, folder.parent] if folder.name == "done" else [folder]
+    if roots[-1].name in RECORD_FOLDERS:
+        roots.append(roots[-1].parent)
+    pairs = [(str(root) + os.sep, HERE + "../" * n) for n, root in enumerate(roots)]
+    if not stored:
+        pairs.reverse()
     lines = []
     for line in text.split("\n"):
         for full, short in pairs:

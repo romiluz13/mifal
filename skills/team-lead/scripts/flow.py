@@ -36,6 +36,25 @@ class Parser(argparse.ArgumentParser):
         raise SystemExit(2)
 
 
+def with_place(ctx, lines):
+    """From review on, a refusal names what was judged, and offers the caller's checkout when that holds more."""
+    try:
+        record = ctx.record() if ctx.path() else None
+        if record is None or record.closed() or record.current()[0] not in ("review", "retro"):
+            return lines
+        import flow_place
+        flow_place.settle(ctx, record)
+        where = flow_place.judged(ctx, record)
+        other = flow_place.elsewhere(ctx, record)
+    except (records.Refused, OSError, UnicodeError, ValueError, KeyError):
+        return lines
+    named = [line.replace(" | fix: ", f" (judged: {where}) | fix: ", 1) for line in lines]
+    if other:
+        named.append(f"refused: you stand in {records.tilde(other)}, which holds other content than the judged "
+                     f"checkout | fix: {ctx.command('done --here')}")
+    return named
+
+
 def main(argv, prog=None):
     prog = prog or program()
     validate_contracts.FLOW_PROGRAM = prog
@@ -55,7 +74,7 @@ def main(argv, prog=None):
     try:
         return commands[args.command or "show"].run(ctx, args)
     except records.Refused as refused:
-        for line in refused.lines:
+        for line in with_place(ctx, refused.lines):
             print(validate_contracts.shown(line), file=sys.stderr)
         return 1
     except (OSError, UnicodeError, ValueError) as error:

@@ -436,7 +436,17 @@ def skip(env):
     return ["--no-rereview", "small", *checked(env)]
 
 
+def unworked(env):
+    """The work taken back out of the checkout, in a commit."""
+    env.git("checkout", "-q", "HEAD~1", "--", "calc.py")
+    env.commit("back")
+
+
 REVIEW_CLOSE = (
+    Case("work-missing", "the work is not in the judged checkout", "none of what implement changed",
+         lambda env: ["findings", findings(env)], unworked),
+    Case("here-work", "move to a checkout without the work", "none of what implement changed",
+         lambda env: ["done", "--here"], unworked),
     Case("review-findings", "empty evidence", "needs findings first", d("review")),
     Case("findings-file", "no findings file", "is not a findings file", d("review", "--findings", "none.md")),
     Case("findings-format", "a line that is no finding", "unjudged line",

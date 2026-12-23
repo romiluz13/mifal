@@ -115,21 +115,6 @@ def same_repository(ctx, record, repo, rules, fix, later=False):
     rules.check("same-repository", ok, f"{repo} shares no Git folder with the repository at start", fix)
 
 
-def place(ctx, record):
-    """The one way a later step finds the repository: the worktree implement names while it is there, else the
-    caller's, when it is the same repository and holds the commit implement checked."""
-    entry = record.evidence()["implement"]
-    named, commit = Path(entry["repo"]), entry["covers"].split()[-1]
-    for repo in (named, ctx.worktree()):
-        if repo is not None and ctx.worktree(repo) == repo and ctx.holds(repo, commit):
-            rules = records.Rules()
-            same_repository(ctx, record, repo, rules, "")
-            if not rules.lines:
-                return repo
-    raise records.Refused([f"refused: the repository holding {commit[:12]} is not here | fix: run it from "
-                           f"{records.tilde(named)} or another worktree of that repository: {ctx.command()}"])
-
-
 def loose_files(ctx, record, repo, head):
     """Tracked changes, and new files in no commit since start."""
     clean = ctx.tool.snapshot(repo, head, ["."])
@@ -138,6 +123,7 @@ def loose_files(ctx, record, repo, head):
 
 
 def collect(ctx, record, args, rules):
+    import flow_place
     fix = ctx.command("done implement --red RED --green GREEN --check CHECK")
     again = run_hint(ctx, record, "NEW-NAME")
     rules.check("needs-git", ctx.worktree() is not None and ctx.head() is not None,
@@ -170,10 +156,12 @@ def collect(ctx, record, args, rules):
     trees = trees_of(ctx, record, repo, loaded["check"][1]["before"]["head"])
     judge(ctx, record, loaded, repo, rules, trees)
     clean = ctx.tool.snapshot(repo, head, ["."])
-    rules.check("check-clean", not clean["workingTreePaths"] and not clean["indexPaths"],
+    folder = flow_place.record_folder(ctx, record)
+    dirty = [n for n in {*clean["workingTreePaths"], *clean["indexPaths"]} if flow_place.outside(n, folder)]
+    rules.check("check-clean", not dirty,
                 "tracked files hold uncommitted changes", "commit them, then " + again)
     before, now = record.at_start().get("untracked", {}), ctx.untracked(repo)
-    new = sorted(set(now) - set(before))
+    new = sorted(n for n in set(now) - set(before) if flow_place.outside(n, folder))
     rules.check("check-untracked", not new, f"new files are in no commit: {', '.join(new[:3])}",
                 "commit or ignore them, then " + again)
     left = sorted(set(now) & set(before))
@@ -195,7 +183,9 @@ def collect(ctx, record, args, rules):
             read = record.first_read(name)
             if read is not None and read > began:
                 notes.append(f"read order unproven: {name}")
-    return {"kind": NAME, "trees": trees, "notes": notes, "files": [[str(t), digests[n]] for n, (t, _) in loaded.items()],
+    return {"kind": NAME, "branch": flow_place.branch(ctx, repo),
+            "content": flow_place.content(ctx, record, repo, head),
+            "changed": flow_place.changes(ctx, record, repo, trees[0], head), "trees": trees, "notes": notes, "files": [[str(t), digests[n]] for n, (t, _) in loaded.items()],
             "names": list(loaded), "runs": list(digests.values()), "why": why, "repo": str(repo),
             "covers": f"commit {head}"}
 
@@ -213,6 +203,10 @@ def verify(ctx, record, entry, rules):
     loaded = {name: load(ctx, target, name, rules, fix) for name, target in paths.items()}
     if all(loaded.values()):
         repo = Path(entry["repo"]).resolve()
-        same_repository(ctx, record, repo, rules, fix, later=True)
+        # After a move to a clone the old folder is a foreign repository that still holds the work, so the judged
+        # place answers for it; a folder that never held the work is a rewritten log.
+        import flow_place
+        held = ctx.holds(repo, entry["covers"].split()[-1])
+        same_repository(ctx, record, flow_place.recorded(record)[0] if held else repo, rules, fix, later=True)
         commit = loaded["check"][1]["before"]["head"]
         judge(ctx, record, loaded, repo, rules, trees_of(ctx, record, repo, commit) or entry.get("trees"))

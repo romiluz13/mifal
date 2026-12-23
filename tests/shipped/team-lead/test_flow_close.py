@@ -125,11 +125,11 @@ class Review(Closing):
         env.write("notes.md", "x\n")
         env.commit("elsewhere")
         out = self.ok(env.flow("rule", "F1", "upheld", "w", "--fix", env.git("rev-parse", "HEAD")))
-        self.assertIn("does not change calc.py", out)
+        self.assertIn("nothing between the reviewed commit and the fix changes calc.py", out)
         self.ok(env.flow("done", "review", "--no-rereview", "r", "--check", env.check_run("after")))
         report = self.ok(env.flow("done", "retro", "--smooth", "d", "--met",
                                   f"sum: {env.repo / '.mifal' / 'after.json'}"))
-        self.assertIn("does not change calc.py", report)
+        self.assertIn("nothing between the reviewed commit and the fix changes calc.py", report)
 
     def test_nothing_to_skip_is_not_reported_as_skipped(self):
         env = self.built()

@@ -1229,7 +1229,12 @@ def inherited_workflow_lines(fields, record, read_text, key):
     if not fields.get("state"):
         return []
     try:
-        state = workflow_text(read_text(workflow_path(fields["state"].split("#", 1)[0], record)))
+        path = workflow_path(fields["state"].split("#", 1)[0], record)
+        text = read_text(path)
+        # A flow record stores paths under its own folder in a relative form; a worker's copy holds them in full.
+        if re.search(r"(?m)^(?:- )?Flow: 1$", text):
+            text = flow_module("flow_record").expanded(text, path)
+        state = workflow_text(text)
     except (OSError, UnicodeError):
         return []
     found = []

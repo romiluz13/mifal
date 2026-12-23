@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import os
 
+import flow_place
 import flow_record as records
 from flow_commands import show
-from flow_kinds import implement, review
+from flow_kinds import review
 
 NAME = "rule"
 ORDER = 6
@@ -22,6 +23,8 @@ def add_arguments(parser):
 def touched(ctx, repo, finding, reviewed, fix):
     """(the file `where` names, whether the fix changes it); None when `where` names no reviewed file."""
     named = finding["where"].split(":")[0].strip()
+    if not ctx.holds(repo, reviewed):
+        return None
     listed = ctx.tool.git(repo, "ls-tree", "-r", "-z", "--name-only", "--full-tree", reviewed).split(b"\0")
     if os.fsencode(named) not in listed:
         return None
@@ -34,6 +37,7 @@ def run(ctx, args):
     held = record.gate()
     if held:
         raise records.Refused(record.refusals(held))
+    moved = flow_place.settle(ctx, record)
     rules = records.Rules()
     step, _ = record.current()
     rules.check("rule-step", step == "review", f"the current step is {step}, not review", ctx.command())
@@ -48,12 +52,13 @@ def run(ctx, args):
     rules.check("rule-fix", args.fix is None or args.verdict == "upheld", "only an upheld finding has a fix", again)
     rules.stop()
     finding, seen = known[args.finding]
-    repo = implement.place(ctx, record)
+    repo = flow_place.place(ctx, record)
     fix, hit = None, None
     if args.fix is not None:
         fix = ctx.commit(repo, args.fix)
+        since = f"{seen['reviewed']}..HEAD" if ctx.holds(repo, seen["reviewed"]) else "HEAD"
         later = fix is not None and fix != seen["reviewed"] and fix in ctx.tool.git(
-            repo, "rev-list", f"{seen['reviewed']}..HEAD").decode().split()
+            repo, "rev-list", since).decode().split()
         rules.check("rule-commit", later, f"'{args.fix[:20]}' is no commit made after the reviewed one, "
                     "in this branch", ctx.command(f"rule {args.finding} upheld \"WHY\" --fix COMMIT"))
         rules.stop()
@@ -64,7 +69,10 @@ def run(ctx, args):
     if errors:
         raise records.Refused(record.refusals(errors))
     record.write()
+    if moved:
+        print(moved)
     if hit is False:
-        print(f"Note: the fix does not change {finding['where'].split(':')[0]}; the report will say so.")
+        print(f"Note: nothing between the reviewed commit and the fix changes {finding['where'].split(':')[0]}; "
+              "the report will say so.")
     print(show.view(ctx, record))
     return 0

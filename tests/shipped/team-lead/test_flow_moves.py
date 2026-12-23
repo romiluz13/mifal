@@ -2,6 +2,7 @@
 typing only what flow prints, with the caller's own words filled in, reaches a finished record whose report is true.
 """
 import json
+import random
 import re
 import shlex
 import subprocess
@@ -25,15 +26,21 @@ MOVES = {
     "reset the fix away": ("ruled", "review"),
     "rename the folder": BOUNDARIES,
 }
+# moves only the random orders make
+MORE = {
+    "merge and keep the worktree": BOUNDARIES,
+    "squash merge and remove the worktree": BOUNDARIES[1:],
+    "revert the fix": ("ruled", "review"),
+}
 F1 = "- F1 | calc.py:2 | a float | the sum is off"
 
 
 class Build:
     """One build with one finding, solo in a repository or as a team over a worktree."""
 
-    def __init__(self, test, team):
+    def __init__(self, test, team, name="repo"):
         self.test, self.team, self.n = test, team, 0
-        self.env = env = Env()
+        self.env = env = Env(name=name)
         test.addCleanup(env.close)
         self.main = self.work = env.repo
         self.log = []
@@ -109,7 +116,26 @@ class Build:
         return self.git("rev-parse", "HEAD")
 
     def move(self, how):
-        if how == "commit a file":
+        if how in MORE and how != "revert the fix":
+            self.git("add", "-A")
+            if self.git("status", "--porcelain"):
+                self.commit("leftover")
+            if how.startswith("squash"):
+                self.git("merge", "-q", "--squash", "task", repo=self.main)
+                self.git("commit", "-qm", "squash merge", "--allow-empty", repo=self.main)
+                self.git("worktree", "remove", "--force", str(self.work), repo=self.main)
+            else:
+                self.git("merge", "-q", "--no-edit", "task", repo=self.main)
+            self.work = self.main
+        elif how == "revert the fix":
+            self.git("add", "-A")
+            if self.git("status", "--porcelain"):
+                self.commit("leftover")
+            found = self.git("log", "--format=%H", "--grep", "fix F1", "-1")
+            if found and subprocess.run(["git", "-C", str(self.work), "revert", "--no-edit", found],
+                                        capture_output=True, env=self.env.environment).returncode:
+                self.git("revert", "--abort")
+        elif how == "commit a file":
             (self.work / "LESSONS.md").write_text("check the input\n", encoding="utf-8")
             self.commit("lesson")
         elif how == "edit a file":
@@ -142,22 +168,29 @@ class Build:
         elif how == "reset the fix away":
             self.git("reset", "-q", "--hard", "HEAD~1")
         elif how == "rename the folder":
-            moved = self.env.tmp / "renamed"
+            self.n += 1
+            moved, separate = self.env.tmp / f"renamed-{self.n}", self.work != self.main
             self.main.rename(moved)
-            if self.team:
+            if separate:
                 self.git("worktree", "repair", str(self.work), repo=moved)
             else:
                 self.work = moved
             self.main = self.env.repo = moved
 
-    def follow(self):
-        """Do what flow prints until it says the record is finished."""
+    def follow(self, until=None):
+        """Do what flow prints until it says the record is finished, or names the step `until`."""
         for _ in range(30):
             view = self.flow(*self.named()).stdout
             if "No open flow record" in view or " is finished" in view:
-                return
+                return True
+            if until and until in view:
+                return False
             line = next((x[6:] for x in view.splitlines() if x.startswith("Next: ")), None)
             self.test.assertIsNotNone(line, self.story())
+            other = next((x for x in view.splitlines() if x.startswith("You stand in")), None)
+            if other:
+                self.type(other.split("To judge it: ")[1])
+                continue
             if "commit or ignore" in view:
                 self.commit("leftover")
                 continue
@@ -165,7 +198,7 @@ class Build:
             if result.returncode and re.search(r"commit (it|them)", result.stderr):
                 self.commit("leftover")
             if "Finished; the record is" in result.stdout:
-                return
+                return True
         self.test.fail("no way on:\n" + self.story())
 
     def type(self, line):
@@ -237,6 +270,36 @@ class Build:
         self.follow()
         self.judge()
 
+    def shuffle(self, rnd):
+        """Moves in a random order, between whichever calls come."""
+        moves = {**MOVES, **MORE}
+
+        def some(boundary):
+            for how in rnd.sample(sorted(moves), len(moves)):
+                if boundary in moves[how] and rnd.random() < .2 and self.possible(how):
+                    self.log.append(f"## {how} after {boundary}")
+                    self.move(how)
+        source = str(self.main / "request.md")
+        self.flow(*GOAL, source, "--read", "engineering-workflow,ask-matt," + BODIES, *self.named(), ok=True)
+        some("start")
+        for boundary, step in (("implement", "step: review"), ("review", "step: retro")):
+            if self.follow(until=step):
+                break
+            some(boundary)
+        else:
+            self.follow()
+        self.judge()
+
+    def possible(self, how):
+        if how == "revert the fix":
+            return "fix F1" in self.git("log", "--format=%s")
+        if "worktree" in how or "integration" in how:
+            return self.team and self.work != self.main
+        if how in ("squash", "amend", "reset the fix away"):
+            last = self.git("log", "-1", "--format=%s")
+            return self.git("rev-parse", "HEAD") != self.start and (how != "reset the fix away" or "fix F1" in last)
+        return True
+
     def judge(self):
         """Finished, accepted by the gate, and nothing in the report is untrue."""
         records = [self.record] if self.team else sorted((self.folder / "done").glob("*.md"))
@@ -248,7 +311,8 @@ class Build:
         text = record.read_text(encoding="utf-8")
         report = text.split("## Report")[1].split("\n## ")[0]
         head = self.git("rev-parse", "HEAD")
-        test.assertEqual(self.git("status", "--porcelain", "--untracked-files=no"), "", self.story())
+        loose = self.git("status", "--porcelain", "--untracked-files=no")
+        test.assertTrue(not loose or "Loose there, not part of the work" in report, loose + self.story())
         reviewed = [json.loads(line[2:])["head"] for line in text.splitlines() if '"rulings"' in line]
         test.assertEqual(self.tree(reviewed[-1]), self.tree(head), "delivered content was not the reviewed one")
         for commit in re.findall(r"run record sha256:\w+ at (\w+)", report):
@@ -272,6 +336,12 @@ class Moves(unittest.TestCase):
             for where in places:
                 with self.subTest(f"{how} after {where}"):
                     Build(self, team).walk(how, where)
+
+    def test_random_orders_in_an_awkward_folder(self):
+        for team in (False, True):
+            for seed in range(8):
+                with self.subTest(f"{'team' if team else 'solo'} seed {seed}"):
+                    Build(self, team, "a b's projé").shuffle(random.Random(seed))
 
     def test_solo(self):
         self.moves(False)

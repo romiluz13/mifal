@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import flow_kinds
+import flow_place
 import flow_record as records
 import flow_report
 from flow_commands import show
@@ -16,16 +17,27 @@ def add_arguments(parser):
     parser.add_argument("step", nargs="?", help="the step you mean to close; refused when it is not the current one")
     parser.add_argument("--boundary", help="override the step's default: " + ", ".join(BOUNDARIES))
     parser.add_argument("--reason", help="why --boundary differs")
+    parser.add_argument("--here", action="store_true",
+                        help="judge the checkout you stand in from now on; alone, only that")
     for kind in flow_kinds.load().values():
         kind.add_arguments(parser)
 
 
 def run(ctx, args):
     record = ctx.open_record()
+    moved = flow_place.settle(ctx, record)
     held = record.gate()
     if held:
         raise records.Refused(record.refusals(held))
     kinds = flow_kinds.load()
+    if args.here:
+        rules = records.Rules()
+        moved = flow_place.here(ctx, record, rules) or moved
+        alone = args.step is None and all(getattr(args, flag) is None for kind in kinds.values() for flag in kind.FLAGS)
+        if alone:
+            record.write()
+            print(moved + "\n" * bool(moved) + show.view(ctx, record))
+            return 0
     step, row = record.current()
     rules = records.Rules()
     look = ctx.command()
@@ -64,6 +76,8 @@ def run(ctx, args):
         flags = kind.hint(ctx, record)[1]
         raise records.Refused(record.refusals(errors, "correct the evidence, then " + ctx.command(f"done {step} {flags}")))
     record.write()
+    if moved:
+        print(moved)
     print(f"Closed {step}. Boundary: {boundary}.")
     for note in entry.get("notes", []):
         print(note)
@@ -86,7 +100,10 @@ def finish(ctx, record, step, entry, when):
     if errors:
         flags = flow_kinds.load()[entry["kind"]].hint(ctx, record)[1]
         raise records.Refused(record.refusals(errors, "correct the evidence, then " + ctx.command(f"done {step} {flags}")))
+    in_linked = flow_place.linked(ctx, record)
     where = flow_report.close(ctx, record, "finished", when, write_report)
+    if in_linked:
+        print("This is a linked worktree: removing it removes this record.")
     print(f"Closed {step}. Finished; the record is {records.tilde(where)}")
     print("\n".join(lines))
     return 0

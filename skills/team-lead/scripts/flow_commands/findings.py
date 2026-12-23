@@ -1,6 +1,7 @@
 """`findings`: take in a review's findings while the tree is the commit they reviewed."""
 from __future__ import annotations
 
+import flow_place
 import flow_record as records
 from flow_commands import show
 from flow_kinds import review
@@ -12,10 +13,12 @@ HELP = "receive a review's findings file, to be ruled finding by finding"
 
 def add_arguments(parser):
     parser.add_argument("file")
+    parser.add_argument("--here", action="store_true", help="judge the checkout you stand in from now on")
 
 
 def run(ctx, args):
     record = ctx.open_record()
+    moved = flow_place.settle(ctx, record)
     held = record.gate()
     if held:
         raise records.Refused(record.refusals(held))
@@ -24,6 +27,8 @@ def run(ctx, args):
     rules.check("findings-step", step in ("review", "retro"), f"the current step is {step}, not review",
                 ctx.command())
     rules.stop()
+    if args.here:
+        moved = flow_place.here(ctx, record, rules) or moved
     if step == "retro":
         rules.check("findings-reopen", review.stale(ctx, record) is not None,
                     "the delivered content is the reviewed one, so there is nothing to look at", ctx.command())
@@ -39,5 +44,7 @@ def run(ctx, args):
     if errors:
         raise records.Refused(record.refusals(errors))
     record.write()
+    if moved:
+        print(moved)
     print(show.view(ctx, record))
     return 0

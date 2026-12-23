@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flow_place
 import flow_record as records
 from flow_kinds import implement, review
 
@@ -32,6 +33,9 @@ def hint(ctx, record):
 
 def commands(ctx, record):
     """Retro's commands, or, when the delivered content is no longer the reviewed one, the look it still owes."""
+    absent = review.work_absent(ctx, record)
+    if absent:
+        return absent
     found = review.stale(ctx, record)
     if found is None:
         owed, flags = hint(ctx, record)
@@ -62,7 +66,8 @@ def met(ctx, record, repo, head, values, rules, fix):
         run = loaded[1]
         rules.check("met-passed", run["outcome"] == "passed", f"{evidence} did not pass", fix)
         rules.check("met-content", run["before"]["head"] == run["after"]["head"]
-                    and ctx.tree(repo, run["before"]["head"]) == ctx.tree(repo, head),
+                    and flow_place.content(ctx, record, repo, run["before"]["head"])
+                    == flow_place.content(ctx, record, repo, head),
                     f"{evidence} did not run on the final commit", fix)
         found[name] = (f"run record sha256:{records.sha256_file(target)} at {run['before']['head'][:12]} | {target}", False)
     for name in owed:
@@ -71,6 +76,10 @@ def met(ctx, record, repo, head, values, rules, fix):
 
 
 def collect(ctx, record, args, rules):
+    repo = flow_place.place(ctx, record)
+    head = ctx.head(repo)
+    review.missing_work(ctx, record, repo, head, rules)
+    rules.stop()
     found = review.stale(ctx, record)
     if found:
         review.not_finished(ctx, record, found, rules)
@@ -86,8 +95,6 @@ def collect(ctx, record, args, rules):
     if args.pr is not None:
         rules.check("pr-read", "pr" in record.read_names(), "a pull request needs the read of pr",
                     ctx.command("load pr"))
-    repo = implement.place(ctx, record)
-    head = ctx.head(repo)
     evidence = met(ctx, record, repo, head, args.met, rules, fix)
     rules.stop()
     opened = record.first_opened("retro")

@@ -1,13 +1,15 @@
 """The end of a record: the report of what was proven, stated and left, and the move to the done folder."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import shlex
 from pathlib import Path
 
+import flow_place
 import flow_record as records
-from flow_kinds import implement, review
+from flow_kinds import review
 
 
 def decisions(record):
@@ -27,6 +29,7 @@ def review_lines(ctx, record, repo, head):
         lines.append(f"Review: {who} of {seen['reviewed'][:12]}"
                      + (f", no findings ({seen['scope']})" if seen["scope"] else f", {len(seen['findings'])} finding(s)"))
     rulings = record.rulings()
+    delivered = flow_place.blobs(ctx, record, repo, head)
     closed_at = {}
     for entry in review.closes(record):
         for name, took in entry.get("rulings", {}).items():
@@ -37,11 +40,14 @@ def review_lines(ctx, record, repo, head):
         if ruling["verdict"] == "upheld":
             line += f" (fix commit {ruling['fix'][:12]}"
             path = found["where"].split(":")[0]
-            line += {True: "", False: f"; it does not change {path}",
+            line += {True: f"; {path} changed between the reviewed commit and the fix",
+                     False: f"; nothing between the reviewed commit and the fix changes {path}",
                      None: f"; flow cannot tell whether it touches '{found['where']}'"}[ruling["touches"]]
             line += f"; reviewed at {closed_at[(found['id'], *review.taken(ruling))][:12]}"
             if not ctx.ancestor(repo, ruling["fix"], head):
                 line += "; that commit is not in the delivered history"
+            if undone_here(ctx, record, repo, found, ruling, delivered):
+                line += "; undone: what it changed reads as it did when the finding was made"
             line += ")"
         elif ruling["verdict"] == "later":
             line += ", not fixed"
@@ -53,6 +59,18 @@ def review_lines(ctx, record, repo, head):
     return lines
 
 
+def undone_here(ctx, record, repo, finding, ruling, delivered):
+    """Whether every file the fix commit changed is delivered as the finding's review saw it."""
+    seen = next(e for e in review.rounds(record) for f in e["findings"] if f["id"] == finding["id"])
+    if not (ctx.holds(repo, ruling["fix"]) and ctx.holds(repo, seen["reviewed"])):
+        return False
+    listed = ctx.tool.git(repo, "diff-tree", "-r", "-z", "--no-commit-id", "--name-only", "--no-renames",
+                          ruling["fix"]).split(b"\0")
+    changed = [os.fsdecode(n) for n in listed if n]
+    was = flow_place.blobs(ctx, record, repo, seen["reviewed"])
+    return bool(changed) and all(delivered.get(n) == was.get(n) for n in changed)
+
+
 def command_of(ctx, path):
     words = shlex.join(ctx.vc.complete_run_record(Path(path))["argv"])
     return " ".join(words.split())
@@ -61,9 +79,18 @@ def command_of(ctx, path):
 def report(ctx, record):
     evidence = record.evidence()
     retro = evidence["retro"]
-    repo = implement.place(ctx, record)
+    repo = flow_place.place(ctx, record)
     head = retro["head"]
-    lines = [f"Report: {record.goal()}"]
+    name = flow_place.branch(ctx, repo)
+    lines = [f"Report: {record.goal()}",
+             f"Delivered: {records.tilde(repo)} at {head[:12]}" + (f" ({name})" if name else "")]
+    other = flow_place.elsewhere(ctx, record)
+    if other:
+        lines.append(f"The checkout flow was run from, {records.tilde(other)} at {ctx.head(other)[:12]}, holds "
+                     "other content.")
+    _, named = flow_place.loose(ctx, record, repo, head)
+    if named:
+        lines.append(f"Loose there, not part of the work, not looked at: {', '.join(named)}")
     for name, (text, stated) in retro["met"].items():
         if stated:
             lines.append(f"Claim {name}: stated by the agent, no run record: {text}")
@@ -117,7 +144,9 @@ def close(ctx, record, how, when, settle=None):
     moving = [p for p in folder.iterdir() if p.name not in (".gitignore", "done", record.path.name)]
     for path in moving:
         os.replace(path, kept / path.name)
-        record.text = record.text.replace(str(path), str(kept / path.name))
+        old, new = str(path), str(kept / path.name)
+        # Log lines hold JSON strings, where a name outside ASCII is escaped.
+        record.text = record.text.replace(old, new).replace(json.dumps(old)[1:-1], json.dumps(new)[1:-1])
     old, record.path = record.path, done / f"{name}.md"
     if settle:
         settle()
