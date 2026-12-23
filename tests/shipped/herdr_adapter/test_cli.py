@@ -12,7 +12,7 @@ import time
 import unittest
 
 
-CLI = Path(__file__).resolve().parents[1] / "adapter.py"
+CLI = Path(__file__).resolve().parents[3] / "tools/herdr_adapter" / "adapter.py"
 
 PANE = {
     "pane_id": "scratch:p1", "workspace_id": "scratch", "tab_id": "scratch:t1",
@@ -491,7 +491,7 @@ class RequestDeadlineTest(unittest.TestCase):
     """Ticket 13: an active trickle cannot outlast the total request deadline."""
 
     def client(self, path, timeout):
-        root = str(Path(__file__).resolve().parents[1])
+        root = str(Path(__file__).resolve().parents[3] / "tools/herdr_adapter")
         if root not in sys.path:
             sys.path.insert(0, root)
         import adapter
@@ -563,7 +563,7 @@ class RequestDeadlineTest(unittest.TestCase):
             peer = Peer(directory)
             try:
                 client = self.client(peer.path, 5)
-                root = str(Path(__file__).resolve().parents[1])
+                root = str(Path(__file__).resolve().parents[3] / "tools/herdr_adapter")
                 if root not in sys.path:
                     sys.path.insert(0, root)
                 import adapter

@@ -14,9 +14,10 @@ import tempfile
 import unittest
 
 from test_workflow_cuts import NO_BRANCH, StepFixture, steps
+from paths import SCRIPTS
 
-SCRIPT = Path(__file__).with_name("validate_contracts.py")
-SKILLS = Path(__file__).resolve().parents[2]
+SCRIPT = SCRIPTS / "validate_contracts.py"
+SKILLS = SCRIPTS.parents[1]
 ENTRY = SKILLS / "engineering-workflow" / "SKILL.md"
 TEAM_LEAD = SKILLS / "team-lead" / "SKILL.md"
 COMMUNICATION = SKILLS / "team-lead" / "references" / "communication.md"

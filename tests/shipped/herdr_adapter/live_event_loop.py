@@ -16,7 +16,8 @@ import time
 import uuid
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+ADAPTER = HERE.parents[2] / "tools/herdr_adapter"
+sys.path.insert(0, str(ADAPTER))
 from adapter import Schema
 
 
@@ -192,7 +193,7 @@ def main():
             "retry_seconds": 0.2, "request_timeout_seconds": 1, **overrides,
         }
         payload = {"command": "watch", "params": params}
-        argv = [sys.executable, str(HERE.parent / "adapter.py"), "--socket", proxy.path]
+        argv = [sys.executable, str(ADAPTER / "adapter.py"), "--socket", proxy.path]
         started = time.time()
         try:
             with (directory / (name + ".ndjson")).open("w") as log:

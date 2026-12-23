@@ -4,8 +4,9 @@ import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
+from paths import SCRIPTS
 
-SCRIPT = Path(__file__).with_name("validate_contracts.py")
+SCRIPT = SCRIPTS / "validate_contracts.py"
 spec = importlib.util.spec_from_file_location("record_contracts", SCRIPT)
 contracts = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(contracts)

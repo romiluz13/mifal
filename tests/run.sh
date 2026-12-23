@@ -94,7 +94,7 @@ for py in "$system" "$(command -v python3)"; do
     echo "== $("$py" --version 2>&1) ($py), $(/bin/bash --version | head -1)"
     (cd "$here" && MIFAL_TEST_PYTHON="$py" "$py" -B -m unittest discover -s . -p 'test_*.py' "$@") || status=1
     if [ $# -eq 0 ]; then
-        for dir in skills/team-lead/scripts skills/team-lead/stewardship tools tools/herdr_adapter/tests; do
+        for dir in tests/shipped/team-lead tests/shipped/stewardship tests/shipped/tools tests/shipped/herdr_adapter; do
             shipped "$py" "$dir" || status=1
         done
     fi

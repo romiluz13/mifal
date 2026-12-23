@@ -8,8 +8,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from paths import SCRIPTS
 
-TEAM_LEAD = Path(__file__).resolve().parent.parent
+TEAM_LEAD = SCRIPTS.parent
 
 
 def snapshot(root):

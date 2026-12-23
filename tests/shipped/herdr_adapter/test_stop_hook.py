@@ -11,7 +11,7 @@ import unittest
 import test_lead
 import test_preflight
 
-HOOKS = Path(__file__).resolve().parents[1] / "hooks"
+HOOKS = Path(__file__).resolve().parents[3] / "tools/herdr_adapter" / "hooks"
 HOOK = HOOKS / "team-stop.sh"
 # Real Claude Code 2.1.316 Stop payloads, captured natively for QUIET's release (task 101). Only cwd and
 # transcript_path are anonymized; every field the hook reads is the captured bytes.

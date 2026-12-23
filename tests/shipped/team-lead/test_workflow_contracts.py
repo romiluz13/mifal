@@ -8,9 +8,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from paths import SCRIPTS
 
 
-SCRIPT = Path(__file__).with_name("validate_contracts.py")
+SCRIPT = SCRIPTS / "validate_contracts.py"
 # The workflow map's required steps (ticket 04) read the Phase checklist: a record accepted or reviewed on any route
 # must show that route's steps done. One checklist shows them all, so a fixture reaching a late gate need not
 # be taught each route's steps.

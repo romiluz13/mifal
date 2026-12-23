@@ -9,7 +9,7 @@ import threading
 import unittest
 
 
-ADAPTER = Path(__file__).resolve().parents[1]
+ADAPTER = Path(__file__).resolve().parents[3] / "tools/herdr_adapter"
 sys.path.insert(0, str(ADAPTER))
 import lead
 from adapter import Refusal

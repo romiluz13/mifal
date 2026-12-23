@@ -10,7 +10,7 @@ import unittest
 from test_cli import AGENT, PANE, Peer
 
 
-CLI = Path(__file__).resolve().parents[1] / 'guard_send.py'
+CLI = Path(__file__).resolve().parents[3] / "tools/herdr_adapter" / 'guard_send.py'
 FRAMES = Path(__file__).parent / 'fixtures' / 'composers'
 
 

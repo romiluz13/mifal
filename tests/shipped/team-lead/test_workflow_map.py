@@ -7,9 +7,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from paths import SCRIPTS
 
 
-SCRIPT = Path(__file__).with_name("validate_contracts.py")
+SCRIPT = SCRIPTS / "validate_contracts.py"
 POOL = Path.home() / ".agents" / "skills"
 MAP = Path("engineering-workflow") / "references" / "workflow-map.md"
 

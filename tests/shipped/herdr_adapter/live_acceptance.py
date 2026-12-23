@@ -18,7 +18,8 @@ import uuid
 
 
 HERE = Path(__file__).resolve().parent
-CLI = HERE.parent / "adapter.py"
+ADAPTER = HERE.parents[2] / "tools/herdr_adapter"
+CLI = ADAPTER / "adapter.py"
 
 
 def main():

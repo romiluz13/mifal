@@ -8,8 +8,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from paths import SCRIPTS
 
-HERE = Path(__file__).resolve().parent
+HERE = SCRIPTS
 SCRIPT = HERE / "pr_feedback.py"
 REPO = "acme/widgets"
 HEAD1 = "1" * 40

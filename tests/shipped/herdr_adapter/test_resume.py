@@ -14,7 +14,7 @@ import test_lead
 import test_wake
 
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools/herdr_adapter"))
 import hashlib
 
 import resume
@@ -48,7 +48,7 @@ class ResumeTest(unittest.TestCase):
 
     def resume(self, resume_id="return-1", expected=0, **params):
         result = subprocess.run(
-            [sys.executable, str(Path(__file__).resolve().parents[1] / "resume.py"),
+            [sys.executable, str(Path(__file__).resolve().parents[3] / "tools/herdr_adapter" / "resume.py"),
              "--socket", self.peer.path, "--state-dir", str(self.project / "adapter-state"),
              "--idle-seconds", "0.02", "--read-gap-seconds", "0.01"],
             input=json.dumps({"command": "resume", "params": {
@@ -640,7 +640,7 @@ class ResumeTest(unittest.TestCase):
     def test_close_command_has_no_control_surface(self):
         self.init()
         result = subprocess.run(
-            [sys.executable, str(Path(__file__).resolve().parents[1] / "resume.py"),
+            [sys.executable, str(Path(__file__).resolve().parents[3] / "tools/herdr_adapter" / "resume.py"),
              "--socket", self.peer.path],
             input=json.dumps({"command": "close", "params": {"pane_id": "scratch:p1"}}),
             text=True, capture_output=True, timeout=5,

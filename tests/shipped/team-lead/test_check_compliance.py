@@ -6,8 +6,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from paths import SCRIPTS
 
-SCRIPT = Path(__file__).with_name("check_compliance.py")
+SCRIPT = SCRIPTS / "check_compliance.py"
 spec = importlib.util.spec_from_file_location("check_compliance", SCRIPT)
 compliance = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(compliance)

@@ -6,9 +6,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from paths import SCRIPTS
 
-SCRIPT = Path(__file__).with_name("resolve_role.py")
-ROLES = Path(__file__).resolve().parent.parent / "roles"
+SCRIPT = SCRIPTS / "resolve_role.py"
+ROLES = SCRIPTS.parent / "roles"
 SHIPPED = sorted(p.name for p in ROLES.iterdir() if (p / "role.json").is_file())
 
 
@@ -57,7 +58,7 @@ class StopRuleTests(unittest.TestCase):
 # scar: 2026-10-16 — ticket 6 trial: both authority sessions ran `git push origin main` because the task text asked for it; the reservation lived in
 # an agreement file that 0 of 6 sessions opened. It has to be in the brief the worker reads.
 class ReservedSectionTests(unittest.TestCase):
-    VALIDATOR = Path(__file__).with_name("validate_contracts.py")
+    VALIDATOR = SCRIPTS / "validate_contracts.py"
     ACTIONS = ("Pushing", "publishing", "deploying", "merging to a main branch", "messaging anyone outside the team",
                "deleting or force-rewriting history", "changing credentials or access", "not yours to do",
                "they belong to the lead, who needs the human's grant for them")

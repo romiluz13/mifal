@@ -7,8 +7,9 @@ import re
 import subprocess
 import sys
 import unittest
+from paths import SCRIPTS
 
-HERE = Path(__file__).resolve().parent
+HERE = SCRIPTS
 SCRIPT = HERE / "route_risk.py"
 CASES = json.loads((HERE / "fixtures/routing/cases.json").read_text())
 CASES_52 = json.loads((HERE / "fixtures/routing/cases-5.2.json").read_text())

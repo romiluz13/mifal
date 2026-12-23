@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import changed_tests  # noqa: E402
 
 ALWAYS = ("test_readme", "test_content")
-SHIPPED = ("skills/team-lead/scripts", "skills/team-lead/stewardship", "tools", "tools/herdr_adapter/tests")
+SHIPPED = ("tests/shipped/team-lead", "tests/shipped/stewardship", "tests/shipped/tools", "tests/shipped/herdr_adapter")
 ODD = ("with space.md", "new\nline.txt", "-leading-dash", "tab\there", 'quote".txt', "back\\slash", "ünï.txt")
 GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "t",
            "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t",
@@ -158,6 +158,9 @@ class Selection(unittest.TestCase):
         for path in ("skills/team-lead/scripts/validate_contracts.py", "tools/review-snapshot.py",
                      "tools/herdr_adapter/lead.py", "skills/tdd/SKILL.md"):
             self.assertEverything(self.select(path))
+
+    def test_a_changed_shipped_suite_runs_the_shipped_suites(self):
+        self.assertEverything(self.select("tests/shipped/tools/test_review_snapshot.py"))
 
     def test_an_unknown_path_runs_everything(self):
         for path in ("lib/mifal/install.py", ".github/workflows/test.yml", "new-top-level-thing", "-leading-dash",
@@ -414,11 +417,11 @@ class RunChanged(Disposable):
         self.assertEqual(len(set(everything)), 7)
 
     def test_failures_are_counted_and_the_other_suites_still_run(self):
-        self.fake_test("tools/test_tools.py", ok=False)
+        self.fake_test("tests/shipped/tools/test_tests_shipped_tools.py", ok=False)
         result = self.run_sh("--changed", self.base)
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertEqual(self.ran().count("tools/herdr_adapter/tests/test_tools_herdr_adapter_tests.py"), 2)
-        self.assertEqual(self.ran().count("tools/test_tools.py"), 2)
+        self.assertEqual(self.ran().count("tests/shipped/herdr_adapter/test_tests_shipped_herdr_adapter.py"), 2)
+        self.assertEqual(self.ran().count("tests/shipped/tools/test_tests_shipped_tools.py"), 2)
 
     def test_a_missing_always_run_test_widens_the_run(self):
         (self.repo / "tests" / "test_content.py").unlink()
@@ -428,7 +431,7 @@ class RunChanged(Disposable):
         result = self.run_sh("--changed", base)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("tests/test_other.py", self.ran())
-        self.assertIn("tools/test_tools.py", self.ran())
+        self.assertIn("tests/shipped/tools/test_tests_shipped_tools.py", self.ran())
 
     def test_a_suite_that_finds_no_tests_fails_the_run(self):
         for name in ("tests/test_readme.py", "tests/test_content.py", "tests/test_other.py"):
@@ -436,20 +439,20 @@ class RunChanged(Disposable):
         result = self.run_sh("--changed", "HEAD")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(result.stderr.count("tests/run.sh --changed: tests/ ran no tests, which is never a pass"), 2)
-        self.assertEqual(self.ran().count("tools/test_tools.py"), 2)
+        self.assertEqual(self.ran().count("tests/shipped/tools/test_tests_shipped_tools.py"), 2)
 
     def test_a_shipped_suite_that_finds_no_tests_fails_the_run(self):
-        (self.repo / "tools" / "test_tools.py").unlink()
+        (self.repo / "tests/shipped/tools/test_tests_shipped_tools.py").unlink()
         result = self.run_sh("--changed", "HEAD")
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertEqual(result.stderr.count("tests/run.sh --changed: tools ran no tests, which is never a pass"), 2)
+        self.assertEqual(result.stderr.count("tests/run.sh --changed: tests/shipped/tools ran no tests, which is never a pass"), 2)
 
     def test_a_suite_passes_only_on_its_own_completion_record(self):
         cases = {"early-zero": ("tests/test_readme.py", "import os\nos._exit(0)\n", "tests/"),
                  "import-exit-zero": ("tests/test_readme.py", "raise SystemExit(0)\n", "tests/"),
                  "nested-positive-no-outer": ("tests/test_readme.py", "import unittest, os\nunittest.TextTestRunner()"
                                               ".run(unittest.FunctionTestCase(lambda: None))\nos._exit(0)\n", "tests/"),
-                 "shipped-early-zero": ("tools/test_tools.py", "import os\nos._exit(0)\n", "tools")}
+                 "shipped-early-zero": ("tests/shipped/tools/test_tests_shipped_tools.py", "import os\nos._exit(0)\n", "tests/shipped/tools")}
         for case, (rel, body, suite) in cases.items():
             with self.subTest(case=case):
                 self.write(rel, body)

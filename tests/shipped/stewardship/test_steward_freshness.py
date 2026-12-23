@@ -8,7 +8,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
-SPEC = importlib.util.spec_from_file_location("steward", Path(__file__).with_name("steward.py"))
+SPEC = importlib.util.spec_from_file_location("steward", Path(__file__).resolve().parents[3] / "skills/team-lead/stewardship/steward.py")
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 

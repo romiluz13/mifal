@@ -7,7 +7,7 @@ import tempfile
 import unittest
 import unittest.mock
 
-SCRIPT = Path(__file__).with_name("review-snapshot.py")
+SCRIPT = Path(__file__).resolve().parents[3] / "tools/review-snapshot.py"
 SPEC = importlib.util.spec_from_file_location("review_snapshot", SCRIPT)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)

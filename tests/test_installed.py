@@ -1,7 +1,7 @@
 import shutil
 import unittest
 
-from support import Sandbox
+from support import REPO, Sandbox
 
 SCRIPTS = ".agents/skills/team-lead/scripts"
 FIXTURES = SCRIPTS + "/fixtures"
@@ -25,7 +25,8 @@ class InstalledValidator(Sandbox):
 
     def shipped_test(self, name):
         result = self.run_cmd("python3", "-B", "-m", "unittest", name, check=False,
-                              PYTHONPATH=str(self.home / SCRIPTS))
+                              PYTHONPATH=str(REPO / "tests/shipped/team-lead"),
+                              MIFAL_SCRIPTS=str(self.home / SCRIPTS))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Ran 1 test", result.stderr)
 

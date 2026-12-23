@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from test_cli import Peer, PANE, AGENT, SNAPSHOT
 
 
-CLI = Path(__file__).resolve().parents[1] / "lead.py"
+CLI = Path(__file__).resolve().parents[3] / "tools/herdr_adapter" / "lead.py"
 
 
 class LeadTest(unittest.TestCase):

@@ -17,7 +17,8 @@ import time
 import uuid
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+ADAPTER = HERE.parents[2] / "tools/herdr_adapter"
+sys.path.insert(0, str(ADAPTER))
 from adapter import Schema
 from lead import contracts
 
@@ -252,7 +253,7 @@ def main():
                           {"question": "Hire another reviewer?", "recommendation": "No; use the independent digest check."},
                       ])],
         }}
-        result = subprocess.run([sys.executable, str(HERE.parent / "lead.py")],
+        result = subprocess.run([sys.executable, str(ADAPTER / "lead.py")],
                                 input=json.dumps(init), capture_output=True, text=True, timeout=10)
         save("init.json", {"stdin": init, "stdout": result.stdout, "exit": result.returncode})
         assert result.returncode == 0, result.stdout + result.stderr

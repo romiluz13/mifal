@@ -17,7 +17,7 @@ def main():
     args = parser.parse_args()
     assert os.environ["HERDR_ENV"] == "1"
     directory = args.directory
-    argv = [sys.executable, str(Path(__file__).resolve().parents[1] / "lead.py"),
+    argv = [sys.executable, str(Path(__file__).resolve().parents[3] / "tools/herdr_adapter" / "lead.py"),
             "--socket", args.socket, "--state-dir", str(directory / "adapter-state"),
             "--idle-seconds", "0.25", "--read-gap-seconds", "0.2"]
     (directory / "lead-ready.json").write_text(json.dumps({

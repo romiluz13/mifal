@@ -19,6 +19,7 @@ from live_lead_loop import MissionProxy, Schema
 
 
 HERE = Path(__file__).resolve().parent
+ADAPTER = HERE.parents[2] / "tools/herdr_adapter"
 
 
 def driver(directory, proxy):
@@ -35,7 +36,7 @@ def driver(directory, proxy):
         payload = json.loads(job.read_text())
         assert payload["command"] in {"resume", "lead"}
         script = "resume.py" if payload["command"] == "resume" else "lead.py"
-        argv = [sys.executable, str(HERE.parent / script), "--socket", proxy,
+        argv = [sys.executable, str(ADAPTER / script), "--socket", proxy,
                 "--state-dir", str(directory / "adapter-state"),
                 "--idle-seconds", "0.25", "--read-gap-seconds", "0.2"]
         with (directory / f"turn-{index}.ndjson").open("w") as log:
@@ -169,7 +170,7 @@ def main():
                        "stop_rule": "Stop within 90 seconds; write an honest receipt.",
                        "planned_commands": [], "files_changed": ["tasks/8/result.txt"]}],
         }}
-        result = subprocess.run([sys.executable, str(HERE.parent / "lead.py")],
+        result = subprocess.run([sys.executable, str(ADAPTER / "lead.py")],
                                 input=json.dumps(init), capture_output=True, text=True, timeout=10)
         save("init.json", {"stdin": init, "stdout": result.stdout, "exit": result.returncode})
         assert result.returncode == 0, result.stdout + result.stderr

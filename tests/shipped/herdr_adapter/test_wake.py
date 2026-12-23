@@ -13,10 +13,10 @@ import unittest
 
 import test_lead
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools/herdr_adapter"))
 import lead
 
-WAKE = Path(__file__).resolve().parents[1] / "wake.py"
+WAKE = Path(__file__).resolve().parents[3] / "tools/herdr_adapter" / "wake.py"
 SEND_OR_READ = {"pane.send_input", "pane.read", "pane.send_keys"}
 
 

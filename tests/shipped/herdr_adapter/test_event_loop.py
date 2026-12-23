@@ -726,7 +726,7 @@ class StalledWorkerAbandonmentTest(unittest.TestCase):
         # Old code: executor context exit joined the running worker, so
         # snapshot_abandoned logged while run() kept blocking until the worker
         # finished. A direct Loop with an injected stall keeps the bound honest.
-        root = str(Path(__file__).resolve().parents[1])
+        root = str(Path(__file__).resolve().parents[3] / "tools/herdr_adapter")
         if root not in sys.path:
             sys.path.insert(0, root)
         import event_loop

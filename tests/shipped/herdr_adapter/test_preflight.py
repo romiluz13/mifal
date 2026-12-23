@@ -12,7 +12,7 @@ import unittest
 
 import test_lead
 
-PREFLIGHT = Path(__file__).resolve().parents[1] / "preflight.py"
+PREFLIGHT = Path(__file__).resolve().parents[3] / "tools/herdr_adapter" / "preflight.py"
 ADAPTER = PREFLIGHT.parent
 OK, MISSING, CANNOT = "preflight-ok", "missing", "cannot-evaluate"
 PANE = "scratch:p1"
