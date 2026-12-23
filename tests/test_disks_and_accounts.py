@@ -300,6 +300,41 @@ class AccountsNobodyNamed(Sandbox):
                 rules.chmod(0o644)
 
 
+class HomesThatCannotBeRead(Plug):
+    """Python 3.9 raises on is_file or is_symlink inside such a folder, where newer versions answer False."""
+
+    def test_doctor_reports_without_a_traceback(self):
+        if os.geteuid() == 0:
+            self.skipTest("root ignores folder permissions")
+        for which in ("claude", "codex", "droid", "codex by key", "claude by link", "skipped", "claude default"):
+            with self.subTest(which):
+                self.setUp()
+                self.harness_fakes("claude", "codex", "droid")
+                (self.home / ".factory").mkdir()
+                (self.home / ".factory/AGENTS.md").write_text("d\n")
+                flags = []
+                if which == "codex by key":
+                    root = self.codex(hooks=False)
+                elif which == "claude by link":
+                    root = self.linked(".claude", self.home / ".factory/AGENTS.md")
+                elif which == "skipped":
+                    root = self.linked(".claude", self.shared())
+                elif which == "claude default":
+                    root = self.claude(rules="mine\n")
+                    self.claude(".claude-work", rules="mine\n")
+                    flags = ["--home", f"claude={self.home / '.claude-work'}"]
+                else:
+                    root = self.home / {"claude": ".claude", "codex": ".codex", "droid": ".factory"}[which]
+                    root.mkdir(exist_ok=True)
+                self.install(*flags)
+                root.chmod(0)
+                self.addCleanup(root.chmod, 0o700)
+                result = self.doctor()
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertIn("doctor: ", result.stdout)
+                root.chmod(0o700)
+
+
 class Printed(Plug):
     def outside(self):
         self.harness_fakes("claude")

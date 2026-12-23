@@ -127,7 +127,7 @@ def linked_skill_folders(data: dict) -> set:
     Mifal wrote its skill links through. A recorded dir entry is a folder Mifal made, so it never counts."""
     made = {Path(e["path"]) for e in data.get("entries", []) if e["kind"] == "dir"}
     found = {Path(r["root"]) / "skills" for _, r in homes(data) if r.get("status") == "wired"}
-    return {f for f in found if f.is_symlink() and f not in made}
+    return {f for f in found if os.path.islink(f) and f not in made}
 
 
 def device(path: Path) -> int:

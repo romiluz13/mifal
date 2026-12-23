@@ -45,13 +45,21 @@ def _validator(h):
     return path, module
 
 
+def _state(path):
+    """state(path), or ("unreadable",) inside a folder that cannot be searched, where Python 3.9 raises."""
+    try:
+        return state(path)
+    except OSError:
+        return ("unreadable",)
+
+
 def _edited(h, data) -> bool:
     """Whether a plain reinstall would stop on something of Mifal's that the person changed, not merely removed."""
     for e in data["entries"]:
         path = Path(e["path"])
-        if e["kind"] in ("file", "symlink") and state(path) not in (expected(e), mf.MISSING):
+        if e["kind"] in ("file", "symlink") and _state(path) not in (expected(e), mf.MISSING, ("unreadable",)):
             return True
-        if e["kind"] == "block" and path.is_file() and not path.is_symlink():
+        if e["kind"] == "block" and os.path.isfile(path) and not os.path.islink(path):
             try:
                 found = harness.BLOCK.findall(path.read_text(encoding="utf-8", errors="replace"))
             except OSError:
@@ -65,7 +73,7 @@ def _edited(h, data) -> bool:
 def _reinstall(h, data) -> str:
     # --overwrite-edits saves a file by moving it, which Mifal does not do between filesystems.
     across = [h.show(e["path"]) for e in data["entries"] if e["kind"] in ("file", "symlink")
-              and state(Path(e["path"])) not in (expected(e), mf.MISSING)
+              and _state(Path(e["path"])) not in (expected(e), mf.MISSING, ("unreadable",))
               and mf.device(Path(e["path"]).parent) != mf.device(h.saved)]
     if across:
         return f"move {', '.join(across)} out of the way, then run `{mf.installer_for(data)}`"
@@ -107,7 +115,7 @@ def doctor(h: mf.Home, env, out) -> int:
         r.line("PASS", "layout", f"engine {show(h.engine)}, Pool {show(h.pool)}, command {show(h.link)}")
 
     changed = [show(e["path"]) for e in data["entries"]
-               if e["kind"] in ("file", "symlink") and state(Path(e["path"])) != expected(e)]
+               if e["kind"] in ("file", "symlink") and _state(Path(e["path"])) != expected(e)]
     if changed:
         more = f" and {len(changed) - 5} more" if len(changed) > 5 else ""
         r.line("FAIL", "manifest", f"{len(changed)} installed path(s) changed or missing: "
@@ -277,12 +285,22 @@ def _accounts(h, data, shell, guide_text, skills, out):
         out(line)
 
 
+def _unknown(r, check, root, show):
+    r.line("WARN", check, f"{show(root)} cannot be read; Guide status unknown",
+           f"restore read access to {show(root)}, then run mifal doctor again")
+
+
 def _through(r, name, rules: Path, root: Path, guide_sha, guide_text, h, env, data, fix_all):
     """An agent served through its link: the file it leads to must still hold this Guide's block."""
     show, check = h.show, f"guide {name}"
-    target = os.path.realpath(rules)
-    holds = harness.text_block_in(target, guide_sha, imports=name == "claude")
-    reads = harness.reads_now(name, h.home, env, root)
+    try:
+        target = os.path.realpath(rules)
+        holds = harness.text_block_in(target, guide_sha, imports=name == "claude")
+        reads = harness.reads_now(name, h.home, env, root)
+        rules.is_symlink()
+    except OSError:
+        _unknown(r, check, root, show)
+        return
     if holds and reads in (None, rules):
         r.line("PASS", check, f"served through its link to {show(target)}")
         return
@@ -409,8 +427,7 @@ def _guide(r, name, rules: Path, root: Path, entry, guide_sha, h, env, data, fix
                f"save it as UTF-8, then run mifal doctor again")
         return
     except OSError:
-        r.line("WARN", check, f"{show(root)} cannot be read; Guide status unknown",
-               f"restore read access to {show(root)}, then run mifal doctor again")
+        _unknown(r, check, root, show)
         return
     if now is not None and now != rules:
         w = harness.plan(name, h.home, env, root, show, fix_all)
