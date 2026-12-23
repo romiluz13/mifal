@@ -122,6 +122,35 @@ class Mac(Plug):
         self.assertNotIn("--home", result.stdout)
 
 
+class PrintedCommand(Plug):
+    """An account the printed command could not wire is left out and named, so the command still works."""
+
+    def run_printed(self, output):
+        [command] = [l.strip() for l in output.splitlines() if "--home" in l and l.startswith("  ")]
+        self.shell(command)
+        return command
+
+    def test_a_claude_account_with_its_own_skill_of_a_shipped_name(self):
+        self.harness_fakes("claude")
+        self.claude(rules="mine\n")
+        self.claude(".claude-second", rules="mine\n")
+        work = self.claude(".claude-work", rules="mine\n")
+        (work / "skills/tdd").mkdir(parents=True)
+        (work / "skills/tdd/SKILL.md").write_text("my own\n")
+        output = self.install().stdout
+        self.assertRegex(output, r"left out: ~/\.claude-work \(~/\.claude-work/skills/tdd is not Mifal's")
+        self.assertNotIn("claude-work", self.run_printed(output))
+
+    def test_a_codex_account_whose_rules_file_has_no_room_for_the_block(self):
+        self.harness_fakes("codex")
+        for name, text in ((".codex", "a\n"), (".codex-second", "a\n"), (".codex-work", "a" * 32000)):
+            (self.home / name).mkdir()
+            (self.home / name / "AGENTS.md").write_text(text)
+        output = self.install().stdout
+        self.assertRegex(output, r"left out: ~/\.codex-work \(~/\.codex-work/AGENTS\.md would be \d+ bytes")
+        self.assertNotIn("codex-work", self.run_printed(output))
+
+
 class NeverThroughALink(Plug):
     """Each case of P1 and P2: every link and the bytes behind it are the same after install, update, uninstall."""
 
@@ -450,6 +479,7 @@ class FixLines(Plug):
         self.release("9.9.9")
         self.install(check=False, MIFAL_TEST_FAIL_AT="before-publication:exit")
         fix = self.fix_under("FAIL manifest: an install was interrupted", self.clone_mifal("doctor", check=False))
+        self.assertTrue(self.clone_mifal("doctor", check=False).stdout.startswith("mifal "))
         self.shell(self.command_in(fix), check=False)
         self.assertNotIn("interrupted", self.clone_mifal("doctor", check=False).stdout)
 
@@ -530,6 +560,35 @@ class FixLines(Plug):
         self.shell(self.command_in(fix))
         self.assertEqual(self.doctor().returncode, 0)
 
+    def test_a_link_served_agent_keeps_its_link_when_only_the_block_was_lost(self):
+        self.mifal("uninstall")
+        (self.home / ".factory").mkdir()
+        target = self.home / ".factory/AGENTS.md"
+        target.write_text("droid\n")
+        (self.first / "CLAUDE.md").unlink()
+        (self.first / "CLAUDE.md").symlink_to(target)
+        self.harness_fakes("droid")
+        self.install()
+        target.write_text("droid\n")
+        fix = self.fix_under("FAIL guide claude")
+        self.assertNotIn("replace the link", fix)
+        self.shell(self.command_in(fix))
+        self.assertEqual(self.doctor().returncode, 0)
+        self.assertTrue((self.first / "CLAUDE.md").is_symlink())
+
+    def test_a_link_served_agent_whose_link_was_replaced_by_a_file(self):
+        self.mifal("uninstall")
+        (self.home / ".factory").mkdir()
+        (self.home / ".factory/AGENTS.md").write_text("droid\n")
+        (self.main / "AGENTS.md").unlink()
+        (self.main / "AGENTS.md").symlink_to(self.home / ".factory/AGENTS.md")
+        self.harness_fakes("droid")
+        self.install()
+        (self.main / "AGENTS.md").unlink()
+        (self.main / "AGENTS.md").write_text("own\n")
+        self.assertIn("FAIL guide codex: ~/.codex/AGENTS.md holds no Mifal block", self.doctor().stdout)
+        self.fixed("FAIL guide codex")
+
     def test_the_clone_is_gone(self):
         url = self.root / "origin"
         shutil.copytree(self.clone, url)
@@ -546,6 +605,26 @@ class FixLines(Plug):
         self.assertIn("git clone", fix)
         self.shell(self.command_in(fix))
         self.assertEqual(self.doctor().returncode, 0, self.doctor().stdout)
+
+
+class UpdateKeepsARemovedKey(Update):
+    """A key the person removed stops an update, as before; the install command doctor prints adds it again."""
+
+    def install(self, *args, **kw):
+        if not (self.home / ".ai").exists():
+            (self.home / ".ai").mkdir()
+            (self.home / ".ai/AGENTS.md").write_text(SHARED)
+            (self.home / ".codex").mkdir()
+            (self.home / ".codex/AGENTS.md").symlink_to(self.home / ".ai/AGENTS.md")
+        return super().install(*args, **kw)
+
+    def test_an_update_stops_on_the_removed_key(self):
+        (self.home / ".codex/config.toml").write_text("a = 1\n")
+        self.publish(**{"VERSION": "9.9.9\n"})
+        result = self.update("--yes")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("block changed since install", result.stdout)
+        self.assertEqual((self.home / ".codex/config.toml").read_text(), "a = 1\n")
 
 
 class Doctor(Plug):

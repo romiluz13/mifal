@@ -233,7 +233,7 @@ class Key:
     bound: list = field(default_factory=list)
 
 
-def plan(config: Path, version: str, guide_text: str, entry, show) -> Key:
+def plan(config: Path, version: str, guide_text: str, entry, show, restore: bool = False) -> Key:
     """What to do with config: insert the block, refresh or keep it, or refuse. entry is the recorded key entry."""
     k = Key()
     where = show(config)
@@ -253,8 +253,8 @@ def plan(config: Path, version: str, guide_text: str, entry, show) -> Key:
         k.keep = entry is not None
         return k
     k.before = text
-    # A block that is gone altogether is added again, so the reinstall doctor prints restores it.
-    if entry and MARKER.search(text or ""):
+    # An install, unlike an update, adds a block that is gone altogether again: it is the fix doctor prints.
+    if entry and (not restore or MARKER.search(text or "")):
         found = split(text or "", entry["sha256"])
         if found is None:
             k.conflict = (f"{where}: its Mifal {KEY} block changed since install; put it back as it was, or run "

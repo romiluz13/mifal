@@ -74,11 +74,11 @@ def doctor(h: mf.Home, env, out) -> int:
                f"run `{mf.installer(Path(__file__).resolve().parents[2])}`")
         return 1
     data = loaded[0]
+    source = data.get("source") or {}
+    out(f"mifal {data.get('version')}, installed from {source.get('path')} at {(source.get('revision') or 'no revision')[:12]}")
     if data.get("state") != "complete":
         r.line("FAIL", "manifest", "an install was interrupted", f"run `{mf.installer_for(data)}` to roll it back")
         return 1
-    source = data.get("source") or {}
-    out(f"mifal {data.get('version')}, installed from {source.get('path')} at {(source.get('revision') or 'no revision')[:12]}")
     show = h.show
     shell = env
     fix_all = _reinstall(h, data)
@@ -203,7 +203,7 @@ def doctor(h: mf.Home, env, out) -> int:
                     "Mifal leaves them alone")
     _elsewhere(r, h, data, shell)
     _readers(r, h, data, shell)
-    _accounts(h, data, shell, guide_text, out)
+    _accounts(h, data, shell, guide_text, mifal_skills, out)
 
     try:
         path, validator = _validator(h)
@@ -244,7 +244,7 @@ def doctor(h: mf.Home, env, out) -> int:
     return 1 if r.counts["FAIL"] else 0
 
 
-def _accounts(h, data, shell, guide_text, out):
+def _accounts(h, data, shell, guide_text, skills, out):
     """The default Home of an agent served elsewhere that is configured and not served, then the other accounts."""
     records = data.get("harnesses") or {}
     try:
@@ -260,7 +260,7 @@ def _accounts(h, data, shell, guide_text, out):
             fix = f"{why[0]}. {why[1]}" if why else f"to add it, run `{command}`"
             out(f"note default {harness.TITLES[name]} Home {h.show(default)} is not served; {fix}")
     source = data.get("source") or {}
-    for line in further_homes(h, shell, records, guide_text, source.get("path"), source.get("url")):
+    for line in further_homes(h, shell, records, guide_text, source.get("path"), source.get("url"), skills=skills):
         out(line)
 
 
@@ -268,25 +268,26 @@ def _through(r, name, rules: Path, root: Path, guide_sha, guide_text, h, env, da
     """An agent served through its link: the file it leads to must still hold this Guide's block."""
     show, check = h.show, f"guide {name}"
     target = os.path.realpath(rules)
-    holds = harness.text_block_in(target, guide_sha)
-    if name == "claude" and not holds:
-        try:
-            holds = any(f"guide=sha256:{guide_sha}" in b.splitlines()[0]
-                        for b in harness.BLOCK.findall(Path(target).read_text(encoding="utf-8", errors="replace")))
-        except OSError:
-            holds = False
+    holds = harness.text_block_in(target, guide_sha, imports=name == "claude")
     reads = harness.reads_now(name, h.home, env, root)
     if holds and reads in (None, rules):
         r.line("PASS", check, f"served through its link to {show(target)}")
         return
     fix = fix_all
-    if rules.is_symlink() and name != "codex":
+    # When the target is a file Mifal writes, a reinstall restores its block and the link is no cause.
+    written = {os.path.realpath(e["path"]) for e in data["entries"] if e["kind"] == "block"}
+    if rules.is_symlink() and name != "codex" and target not in written:
         way = blocker(h, env, name, root, guide_text, fix_all)
         fix = way[1] if way else fix_all
     elif reads not in (None, rules):
         fix = harness.plan(name, h.home, env, root, show, fix_all).way or fix_all
-    r.line("FAIL", check, f"{show(target)} no longer holds Mifal's block for {show(rules)}" if not holds else
-           f"{harness.TITLES[name]} reads {show(reads)}, not {show(rules)}", fix)
+    if holds:
+        problem = f"{harness.TITLES[name]} reads {show(reads)}, not {show(rules)}"
+    elif rules.is_symlink():
+        problem = f"{show(target)} no longer holds Mifal's block for {show(rules)}"
+    else:
+        problem = f"{show(rules)} holds no Mifal block"
+    r.line("FAIL", check, problem, fix)
 
 
 def _skill_filters(r, name, audit, guide_config=False):

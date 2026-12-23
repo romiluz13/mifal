@@ -271,7 +271,8 @@ def serves_through(w, guide_sha: str, planned: dict) -> str | None:
     return target if harness.text_block_in(target, guide_sha) else None
 
 
-def blocker(h: Home, env, name: str, root: Path, guide_text: str, again: str, allow_outside: bool = False):
+def blocker(h: Home, env, name: str, root: Path, guide_text: str, again: str, allow_outside: bool = False,
+            skills=(), records=None):
     """(reason, way out) why `--home name=root` would not serve that Home, or None."""
     real = Path(os.path.realpath(root))
     if not allow_outside and not _inside(real, h.real):
@@ -292,11 +293,25 @@ def blocker(h: Home, env, name: str, root: Path, guide_text: str, again: str, al
     elif not w.skip and os.path.lexists(w.rules):
         if not w.rules.is_file():
             return f"{h.show(w.rules)} is not a regular file", f"Replace it with a regular file and {again}."
-        if harness.BLOCK.search(w.rules.read_text(encoding="utf-8", errors="replace")):
+        text = w.rules.read_text(encoding="utf-8", errors="replace")
+        if harness.BLOCK.search(text):
             return f"{h.show(w.rules)} holds a Mifal block this install did not write", f"Remove it and {again}."
+        size = len((text + "\n" + harness.block(name, "0.0.0", guide_text)).encode("utf-8"))
+        if name == "codex" and size > harness.CODEX_CAP:
+            return (f"{h.show(w.rules)} would be {size} bytes with Mifal's block, past the 32 KiB that Codex reads",
+                    f"Shorten it and {again}.")
     folder = real / "skills"
     if not w.skip and name == "claude" and folder.is_symlink() and linked_folder(h, folder)[0] != "ok":
         return f"{h.show(folder)} is a link Mifal does not write through", "Point it at a real folder in your home."
+    if not w.skip and name == "claude":
+        # A skills folder Mifal already fills holds its own links.
+        filled = {os.path.realpath(h.pool)} | {os.path.realpath(Path(r["root"]) / "skills")
+                                               for r in (records or {}).get("claude", []) if r["status"] == "wired"}
+        if os.path.lexists(folder) and not folder.is_dir():
+            return f"{h.show(folder)} is not a folder", f"Move it aside and {again}."
+        taken = next((folder / s for s in sorted(skills) if os.path.lexists(folder / s)), None)
+        if taken and os.path.realpath(folder) not in filled:
+            return f"{h.show(taken)} is not Mifal's, and Mifal installs a skill of that name", f"Move it aside and {again}."
     return (w.reason, w.way) if w.skip else None
 
 
@@ -313,7 +328,8 @@ def configured(name: str, root: Path):
     return next((n for n in CONFIG_FILES[name] if os.path.lexists(root / n)), None)
 
 
-def further_homes(h: Home, env, records: dict, guide_text: str, clone, url=None, allow_outside=False) -> list:
+def further_homes(h: Home, env, records: dict, guide_text: str, clone, url=None, allow_outside=False,
+                  skills=()) -> list:
     """The lines naming each other account's Home on this machine that the install does not serve, and one command
     that serves them, default Homes first. records: the Manifest's harness records."""
     recorded = {os.path.realpath(r["root"]) for homes in records.values() for r in homes}
@@ -337,7 +353,7 @@ def further_homes(h: Home, env, records: dict, guide_text: str, clone, url=None,
             if any(word in folder.name[len(name) + 2:].lower() for word in COPIES):
                 left.append(f"{h.show(folder)} (its name says it is a copy)")
                 continue
-            why = blocker(h, env, name, folder, guide_text, again, allow_outside)
+            why = blocker(h, env, name, folder, guide_text, again, allow_outside, skills, records)
             if why:
                 left.append(f"{h.show(folder)} ({why[0]}. {why[1].rstrip('.')})")
             else:
@@ -349,7 +365,7 @@ def further_homes(h: Home, env, records: dict, guide_text: str, clone, url=None,
         if configured(name, default):
             served = any(r["status"] == "wired" and os.path.realpath(r["root"]) == os.path.realpath(default)
                          for r in records.get(name, []))
-            why = None if served else blocker(h, env, name, default, guide_text, again, allow_outside)
+            why = None if served else blocker(h, env, name, default, guide_text, again, allow_outside, skills, records)
             if why:
                 left.append(f"{h.show(default)} ({why[0]}. {why[1].rstrip('.')})")
             else:
@@ -434,7 +450,7 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     guide_sha = harness.guide_digest(guide_text)
     earlier = {(n, r["root"]): r for n, r in mf.homes(old or {})}
     served = {k for k, r in earlier.items() if r["status"] == "wired" and r.get("delivery") != "link"}
-    again_each_run = {k for k, r in earlier.items() if r["status"] == "skipped" or r.get("delivery") == "link"}
+    decided_again = {k for k, r in earlier.items() if r["status"] == "skipped" or r.get("delivery") == "link"}
     names_asked = set() if update else set(selected or ())
 
     def asked_for(w):
@@ -449,11 +465,11 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
         if w.skip or not w.rules.is_symlink() or key in served or w.root / "config.toml" in old_keys:
             continue
         target = serves_through(w, guide_sha, planned)
-        ours = not update or key in again_each_run
-        if target and (w.name == "codex" or ours and (not asked_for(w) or key in again_each_run)):
+        ours = not update or key in decided_again
+        if target and (w.name == "codex" or ours and (not asked_for(w) or key in decided_again)):
             w.through = target
         elif w.name != "codex" and not asked_for(w) and ours:
-            w.skip, w.linked = link_skip(h, w.name, w.rules, again), True
+            w.skip, w.new_skip = link_skip(h, w.name, w.rules, again), True
     link_target = str(h.engine / "bin" / "mifal")
     skills = sorted({t.relative_to(h.pool).parts[0] for t in files if _inside(t, h.pool)})
     skill_links = {w.root / "skills" / name: str(h.pool / name)
@@ -633,11 +649,11 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
                     plan.notes.append(f"{status} codex: {show(w.root)}: {reason}. Mifal never edits your hook and "
                                       "checks it again on every install and update")
                 continue
-            k = cc.plan(config, version, guide_exact, old_keys.get(config), show)
+            k = cc.plan(config, version, guide_exact, old_keys.get(config), show, restore=not update)
             plan.bound += k.bound
             if k.conflict and key not in served and not asked_for(w) and config not in old_keys \
-                    and (not update or key in again_each_run):
-                w.skip, w.linked = key_skip(h, k.conflict, again), True
+                    and (not update or key in decided_again):
+                w.skip, w.new_skip = key_skip(h, k.conflict, again), True
                 plan.notes.append(w.skip)
                 record["status"] = "skipped"
                 del record["delivery"], record["config"]
@@ -824,7 +840,7 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     plan.skips = [(name, by_root[name, r["root"]].reason, by_root[name, r["root"]].way)
                   for name, homes_of in records.items() for r in homes_of if r["status"] == "skipped"]
     if old is None and records and all(r["status"] == "skipped" for rs in records.values() for r in rs) \
-            and any(w.linked for w in wirings) and not (plan.stops or plan.conflicts):
+            and any(w.new_skip for w in wirings) and not (plan.stops or plan.conflicts):
         plan.stops += ["Every agent found would be skipped."] + plan.not_wired()
     blocked = {u[2] for u in plan.unwritable}
     if not blocked & was_wired:

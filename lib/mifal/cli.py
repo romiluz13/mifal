@@ -173,8 +173,9 @@ def _trailer(h, plan, args):
     """The last lines of an install: the other accounts, then each agent left out with its way out."""
     source = plan.data["source"]
     guide = (ROOT / "guide" / "AGENTS.md").read_text(encoding="utf-8")
+    skills = [p.name for p in (ROOT / "skills").iterdir() if p.is_dir() and p.name not in inst.IGNORED]
     for line in inst.further_homes(h, os.environ, plan.data["harnesses"], guide, source.get("path"),
-                                   source.get("url"), args.allow_root_outside_home):
+                                   source.get("url"), args.allow_root_outside_home, skills):
         print(line)
     for line in plan.not_wired():
         print(line)

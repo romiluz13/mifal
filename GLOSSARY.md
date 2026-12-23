@@ -10,7 +10,7 @@
 
 **developer_instructions key**: the Guide as one Mifal-marked top-level key in a linked Codex Home's own `config.toml`. Mifal owns only the marked block's bytes and checks their integrity, never that a session loaded it.
 
-**Served through its link**: an agent whose rules file links to a file that holds Mifal's text block. Mifal writes nothing into the link.
+**Served through its link**: an agent whose rules file links to a file that holds Mifal's text block (for Claude Code, its import block counts too). Mifal writes nothing into the link.
 
 **Skipped**: an agent Mifal found and did not wire, with its reason and way out.
 

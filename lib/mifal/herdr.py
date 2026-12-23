@@ -220,7 +220,7 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def ensure(allow_script: bool, dry_run: bool, out, err, previous=None, show=str, again="./install.sh"):
+def ensure(allow_script: bool, dry_run: bool, out, err, previous=None, show=str, *, again: str):
     """The Manifest's record of Herdr, installing it on a real run when missing; None means the install must stop."""
     req = check()
     if req.status == "ok":

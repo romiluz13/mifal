@@ -44,7 +44,7 @@ class Wiring:
     skip: str | None = None
     warn: str | None = None
     through: str | None = None
-    linked: bool = False
+    new_skip: bool = False
 
     @property
     def reason(self) -> str:
@@ -776,13 +776,13 @@ def _holds_more_than_block(path: Path) -> bool:
         return True
 
 
-def text_block_in(path, guide_sha) -> bool:
-    """Whether the file holds Mifal's Guide text block for this Guide; an import line does not count."""
+def text_block_in(path, guide_sha, imports: bool = False) -> bool:
+    """Whether the file holds Mifal's Guide text block for this Guide; an import line counts only with imports."""
     try:
         text = Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return False
-    return any(f"guide=sha256:{guide_sha}" in found.splitlines()[0] and found.splitlines()[1] != IMPORT
+    return any(f"guide=sha256:{guide_sha}" in found.splitlines()[0] and (imports or found.splitlines()[1] != IMPORT)
                for found in BLOCK.findall(text))
 
 
