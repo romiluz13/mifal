@@ -1,7 +1,6 @@
 """`brief`: write a worker's brief from the record; refuse to write one the brief check would refuse."""
 from __future__ import annotations
 
-import hashlib
 import re
 import shlex
 from pathlib import Path
@@ -114,6 +113,11 @@ def run(ctx, args):
     plan = (ctx.cwd / args.plan).resolve() if args.plan else None
     rules.check("brief-plan", (plan is not None and plan.is_file()) if args.role == "griller" else plan is None,
                 "a griller brief needs --plan FILE, the plan to grill, and no other role takes it", fix)
+    if args.role == "griller" and plan is not None and plan.is_file():
+        design, unclosed = ctx.vc.design_parts(ctx.vc.regular_text(plan))
+        rules.check("brief-design", design and not unclosed,
+                    "the plan has no readable '## Design decisions' section, so nothing can bind the grilling to it",
+                    fix)
     rules.check("brief-review", args.role == "reviewer" or (args.end is None and args.of is None),
                 "--end and --of are the reviewer's", fix)
     rules.check("brief-of", args.of is None or brief_path(record, args.of).is_file(),
@@ -173,7 +177,7 @@ def run(ctx, args):
         out.write(text)
     agreed = text.split("\n" + briefs.FORM + "\n")[0]
     record.log(event="brief", ticket=args.number, role=args.role, plan=str(plan) if plan else None,
-               agreed=[len(agreed), hashlib.sha256(agreed.encode("utf-8")).hexdigest()])
+               agreed=[len(agreed.splitlines()), ctx.vc.lines_digest(agreed.splitlines())])
     record.write()
     print(f"Wrote {records.tilde(path)}. Hand it to the worker unchanged, then: "
           f"{ctx.command('accept ' + args.number)}")

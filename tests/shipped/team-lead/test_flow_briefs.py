@@ -298,8 +298,11 @@ class Briefs(unittest.TestCase):
                 procedures = re.findall(r"(?m)^Procedure: (.*)$", text)
                 reads = "".join(f"Loaded: {p} | implementer-{number}: sha256:{sha(p)} read in full at:2026-01-01T00:00:00Z\n"
                                 for p in procedures)
-                path.write_text(text + f"\n{heading}\n\nCloses: {number}\n\n### Result\ndone\n\n### Claims\n"
-                                "- sum is right: passed\n- suite passes: passed\n\n### Evidence\n" + reads)
+                body = (f"\n{heading}\n\nCloses: {number}\n\n### Result\ndone\n\n### Claims\n"
+                        "- sum is right: passed\n- suite passes: passed\n\n### Evidence\n" + reads)
+                path.write_text(text + body)
+                self.refused(path, "start Check")
+                path.write_text(text + body + "Check: start implement | passed | brief check at:2026-01-01T00:01:00Z\n")
                 self.ok(self.env.flow("accept", number))
 
     def test_a_griller_without_a_plan_gets_no_brief(self):
@@ -354,6 +357,44 @@ class Briefs(unittest.TestCase):
         self.assertIn("two failed attempts. Ring", (self.env.repo / ".mifal/tasks/7.md").read_text())
         self.brief("implementer", "7.2")
         self.assertIn("7.3", self.env.flow("brief", "7", "--role", "implementer", *MINIMAL).stderr)
+
+
+    def test_a_renamed_form_heading_still_owes_the_start_check(self):
+        path = self.brief("implementer")
+        self.fill(path)
+        text = path.read_text().replace("## Return — your receipt", "## Return — attempt 7.1")
+        path.write_text(re.sub(r"(?m)^- Check: start .*\n", "", text))
+        self.refused(path, "start Check")
+
+    def test_a_plan_with_no_design_decisions_is_no_plan_to_grill(self):
+        bare = self.env.write("../out/bare.md", "# Plan\nUse plus.\n")
+        refused = self.env.flow("brief", "1", "--role", "griller", *MINIMAL, "--plan", str(bare))
+        self.assertIn("## Design decisions", refused.stderr)
+        self.assertFalse((self.env.repo / ".mifal" / "tasks" / "1.md").exists())
+        plan = self.env.plan()
+        path = self.brief("griller", "2", "--plan", str(plan))
+        self.fill(path)
+        plan.write_text("# Plan\nUse plus.\n")
+        path.write_text(re.sub(r"(?m)^Design digest: .*$", "Design digest: sha256:" + "0" * 64, path.read_text()))
+        self.refused(path, "no design digest")
+
+    def test_line_ends_and_trailing_spaces_above_the_form_are_no_change(self):
+        path = self.brief("implementer", "7", "--why", "because  ")
+        self.fill(path)
+        whole = path.read_bytes()
+        for name, data in (("stripped", re.sub(rb"[ \t]+\n", b"\n", whole)), ("crlf", whole.replace(b"\n", b"\r\n"))):
+            with self.subTest(name):
+                path.write_bytes(data)
+                self.ok(self.env.flow("accept", "7"))
+
+    def test_a_blank_in_the_workers_own_words_is_told_to_go_in_a_fence(self):
+        path = self.brief("implementer")
+        self.fill(path)
+        whole = path.read_text()
+        path.write_text(whole.replace("Done at the fixture.", "The form refuses <UTC time>."))
+        self.refused(path, "code fence")
+        path.write_text(whole.replace("Done at the fixture.", "The form refuses:\n```\nat:<UTC time>\n```"))
+        self.ok(self.env.flow("accept", "7"))
 
 
 if __name__ == "__main__":
