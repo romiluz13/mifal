@@ -22,6 +22,16 @@ START_EXAMPLE = 'start build --goal GOAL --done "CLAIM: CHECK" --read NAMES'
 GRILLING_SKILLS = {"grill-with-docs", "grill-me", "grilling", "domain-modeling"}
 
 
+# A word flow prints where the caller's own words belong; typed as printed it is not evidence.
+PLACEHOLDERS = {"WHY", "FILE", "WORDS", "WHERE", "SCOPE", "URL", "COMMIT", "VERDICT", "CLAIM", "EVIDENCE",
+                "CHECK", "GOAL", "NAME", "WHO"}
+
+
+def filled(text):
+    """Whether `text` is the caller's own: not blank and not a printed placeholder."""
+    return bool(text and text.strip()) and text.strip() not in PLACEHOLDERS
+
+
 class Refused(Exception):
     def __init__(self, lines):
         super().__init__("\n".join(lines))
@@ -98,6 +108,14 @@ class Context:
             return None
         return Path(os.fsdecode(found).strip()).resolve()
 
+    def commit(self, repo, name):
+        """The full id of the commit `name` in `repo`, or None."""
+        try:
+            return self.tool.git(repo, "rev-parse", "--verify", "--end-of-options",
+                                 f"{name}^{{commit}}").decode().strip() if name else None
+        except (OSError, ValueError):
+            return None
+
     def holds(self, repo, commit):
         try:
             self.tool.git(repo, "cat-file", "-e", f"{commit}^{{commit}}")
@@ -154,6 +172,9 @@ class Context:
         if record is None or not record.is_flow():
             raise Refused([f"refused: there is no open flow record at {tilde(self.path())}"
                            f" | fix: {self.command(START_EXAMPLE)}"])
+        if record.closed():
+            raise Refused([f"refused: the record at {tilde(self.path())} is closed ({record.closed()})"
+                           f" | fix: {self.prog} {START_EXAMPLE} --record NEW-PATH"])
         return record
 
     def command(self, rest=""):
@@ -260,6 +281,17 @@ class Record:
 
     def log(self, **event):
         self._replace_section(LOG, self._trimmed(LOG) + ["- " + json.dumps(event, ensure_ascii=True)])
+
+    def closed(self):
+        """'finished' or 'stopped', or None while the record is open."""
+        return next((e["how"] for e in self.events() if e.get("event") == "closed"), None)
+
+    def logged(self, event):
+        return [e for e in self.events() if e.get("event") == event]
+
+    def rulings(self):
+        """{finding id: its latest ruling}."""
+        return {e["id"]: e for e in self.logged("ruling")}
 
     def at_start(self):
         return next((e for e in self.events() if e.get("event") == "start"), {})
@@ -399,6 +431,8 @@ class Record:
             phase = "implement" if ready else "plan next implement"
         elif step == "review":
             phase = "review" if ready else "implement done, review next"
+        elif step == "retro":
+            phase = "retro" if ready else "review done, retro next"
         elif phase is None:
             phase = step
         self.set("Phase", phase)
@@ -425,16 +459,16 @@ class Record:
 
     # ------------------------------------------------------------ gate and write
 
-    def gate(self, text=None):
-        """The entry gate on `text`, read from a file beside the record so relative paths resolve."""
-        text = self.text if text is None else text
+    def gate(self, level="entry"):
+        """The gate on the record, read from a file beside it so relative paths resolve."""
+        text = self.text
         fd, name = tempfile.mkstemp(dir=self.path.parent, prefix=".flow-gate-", suffix=".md")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(text)
             self.ctx.vc.READ_NOTES.clear()
             try:
-                errors = self.ctx.vc.validate_workflow(text, Path(name), "entry")
+                errors = self.ctx.vc.validate_workflow(text, Path(name), level)
             except (OSError, ValueError) as e:
                 errors = [f"{name}: invalid record: {e}"]
             return [e.replace(name, str(self.path)).replace(str(self.path) + ": ", "", 1) for e in errors]

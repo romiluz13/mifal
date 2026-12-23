@@ -345,9 +345,13 @@ IMPLEMENT = (
          lambda env: [*IMPL, "--boundary", "clear", *env.implemented()]),
     Case("branch-once", "branch after implement opened", "already recorded",
          lambda env: ["branch", "no", "--reason", "x"]),
+    Case("findings-step", "findings before the review step", "not review",
+         lambda env: ["findings", str(env.out / "findings.md")]),
+    Case("rule-step", "a ruling before the review step", "not review", lambda env: ["rule", "F1", "later", "x"]),
+    Case("stop-reason", "the printed reason", "stop needs your reason", lambda env: ["stop", "--reason", "WHY"]),
 )
 
-# ------------------------------------------------------------ review: nothing may close it in this version
+# ------------------------------------------------------------ review
 
 def forge(env, name, run):
     """Put another run record in `name`'s place and rewrite the log's digests to match, as a forger would."""
@@ -363,7 +367,6 @@ def forged(name, *argv):
 
 
 REVIEW = (
-    Case("kind-known", "review cannot be closed", "cannot close step review", d("review")),
     Case("file-changed", "an implement run record changed", "implement evidence changed",
          d("review"), lambda env: (env.repo / ".mifal" / "green.json").write_text("{}", encoding="utf-8")),
     Case("impl-shape", "the log lost its runs", "lacks its run records", d("review"),
@@ -386,6 +389,145 @@ REVIEW = (
 )
 
 
+def findings(env, *lines, name="findings.md", reviewer="self", commit=None, age=0):
+    path = env.out / name
+    head = [f"Reviewed: {commit or env.git('rev-parse', 'HEAD')}"] + ([f"Reviewer: {reviewer}"] if reviewer else [])
+    path.write_text("\n".join([*head, *(lines or ["none: the diff of calc.py"])]) + "\n", encoding="utf-8")
+    if age:
+        import os
+        os.utime(path, (path.stat().st_mtime - age,) * 2)
+    return str(path)
+
+
+F1 = "- F1 | calc.py:2 | negative numbers | wrong sum"
+
+
+def review(*flags, **file):
+    return lambda env: ["done", "review", "--findings", findings(env, **file), *flags]
+
+
+def received(env, *lines):
+    path = findings(env, *(lines or [F1]))
+    assert env.flow("findings", path).returncode == 0
+
+
+def fixed(env, rule=True, after=""):
+    """F1 received, fixed in a commit, and ruled upheld with it; `after` is one more commit nobody ruled."""
+    received(env)
+    env.write("calc.py", "def add(a, b):\n    return b + a\n")
+    env.commit("fix F1")
+    if rule:
+        assert env.flow("rule", "F1", "upheld", "it is wrong", "--fix", env.git("rev-parse", "HEAD")).returncode == 0
+    if after:
+        env.write(after, "x\n")
+        env.commit(after)
+
+
+def done(*flags, setup_runs=None):
+    return lambda env: ["done", "review", *flags, *(setup_runs(env) if setup_runs else [])]
+
+
+def checked(env, name="after"):
+    return ["--check", env.check_run(name)]
+
+
+def skip(env):
+    return ["--no-rereview", "small", *checked(env)]
+
+
+REVIEW_CLOSE = (
+    Case("review-findings", "empty evidence", "needs findings first", d("review")),
+    Case("findings-file", "no findings file", "is not a findings file", d("review", "--findings", "none.md")),
+    Case("findings-format", "a line that is no finding", "unjudged line",
+         lambda env: ["done", "review", "--findings", findings(env, F1, "also bad")]),
+    Case("findings-reviewer", "no reviewer named", "needs a 'Reviewer:' line", review(reviewer="")),
+    Case("findings-commit", "a review of another snapshot", "says it reviewed",
+         review(commit="0" * 40)),
+    Case("findings-clean", "uncommitted work", "the findings did not see",
+         lambda env: ["done", "review", "--findings", findings(env)],
+         lambda env: env.write("calc.py", "def add(a, b):\n    return 1\n")),
+    Case("findings-id", "an id used twice", "needs an id no other round used",
+         lambda env: ["done", "review", "--findings", findings(env, F1, F1)]),
+    Case("findings-fresh", "a findings file from before the step", "older than the review step", review(age=3600)),
+    Case("review-ruled", "a finding with no verdict", "F1 has no ruling", d("review"), received),
+    Case("review-fix", "upheld with no fix", "upheld with no fix commit", d("review"),
+         lambda env: (received(env), env.flow("rule", "F1", "upheld", "yes"))),
+    Case("review-current", "fixes nobody looked at", "ones nobody reviewed", d("review"), fixed),
+    Case("review-why", "a printed reason", "--no-rereview needs your reason",
+         lambda env: ["done", "review", "--no-rereview", "WHY", *checked(env)], fixed),
+    Case("review-unnamed", "a commit no ruling names", "is no ruled fix", done(setup_runs=skip),
+         lambda env: fixed(env, after="notes.md")),
+    Case("review-check", "no check after the fix", "needs --check", d("review", "--no-rereview", "small"), fixed),
+    Case("review-check-passes", "a failing check", "--check failed",
+         lambda env: ["done", "review", "--no-rereview", "small", "--check",
+                      env.run("after", sys.executable, "-B", "-c", "raise SystemExit(1)")], fixed),
+    Case("review-check-head", "a check on another commit", "another commit than the one",
+         lambda env: ["done", "review", "--no-rereview", "small", "--check", str(env.repo / ".mifal" / "early.json")],
+         lambda env: (env.check_run("early"), fixed(env))),
+    Case("review-check-here", "a check in another repository", "--check ran in another repository",
+         lambda env: ["done", "review", "--no-rereview", "small", "--check", away(env)], fixed),
+    Case("review-check-fresh", "a check from before the step", "before the review step opened",
+         lambda env: ["done", "review", "--no-rereview", "small", *checked(env)],
+         lambda env: (fixed(env), env.log_opened("review", "2099-01-01T00:00:00.000000Z"))),
+    Case("review-check-used", "implement's check again", "already served another step",
+         lambda env: ["done", "review", "--check", str(env.repo / ".mifal" / "check.json"), "--findings",
+                      findings(env)]),
+    Case("review-clean", "uncommitted work at the close", "uncommitted work was not reviewed",
+         done(setup_runs=lambda env: []),
+         lambda env: (received(env, "none: calc.py"), env.write("calc.py", "def add(a, b):\n    return 2\n"))),
+    Case("rule-id", "an id nobody found", "no finding 'F9'", lambda env: ["rule", "F9", "later", "x"], received),
+    Case("rule-verdict", "no such verdict", "the verdict is upheld", lambda env: ["rule", "F1", "maybe", "x"], received),
+    Case("rule-why", "a printed reason", "needs your reason", lambda env: ["rule", "F1", "later", "WHY"], received),
+    Case("rule-fix", "a fix on a rejected finding", "only an upheld finding",
+         lambda env: ["rule", "F1", "rejected", "x", "--fix", "HEAD"], received),
+    Case("rule-commit", "the reviewed commit as its own fix", "no commit made after",
+         lambda env: ["rule", "F1", "upheld", "x", "--fix", "HEAD"], received),
+)
+
+
+def reports(env, *flags, met=True, age=3600):
+    path = env.out / "retro.md"
+    path.write_text("## Sources\n- the run records\n## Findings\n- none\n", encoding="utf-8")
+    import os
+    os.utime(path, (path.stat().st_mtime - age,) * 2)
+    claim = ["--met", "sum: it passed"] if met else []
+    return ["done", "retro", "--retro", str(path), *claim, *flags]
+
+
+def smooth(env, *flags):
+    return ["done", "retro", "--smooth", "the diff", *flags]
+
+
+def met(evidence):
+    return lambda env: smooth(env, "--met", f"sum: {evidence(env)}")
+
+
+RETRO = (
+    Case("retro-one", "empty evidence", "exactly one of", d("retro", "--met", "sum: x")),
+    Case("retro-scope", "a printed scope", "what was examined", lambda env: ["done", "retro", "--smooth", "SCOPE",
+                                                                             "--met", "sum: x"]),
+    Case("pr-url", "a printed pull request", "--pr needs the pull request",
+         lambda env: smooth(env, "--met", "sum: x", "--pr", "URL")),
+    Case("pr-read", "a pull request without the pr body", "needs the read of pr",
+         lambda env: smooth(env, "--met", "sum: x", "--pr", "https://example.invalid/1")),
+    Case("met-form", "a printed claim", "--met takes one", lambda env: smooth(env, "--met", "CLAIM: EVIDENCE")),
+    Case("met-missing", "a run record that is not there", "there is no run record",
+         lambda env: smooth(env, "--met", "sum: .mifal/gone.json")),
+    Case("met-passed", "a failed run", "did not pass",
+         met(lambda env: env.run("bad", sys.executable, "-B", "-c", "raise SystemExit(1)"))),
+    Case("met-content", "a run of an older commit", "did not run on the final commit",
+         lambda env: smooth(env, "--met", f"sum: {env.repo / '.mifal' / 'green.json'}")),
+    Case("met-missing-claim", "a claim with no evidence", "has no evidence", lambda env: smooth(env)),
+    Case("retro-file", "no retro file", "is not a file", d("retro", "--retro", "none.md", "--met", "sum: x")),
+    Case("retro-fresh", "a retro from before the step", "older than the retro step",
+         lambda env: reports(env), None),
+    Case("gate", "a report with no findings section", "Retro evidence needs", lambda env: ["done", "retro", "--retro",
+         put(env, "retro.md", "## Sources\n- x\n"), "--met", "sum: x"]),
+    Case("retro-exists", "a smooth retro over a file", "is in the way", lambda env: smooth(env, "--met", "sum: x"),
+         lambda env: (env.repo / ".mifal" / "retro-smooth.md").write_text("mine\n")),
+)
+
+
 def to_implement(env):
     return ["done", "implement", *env.implemented()]
 
@@ -394,7 +536,9 @@ SINGLE = (
     Stage("grilling", (), lambda env: ["done", "grilling", "--self-settled", decisions(env)], GRILLING),
     Stage("branch", (), lambda env: ["branch", "no", "--reason", "one function"], BRANCH),
     Stage("implement", ("implement", "tdd"), to_implement, IMPLEMENT),
-    Stage("review", ("code-review",), None, REVIEW),
+    Stage("review", ("code-review",), lambda env: ["done", "review", "--findings", findings(env)],
+          (*REVIEW, *REVIEW_CLOSE)),
+    Stage("retro", ("retro", "writing-for-agents"), None, RETRO),
 )
 
 MULTI = (

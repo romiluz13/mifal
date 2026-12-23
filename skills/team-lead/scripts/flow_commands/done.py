@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import flow_kinds
 import flow_record as records
+import flow_report
 from flow_commands import show
 
 NAME = "done"
@@ -55,6 +56,8 @@ def run(ctx, args):
     record.close(step, entry)
     boundary = args.boundary or row.boundary
     record.log(step=step, event="boundary", value=boundary, reason=args.reason or "default")
+    if record.current()[0] == "report":
+        return finish(ctx, record, step, entry, when)
     record.advance()
     errors = record.gate()
     if errors:
@@ -65,4 +68,20 @@ def run(ctx, args):
     for note in entry.get("notes", []):
         print(note)
     print(show.view(ctx, record))
+    return 0
+
+
+def finish(ctx, record, step, entry, when):
+    """The last step closed: hold the record to the accept gate, write the report into it and close it."""
+    record.set("Phase", "report")
+    record.set("Next gate", "report")
+    lines = flow_report.report(ctx, record)
+    record._replace_section("Report", [f"- {line.lstrip('- ')}" for line in lines])
+    errors = record.gate("accept")
+    if errors:
+        flags = flow_kinds.load()[entry["kind"]].hint(ctx, record)[1]
+        raise records.Refused(record.refusals(errors, "correct the evidence, then " + ctx.command(f"done {step} {flags}")))
+    where = flow_report.close(ctx, record, "finished", when)
+    print(f"Closed {step}. Finished; the record is {records.tilde(where)}")
+    print("\n".join(lines))
     return 0

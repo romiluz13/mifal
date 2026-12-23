@@ -115,6 +115,13 @@ def same_repository(ctx, record, repo, rules, fix, later=False):
     rules.check("same-repository", ok, f"{repo} shares no Git folder with the repository at start", fix)
 
 
+def loose_files(ctx, record, repo, head):
+    """Tracked changes, and new files in no commit since start."""
+    clean = ctx.tool.snapshot(repo, head, ["."])
+    new = set(ctx.untracked(repo)) - set(record.at_start().get("untracked", {}))
+    return sorted(set(clean["workingTreePaths"]) | set(clean["indexPaths"]) | new)
+
+
 def collect(ctx, record, args, rules):
     fix = ctx.command("done implement --red RED --green GREEN --check CHECK")
     again = run_hint(ctx, record, "NEW-NAME")

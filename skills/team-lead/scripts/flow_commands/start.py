@@ -40,10 +40,15 @@ def run(ctx, args):
     rules.stop()
     if path.exists():
         existing = records.Record(ctx, path, path.read_text(encoding="utf-8"))
-        if existing.is_flow():
+        if existing.is_flow() and existing.closed():
+            rules.check("closed-record", False, f"{records.tilde(path)} holds a closed record ({existing.closed()})",
+                        ctx.command(example + " --record NEW-PATH"))
+        elif existing.is_flow():
             where = f"goal '{show.clip(existing.goal(), 60)}', step {existing.current()[0]}"
             rules.check("second-start", False, f"a record is open ({where})",
-                        f"move {records.tilde(path)} aside, or continue it: {ctx.command()}")
+                        f"continue it: {ctx.command()}")
+            rules.check("second-start", False, "or close it unfinished",
+                        ctx.command("stop --reason \"WHY\""))
         else:
             rules.check("foreign-file", False, f"{records.tilde(path)} exists and flow did not write it",
                         ctx.command(example + " --record NEW-PATH"))

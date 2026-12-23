@@ -44,7 +44,7 @@ def generic(stage, env):
                              "--read", "engineering-workflow,ask-matt"])]
     if step != "branch":
         cases.append(Case("step-order", "skip the step", f"the current step is {step}",
-                          lambda e: ["done", "retro"]))
+                          lambda e: ["done", "review" if step == "retro" else "retro"]))
         cases.append(Case("tick-unproven", "tick it by hand", "is ticked but flow holds no evidence",
                           lambda e: ["done", step], tick))
     return tuple(cases)
@@ -142,7 +142,7 @@ class Walker:
             self.test.assertIn(f"step: {stage.step}", view.stdout, label)
             self.view_is_small(label)
             self.follow(label, ["done", stage.step], ["done", "retro"])
-            for body in stage.read if stage.good else ():
+            for body in stage.read if stage.good or stage.cases else ():
                 self.attempt(Case("step-reads", f"{body} not read", f"needs the read of {body}",
                                   lambda e: ["done", stage.step]), f"{label}: {body} not read")
             for body in stage.read:

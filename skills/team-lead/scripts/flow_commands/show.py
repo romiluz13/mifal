@@ -25,6 +25,9 @@ def run(ctx, args):
               + "\nNAMES: the skill bodies you read, at least " + " and ".join(records.REQUIRED_AT_START)
               + ". To print one: " + ctx.command("load NAME"))
         return 0
+    if record.closed():
+        print(f"This record is {record.closed()}: {records.tilde(record.path)}. No open flow record.")
+        return 0
     print(view(ctx, record))
     return 0
 
@@ -44,6 +47,9 @@ def next_commands(ctx, record, step, row):
         return "report the result", ["Next: " + ctx.command()]
     kind = flow_kinds.load().get(row.evidence)
     loads = ["Next: " + ctx.command(f"load {name}") for name in record.missing_reads(row)]
+    if hasattr(kind, "commands"):
+        owed, commands = kind.commands(ctx, record)
+        return owed, loads or commands
     if kind is None:
         return f"{row.evidence}: this version of flow cannot close this step", loads or ["Next: " + ctx.command()]
     owed, flags = kind.hint(ctx, record)
