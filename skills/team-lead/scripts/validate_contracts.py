@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib
 import importlib.util
 import json
 import os
@@ -34,6 +35,7 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import NamedTuple
 
 # QUIET is attention only: a lead reads it from a Stop hook's event file; it never closes, fails, retries or
@@ -83,7 +85,7 @@ DDD_PHASE_SKILL = {
 }
 WORKFLOW_LINE_RE = re.compile(r"^\s*(?:- )?([A-Za-z][A-Za-z -]*):\s*(.*)$")
 WORKFLOW_FIELDS = {"methodology", "executor", "route", "phase", "next gate", "start", "ddd", "ux", "state", "snapshot",
-                   "scheduler", "integration owner", "implement", "grilling", "route decision", "retro"}
+                   "scheduler", "integration owner", "implement", "grilling", "route decision", "retro", "flow"}
 WORKFLOW_REPEATED = {"procedure", "procedures", "required skill paths", "loaded", "check", "cut"}
 # Build phases that write behavioural code, so implement and tdd (or an Implement exemption) are due.
 BUILD_IMPLEMENT_PHASES = {"implement", "implementation", "remediate"}
@@ -408,6 +410,17 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
         + [(v, parent_record) for v in inherited_workflow_lines(fields, path, read_text, "cut")],
         record_steps(map_steps, route, strip_stamp(decided)), read_text)
     errors.extend(cut_problems)
+    flow = None
+    if fields.get("flow") == "1" and not receipt:
+        flow = flow_strict()
+        errors.extend(flow.errors(SimpleNamespace(**globals()), path, read_text(path)))
+    elif fields.get("flow"):
+        errors.append("Flow is 1 on a record mifal flow made, and absent on a hand-kept one")
+    elif not receipt and any(mark != " " for c in record.checklists for mark, _ in c.items):
+        READ_NOTES.append("hand-kept record: ticks are not proven")
+    own_form = flow.grilling_errors(SimpleNamespace(**globals()), path, fields.get("grilling", "")) if flow else None
+    if own_form:
+        errors.extend(own_form)
     stated = re.fullmatch(r"n/a:\s*stated:\s*(.*)", fields.get("grilling", ""), re.I)
     if stated:
         problems = stated_grilling_errors(stated.group(1), route, strip_stamp(decided), path, read_text)
@@ -452,7 +465,7 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
             and "resolve" not in cut):
         errors.append(f"A plan record at resolve or later needs a Grilling line, and phase '{phase}' has none: record "
                       "'interview: <unsettled decisions>' while grilling or 'accepted: sha256:<digest> | <scope/decisions artifact>'")
-    elif not stated and (grilling_needed or fields.get("grilling")):
+    elif not stated and own_form is None and (grilling_needed or fields.get("grilling")):
         if not grilling or not workflow_value(grilling.group(2)):
             errors.append("Grilling needs 'interview: <reason>' or 'accepted: sha256:<digest> | <scope/decisions artifact>'"
                           + (placeholder_note(grilling.group(2)) if grilling else ""))
@@ -489,7 +502,8 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
                       "ticket producer runs after resolve: move the producer to a phase at resolve or later")
     if (fields.get("route decision") or producers) and not receipt:
         errors.extend(route_decision_errors(strip_stamp(fields.get("route decision", "")), path, route, phase, gate, producers,
-                                            bool(grilling) and grilling.group(1).lower() == "accepted", read_text,
+                                            own_form == [] or bool(grilling) and grilling.group(1).lower() == "accepted",
+                                            read_text,
                                             waived={"spec", "tickets"} & cut))
     if fields.get("route decision") and not receipt:
         errors.extend(route_decision_order_errors(
@@ -660,6 +674,18 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
         if len(set(names)) != len(names):
             errors.append("Matt Done means claim names must be unique")
     return [f"{path}: {e}" for e in errors]
+
+
+def flow_strict():
+    """The rules of a `Flow: 1` record, from the files beside this one."""
+    here = str(Path(__file__).resolve().parent)
+    dont_write, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    sys.path.insert(0, here)
+    try:
+        return importlib.import_module("flow_strict")
+    finally:
+        sys.path.remove(here)
+        sys.dont_write_bytecode = dont_write
 
 
 ROUTE_DECISION_FORMS = ("Route decision needs 'multi-session: yes; spec: <path>; tickets: <path>' or "

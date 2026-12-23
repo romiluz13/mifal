@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import sys
@@ -49,6 +50,7 @@ def _parser():
                     help="save a copy of each file you changed since Mifal wrote it, then replace it")
     sub.add_parser("doctor", help="check the install; read-only")
     sub.add_parser("version", help="print the installed version")
+    sub.add_parser("flow", help="the step tracker: show the step, take its evidence (mifal flow --help)")
     return p
 
 
@@ -181,7 +183,22 @@ def _trailer(h, plan, args):
         print(line)
 
 
+def _flow(h, argv):
+    """Run the installed flow program; it keeps no journal of its own and needs none of the installer's."""
+    path = h.pool / "team-lead" / "scripts" / "flow.py"
+    if not path.is_file():
+        _err(f"mifal: {h.show(path)} is missing; install Mifal first, or run mifal doctor.")
+        return 1
+    sys.dont_write_bytecode = True
+    spec = importlib.util.spec_from_file_location("mifal_installed_flow", path)
+    flow = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(flow)
+    return flow.main(argv, prog="mifal flow")
+
+
 def main(argv) -> int:
+    if argv[:1] == ["flow"]:
+        return _flow(mf.Home(Path.home()), argv[1:])
     args = _parser().parse_args(argv)
     h = mf.Home(Path.home())
     if args.command == "version":

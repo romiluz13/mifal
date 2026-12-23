@@ -1,0 +1,132 @@
+"""Grilling: an accepted plan, the human's words, a solo list of self-settled decisions, or a stated request."""
+from __future__ import annotations
+
+import re
+
+import flow_record as records
+
+NAME = "grilling"
+FLAGS = ("plan", "quote", "source", "self_settled", "stated")
+FORMS = "--plan FILE, --quote WORDS --source WHERE, --self-settled FILE or --stated WORDS --source WHERE"
+
+
+def add_arguments(parser):
+    parser.add_argument("--plan", help="grilling: an accepted plan with its Griller: or Human-grilled: line")
+    parser.add_argument("--quote", help="grilling: the human's own words accepting the design")
+    parser.add_argument("--self-settled", help="grilling, solo only: a file of decisions, each with its cost")
+    parser.add_argument("--stated", help="grilling, small build: the request's words stating the behaviour")
+    parser.add_argument("--source", help="where --quote or --stated was said: a file, or the place in words")
+
+
+def hint(ctx, record):
+    return ("an accepted plan (--plan FILE), the human's words (--quote \"WORDS\" --source WHERE), or, solo, your "
+            "decisions (--self-settled FILE, a line each: - decision | source: X | cost: Y | reversible: yes)",
+            "--plan FILE")
+
+
+def check_decisions(text, rules, fix):
+    """A self-settled file holds when each decision has a source or reason, its cost and `reversible: yes`."""
+    body = [line for line in text.splitlines() if line.startswith("- ")]
+    rules.check("settled-empty", bool(body),
+                "the self-settled file holds no '- decision | source: ... | cost: ... | reversible: yes' line", fix)
+    for line in body:
+        parts = {}
+        for part in line[2:].split("|")[1:]:
+            key, _, value = part.partition(":")
+            parts[key.strip().lower()] = value.strip()
+        name = line[2:].split("|")[0].strip()[:40]
+        missing = [k for k in ("cost", "reversible") if not parts.get(k)]
+        if not (parts.get("source") or parts.get("reason")):
+            missing.insert(0, "source or reason")
+        rules.check("settled-field", not missing, f"decision '{name}' has no {', '.join(missing)}", fix)
+        reversible = parts.get("reversible", "yes").lower()
+        rules.check("settled-word", reversible in ("yes", "no"),
+                    f"decision '{name}' needs 'reversible: yes' or 'reversible: no'", fix)
+        rules.check("settled-hard", reversible != "no",
+                    f"decision '{name}' is hard to reverse, so a griller or the human decides it",
+                    "use --plan FILE or --quote WORDS --source WHERE")
+
+
+def is_team(path):
+    return path.name == "state.md"
+
+
+def line_errors(ctx, path, value):
+    """Judge `self-settled:` and `human:` Grilling values; None for any other form."""
+    vc = ctx.vc
+    settled = re.fullmatch(r"self-settled:\s*sha256:[0-9a-f]{64}\s*\|\s*(.+)", value, re.I)
+    human = re.fullmatch(r"human:\s*(.*)", value, re.I)
+    rules = records.Rules()
+    if settled:
+        rules.check("settled-team", not is_team(path), "self-settled grilling is a solo record's",
+                    "use --plan FILE or --quote WORDS --source WHERE")
+        fix = ctx.command("done grilling --self-settled FILE")
+        target = vc.workflow_path(settled.group(1).strip(), path)
+        try:
+            check_decisions(vc.regular_text(target), rules, fix)
+        except (OSError, UnicodeError) as e:
+            rules.check("settled-read", False, f"the self-settled file is unavailable ({e})", fix)
+        return rules.lines
+    if human:
+        fix = ctx.command('done grilling --quote "WORDS" --source WHERE')
+        said = human.group(1)
+        if not rules.check("human-form", vc.quote_has_source(said),
+                           "grilling needs the human's words and where they said them", fix):
+            return rules.lines
+        quote, _, source = said.strip().rpartition(" | ")
+        rules.check("human-record", vc.workflow_path(source.split("#", 1)[0].strip(), path).resolve() != path.resolve(),
+                    "--source names the record itself; cite where the human said it", fix)
+        problem = vc.cut_source_problem(quote, source, path, vc.regular_text, "Grilling")
+        rules.check("human-source", not problem, problem, fix)
+        return rules.lines
+    return None
+
+
+def collect(ctx, record, args, rules):
+    given = getattr(args, "fix", None)
+    fix = given or ctx.command("done grilling " + FORMS.split(", ")[0])
+    chosen = [n for n in ("plan", "quote", "self_settled", "stated") if getattr(args, n) is not None]
+    rules.check("grilling-one", len(chosen) == 1, "grilling needs exactly one of " + FORMS, fix)
+    rules.stop()
+    name = chosen[0]
+    value = getattr(args, name)
+    rules.check("grilling-empty", bool(value.strip()) and "\n" not in value, f"--{name.replace('_', '-')} is empty",
+                fix)
+    needs_source = name in ("quote", "stated")
+    rules.check("grilling-source", not needs_source or (args.source or "").strip(), f"--{name} needs --source",
+                ctx.command(f"done grilling --{name} \"WORDS\" --source WHERE"))
+    rules.stop()
+    files = []
+    if name == "stated":
+        rules.check("stated-single", record.branch() == "no", "--stated is for a small build, which start declares",
+                    ctx.command("done grilling --plan FILE"))
+    if name == "self_settled":
+        rules.check("settled-team", not is_team(record.path), "self-settled grilling is a solo record's",
+                    ctx.command("done grilling --plan FILE"))
+    if needs_source:
+        cited = (ctx.cwd / args.source.strip().split("#", 1)[0]).resolve()
+        rules.check("human-record", cited != record.path, "--source names the record itself; cite where it was said",
+                    given or ctx.command(f"done grilling --{name} \"WORDS\" --source WHERE"))
+    rules.stop()
+    if name in ("plan", "self_settled"):
+        target = (ctx.cwd / value).resolve()
+        rules.check("grilling-file", target.is_file() and target.stat().st_size > 0 and "|" not in str(target),
+                    f"{records.tilde(target)} is not a non-empty file", fix)
+        rules.stop()
+        digest = records.sha256_file(target)
+        files = [[str(target), digest]]
+        line = f"{'accepted' if name == 'plan' else 'self-settled'}: sha256:{digest} | {target}"
+    else:
+        source = args.source.strip()
+        if (ctx.cwd / source.split("#", 1)[0]).is_file():
+            source = str((ctx.cwd / source).resolve())
+        line = f"{'human' if name == 'quote' else 'n/a: stated'}: {value.strip()} | {source}"
+    record.set("Grilling", line)
+    return {"kind": NAME, "form": name, "files": files, "covers": line}
+
+
+def verify(ctx, record, entry, rules):
+    form = {"plan": "accepted:", "quote": "human:", "self_settled": "self-settled:", "stated": "n/a: stated:"}
+    rules.check("grilling-line", record.value("Grilling").lower().startswith(form[entry["form"]]),
+                "the Grilling line no longer matches the evidence that closed grilling",
+                f"restore 'Grilling: {entry.get('covers', '')}'")

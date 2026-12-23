@@ -1,0 +1,372 @@
+"""The build route: one session (stated request), and multi-session with a spec and tickets."""
+import sys
+from pathlib import Path
+
+from flow_env import READ_ENTRY, sha
+from flow_walks import Case, Stage
+
+GOAL = ["--goal", "add returns the sum", "--done", "sum: python3 test_calc.py"]
+ONE = ["--single", "one function"]
+
+
+def said(env):
+    return ["--stated", "make add return the sum", "--source", str(env.repo / "request.md")]
+
+
+def start(env, *extra, read=READ_ENTRY):
+    return ["start", "build", *GOAL, *extra, *read]
+
+
+def decisions(env, line="- use plus | source: the request | cost: none | reversible: yes"):
+    path = env.out / "decisions.md"
+    path.write_text(f"## Decisions\n{line}\n", encoding="utf-8")
+    return str(path)
+
+
+def d(*args):
+    return lambda env: ["done", *args]
+
+
+# ------------------------------------------------------------ start
+
+START = (
+    Case("needs-record", "outside Git without --record", "must be named",
+         lambda env: start(env), lambda env: __import__("shutil").rmtree(env.repo / ".git")),
+    Case("foreign-file", "a record file flow did not write", "flow did not write it",
+         lambda env: start(env), lambda env: env.write(".mifal/flow.md", "# mine\n")),
+    Case("route", "a route flow does not run", "runs build, not 'debug'",
+         lambda env: ["start", "debug", *GOAL, *READ_ENTRY]),
+    Case("goal", "empty goal", "--goal needs one non-empty line",
+         lambda env: ["start", "build", "--goal", " ", "--done", "a: b", *READ_ENTRY]),
+    Case("done-means", "a claim with no check", "needs 'CLAIM: CHECK'",
+         lambda env: ["start", "build", "--goal", "g", "--done", "only a claim", *READ_ENTRY]),
+    Case("done-unique", "two claims of one name", "must be unique",
+         lambda env: ["start", "build", "--goal", "g", "--done", "a: b", "--done", "a: c", *READ_ENTRY]),
+    Case("executor", "an executor with a bar", "--executor needs a plain name",
+         lambda env: start(env, "--executor", "a|b")),
+    Case("start-reads", "router bodies not read", "needs the reads of engineering-workflow and ask-matt",
+         lambda env: start(env, read=[])),
+    Case("read-known", "a read of no skill", "no skill 'nope'",
+         lambda env: start(env, read=["--read", "engineering-workflow,ask-matt,nope"])),
+    Case("single", "empty --single", "--single needs one line of why", lambda env: start(env, "--single", " ")),
+    Case("stated-single", "--stated without --single", "--stated is for a small build",
+         lambda env: start(env, *said(env))),
+    Case("grilling-source", "--stated without --source", "--stated needs --source",
+         lambda env: start(env, *ONE, "--stated", "words")),
+    Case("gate", "stated words the source does not hold", "does not contain the quote",
+         lambda env: start(env, *ONE, "--stated", "words nobody said", "--source", str(env.repo / "request.md"))),
+    Case("record-folder", "a linked .mifal folder", ".mifal is a link", lambda env: start(env),
+         lambda env: (env.repo / ".mifal").symlink_to(env.out)),
+    Case("skill-known", "load of no skill", "no skill 'nope'", lambda env: ["load", "nope"]),
+)
+
+# ------------------------------------------------------------ grilling
+
+def put(env, name, text):
+    path = env.out / name
+    path.write_text(text, encoding="utf-8")
+    return str(path)
+
+
+def team(env):
+    return put(env, "state.md", env.text())
+
+
+def settled(line):
+    return lambda env: ["done", "grilling", "--self-settled", decisions(env, line)]
+
+
+GRILLING = (
+    Case("grilling-one", "empty evidence", "exactly one of", d("grilling")),
+    Case("grilling-one", "two kinds of grilling", "exactly one of",
+         lambda env: ["done", "grilling", "--quote", "x", "--source", "chat", "--plan", str(env.plan())]),
+    Case("grilling-empty", "empty quote", "--quote is empty", d("grilling", "--quote", " ", "--source", "chat")),
+    Case("grilling-source", "a quote with no source", "--quote needs --source", d("grilling", "--quote", "yes")),
+    Case("grilling-file", "an empty plan", "is not a non-empty file",
+         lambda env: ["done", "grilling", "--plan", put(env, "empty.md", "")]),
+    Case("wrong-evidence", "evidence of another step", "takes grilling evidence",
+         lambda env: ["done", "grilling", "--red", "x.json"]),
+    Case("human-form", "a placeholder for the words", "needs the human's words and where",
+         d("grilling", "--quote", "<words>", "--source", "chat")),
+    Case("settled-team", "self-settled on a team record", "a solo record's",
+         lambda env: ["done", "grilling", "--self-settled", decisions(env), "--record", team(env)]),
+    Case("stated-single", "a stated request on a build not declared small", "which start declares",
+         lambda env: ["done", "grilling", "--stated", "make add return the sum", "--source",
+                      str(env.repo / "request.md")]),
+    Case("settled-empty", "no decision listed", "holds no '- decision", settled("prose only")),
+    Case("settled-field", "a decision with no cost", "has no cost", settled("- a | source: x | reversible: yes")),
+    Case("settled-word", "reversible is not yes or no", "needs 'reversible: yes'",
+         settled("- a | source: x | cost: y | reversible: maybe")),
+    Case("settled-hard", "a decision hard to reverse", "is hard to reverse",
+         settled("- a | source: x | cost: y | reversible: no")),
+    Case("human-record", "the record cites itself", "names the record itself",
+         lambda env: ["done", "grilling", "--quote", "Flow record", "--source", str(env.record)]),
+    Case("human-source", "a quote the source does not hold", "does not contain the quote",
+         lambda env: ["done", "grilling", "--quote", "never said", "--source", str(env.repo / "request.md")]),
+    Case("branch-grilled", "branch before grilling closes", "after grilling closes",
+         lambda env: ["branch", "no", "--reason", "x"]),
+    Case("step-order", "a review of another snapshot is not closable yet", "current step is grilling",
+         d("review")),
+)
+
+# ------------------------------------------------------------ branch
+
+BRANCH = (
+    Case("branch-first", "done before the branch is recorded", "record Ask Matt's branch", d()),
+    Case("branch-answer", "neither yes nor no", "the answer is yes or no", lambda env: ["branch", "maybe"]),
+    Case("branch-reason", "no without a reason", "no needs --reason alone", lambda env: ["branch", "no"]),
+    Case("settled-read", "the self-settled file removed", "self-settled file is unavailable",
+         lambda env: ["branch", "no", "--reason", "x"], lambda env: (env.out / "decisions.md").unlink()),
+    Case("branch-outputs", "yes without its outputs", "yes needs --spec and --tickets",
+         lambda env: ["branch", "yes"]),
+    Case("branch-builder", "yes without a builder", "yes needs --builder",
+         lambda env: ["branch", "yes", "--spec", "s.md", "--tickets", "t.md"]),
+)
+
+
+def unpin(env, key):
+    import re
+    env.record.write_text(re.sub(rf"{key}: sha256:[0-9a-f]{{64}}", f"{key}: sha256:{'0' * 64}", env.text()),
+                          encoding="utf-8")
+
+
+def spec_file(env):
+    return put(env, "spec.md", "The spec: add returns the sum.\n")
+
+
+def ticket_file(env):
+    return put(env, "ticket-1.md", "Ticket 1: make add return the sum.\n")
+
+
+SPEC = (
+    Case("spec-file", "no spec file", "is not a non-empty file", d("to-spec", "--read", "to-spec")),
+    Case("wrong-evidence", "evidence of another step", "takes spec evidence",
+         lambda env: ["done", "to-spec", "--read", "to-spec", "--plan", str(env.plan())]),
+    Case("step-reads", "the step's skill not read", "needs the read of to-spec",
+         lambda env: ["done", "to-spec", "--spec", spec_file(env)]),
+    Case("branch-once", "a second branch", "already recorded", lambda env: ["branch", "no", "--reason", "x"]),
+)
+
+TICKETS = (
+    Case("tickets-some", "empty evidence", "at least one --ticket", d("to-tickets", "--read", "to-tickets")),
+    Case("ticket-file", "an empty ticket", "non-empty file of its own",
+         lambda env: ["done", "to-tickets", "--read", "to-tickets", "--ticket", put(env, "t.md", "")]),
+    Case("tickets-index", "an index somebody else wrote", "flow did not write it",
+         lambda env: ["done", "to-tickets", "--read", "to-tickets", "--ticket", ticket_file(env)],
+         lambda env: put(env, "tickets.md", "my notes\n")),
+    Case("file-changed", "the accepted spec changed", "to-spec evidence changed",
+         lambda env: ["done", "to-tickets", "--read", "to-tickets", "--ticket", ticket_file(env)],
+         lambda env: put(env, "spec.md", "A different spec.\n")),
+    Case("spec-pin", "the pin edited out of the Route decision", "no longer pins the accepted spec",
+         lambda env: ["done", "to-tickets", "--read", "to-tickets", "--ticket", ticket_file(env)],
+         lambda env: unpin(env, "spec")),
+)
+
+# ------------------------------------------------------------ implement
+
+IMPL = ["done", "implement", "--read", "implement,tdd"]
+
+
+def implement(build):
+    """A case argv: `build(env)` prepares the runs and returns the flags."""
+    return lambda env: [*IMPL, *build(env)]
+
+
+def runs(env, red="red", green="green", check="check"):
+    flags = env.implemented()
+    by = dict(zip(("--red", "--green", "--check"), flags[1::2]))
+    return ["--red", by[f"--{red}"], "--green", by[f"--{green}"], "--check", by[f"--{check}"]]
+
+
+def early_red(env):
+    """A run made before the implement step opened is older than the step."""
+    flags = env.implemented()
+    env.log_opened("implement", "2999-01-01T00:00:00.000000Z")
+    return flags
+
+
+def green_first(env):
+    env.fix_code()
+    green = env.check_run("green")
+    env.write("calc.py", "def add(a, b):\n    return 0\n")
+    red = env.check_run("red")
+    env.fix_code()
+    env.commit("fix")
+    return ["--red", red, "--green", green, "--check", env.check_run()]
+
+
+def flaky(env):
+    """Red and green on one content: only a file Git ignores differs."""
+    probe = [sys.executable, "-B", "-c", "import os,sys; sys.exit(not os.path.exists('.mifal/flag'))"]
+    red = env.run("red", *probe)
+    env.write(".mifal/flag", "")
+    green = env.run("green", *probe)
+    env.fix_code()
+    env.commit("fix")
+    return ["--red", red, "--green", green, "--check", env.check_run()]
+
+
+def two_commands(env):
+    flags = env.implemented()
+    flags[1] = env.run("other", sys.executable, "-B", "-c", "raise SystemExit(1)")
+    return flags
+
+
+def failing_check(env):
+    flags = env.implemented()
+    flags[5] = env.run("bad", sys.executable, "-B", "-c", "raise SystemExit(1)")
+    return flags
+
+
+def uncommitted(env):
+    red = env.check_run("red")
+    env.fix_code()
+    green = env.check_run("green")
+    return ["--red", red, "--green", green, "--check", env.check_run()]
+
+
+def no_commit(env):
+    return ["--no-behaviour", "docs", "--check", env.run("check", sys.executable, "-B", "-c", "pass")]
+
+
+def dirty(env):
+    flags = env.implemented()
+    env.write("calc.py", "def add(a, b):\n    return a + b  # edited\n")
+    return flags
+
+
+def older_head(env):
+    flags = env.implemented()
+    env.commit("another")
+    return flags
+
+
+def changed_after(env):
+    flags = env.implemented()
+    env.write("new.py", "x = 1\n")
+    return flags
+
+
+def elsewhere(env):
+    other = env.tmp / "other"
+    other.mkdir()
+    for args in (["init", "-q"], ["config", "user.email", "o@example.invalid"], ["config", "user.name", "o"],
+                 ["commit", "-qm", "o", "--allow-empty"]):
+        __import__("subprocess").run(["git", "-C", str(other), *args], check=True, capture_output=True)
+    flags = env.implemented()
+    flags[5] = env.run("away", sys.executable, "-B", "-c", "pass", repo=other)
+    return flags
+
+
+def used_already(env):
+    flags = env.implemented()
+    env.log_edit("scope", runs=[sha(flags[1])])
+    return flags
+
+
+IMPLEMENT = (
+    Case("impl-behaviour", "empty evidence", "needs --red and --green", implement(lambda env: [])),
+    Case("impl-behaviour", "an empty reason", "needs --red and --green",
+         implement(lambda env: ["--no-behaviour", " "])),
+    Case("needs-git", "no Git", "need a Git repository",
+         lambda env: [*IMPL, "--no-behaviour", "docs", "--check", "x.json", "--record", str(env.record)],
+         lambda env: __import__("shutil").rmtree(env.repo / ".git")),
+    Case("impl-both", "a reason and a red run", "cannot go with --red",
+         implement(lambda env: [*env.implemented(), "--no-behaviour", "docs"])),
+    Case("impl-check", "no repository check", "needs --check", implement(lambda env: env.implemented()[:4])),
+    Case("wrong-evidence", "evidence of another step", "takes implement evidence",
+         lambda env: [*IMPL, "--quote", "x"]),
+    Case("run-readable", "an empty run record", "not a complete run record",
+         implement(lambda env: [*env.implemented()[:5], put(env, "none.json", "")])),
+    Case("run-here", "a run in another repository", "ran in another repository", implement(elsewhere)),
+    Case("run-fresh", "a run older than the step", "ran before the implement step opened", implement(early_red)),
+    Case("run-used", "a run that served another step", "already served another step", implement(used_already)),
+    Case("run-distinct", "one record twice", "is named twice", implement(lambda env: runs(env, check="green"))),
+    Case("red-fails", "a red run that passed", "it must fail", implement(lambda env: runs(env, red="check"))),
+    Case("green-passes", "a green run that failed", "--green failed", implement(lambda env: runs(env, green="red"))),
+    Case("same-command", "two different commands", "are different commands", implement(two_commands)),
+    Case("red-first", "green recorded before red", "ran before --red ended", implement(green_first)),
+    Case("red-other-content", "one content for both", "ran on the same content", implement(flaky)),
+    Case("check-passes", "a failing check", "--check failed", implement(failing_check)),
+    Case("check-committed", "no commit since the start", "nothing is committed", implement(no_commit)),
+    Case("check-clean", "uncommitted changes", "uncommitted changes", implement(uncommitted)),
+    Case("check-head", "a check on an older commit", "ran on an older commit", implement(older_head)),
+    Case("check-current", "content changed after the check", "content changed during or after",
+         implement(changed_after)),
+    Case("step-reads", "tdd not read", "needs the read of tdd",
+         lambda env: ["done", "implement", "--read", "implement", *env.implemented()]),
+    Case("boundary-option", "an unknown boundary", "--boundary is one of",
+         lambda env: [*IMPL, "--boundary", "teleport", "--reason", "x", *env.implemented()]),
+    Case("boundary-reason", "a boundary without a reason", "--boundary needs --reason",
+         lambda env: [*IMPL, "--boundary", "clear", *env.implemented()]),
+    Case("branch-once", "branch after implement opened", "already recorded",
+         lambda env: ["branch", "no", "--reason", "x"]),
+)
+
+# ------------------------------------------------------------ review: nothing may close it in this version
+
+REVIEW = (
+    Case("kind-known", "review cannot be closed", "cannot close step review", d("review")),
+    Case("file-changed", "an implement run record changed", "implement evidence changed",
+         d("review"), lambda env: (env.repo / ".mifal" / "green.json").write_text("{}", encoding="utf-8")),
+    Case("impl-shape", "the log lost its runs", "lacks its run records", d("review"),
+         lambda env: env.log_edit("implement", names=[], files=[], runs=[])),
+    Case("impl-outcome", "a passing run where red was", "wrong outcome", d("review"),
+         lambda env: forge_red(env)),
+    Case("log-forged", "evidence of a kind that is not the step's", "the log holds 'spec' evidence", d("review"),
+         lambda env: env.log_edit("implement", kind="spec")),
+    Case("run-reused", "one run record in two steps", "serves both", d("review"),
+         lambda env: env.log_edit("scope", runs=[sha(env.repo / ".mifal" / "red.json")])),
+)
+
+
+def forge_red(env):
+    import json
+    green = env.repo / ".mifal" / "green.json"
+    red = env.repo / ".mifal" / "red.json"
+    red.write_text(green.read_text(encoding="utf-8"), encoding="utf-8")
+    events = [json.loads(l[2:]) for l in env.text().splitlines() if l.startswith("- {")]
+    entry = next(e for e in events if e.get("step") == "implement" and e.get("event") == "evidence")
+    entry["files"] = [[p, sha(p)] for p, _ in entry["files"]]
+    entry["runs"] = [sha(p) for p, _ in entry["files"]]
+    env.log_edit("implement", files=entry["files"], runs=entry["runs"])
+
+
+def to_implement(env):
+    return ["done", "implement", "--read", "implement,tdd", *env.implemented()]
+
+
+SINGLE = (
+    Stage("grilling", (), lambda env: ["done", "grilling", "--self-settled", decisions(env)], GRILLING),
+    Stage("branch", (), lambda env: ["branch", "no", "--reason", "one function"], BRANCH),
+    Stage("implement", ("implement", "tdd"), to_implement, IMPLEMENT),
+    Stage("review", ("code-review",), None, REVIEW),
+)
+
+MULTI = (
+    Stage("grilling", (), lambda env: ["done", "grilling", "--plan", str(env.plan())]),
+    Stage("branch", (), lambda env: ["branch", "yes", "--spec", str(env.out / "spec.md"), "--tickets",
+                                     str(env.out / "tickets.md"), "--builder", "implement"]),
+    Stage("to-spec", ("to-spec",), lambda env: ["done", "to-spec", "--read", "to-spec", "--spec", spec_file(env)],
+          SPEC),
+    Stage("to-tickets", ("to-tickets",),
+          lambda env: ["done", "to-tickets", "--read", "to-tickets", "--ticket", ticket_file(env)],
+          TICKETS),
+    Stage("implement", ("implement", "tdd"), to_implement, (
+        Case("tickets-pin", "the tickets pin edited out", "no longer pins the accepted tickets",
+             lambda env: ["done", "implement", "--read", "implement,tdd", "--quote", "x"],
+             lambda env: unpin(env, "tickets")),
+        Case("file-changed", "the accepted plan changed", "grilling evidence changed",
+             lambda env: ["done", "implement", "--read", "implement,tdd"],
+             lambda env: put(env, "plan.md", (env.out / "plan.md").read_text() + "\nAnother decision.\n")),
+        Case("grilling-line", "the Grilling line replaced", "no longer matches",
+             lambda env: ["done", "implement", "--read", "implement,tdd"],
+             lambda env: env.edit("Grilling: accepted:", "Grilling: interview: again, was")),
+    )),
+    Stage("review", ("code-review",), None),
+)
+PATHS = {
+    "single": (lambda env: start(env), START, SINGLE),
+    "multi": (lambda env: start(env), (), MULTI),
+    "stated": (lambda env: start(env, *ONE, *said(env)), (), SINGLE[2:]),
+}
