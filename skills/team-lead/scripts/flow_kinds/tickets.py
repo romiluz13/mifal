@@ -1,6 +1,8 @@
 """The tickets of a multi-session build: flow writes the local index and pins it."""
 from __future__ import annotations
 
+import shlex
+
 import flow_record as records
 from flow_kinds import spec
 
@@ -26,7 +28,8 @@ def collect(ctx, record, args, rules):
         rules.check("ticket-file", target.is_file() and target.read_bytes().strip() != b"" and target != index,
                     f"the ticket {records.tilde(target)} is not a non-empty file of its own", fix)
     rules.check("tickets-index", not index.exists() or index.read_text(encoding="utf-8").startswith(MARK),
-                f"{records.tilde(index)} exists and flow did not write it", f"name another index: {fix}")
+                f"{records.tilde(index)} exists and flow did not write it",
+                f"mv {shlex.quote(str(index))} {shlex.quote(str(index) + '.bak')} && {fix}")
     rules.stop()
     pins = [[str(t), records.sha256_file(t)] for t in tickets]
     index.parent.mkdir(parents=True, exist_ok=True)
@@ -37,5 +40,4 @@ def collect(ctx, record, args, rules):
 
 
 def verify(ctx, record, entry, rules):
-    rules.check("tickets-pin", bool(entry["files"]) and entry["files"][0][1] in record.value("Route decision"),
-                "the Route decision no longer pins the accepted tickets", "restore the pinned Route decision line")
+    spec.verify_pin(record, entry, rules, "tickets-pin", "tickets")

@@ -93,6 +93,15 @@ class Context:
         except (OSError, ValueError):
             return None
 
+    def typed(self, path):
+        """`path` as an agent standing in `cwd` types it."""
+        short = self.cwd == self.worktree() and self.cwd in path.parents
+        return shlex.quote(str(path.relative_to(self.cwd) if short else path))
+
+    def untracked(self):
+        listed = self.tool.git(self.cwd, "ls-files", "--others", "--exclude-standard", "--full-name", "-z", ":/")
+        return [os.fsdecode(n) for n in listed.split(b"\0") if n]
+
     def default_record(self):
         root = self.worktree()
         return root / ".mifal" / "flow.md" if root else None
@@ -222,6 +231,9 @@ class Record:
 
     def log(self, **event):
         self._replace_section(LOG, self._trimmed(LOG) + ["- " + json.dumps(event, ensure_ascii=True)])
+
+    def untracked_at_start(self):
+        return next((e.get("untracked", []) for e in self.events() if e.get("event") == "start"), [])
 
     def evidence(self):
         return {e["step"]: e for e in self.events() if e.get("event") == "evidence"}
@@ -356,6 +368,17 @@ class Record:
         if ready:
             self.start_step(step, when, "flow read every body of the step")
 
+    def advance(self):
+        """Open the current step and settle the record on it."""
+        when = now()
+        self.log(event="opened", step=self.current()[0], at=log_stamp(when))
+        self.settle(when)
+
+    def close(self, step, entry):
+        """Log the evidence of `step` and tick it."""
+        self.log(step=step, event="evidence", by=self.value("Executor"), at=log_stamp(now()), **entry)
+        self.tick(step)
+
     # ------------------------------------------------------------ gate and write
 
     def gate(self, text=None):
@@ -377,7 +400,12 @@ class Record:
     def refusals(self, errors, fix=None):
         """Gate errors as refusal lines: flow's own already name a fix; the others get `fix`."""
         fix = fix or f"repair {tilde(self.path)}, then {self.ctx.command()}"
-        return [e if e.startswith("refused: ") else f"refused: {e} | fix: {fix}" for e in errors]
+        lines = []
+        for error in errors:
+            stale = re.match(r"Loaded body changed: .*/([^/]+)/SKILL\.md", error)
+            repair = self.ctx.command(f"load {stale.group(1)}") if stale else fix
+            lines.append(error if error.startswith("refused: ") else f"refused: {error} | fix: {repair}")
+        return lines
 
     def write(self):
         fd, name = tempfile.mkstemp(dir=self.path.parent, prefix=".flow-", suffix=".md")

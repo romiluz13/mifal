@@ -38,6 +38,7 @@ class Parser(argparse.ArgumentParser):
 
 def main(argv, prog=None):
     prog = prog or program()
+    validate_contracts.FLOW_PROGRAM = prog
     commands = flow_commands.load()
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--record", default=argparse.SUPPRESS,
@@ -49,6 +50,7 @@ def main(argv, prog=None):
         child = sub.add_parser(name, parents=[common], help=module.HELP, allow_abbrev=False)
         module.add_arguments(child)
     args = parser.parse_args(argv)
+    args.argv = argv
     ctx = records.Context(validate_contracts, prog, getattr(args, "record", None), Path.cwd())
     try:
         return commands[args.command or "show"].run(ctx, args)

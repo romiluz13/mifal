@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import flow_record as records
 
@@ -26,7 +27,11 @@ def hint(ctx, record):
 
 def check_decisions(text, rules, fix):
     """A self-settled file holds when each decision has a source or reason, its cost and `reversible: yes`."""
-    body = [line for line in text.splitlines() if line.startswith("- ")]
+    written = [line for line in text.splitlines() if line.strip() and not line.startswith("#")]
+    body = [line for line in written if line.startswith("- ")]
+    stray = next((line for line in written if line not in body), "")
+    rules.check("settled-stray", not stray, f"'{stray.strip()[:40]}' is no '- decision | ...' line, so it is unjudged",
+                fix)
     rules.check("settled-empty", bool(body),
                 "the self-settled file holds no '- decision | source: ... | cost: ... | reversible: yes' line", fix)
     for line in body:
@@ -83,46 +88,66 @@ def line_errors(ctx, path, value):
 
 
 def collect(ctx, record, args, rules):
-    given = getattr(args, "fix", None)
-    fix = given or ctx.command("done grilling " + FORMS.split(", ")[0])
     chosen = [n for n in ("plan", "quote", "self_settled", "stated") if getattr(args, n) is not None]
-    rules.check("grilling-one", len(chosen) == 1, "grilling needs exactly one of " + FORMS, fix)
+    rules.check("grilling-one", len(chosen) == 1, "grilling needs exactly one of " + FORMS,
+                ctx.command("done grilling --plan FILE"))
     rules.stop()
-    name = chosen[0]
-    value = getattr(args, name)
-    rules.check("grilling-empty", bool(value.strip()) and "\n" not in value, f"--{name.replace('_', '-')} is empty",
-                fix)
+    return close(ctx, record, chosen[0], getattr(args, chosen[0]), args.source, rules)
+
+
+def close(ctx, record, name, value, source, rules, fix=None):
+    """Write the Grilling line for one form and return its log entry; `fix` is the command that called."""
+    def command(rest):
+        return fix or ctx.command("done grilling " + rest)
+
+    flag = "--" + name.replace("_", "-")
+    rules.check("grilling-empty", bool(value.strip()) and "\n" not in value, f"{flag} is empty",
+                command(f"{flag} " + ("FILE" if name in ("plan", "self_settled") else '"WORDS" --source WHERE')))
     needs_source = name in ("quote", "stated")
-    rules.check("grilling-source", not needs_source or (args.source or "").strip(), f"--{name} needs --source",
-                ctx.command(f"done grilling --{name} \"WORDS\" --source WHERE"))
+    rules.check("grilling-source", not needs_source or (source or "").strip(), f"{flag} needs --source",
+                command(f'{flag} "WORDS" --source WHERE'))
     rules.stop()
     files = []
+    said = None
     if name == "stated":
         rules.check("stated-single", record.branch() == "no", "--stated is for a small build, which start declares",
-                    ctx.command("done grilling --plan FILE"))
+                    command("--plan FILE"))
     if name == "self_settled":
         rules.check("settled-team", not is_team(record.path), "self-settled grilling is a solo record's",
-                    ctx.command("done grilling --plan FILE"))
+                    command("--plan FILE"))
     if needs_source:
-        cited = (ctx.cwd / args.source.strip().split("#", 1)[0]).resolve()
+        cited = (ctx.cwd / source.strip().split("#", 1)[0]).resolve()
         rules.check("human-record", cited != record.path, "--source names the record itself; cite where it was said",
-                    given or ctx.command(f"done grilling --{name} \"WORDS\" --source WHERE"))
+                    command(f'{flag} "WORDS" --source WHERE'))
     rules.stop()
     if name in ("plan", "self_settled"):
         target = (ctx.cwd / value).resolve()
         rules.check("grilling-file", target.is_file() and target.stat().st_size > 0 and "|" not in str(target),
-                    f"{records.tilde(target)} is not a non-empty file", fix)
+                    f"{records.tilde(target)} is not a non-empty file", command(f"{flag} FILE"))
         rules.stop()
         digest = records.sha256_file(target)
         files = [[str(target), digest]]
         line = f"{'accepted' if name == 'plan' else 'self-settled'}: sha256:{digest} | {target}"
     else:
-        source = args.source.strip()
-        if (ctx.cwd / source.split("#", 1)[0]).is_file():
-            source = str((ctx.cwd / source).resolve())
-        line = f"{'human' if name == 'quote' else 'n/a: stated'}: {value.strip()} | {source}"
+        where = source.strip()
+        cited = ctx.cwd / where.split("#", 1)[0]
+        if cited.is_file():
+            where = str(cited.resolve())
+            said = [value.strip(), where]
+            check_said(ctx, said, rules, command(f'{flag} "WORDS" --source WHERE'))
+        line = f"{'human' if name == 'quote' else 'n/a: stated'}: {value.strip()} | {where}"
     record.set("Grilling", line)
-    return {"kind": NAME, "form": name, "files": files, "covers": line}
+    return {"kind": NAME, "form": name, "files": files, "said": said, "covers": line}
+
+
+def check_said(ctx, said, rules, fix):
+    """The quoted words are in the source file, whatever its path looks like."""
+    words, source = said
+    try:
+        held = ctx.vc.quote_in(words, ctx.vc.regular_text(Path(source.split("#", 1)[0])))
+    except (OSError, UnicodeError):
+        held = False
+    rules.check("human-source", held, f"Grilling source {source} does not contain the quote {words[:60]!r}", fix)
 
 
 def verify(ctx, record, entry, rules):
@@ -130,3 +155,5 @@ def verify(ctx, record, entry, rules):
     rules.check("grilling-line", record.value("Grilling").lower().startswith(form[entry["form"]]),
                 "the Grilling line no longer matches the evidence that closed grilling",
                 f"restore 'Grilling: {entry.get('covers', '')}'")
+    if entry.get("said"):
+        check_said(ctx, entry["said"], rules, "restore the source file, or " + ctx.command())

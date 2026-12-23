@@ -49,10 +49,8 @@ def run(ctx, args):
         value = f"multi-session: yes; spec: {(ctx.cwd / args.spec).resolve()}; tickets: {(ctx.cwd / args.tickets).resolve()}"
     record.set("Route decision", f"{value} at:{records.stamp(when)}")
     record.log(event="branch", answer=args.answer, builder=builder, at=records.log_stamp(when))
-    done = {s for s in record.evidence()}
-    record.set_checklist([*[r.step for r in record.steps()], "report"], done)
-    record.log(event="opened", step=record.current()[0], at=records.log_stamp(when))
-    record.settle(when)
+    record.set_checklist([*[r.step for r in record.steps()], "report"], set(record.evidence()))
+    record.advance()
     errors = record.gate()
     if errors:
         raise records.Refused(record.refusals(errors))

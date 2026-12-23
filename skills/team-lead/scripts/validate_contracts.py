@@ -68,6 +68,10 @@ PAYLOAD_HINTS = {
 }
 
 
+# The words the gates print to run flow; flow.py replaces them with the form it was called with.
+FLOW_PROGRAM = "python3 ~/.agents/skills/team-lead/scripts/flow.py"
+
+
 # These are local contract minima, not Ask Matt's semantic branch graph.
 ROUTE_PHASES = {
     "research": {"scope", "source", "investigate", "synthesize", "review", "verify", "report"},
@@ -416,6 +420,8 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
         errors.extend(flow.errors(SimpleNamespace(**globals()), path, read_text(path)))
     elif fields.get("flow"):
         errors.append("Flow is 1 on a record mifal flow made, and absent on a hand-kept one")
+    elif not receipt and flow_log(path, read_text):
+        errors.append("the record holds a '## Flow log' but no 'Flow: 1' line: restore the line")
     elif not receipt and any(mark != " " for c in record.checklists for mark, _ in c.items):
         READ_NOTES.append("hand-kept record: ticks are not proven")
     own_form = flow.grilling_errors(SimpleNamespace(**globals()), path, fields.get("grilling", "")) if flow else None
@@ -674,6 +680,15 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
         if len(set(names)) != len(names):
             errors.append("Matt Done means claim names must be unique")
     return [f"{path}: {e}" for e in errors]
+
+
+def flow_log(path, read_text):
+    """Whether the record on disk holds flow's log, which only a `Flow: 1` record has."""
+    try:
+        text = read_text(path)
+    except (OSError, UnicodeError):
+        return False
+    return any(heading.lower() == "flow log" for heading, _ in sections(workflow_text(text), 2))
 
 
 def flow_strict():
@@ -1231,11 +1246,16 @@ def cut_source_problem(quote, source, record, read_text, label="Cut"):
         return f"{label} source {ref} is unavailable at {target} ({e})"
     if len(text.encode("utf-8")) > CUT_SOURCE_LIMIT:  # grew between the stat and the read
         return too_big
-    def words(s):
-        return " ".join(s.casefold().split())
-    if words(quote.strip(" \t\"'\u201c\u201d\u2018\u2019")) not in words(text):
+    if not quote_in(quote, text):
         return f"{label} source {ref} does not contain the quote {quote.strip()[:60]!r} ({target})"
     return None
+
+
+def quote_in(quote, text):
+    """Whether `text` holds the quoted words, case, spacing and the surrounding quote marks aside."""
+    def words(s):
+        return " ".join(s.casefold().split())
+    return words(quote.strip(" \t\"'\u201c\u201d\u2018\u2019")) in words(text)
 
 
 def stated_grilling_errors(value, route, decision, record, read_text):
@@ -2799,6 +2819,14 @@ def pinned_digest(value):
     return value.lower()
 
 
+def write_body(target, data):
+    """One whole body and the footer that proves it: what `read` and `flow load` print."""
+    footer = shown(f"-- end of body {target} | sha256:{hashlib.sha256(data).hexdigest()} bytes:{len(data)} --")
+    sys.stdout.flush()
+    sys.stdout.buffer.write(data + f"\n{footer}\n".encode("utf-8"))
+    sys.stdout.flush()
+
+
 def main(argv) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -2919,8 +2947,7 @@ def main(argv) -> int:
         except (OSError, UnicodeError) as e:
             print(shown(f"error: {e}"), file=sys.stderr)
             return 2
-        footer = shown(f"-- end of body {target} | sha256:{hashlib.sha256(data).hexdigest()} bytes:{len(data)} --")
-        sys.stdout.buffer.write(data + f"\n{footer}\n".encode("utf-8"))
+        write_body(target, data)
         return 0
 
     if args.cmd == "doorbell":

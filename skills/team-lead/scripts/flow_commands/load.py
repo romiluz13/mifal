@@ -1,9 +1,6 @@
 """`load`: print a skill's whole body and record the read."""
 from __future__ import annotations
 
-import hashlib
-import sys
-
 import flow_record as records
 
 NAME = "load"
@@ -23,10 +20,7 @@ def run(ctx, args):
     rules.stop()
     data = body.read_bytes()
     data.decode("utf-8")
-    footer = f"-- end of body {body.resolve()} | sha256:{hashlib.sha256(data).hexdigest()} bytes:{len(data)} --"
-    sys.stdout.flush()
-    sys.stdout.buffer.write(data + f"\n{ctx.vc.shown(footer)}\n".encode("utf-8"))
-    sys.stdout.flush()
+    ctx.vc.write_body(body.resolve(), data)
     path = ctx.path()
     record = ctx.record() if path else None
     if record is None or not record.is_flow():

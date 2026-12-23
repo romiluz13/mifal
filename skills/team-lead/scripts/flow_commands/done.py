@@ -1,6 +1,8 @@
 """`done`: check the step's evidence, record the reads, tick the step and open the next."""
 from __future__ import annotations
 
+import shlex
+
 import flow_kinds
 import flow_record as records
 from flow_commands import show
@@ -56,18 +58,15 @@ def run(ctx, args):
         record.record_read(name, "read by the harness skill tool, reported to flow", when)
     missing = record.missing_reads(row)
     rules.check("step-reads", not missing, f"step {step} needs the read of {', '.join(missing)}",
-                f"load ({'; '.join(ctx.command('load ' + n) for n in missing)}) or add --read {','.join(missing)}")
+                ctx.prog + " " + shlex.join(args.argv) + " --read " + ",".join(missing))
     rules.stop()
     record.start_step(step, when, "flow closed the step")
     entry = kind.collect(ctx, record, args, rules)
     rules.stop()
-    record.log(step=step, event="evidence", by=record.value("Executor"), at=records.log_stamp(records.now()), **entry)
+    record.close(step, entry)
     boundary = args.boundary or row.boundary
     record.log(step=step, event="boundary", value=boundary, reason=args.reason or "default")
-    record.tick(step)
-    opened = records.now()
-    record.log(event="opened", step=record.current()[0], at=records.log_stamp(opened))
-    record.settle(opened)
+    record.advance()
     errors = record.gate()
     if errors:
         flags = kind.hint(ctx, record)[1]

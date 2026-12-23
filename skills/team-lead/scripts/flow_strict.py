@@ -6,7 +6,7 @@ import flow_record as records
 
 
 def context(vc, path):
-    return records.Context(vc, "mifal flow", str(path), path.parent)
+    return records.Context(vc, vc.FLOW_PROGRAM, str(path), path.parent)
 
 
 def errors(vc, path, text):
@@ -29,7 +29,7 @@ def errors(vc, path, text):
         seen = {}
         for step, entry in evidence.items():
             for digest in entry.get("runs", []):
-                rules.check("run-reused", digest not in seen, f"one run record serves both {seen.get(digest)} and {step}",
+                rules.check("run-reused", seen.get(digest, step) == step, f"one run record serves both {seen.get(digest)} and {step}",
                             f"run the command again for {step}: {ctx.command()}")
                 seen[digest] = step
             kind = kinds.get(entry.get("kind"))

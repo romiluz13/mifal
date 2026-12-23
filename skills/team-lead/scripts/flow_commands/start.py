@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import shlex
 
 import flow_record as records
 from flow_commands import show
@@ -47,6 +48,12 @@ def run(ctx, args):
             rules.check("foreign-file", False, f"{records.tilde(path)} exists and flow did not write it",
                         ctx.command(example + " --record NEW-PATH"))
         rules.stop()
+    default = ctx.default_record()
+    if default and default != path and default.is_file():
+        other = records.Record(ctx, default, default.read_text(encoding="utf-8"))
+        rules.check("second-record", not other.is_flow(), f"this worktree has an open record at {records.tilde(default)}",
+                    f"continue it: {ctx.prog}")
+        rules.stop()
     rules.check("route", args.route == "build", f"this version of flow runs build, not '{args.route}'", fix)
     rules.check("goal", bool(args.goal.strip()) and "\n" not in args.goal, "--goal needs one non-empty line", fix)
     claims = [tuple(p.strip() for p in c.partition(":")) for c in args.done]
@@ -59,7 +66,7 @@ def run(ctx, args):
     read = names(args.read)
     rules.check("start-reads", set(records.REQUIRED_AT_START) <= set(read),
                 "start needs the reads of engineering-workflow and ask-matt",
-                f"load both ({ctx.command('load engineering-workflow')}; {ctx.command('load ask-matt')}), then {fix}")
+                f"{ctx.prog} {shlex.join(args.argv)} --read engineering-workflow,ask-matt")
     for name in read:
         rules.check("read-known", ctx.skill_path(name).is_file(), f"no skill '{name}' in ~/.agents/skills",
                     ctx.command("load NAME"))
@@ -93,20 +100,16 @@ def run(ctx, args):
     for name in read:
         record.record_read(name, "read by the harness skill tool, reported to flow", when)
     record.start_step("scope", when, "flow start")
+    record.log(event="start", untracked=ctx.untracked() if head else [])
     record.log(event="opened", step="scope", at=records.log_stamp(when))
     record.log(event="evidence", step="scope", kind="start", by=args.executor, at=records.log_stamp(when),
                covers="goal and done means")
-    record.log(event="opened", step="grilling", at=records.log_stamp(records.now()))
-    record.settle(records.now())
+    record.advance()
     if args.stated is not None:
-        args.quote = args.plan = args.self_settled = None
-        args.fix = fix
-        entry = grilling.collect(ctx, record, args, rules)
+        entry = grilling.close(ctx, record, "stated", args.stated, args.source, rules, fix)
         record.start_step("grilling", when, "flow start")
-        record.log(step="grilling", event="evidence", by=args.executor, at=records.log_stamp(records.now()), **entry)
-        record.tick("grilling")
-        record.log(event="opened", step=record.current()[0], at=records.log_stamp(records.now()))
-        record.settle(records.now())
+        record.close("grilling", entry)
+        record.advance()
 
     folder_made = not path.parent.exists()
     if ctx.named is None:

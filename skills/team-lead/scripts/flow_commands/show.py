@@ -59,13 +59,13 @@ def view(ctx, record):
     head = [f"Flow {record.route()} | step: {step}{where}", "Goal: " + clip(record.goal(), 100)]
     owed, command, other = next_command(ctx, record, step, row)
     needed = record.needed_reads(row)
-    offered = [n for n, _, only in row.skills if only is None and n not in needed] if row else []
+    optional = [n for n, _, only in row.skills if only is None and n not in needed] if row else []
     missing = record.missing_reads(row) if row else []
     if needed:
         head.append("Load: " + ", ".join(f"{n} ({'to read' if n in missing else 'read'})" for n in needed)
                     + "  in ~/.agents/skills/NAME/SKILL.md, or: " + ctx.command("load NAME"))
-    if offered:
-        head.append("Skills if you interview: " + ", ".join(offered))
+    if optional:
+        head.append("Skills if you interview: " + ", ".join(optional))
     head.append("Evidence: " + owed)
     tail = ["Next: " + command] + ([other] if other else [])
     rest = []
@@ -80,7 +80,10 @@ def view(ctx, record):
                              if re.match(r"^\s*(?:- )?Hold:", line)]
     waiting = [line.strip() for line in record.section("Waiting on you") if line.strip()]
     more = [f"Hold: {clip(h, 160)}" for h in holds] + [f"Waiting on you: {clip(w, 140)}" for w in waiting]
-    essential = "\n".join(head + tail)
+    commands = "\n".join(tail)
+    # The next command is never cut: what is above it gives way first.
+    above = clip("\n".join(head), LIMIT - len(commands.encode("utf-8")) - 2)
+    essential = above + "\n" + commands
     room = LIMIT - len(essential.encode("utf-8")) - 1
     note = f"(more in {records.tilde(record.path)})"
     extra, dropped = [], False
@@ -91,6 +94,6 @@ def view(ctx, record):
             room -= size
         else:
             dropped = True
-    if dropped:
+    if dropped and len(note.encode("utf-8")) < room:
         extra.append(note)
-    return clip("\n".join(head + tail + extra), LIMIT - 1)
+    return "\n".join([essential, *extra])

@@ -1,4 +1,6 @@
 """The build route: one session (stated request), and multi-session with a spec and tickets."""
+import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -11,6 +13,13 @@ ONE = ["--single", "one function"]
 
 def said(env):
     return ["--stated", "make add return the sum", "--source", str(env.repo / "request.md")]
+
+
+def spaced(env):
+    path = env.tmp / "my notes" / "request.md"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("nothing here\n", encoding="utf-8")
+    return str(path)
 
 
 def start(env, *extra, read=READ_ENTRY):
@@ -57,6 +66,11 @@ START = (
          lambda env: start(env, *ONE, "--stated", "words nobody said", "--source", str(env.repo / "request.md"))),
     Case("record-folder", "a linked .mifal folder", ".mifal is a link", lambda env: start(env),
          lambda env: (env.repo / ".mifal").symlink_to(env.out)),
+    Case("human-source", "a source in a folder with a space", "does not contain the quote",
+         lambda env: start(env, *ONE, "--stated", "delete every table", "--source", spaced(env))),
+    Case("second-record", "a second record in one worktree", "has an open record",
+         lambda env: start(env, "--record", str(env.out / "second.md")),
+         lambda env: env.flow(*start(env))),
     Case("skill-known", "load of no skill", "no skill 'nope'", lambda env: ["load", "nope"]),
 )
 
@@ -93,6 +107,10 @@ GRILLING = (
     Case("stated-single", "a stated request on a build not declared small", "which start declares",
          lambda env: ["done", "grilling", "--stated", "make add return the sum", "--source",
                       str(env.repo / "request.md")]),
+    Case("settled-stray", "an irreversible decision in another list mark", "is no '- decision",
+         settled("- a | source: x | cost: y | reversible: yes\n* drop it | source: x | cost: y | reversible: no")),
+    Case("settled-stray", "an irreversible decision indented", "is no '- decision",
+         settled("- a | source: x | cost: y | reversible: yes\n  - delete | source: x | cost: y | reversible: no")),
     Case("settled-empty", "no decision listed", "holds no '- decision", settled("prose only")),
     Case("settled-field", "a decision with no cost", "has no cost", settled("- a | source: x | reversible: yes")),
     Case("settled-word", "reversible is not yes or no", "needs 'reversible: yes'",
@@ -247,15 +265,35 @@ def changed_after(env):
     return flags
 
 
-def elsewhere(env):
+def away(env):
+    """A passing run record made in another repository."""
     other = env.tmp / "other"
     other.mkdir()
     for args in (["init", "-q"], ["config", "user.email", "o@example.invalid"], ["config", "user.name", "o"],
                  ["commit", "-qm", "o", "--allow-empty"]):
-        __import__("subprocess").run(["git", "-C", str(other), *args], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(other), *args], check=True, capture_output=True)
+    return env.run("away", sys.executable, "-B", "-c", "pass", repo=other)
+
+
+def elsewhere(env):
     flags = env.implemented()
-    flags[5] = env.run("away", sys.executable, "-B", "-c", "pass", repo=other)
+    flags[5] = away(env)
     return flags
+
+
+def empty_commit(env):
+    env.commit("empty")
+    return ["--no-behaviour", "docs", "--check", env.run("check", sys.executable, "-B", "-c", "pass")]
+
+
+def untracked(env):
+    red = env.check_run("red")
+    env.fix_code()
+    env.write("newmod.py", "x = 1\n")
+    green = env.check_run("green")
+    env.git("add", "calc.py")
+    env.git("commit", "-qm", "fix without the new module")
+    return ["--red", red, "--green", green, "--check", env.check_run()]
 
 
 def used_already(env):
@@ -289,6 +327,8 @@ IMPLEMENT = (
     Case("red-other-content", "one content for both", "ran on the same content", implement(flaky)),
     Case("check-passes", "a failing check", "--check failed", implement(failing_check)),
     Case("check-committed", "no commit since the start", "nothing is committed", implement(no_commit)),
+    Case("check-committed", "only an empty commit", "nothing is committed", implement(empty_commit)),
+    Case("check-untracked", "a new file left out of the commit", "are in no commit", implement(untracked)),
     Case("check-clean", "uncommitted changes", "uncommitted changes", implement(uncommitted)),
     Case("check-head", "a check on an older commit", "ran on an older commit", implement(older_head)),
     Case("check-current", "content changed after the check", "content changed during or after",
@@ -305,31 +345,39 @@ IMPLEMENT = (
 
 # ------------------------------------------------------------ review: nothing may close it in this version
 
+def forge(env, name, run):
+    """Put another run record in `name`'s place and rewrite the log's digests to match, as a forger would."""
+    (env.repo / ".mifal" / f"{name}.json").write_text(Path(run).read_text(encoding="utf-8"), encoding="utf-8")
+    events = [json.loads(line[2:]) for line in env.text().splitlines() if line.startswith("- {")]
+    entry = next(e for e in events if e.get("step") == "implement" and e.get("event") == "evidence")
+    files = [[p, sha(p)] for p, _ in entry["files"]]
+    env.log_edit("implement", files=files, runs=[digest for _, digest in files])
+
+
+def forged(name, *argv):
+    return lambda env: forge(env, name, env.run("forged", sys.executable, "-B", "-c", *argv))
+
+
 REVIEW = (
     Case("kind-known", "review cannot be closed", "cannot close step review", d("review")),
     Case("file-changed", "an implement run record changed", "implement evidence changed",
          d("review"), lambda env: (env.repo / ".mifal" / "green.json").write_text("{}", encoding="utf-8")),
     Case("impl-shape", "the log lost its runs", "lacks its run records", d("review"),
          lambda env: env.log_edit("implement", names=[], files=[], runs=[])),
-    Case("impl-outcome", "a passing run where red was", "wrong outcome", d("review"),
-         lambda env: forge_red(env)),
+    Case("red-fails", "a forged passing run where red was", "--red passed", d("review"), forged("red", "pass")),
+    Case("same-command", "a forged green of another command", "are different commands", d("review"),
+         forged("green", "pass")),
+    Case("check-passes", "a forged failing check", "--check failed", d("review"),
+         forged("check", "raise SystemExit(1)")),
+    Case("run-here", "a forged run from another repository", "ran in another repository", d("review"),
+         lambda env: forge(env, "check", away(env))),
+    Case("impl-runs", "digests that are not the files'", "does not list its run records' digests", d("review"),
+         lambda env: env.log_edit("implement", runs=["1", "2", "3"])),
     Case("log-forged", "evidence of a kind that is not the step's", "the log holds 'spec' evidence", d("review"),
          lambda env: env.log_edit("implement", kind="spec")),
     Case("run-reused", "one run record in two steps", "serves both", d("review"),
          lambda env: env.log_edit("scope", runs=[sha(env.repo / ".mifal" / "red.json")])),
 )
-
-
-def forge_red(env):
-    import json
-    green = env.repo / ".mifal" / "green.json"
-    red = env.repo / ".mifal" / "red.json"
-    red.write_text(green.read_text(encoding="utf-8"), encoding="utf-8")
-    events = [json.loads(l[2:]) for l in env.text().splitlines() if l.startswith("- {")]
-    entry = next(e for e in events if e.get("step") == "implement" and e.get("event") == "evidence")
-    entry["files"] = [[p, sha(p)] for p, _ in entry["files"]]
-    entry["runs"] = [sha(p) for p, _ in entry["files"]]
-    env.log_edit("implement", files=entry["files"], runs=entry["runs"])
 
 
 def to_implement(env):
