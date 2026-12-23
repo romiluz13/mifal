@@ -19,7 +19,7 @@ ASK_MATT_ROWS = (
     "ask-matt", "grill-with-docs", "grill-me", "grilling", "domain-modeling", "prototype", "handoff",
     "to-spec", "to-tickets", "implement", "implement-spec", "tdd", "code-review", "pr", "retro", "triage",
     "diagnosing-bugs", "wayfinder", "improve-codebase-architecture", "codebase-design", "research",
-    "to-questionnaire", "wizard", "wait-what", "teach", "writing-for-agents", "setup-matt-pocock-skills",
+    "to-questionnaire", "wizard", "wait-what", "writing-for-agents", "setup-matt-pocock-skills",
 )
 LOCAL_ATTACHMENTS = (
     "ddd", "ddd-scope", "ddd-ground", "ddd-verify",
@@ -344,6 +344,55 @@ class MapSectionTests(MapFixture):
         # setext underline, a delimiter-like line with no pipe is a thematic break, and a fenced heading is an example.
         self.append("\n    ## Ask Matt rows\n\n    " + self.HEADER + "\n    " + " | ".join(["---"] * 7) + "\n\n"
                     "---\n\nAsk Matt rows are listed above.\n\n***\n\n- - -\n\n    ---\n")
+        result = self.gate()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class NotShippedTests(MapFixture):
+    """A skill Ask Matt names may lack a row only when the map lists it as not shipped."""
+
+    def line(self, name):
+        found = [line for line in (self.pool / MAP).read_text().splitlines() if line.startswith(f"- {name}: ")]
+        self.assertEqual(len(found), 1, name)
+        return found[0]
+
+    def name_in_ask_matt(self, name):
+        body = self.pool / "ask-matt" / "SKILL.md"
+        body.write_text(body.read_text() + f"\nSee **`/{name}`** too.\n")
+        map_file = self.pool / MAP
+        map_file.write_text(re.sub(r"(?m)^Ask Matt body: sha256:[0-9a-f]{64}$", self.hash_line(), map_file.read_text()))
+
+    def test_without_its_line_the_missing_skill_is_refused(self):
+        self.edit_map(self.line("teach") + "\n", "")
+        self.refused("/teach", "Named by Ask Matt, not shipped")
+
+    def test_a_newly_named_skill_passes_only_once_listed(self):
+        self.name_in_ask_matt("juggling")
+        self.refused("/juggling")
+        self.edit_map(self.line("teach"), self.line("teach") + "\n- juggling: left out on purpose")
+        result = self.gate()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_listed_and_shipped_name_is_refused(self):
+        for name in ("tdd", "ddd"):
+            with self.subTest(name=name):
+                original = (self.pool / MAP).read_text()
+                self.edit_map(self.line("teach"), self.line("teach") + f"\n- {name}: left out")
+                self.refused(name, "shipped")
+                (self.pool / MAP).write_text(original)
+
+    def test_listing_a_skill_does_not_excuse_its_missing_row(self):
+        self.edit_map(self.row("tdd") + "\n", "")
+        self.edit_map(self.line("teach"), self.line("teach") + "\n- tdd: left out")
+        self.refused("'tdd'")
+
+    def test_a_malformed_line_in_the_list_is_refused(self):
+        self.edit_map(self.line("teach"), self.line("teach") + "\n- juggling")
+        self.refused("juggling")
+
+    def test_a_copy_the_user_keeps_is_no_error(self):
+        (self.pool / "teach").mkdir()
+        (self.pool / "teach" / "SKILL.md").write_text("mine\n")
         result = self.gate()
         self.assertEqual(result.returncode, 0, result.stderr)
 

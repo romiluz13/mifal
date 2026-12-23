@@ -5,6 +5,8 @@
 **In progress on this branch; written up before the release.**
 
 - The team lead's steward and recruit tools write to the project's team folder named with `--record`; without it they print the result and write nothing. They no longer write into the installed skill.
+- No test is installed: the tests that sat inside `skills/` and `tools/` are now under `tests/shipped/`. An update removes unedited copies and keeps one you edited, with a note.
+- `teach` no longer ships, so 36 skills do. Ask Matt still names it; the workflow map lists it as not shipped. An update removes an unedited copy and keeps one you edited, with a note.
 
 ## 0.6.0
 

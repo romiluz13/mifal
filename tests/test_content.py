@@ -14,12 +14,12 @@ from unittest import mock
 
 from support import REPO
 
-# The shipped set, plan D9: the 27 Ask Matt skills, the local attachments, the factory core, herdr and herdr-core.
+# The shipped set, plan D9: the 26 Ask Matt skills, the local attachments, the factory core, herdr and herdr-core.
 ASK_MATT = (
     "ask-matt", "grill-with-docs", "grill-me", "grilling", "domain-modeling", "prototype", "handoff", "to-spec",
     "to-tickets", "implement", "implement-spec", "tdd", "code-review", "pr", "retro", "triage", "diagnosing-bugs",
     "wayfinder", "improve-codebase-architecture", "codebase-design", "research", "to-questionnaire", "wizard",
-    "wait-what", "teach", "writing-for-agents", "setup-matt-pocock-skills")
+    "wait-what", "writing-for-agents", "setup-matt-pocock-skills")
 SHIPPED = set(ASK_MATT) | {
     "ddd", "ddd-scope", "ddd-ground", "ddd-verify", "frontend-design", "agent-browser",
     "engineering-workflow", "team-lead", "herdr", "herdr-core"}
@@ -94,7 +94,7 @@ class ShippedSet(unittest.TestCase):
     def test_exactly_the_planned_skills_ship(self):
         folders = {p.name for p in (REPO / "skills").iterdir() if p.is_dir() and p.name != "__pycache__"}
         self.assertEqual(folders, SHIPPED)
-        self.assertEqual(len(folders), 37)
+        self.assertEqual(len(folders), 36)
 
     def test_no_vendored_skill_carries_mifals_self_improvement_block(self):
         carrying = [p for p in tracked() if p.startswith(("skills/", "third_party/")) or p == "NOTICE"

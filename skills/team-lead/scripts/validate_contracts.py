@@ -1673,7 +1673,7 @@ WORKFLOW_MAP_TABLES = (
         "ask-matt", "grill-with-docs", "grill-me", "grilling", "domain-modeling", "prototype", "handoff",
         "to-spec", "to-tickets", "implement", "implement-spec", "tdd", "code-review", "pr", "retro", "triage",
         "diagnosing-bugs", "wayfinder", "improve-codebase-architecture", "codebase-design", "research",
-        "to-questionnaire", "wizard", "wait-what", "teach", "writing-for-agents", "setup-matt-pocock-skills")),
+        "to-questionnaire", "wizard", "wait-what", "writing-for-agents", "setup-matt-pocock-skills")),
     ("Local attachments", None, "Skill", "attaches", (
         "ddd", "ddd-scope", "ddd-ground", "ddd-verify",
         "frontend-design", "agent-browser")),
@@ -1682,6 +1682,31 @@ WORKFLOW_MAP_TABLES = (
     ("Factory section", "Starts Ask Matt does not cover", "Start", "factory", (
         "operational or one-off task", "team coordination")),
 )
+WORKFLOW_MAP_NOT_SHIPPED = "Named by Ask Matt, not shipped"
+# Slash commands of the harness that Ask Matt names; they are not skills.
+HARNESS_COMMANDS = ("clear", "compact")
+
+
+def workflow_map_left_out(map_text, map_path, ask_matt, rows):
+    """Errors of the not-shipped list, and of a /skill Ask Matt names that has neither a row nor a line there."""
+    errors, listed = [], []
+    block = next((b for h, b in sections(map_text, 2) if h == WORKFLOW_MAP_NOT_SHIPPED), "")
+    for line in filter(str.strip, block.splitlines()):
+        item = re.fullmatch(r"- `?([a-z][a-z0-9-]*)`?: +\S.*", line)
+        if item:
+            listed.append(item.group(1))
+        elif marker_line(line):
+            errors.append(f"workflow map {map_path} line '{line.strip()}' under '{WORKFLOW_MAP_NOT_SHIPPED}' needs "
+                          "the form '- name: reason'")
+    shipped = {n for table in WORKFLOW_MAP_TABLES for n in table[4]}
+    for name in sorted(set(listed) & (shipped | set(rows))):
+        errors.append(f"workflow map {map_path} lists '{name}' under '{WORKFLOW_MAP_NOT_SHIPPED}', but it is in "
+                      "the shipped set; a skill is one or the other")
+    for name in dict.fromkeys(re.findall(r"`/([a-z][a-z0-9-]*)(?![\w/-])", ask_matt)):
+        if name not in rows and name not in listed and name not in HARNESS_COMMANDS:
+            errors.append(f"workflow map {map_path}: Ask Matt names /{name}, which has no row and is not listed "
+                          f"under '{WORKFLOW_MAP_NOT_SHIPPED}'")
+    return errors
 
 
 def workflow_map_errors(pool, read_text):
@@ -1708,7 +1733,8 @@ def workflow_map_errors(pool, read_text):
     errors = []
     titles = [title.casefold() for title in map_headings(map_text)]
     for level, name in ([(2, h) for h in dict.fromkeys(t[0] for t in WORKFLOW_MAP_TABLES)]
-                        + [(3, t[1]) for t in WORKFLOW_MAP_TABLES if t[1]]):
+                        + [(3, t[1]) for t in WORKFLOW_MAP_TABLES if t[1]]
+                        + [(2, WORKFLOW_MAP_NOT_SHIPPED)]):
         count = titles.count(name.casefold())
         if count > 1:
             errors.append(f"workflow map {map_path} has the section '{'#' * level} {name}' {count} times; "
@@ -1719,7 +1745,7 @@ def workflow_map_errors(pool, read_text):
                       "one under each of its table sections")
     if errors:
         return errors
-    ask_matt_rows = []
+    ask_matt_rows, all_rows = [], []
     for heading, subheading, column, kind, shipped in WORKFLOW_MAP_TABLES:
         block = next((b for h, b in sections(map_text, 2) if h == heading), None)
         if block is not None and subheading:
@@ -1734,6 +1760,7 @@ def workflow_map_errors(pool, read_text):
                           + " | ".join(expected))
             continue
         names = [cells[0].strip("`") for cells in rows]
+        all_rows += names
         if kind == "ask-matt":
             ask_matt_rows = names
         for name in shipped:
@@ -1770,6 +1797,7 @@ def workflow_map_errors(pool, read_text):
                 for target in re.split(r"\s*,\s*", anchor.partition(":")[2].strip()):
                     if target not in ask_matt_rows:
                         errors.append(f"workflow map {map_path} row '{name}' attaches to '{target}', which is not an Ask Matt row")
+    errors.extend(workflow_map_left_out(map_text, map_path, ask_matt, all_rows))
     errors.extend(f"workflow map {map_path} {e}" for e in workflow_map_steps(map_text)[1])
     return errors
 
