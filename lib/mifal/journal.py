@@ -258,8 +258,6 @@ def run(plan, out, last=None, update=None) -> None:
     for step, tmp in zip(steps[:pre], tmps):
         _do(step, tmp, planned, token)
     journal = dict(plan.data, state="installing", previous=plan.previous, steps=[s.op for s in steps], pre=pre)
-    if plan.off:
-        journal["off_at_start"] = plan.off
     if update:
         journal["update"] = update
     mf.save(h, journal)
@@ -322,9 +320,7 @@ def find_disks(h, data: dict) -> Disks:
     """A disk copied onto the home's own is there: something recorded under its mount point is as recorded. Judged by
     mount point, so that a folder in which the person changed or deleted a file, or that an upgrade emptied, counts
     with the rest of its disk. That guess decides only about Mifal's own files (see check_filesystems)."""
-    previous = json.loads(data.get("previous") or "{}")
-    # A released version recorded no disks, so an interrupted install over one knows of them only in its own journal.
-    elsewhere = {Path(f): m for f, m in {**data.get("elsewhere", {}), **previous.get("elsewhere", {})}.items()}
+    elsewhere = {Path(f): m for f, m in data.get("elsewhere", {}).items()}
     engine = mf.device(h.engine)
     off = {f: m for f, m in elsewhere.items() if mf.device(f) == engine or not os.path.ismount(m)}
     found = {m for f, m in elsewhere.items()
@@ -366,12 +362,11 @@ def _word(h, path: Path) -> str:
     return "~/" + shlex.quote(shown[2:]) if shown.startswith("~/") else shlex.quote(shown)
 
 
-def check_filesystems(h, data: dict, disks: Disks, moves, disk_gone: bool = False, taken=()) -> list:
+def check_filesystems(h, data: dict, disks: Disks, moves, disk_gone: bool = False) -> list:
     """Stop, before anything is written, when a disk the install used is not there, or when putting back a file of
     the person's, (its place, where it is saved) in moves, would put it where its disk is not or take it to another
     filesystem. With disk_gone the folders of a missing disk do not stop the run; they are returned, to be left as
-    they are. taken: the saved places of files an interrupted run took from a folder that was off its disk already,
-    which go back where they came from."""
+    they are."""
     gone = disks.gone
     if gone and not disk_gone:
         raise SystemExit(f"mifal: {h.show(gone[0])} was on another filesystem than {h.show(h.engine)} when Mifal "
@@ -383,11 +378,12 @@ def check_filesystems(h, data: dict, disks: Disks, moves, disk_gone: bool = Fals
              if not within(path, gone) and os.path.lexists(saved)]
     # Whether a disk counts as there is a guess, and no file of the person's follows a guess: it would be hidden once
     # the disk came back.
-    held = [(path, saved) for path, saved in moves if within(path, list(disks.off)) and saved not in taken]
+    held = [(path, saved) for path, saved in moves if within(path, list(disks.off))]
     if held:
         mounts = sorted({mount for folder, mount in disks.off.items() for path, _ in held if within(path, [folder])})
         ways = "".join(
-            "\n  " + (f"move aside {_word(h, path)}, then " if os.path.lexists(path) else "")
+            "\n  " + ("" if os.path.isdir(path.parent) else f"make the folder {_word(h, path.parent)}, then ")
+            + (f"move aside {_word(h, path)}, then " if os.path.lexists(path) else "")
             + f"move {_word(h, saved)} to {_word(h, path)}" for path, saved in held)
         raise SystemExit(f"mifal: a disk may not be mounted at {', '.join(h.show(m) for m in mounts)}, and Mifal does "
                          "not put your saved files back where their disk is not. Nothing was changed. Mount it, then "
@@ -452,11 +448,9 @@ def _rollback(h, journal: dict, fs: Fs, disk_gone: bool, disks: Disks, then_unin
     # A stash holds Mifal's own file, unless a released version moved one the person had edited.
     moves = [(Path(op["from"]), Path(op["to"])) for op in steps
              if op["op"] == "move" and (op["why"] != "stash" or not _spare(Path(op["to"]), planned.get(op["from"])))]
-    was_off = [Path(f) for f in journal.get("off_at_start", [])]
-    taken = {Path(op["to"]) for op in steps if op["op"] == "move" and within(Path(op["from"]), was_off)}
     if then_uninstall:
         moves += [(Path(e["path"]), Path(e["backup"])) for e in _entries(journal) if e["kind"] == "backup"]
-    gone = check_filesystems(h, journal, disks, moves, disk_gone, taken)
+    gone = check_filesystems(h, journal, disks, moves, disk_gone)
     use_token(h, journal, fs)
     clear_save_temp(h, fs)
     through = mf.linked_skill_folders(journal)
@@ -466,6 +460,10 @@ def _rollback(h, journal: dict, fs: Fs, disk_gone: bool, disks: Disks, then_unin
     for op in reversed(steps[pre:]):
         # A copy only ever removes or saves what is on the engine's side, so it is undone whatever is missing.
         if op["op"] != "copy" and any(within(Path(op[k]), gone) for k in ("path", "from", "to") if k in op):
+            continue
+        # A rules file or config.toml is not written again where its disk is not; its copy is saved below.
+        if (op["op"] in ("block", "key") and within(Path(op["path"]), list(disks.off))
+                and fs.state(Path(op["path"])) == MISSING):
             continue
         # Matching bytes or link targets do not prove a write ran before its planned displacement.
         if op["op"] in ("write", "link", "mkdir"):

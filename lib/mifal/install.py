@@ -14,7 +14,7 @@ from pathlib import Path
 from . import codex_config as cc
 from . import harness
 from . import manifest as mf
-from .journal import TXN, Disks, check_filesystems, find_disks
+from .journal import TXN, find_disks
 from .manifest import MISSING, Home, expected, sha256_file, state
 
 ENGINE_SOURCES = ("bin", "lib", "tools", "LICENSE", "NOTICE", "VERSION", "third_party")
@@ -43,7 +43,6 @@ class Plan:
     stops: list = field(default_factory=list)
     unwritable: list = field(default_factory=list)
     leftover: list = field(default_factory=list)
-    off: list = field(default_factory=list)  # recorded folders not on their disk when planned
     fallbacks: list = field(default_factory=list)
     leave_out: list = field(default_factory=list)
     data: dict = field(default_factory=dict)
@@ -462,17 +461,19 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     now_folders = folders(h, homes)
     plan.stops += moved_folders(h, {k: f for k, f in (old or {}).get("folders", {}).items()
                                     if k in now_folders or k.startswith("harness:") and k.split(":")[1] in names})
-    disks = find_disks(h, old) if old else Disks({}, [], set())
-    plan.off = [str(folder) for folder in disks.off]
-    if old:
-        # A plan made while a disk is unplugged would write a second copy under its mount point. A folder the person
-        # moved is reported as moved, above, and one gone from a disk still mounted is made again.
-        unplugged = [f for f in disks.gone if not os.path.ismount(disks.off[f])]
+    disks = find_disks(h, old) if old else None
+    if disks and disks.off:
+        # An install begins only with every recorded folder on its disk, so that nothing it writes or takes, and
+        # nothing its recovery puts back, is ever where a disk is not.
+        uninstall = mf.uninstaller_for(old, " --disk-gone" if disks.gone else "")
+        why = ("that folder is meant to be a plain one now, or the disk is gone for good" if disks.gone else
+               "you copied the disk here, or that folder is meant to be a plain one now")
+        way = (f"{show(next(iter(disks.off)))} is not on the disk Mifal found it on; a disk may not be mounted. "
+               f"Nothing was changed. Mount it, then run again. If {why}, run `{uninstall}`, then "
+               f"`{mf.installer_for(old)}`.")
         if not plan.stops:
-            check_filesystems(h, old, disks._replace(gone=unplugged), [])
-        elif unplugged:
-            plan.stops.append(f"If the disk that held {show(unplugged[0])} is gone for good, run "
-                              f"`{mf.uninstaller_for(old, ' --disk-gone')}`, then install again.")
+            raise SystemExit(f"mifal: {way}")
+        plan.stops.append(way)  # after the folders that moved, which is the likelier cause
     for key, f in now_folders.items():
         if not allow_outside and not _inside(Path(f["real"]), h.real):
             plan.stops.append(f"{show(f['path'])} resolves to {f['real']}, outside your home folder. "
@@ -910,13 +911,8 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     # Folders on another filesystem than the engine, so that recovery and uninstall can tell an unmounted disk.
     touched = [e["path"] for e in entries + (old or {}).get("entries", [])] + [s.op["from"] for s in moves]
     away = sorted({str(Path(p).parent) for p in touched if mf.device(Path(p).parent) != mf.device(h.engine)})
-    elsewhere = {folder: mf.mount_of(Path(folder)) for folder in away}
-    # A disk that is not where it was stays recorded while anything recorded lies under its mount point: forgotten, a
-    # later uninstall would put a saved file where the disk is not.
-    elsewhere.update({str(folder): mount for folder, mount in disks.off.items()
-                      if any(Path(mount) in Path(e["path"]).parents for e in entries)})
-    if elsewhere:
-        plan.data["elsewhere"] = elsewhere
+    if away:
+        plan.data["elsewhere"] = {folder: mf.mount_of(Path(os.path.realpath(folder))) for folder in away}
     blocked = {u[2] for u in plan.unwritable}
     if not blocked & was_wired:
         # A Harness named with --home can leave out just its refused Home; any other is left out whole, as before.
