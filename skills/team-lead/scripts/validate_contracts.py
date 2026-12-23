@@ -34,6 +34,7 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import NamedTuple
 
 # QUIET is attention only: a lead reads it from a Stop hook's event file; it never closes, fails, retries or
 # unholds anything, and no member rings it.
@@ -243,20 +244,71 @@ def find_section(secs, name):
 
 # ---------------------------------------------------------------- brief
 
-def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, receipt=False,
-                      read_text=None, body_digest=None):
-    read_text = read_text or regular_text
-    body_digest = body_digest or workflow_digest
+class Checklist(NamedTuple):
+    """One '## Phase checklist' section; `items` are (mark, label) pairs."""
+    items: list
+    has_item: bool
+    malformed: bool
+
+
+class DoneMeans(NamedTuple):
+    """The '## Done means' surface: the '- ' lines of the first section, and every section's marker lines that are not."""
+    sections: int
+    claim_lines: list
+    stray_lines: list
+
+    @property
+    def claims(self):
+        return [tuple(part.strip() for part in line[2:].partition(":")) for line in self.claim_lines]
+
+
+class Return(NamedTuple):
+    """The latest '## Return' of a task file; `claims` holds the text of each '### Claims' section."""
+    check: list
+    loaded: list
+    closes: list
+    claims: list
+
+
+class Record(NamedTuple):
+    """A record as parsed, before any rule judges it. Fields are keyed by their lowercased record names."""
+    path: Path
+    fields: dict
+    procedure: list = ()
+    loaded: list = ()
+    check: list = ()
+    cut: list = ()
+    checklists: list = ()
+    done_means: DoneMeans = DoneMeans(0, (), ())
+    frontmatter: dict | None = None
+    latest_return: Return = Return((), (), (), ())
+    workflow_sections: int = 1
+    field_errors: list = ()
+    hidden: list = ()
+
+
+def parse_requirements(body):
+    """(checklists, done_means) of a record body, or of a parent State's whole text."""
+    secs = sections(body, 2)
+    checklists = [Checklist(re.findall(r"(?m)^\s*- \[([ xX])\]\s+(.+)$", b),
+                            bool(re.search(r"(?m)^\s*- \[[ xX]\]\s+\S", b)),
+                            any(marker_line(line) and not CHECKBOX_RE.match(line) for line in b.splitlines()))
+                  for h, b in secs if h.lower() == "phase checklist"]
+    done = [b for h, b in secs if h.lower().startswith("done means")]
+    first = done[0] if done else ""
+    return checklists, DoneMeans(
+        len(done), [line.strip() for line in first.splitlines() if line.strip().startswith("- ")],
+        [line.strip() for b in done for line in b.splitlines()
+         if marker_line(line) and not line.strip().startswith("- ")])
+
+
+def parse_record(text: str, path: Path):
     body = workflow_text(text).split("\n## Return", 1)[0]
     blocks = [b for h, b in sections(body, 2) if h.lower() == "workflow"]
-    if len(blocks) > 1:
-        return [f"{path}: {len(blocks)} '## Workflow' sections; keep one"]
-    if not blocks:
-        return [f"{path}: missing '## Workflow' for the Matt check; add one before '## Return', " + WORKFLOW_EXAMPLE]
     fields = {}
-    errors = []
+    field_errors = []
     repeated = {"procedure": [], "loaded": [], "check": [], "cut": []}
-    for line in blocks[0].splitlines():
+    for line in blocks[0].splitlines() if len(blocks) == 1 else ():
         m = WORKFLOW_LINE_RE.match(line)
         if not m:
             continue
@@ -267,22 +319,47 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
             repeated[key].append(value)
         elif key in WORKFLOW_FIELDS:
             if key in fields:
-                errors.append(f"duplicate Workflow field '{key}'")
+                field_errors.append(f"duplicate Workflow field '{key}'")
             fields[key] = value
         else:
-            errors.append(f"unknown Workflow field '{key}'; keep prose outside this section")
-    hidden = hidden_workflow_errors(body)
+            field_errors.append(f"unknown Workflow field '{key}'; keep prose outside this section")
+    identity, _, identity_errors = parse_frontmatter(text)
+    _, portion = split_returns(text)[-1]
+    shown = workflow_text(portion)
+    latest = Return(re.findall(r"(?mi)^\s*(?:- )?Check:\s*(.+)$", shown),
+                    re.findall(r"(?mi)^\s*(?:- )?Loaded:\s*(.+)$", shown),
+                    CLOSES_LINE_RE.findall(portion),
+                    [b for h, b in sections(shown, 3) if h.lower().startswith("claims")])
+    checklists, done_means = parse_requirements(body)
+    return Record(path=path, fields=fields, **repeated, checklists=checklists, done_means=done_means,
+                  frontmatter=None if identity_errors else identity, latest_return=latest,
+                  workflow_sections=len(blocks), field_errors=field_errors, hidden=hidden_workflow_errors(body))
+
+
+def validate_workflow(record, path: Path = None, gate="entry", require_loads=True, receipt=False,
+                      read_text=None, body_digest=None):
+    """Judge a parsed Record; a record's text with its path is parsed first."""
+    if isinstance(record, str):
+        record = parse_record(record, path)
+    read_text = read_text or regular_text
+    body_digest = body_digest or workflow_digest
+    path, fields = record.path, record.fields
+    if record.workflow_sections > 1:
+        return [f"{path}: {record.workflow_sections} '## Workflow' sections; keep one"]
+    if not record.workflow_sections:
+        return [f"{path}: missing '## Workflow' for the Matt check; add one before '## Return', " + WORKFLOW_EXAMPLE]
+    errors = list(record.field_errors)
     if receipt:
-        READ_NOTES.extend(hidden)
+        READ_NOTES.extend(record.hidden)
     else:
-        errors.extend(hidden)
+        errors.extend(record.hidden)
     for key in ("Methodology", "Executor", "Route", "Phase", "Next gate", "Start", "DDD", "UX"):
         if not workflow_value(fields.get(key.lower(), "")):
             errors.append(f"missing or placeholder Workflow {key}" + placeholder_note(f"{key}: {fields.get(key.lower(), '')}"))
     if fields.get("methodology", "").lower() != "matt":
         errors.append("Methodology must be matt; this check cannot change another owner")
-    identity, _, identity_errors = parse_frontmatter(text)
-    if not identity_errors and identity.get("owner") != fields.get("executor"):
+    identity = record.frontmatter
+    if identity is not None and identity.get("owner") != fields.get("executor"):
         errors.append("Executor must match the brief's owner")
     route = fields.get("route", "").lower()
     if route not in ("research", "plan", "build", "debug", "review"):
@@ -304,7 +381,7 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
             errors.append(f"{key.upper()} needs 'applies: <trigger>' or 'n/a: <reason>'"
                           + (placeholder_note(f"{key.upper()}: {fields[key]}") if disposition else ""))
     procedures = []
-    for value in repeated["procedure"]:
+    for value in record.procedure:
         if not workflow_value(value):
             errors.append("Procedure needs an available body path" + placeholder_note(value))
             continue
@@ -325,7 +402,7 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
         iter(inherited_workflow_lines(fields, path, read_text, "route decision")), "")
     parent_record = workflow_path(fields["state"].split("#", 1)[0], path) if fields.get("state") else path
     cut, cut_problems = cut_errors(
-        [(v, path) for v in repeated["cut"]]
+        [(v, path) for v in record.cut]
         + [(v, parent_record) for v in inherited_workflow_lines(fields, path, read_text, "cut")],
         record_steps(map_steps, route, strip_stamp(decided)), read_text)
     errors.extend(cut_problems)
@@ -410,12 +487,12 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
     if fields.get("route decision") and not receipt:
         errors.extend(route_decision_order_errors(
             fields["route decision"], inherited_workflow_lines(fields, path, read_text, "route decision"),
-            repeated["check"]))
+            record.check))
     if exemption and exemption.group(1).lower() == "coordination":
         required.append("team-lead")
     because = {}
     started, earliest = (False, None) if receipt or route != "build" or "implement" in cut else implement_starts(
-        repeated["check"])
+        record.check)
     if earliest and exemption:
         errors.extend(implement_exemption_order_errors(fields["implement"], *earliest))
     if route == "build" and not exemption and "implement" not in cut and (phase in BUILD_IMPLEMENT_PHASES or started):
@@ -438,7 +515,7 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
                              and "review" not in cut):
         required.append("code-review")
     loaded_bodies = {workflow_path(v.partition("|")[0].strip(), path).resolve()
-                     for v in repeated["loaded"] if v.partition("|")[0].strip()}
+                     for v in record.loaded if v.partition("|")[0].strip()}
     for name in required:
         wanted = (pool / name / "SKILL.md").resolve()
         if wanted in procedures:
@@ -451,23 +528,22 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
             errors.append(f"{who} needs {name} SKILL.md: add 'Procedure: {wanted}' and a matching "
                           f"'Loaded: {wanted} | <executor>: sha256:<digest> <read pointer> at:<UTC time>'")
     if require_loads:
-        load_values = repeated["loaded"]
-        checks = list(repeated["check"])
+        load_values = record.loaded
+        checks = list(record.check)
         if receipt:
-            _, portion = split_returns(text)[-1]
-            checks += re.findall(r"(?mi)^\s*(?:- )?Check:\s*(.+)$", workflow_text(portion))
-            if not identity_errors:
+            latest = record.latest_return
+            checks += latest.check
+            if identity is not None:
                 current = identity.get("attempt") or identity.get("task")
-                if current not in CLOSES_LINE_RE.findall(portion):
+                if current not in latest.closes:
                     errors.append("latest read records must close the current task/attempt")
-            load_values = re.findall(r"(?mi)^\s*(?:- )?Loaded:\s*(.+)$", workflow_text(portion))
-            claim_sections = [b for h, b in sections(workflow_text(portion), 3) if h.lower().startswith("claims")]
-            if len(claim_sections) != 1:
+            load_values = latest.loaded
+            if len(latest.claims) != 1:
                 errors.append("latest return needs exactly one Claims section")
-            claims = claim_sections[0] if len(claim_sections) == 1 else ""
+            claims = latest.claims[0] if len(latest.claims) == 1 else ""
             errors.extend(validate_run_citations(claims, path))
             reported = [m["claim"].strip() for m in (CLAIM_RE.match(line.strip()) for line in claims.splitlines()) if m]
-            declared = [claim for claim, _, _ in workflow_claims(body)]
+            declared = [claim for claim, _, _ in record.done_means.claims]
             for claim in sorted(set(reported) - set(declared)):
                 errors.append(f"latest return reports claim '{run_display_path(claim)}' absent from Done means")
             for claim in declared:
@@ -496,32 +572,29 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
         for name in ddd_required:
             if (pool / name / "SKILL.md").resolve() not in procedures:
                 errors.append(f"DDD applies in phase '{phase}': include {name} SKILL.md in Procedure/Loaded")
-    state = body
+    checklist, state_done = record.checklists, record.done_means
     if fields.get("state"):
         state_path = workflow_path(fields["state"].split("#", 1)[0], path)
         try:
-            state = workflow_text(read_text(state_path))
+            checklist, state_done = parse_requirements(workflow_text(read_text(state_path)))
         except (OSError, UnicodeError) as e:
             errors.append(f"cannot read State checklist: {e}")
-            state = ""
-    checklist = [b for h, b in sections(state, 2) if h.lower() == "phase checklist"]
-    if len(checklist) != 1 or not re.search(r"(?m)^\s*- \[[ xX]\]\s+\S", checklist[0]):
+            checklist, state_done = parse_requirements("")
+    if len(checklist) != 1 or not checklist[0].has_item:
         errors.append("State needs one '## Phase checklist' with ordered task items")
-    if len(checklist) == 1 and any(
-            marker_line(line) and not CHECKBOX_RE.match(line) for line in checklist[0].splitlines()):
+    if len(checklist) == 1 and checklist[0].malformed:
         errors.append("Phase checklist has a malformed task item; every marker line must be exactly "
                       "'- [ ] <phase>' or '- [x] <phase>' ('*', '+', numbered and unspaced markers are refused)")
-    own = [b for h, b in sections(body, 2) if h.lower() == "phase checklist"]
-    if not receipt and len(own) == 1:
+    if not receipt and len(record.checklists) == 1:
         # Only the record's own checklist is held to its own route; a parent State's checklist is the parent's, and
         # the parent's gates hold it to the parent's route. A worker with no checklist of its own gets no step check.
         decisions = ([fields["route decision"]] if fields.get("route decision")
                      else inherited_workflow_lines(fields, path, read_text, "route decision"))
         errors.extend(required_step_errors(
             map_steps, route, strip_stamp(decisions[0]) if decisions else None, phase, gate,
-            re.findall(r"(?m)^\s*- \[([ xX])\]\s+(.+)$", own[0]), cut, map_path))
+            record.checklists[0].items, cut, map_path))
     if gate == "accept" and not receipt and len(checklist) == 1:
-        items = re.findall(r"(?m)^\s*- \[([ xX])\]\s+(.+)$", checklist[0])
+        items = checklist[0].items
         unfinished = [(i, label) for i, (mark, label) in enumerate(items) if mark == " "]
         report_only = (len(unfinished) == 1 and unfinished[0][0] == len(items) - 1
                        and unfinished[0][1].strip() == "Report")
@@ -539,10 +612,10 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
     elif gate == "accept" and fields.get("snapshot"):
         errors.extend(workflow_snapshot(fields["snapshot"], path, body_digest))
     if gate == "accept":
-        if not repeated["check"]:
+        if not record.check:
             errors.append("Check needs at least one required final claim with passed evidence")
         checked_claims = set()
-        for value in repeated["check"]:
+        for value in record.check:
             parts = [p.strip() for p in value.split("|", 2)]
             if len(parts) != 3 or not workflow_value(parts[0]) or parts[1] != "passed" or not workflow_value(parts[2]):
                 errors.append("Check needs '<required claim> | passed | <final-identity evidence>'; failed/untested stays held"
@@ -551,32 +624,27 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
                 checked_claims.add(parts[0])
         if retro_required and "retro" not in checked_claims:
             errors.append("Check needs 'retro | passed | <session review evidence>' before whole-task completion")
-        required_claims = workflow_claims(state) + (workflow_claims(body) if fields.get("state") else [])
+        required_claims = state_done.claims + (record.done_means.claims if fields.get("state") else [])
         for claim, _, _ in required_claims:
             if claim not in checked_claims:
                 errors.append(f"missing passed Check for declared Done means claim '{claim}'")
     claim_sources = []
     if gate == "accept" and not receipt:
-        claim_sources.append(state)
-        if fields.get("state") and any(h.lower().startswith("done means") for h, _ in sections(body, 2)):
-            claim_sources.append(body)
+        claim_sources.append(state_done)
+        if fields.get("state") and record.done_means.sections:
+            claim_sources.append(record.done_means)
     elif worker:
-        claim_sources.append(body)
+        claim_sources.append(record.done_means)
     for source in claim_sources:
-        done_sections = [b for h, b in sections(source, 2) if h.lower().startswith("done means")]
-        if len(done_sections) != 1:
+        if source.sections != 1:
             errors.append("Matt needs exactly one active Done means section per requirement surface")
-        for done in done_sections:
-            for line in done.splitlines():
-                if marker_line(line) and not line.strip().startswith("- "):
-                    errors.append(f"Done means line '{line.strip()[:60]}' is not a claim; "
-                                  "every marker line must be '- <claim>: <check>'")
-        claims = workflow_claims(source)
+        for line in source.stray_lines:
+            errors.append(f"Done means line '{line[:60]}' is not a claim; "
+                          "every marker line must be '- <claim>: <check>'")
+        claims = source.claims
         if not claims or any(not sep or not workflow_value(claim)
                              or not workflow_value(check) for claim, sep, check in claims):
-            lines = [line.strip() for line in (find_section(sections(source, 2), "Done means") or "").splitlines()
-                     if line.strip().startswith("- ")]
-            offending = next((line for line, (claim, sep, check) in zip(lines, claims)
+            offending = next((line for line, (claim, sep, check) in zip(source.claim_lines, claims)
                               if re.search(r"<[^>]+>", claim + check)
                               and (not workflow_value(claim) or not workflow_value(check))), "")
             errors.append("Matt Done means needs nonempty named claims and checks" + placeholder_note(offending))
@@ -1738,13 +1806,6 @@ def workflow_map_rows(block):
     rows = [[cell.strip() for cell in line.strip().strip("|").split("|")]
             for line in block.splitlines() if line.startswith("|") and not map_separator(line)]
     return (rows[0], rows[1:]) if rows else ([], [])
-
-
-def workflow_claims(body):
-    """One parsing rule for the opt-in brief and acceptance claim surface."""
-    done = find_section(sections(body, 2), "Done means") or ""
-    return [tuple(part.strip() for part in line.strip()[2:].partition(":"))
-            for line in done.splitlines() if line.strip().startswith("- ")]
 
 
 CHECKBOX_RE = re.compile(r"^\s*- \[[ xX]\]\s+\S")
