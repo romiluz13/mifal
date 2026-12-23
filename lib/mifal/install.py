@@ -177,8 +177,8 @@ def source_info(source: Path) -> dict:
 
 
 def _only_leftovers(h: Home) -> bool:
-    """Whether the engine folder holds nothing of anyone's: what a run stopped part-way leaves there, which is empty folders and
-    the temporary file of a Manifest it was saving."""
+    """Whether the engine folder holds nothing of anyone's: what a run stopped part-way leaves there, which is empty
+    folders and the temporary file of a Manifest it was saving."""
     path = h.engine
 
     def stray(root, name):
@@ -230,14 +230,7 @@ def linked_folder(h: Home, folder: Path):
     return ("ok" if _inside(Path(os.path.realpath(target)), h.real) else "outside"), None, target
 
 
-def _device(path: Path) -> int:
-    """The filesystem path is on, or would be made on."""
-    while not os.path.exists(path):
-        path = path.parent
-    return os.stat(path).st_dev
-
-
-def _other_filesystem(h: Home, src: Path, dest: Path, through) -> str:
+def _cannot_move_across(h: Home, src: Path, dest: Path, through) -> str:
     links = list(h.linked()) + [(f, Path(os.path.realpath(f))) for f in sorted(through)]
     link = next(((f, real) for f, real in links if _inside(src, real)), None)
     where = (f"{h.show(link[0])} is a link to {link[1]}, on another filesystem than {h.show(dest)}" if link else
@@ -626,9 +619,8 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     for step in moves:
         if step.op["op"] == "move" and step.op["why"] != "stash":
             src, dest = Path(step.op["from"]), Path(step.op["to"])
-            if (src.is_dir() and not src.is_symlink() and any(src.iterdir())
-                    and _device(src.parent) != _device(dest.parent)):
-                plan.stops.append(_other_filesystem(h, src, dest, through))
+            if mf.holds_something(src) and mf.device(src.parent) != mf.device(dest.parent):
+                plan.stops.append(_cannot_move_across(h, src, dest, through))
 
     outer, inner = [], []
     for path in sorted(recorded | transient, key=_depth):

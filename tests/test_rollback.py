@@ -120,9 +120,9 @@ class Interrupted(Sandbox):
                 if child.name != "tomli":
                     shutil.rmtree(child) if child.is_dir() else child.unlink()
 
-    def seed(self, elsewhere=None, pool=None):
+    def seed(self, elsewhere=None, pool=None, yours="link"):
         """elsewhere holds the agents' Homes, or pool the Pool, on another filesystem. A folder of yours cannot be
-        moved there, so with pool your own skill is a link."""
+        moved there, so with pool your own skill is a link, a file or an empty folder."""
         self.harness_fakes("claude", "codex")
         roots = {}
         for name in (".claude", ".codex", ".codex-work"):
@@ -146,7 +146,13 @@ class Interrupted(Sandbox):
             skill.parent.symlink_to(pool / "skills")
             (self.home / ".ai/grilling").mkdir()
             (self.home / ".ai/grilling/SKILL.md").write_text(MINE["skill"])
-            skill.symlink_to(self.home / ".ai/grilling")
+            if yours == "link":
+                skill.symlink_to(self.home / ".ai/grilling")
+            elif yours == "file":
+                skill.write_text(MINE["skill"])
+            else:
+                skill.mkdir()
+                skill.chmod(0o700)
         else:
             skill.mkdir(parents=True)
             (skill / "SKILL.md").write_text(MINE["skill"])
@@ -427,9 +433,11 @@ class KilledAtEveryOperation(Interrupted):
 
     def sweep(self, expected, original, *retry_args):
         put_back, before = self.keep(), self.contents()
+        skill = self.home / ".agents/skills/grilling"
         clean = self.recover(0)
         self.assertEqual(clean.returncode, 0, clean.stderr)
         self.assertEqual(self.state(), expected)
+        modes = {skill: stat.S_IMODE(skill.stat().st_mode)} if skill.is_dir() and not skill.is_symlink() else {}
         operations = int(clean.stdout.split()[-1])
         self.assertGreater(operations, 10)
         print(f"{self.id().rsplit('.', 1)[1]}: killed at each of {operations} file operations")
@@ -442,12 +450,14 @@ class KilledAtEveryOperation(Interrupted):
                 again = self.recover(0)
                 self.assertEqual(again.returncode, 0, again.stderr)
                 self.assertEqual(self.state(), expected)
+                for path, mode in modes.items():
+                    self.assertEqual(stat.S_IMODE(path.stat().st_mode), mode, path)
                 retry = self.install(*self.flags, *retry_args, "--dry-run", check=False)
                 self.assertEqual(retry.returncode, 0, retry.stdout + retry.stderr)
 
-    def first_install(self, elsewhere=None, pool=None):
+    def first_install(self, elsewhere=None, pool=None, yours="link"):
         self.trim()
-        self.seed(elsewhere, pool)
+        self.seed(elsewhere, pool, yours)
         before, original = self.state(), self.contents()
         self.crash()
         self.sweep(before, original)
@@ -474,6 +484,37 @@ class KilledAtEveryOperation(Interrupted):
                 self.install(*self.flags, "--overwrite-edits")
                 self.assertEqual(self.contents(), upgraded)
                 self.assertEqual(self.lost(), [])
+
+    def forward_first_install(self, yours):
+        """The first install is killed before each of its file operations, recovered, run again and removed."""
+        self.trim()
+        self.seed(pool=other_filesystem(self), yours=yours)
+        put_back, original = self.keep(), self.state()
+        mine = self.home / ".agents/skills/grilling"
+        mode = stat.S_IMODE(mine.stat().st_mode)
+        first = lambda at: self.run_cmd(self.fakebin / "python3", "-B", "-c", KILLED, self.clone / "lib", at,
+                                        "install", *self.flags, check=False)
+        clean = first(0)
+        self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
+        operations = int(clean.stdout.split()[-1])
+        print(f"{self.id().rsplit('.', 1)[1]}: killed at each of {operations} file operations")
+        for at in range(1, operations + 1):
+            with self.subTest(killed_before_operation=at):
+                put_back()
+                self.assertEqual(first(at).returncode, 70)
+                self.assertEqual(self.lost(), [], "after the kill")
+                again = self.recover(0)
+                self.assertEqual(again.returncode, 0, again.stderr)
+                self.install(*self.flags)
+                self.clone_mifal("uninstall")
+                self.assertEqual(self.state(), original)
+                self.assertEqual(stat.S_IMODE(mine.stat().st_mode), mode)
+
+    def test_the_first_install_itself_over_your_file_in_a_pool_on_another_filesystem(self):
+        self.forward_first_install("file")
+
+    def test_the_first_install_itself_over_your_empty_folder_in_a_pool_on_another_filesystem(self):
+        self.forward_first_install("folder")
 
     def upgrade(self, elsewhere=None, pool=None, forward=False):
         """With pool, the release also drops a file and a skill, and puts a file where a folder was, so each kind of
@@ -531,6 +572,13 @@ class KilledAtEveryOperation(Interrupted):
 
     def test_a_first_install_with_the_pool_on_another_filesystem(self):
         self.first_install(pool=other_filesystem(self))
+
+    def test_a_first_install_over_your_file_in_a_pool_on_another_filesystem(self):
+        self.first_install(pool=other_filesystem(self), yours="file")
+
+    def test_a_first_install_over_your_empty_folder_in_a_pool_on_another_filesystem(self):
+        self.first_install(pool=other_filesystem(self), yours="folder")
+        self.assertEqual(stat.S_IMODE((self.home / ".agents/skills/grilling").stat().st_mode), 0o700)
 
     def test_an_upgrade_with_the_pool_on_another_filesystem(self):
         self.upgrade(pool=other_filesystem(self))
