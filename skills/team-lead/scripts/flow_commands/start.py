@@ -98,7 +98,7 @@ def run(ctx, args):
     order = shown if record.branch() else ["scope", "grilling", "implement", "review", "retro"]
     record.set_checklist([*order, "report"], {"scope"})
     for name in read:
-        record.record_read(name, "read by the harness skill tool, reported to flow", when)
+        record.record_read(name, "named at start by the agent", when)
     record.start_step("scope", when, "flow start")
     root = ctx.worktree()
     record.log(event="start", untracked=ctx.untracked(root) if root else {},
