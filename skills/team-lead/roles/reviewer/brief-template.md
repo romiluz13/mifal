@@ -35,6 +35,7 @@ You are a bounded worker: follow this brief's phase; do not restart the parent w
 A read made after the work began cannot establish that a procedure was followed, so load each procedure the
 brief names before its work. After a compaction, load them again. A `Loaded:` line records the sha256 of the body you read (`validate_contracts.py
 read <path>` prints it); put each under your return's Evidence.
+Give each finding an id (F1, F2, ...) and keep the id on every later round.
 
 ## Reserved
 
