@@ -1,11 +1,14 @@
 """What a `Flow: 1` record owes on top of today's gates. validate_contracts.py loads this for such records only."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import flow_kinds
 import flow_record as records
 
 
 def context(vc, path):
+    path = Path(path).resolve()
     return records.Context(vc, vc.FLOW_PROGRAM, str(path), path.parent)
 
 
@@ -19,13 +22,13 @@ def errors(vc, path, text):
         evidence = record.evidence()
         rows = {r.step: r for r in record.steps()}
         cut = record.cuts()
-        fix = f"{ctx.command()} shows the step to close with evidence"
+        fix = f"close the step with evidence, as shown by: {ctx.command()}"
         for done, label in record.checklist():
             step = next((s for s in rows if vc.step_matches(vc.step_key(s), vc.step_key(label))), None)
             if done:
                 rules.check("tick-unproven", step is not None and (step in evidence or vc.step_key(step) in cut),
                             f"'{label}' is ticked but flow holds no evidence for it",
-                            f"untick it; {fix}")
+                            f"untick it, then {fix}")
         seen = {}
         for step, entry in evidence.items():
             for digest in entry.get("runs", []):

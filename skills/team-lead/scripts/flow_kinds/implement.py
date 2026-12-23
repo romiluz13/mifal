@@ -2,6 +2,7 @@
 check passing on the committed content."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import flow_record as records
@@ -39,7 +40,7 @@ def load(ctx, path, label, rules, fix):
     return target, found
 
 
-def judge(ctx, record, loaded, repo, rules):
+def judge(ctx, record, loaded, repo, rules, trees):
     """What holds at `done` and still holds at every later gate."""
     again = run_hint(ctx, record, "NEW-NAME")
     opened = record.opened("implement")
@@ -60,25 +61,37 @@ def judge(ctx, record, loaded, repo, rules):
                     "--red and --green ran on the same content, so the change did not make it pass", again)
     check = loaded["check"][1]
     rules.check("check-passes", check["outcome"] == "passed", f"--check {check['outcome']}; it must pass", again)
-    rules.check("check-committed", changed_since_start(ctx, record, repo, check["before"]["head"]),
+    rules.check("check-committed", bool(trees) and trees[0] != trees[1],
                 "nothing is committed since the record started", "commit the work, then " + again)
 
 
-def changed_since_start(ctx, record, repo, commit):
-    """Whether `commit` holds other content than the record's Start; an empty commit holds none."""
+def trees_of(ctx, record, repo, commit):
+    """The trees at the record's Start and at `commit`, or None when `repo` cannot say; an empty commit changes none.
+
+    A Start that is not a commit (none existed, or no Git) stands for the empty tree.
+    """
+    start = record.value("Start")
     try:
-        trees = [ctx.tool.git(repo, "rev-parse", "--verify", f"{ref}^{{tree}}")
-                 for ref in (record.value("Start"), commit)]
+        before = (ctx.tool.git(repo, "hash-object", "-t", "tree", os.devnull) if start.startswith("sha256:")
+                  else ctx.tool.git(repo, "rev-parse", "--verify", f"{start}^{{tree}}"))
+        after = ctx.tool.git(repo, "rev-parse", "--verify", f"{commit}^{{tree}}")
     except (OSError, ValueError):
-        return False
-    return trees[0] != trees[1]
+        return None
+    return [before.decode().strip(), after.decode().strip()]
+
+
+def same_repository(ctx, record, repo, rules, fix):
+    """A worktree may move or go, but code from another repository is not this task's."""
+    expected = record.at_start().get("common")
+    found = ctx.common_dir(repo) if expected else None
+    return rules.check("same-repository", found == expected or (found is None and not repo.is_dir()),
+                       f"{repo} shares no Git folder with the repository at start", fix)
 
 
 def collect(ctx, record, args, rules):
     fix = ctx.command("done implement --red RED --green GREEN --check CHECK")
     again = run_hint(ctx, record, "NEW-NAME")
-    repo, head = ctx.worktree(), ctx.head()
-    rules.check("needs-git", repo is not None and head is not None,
+    rules.check("needs-git", ctx.worktree() is not None and ctx.head() is not None,
                 "implement is proven by run records and a commit, which need a Git repository with a commit",
                 "git init && git commit --allow-empty -m start, then " + ctx.command())
     rules.stop()
@@ -94,18 +107,30 @@ def collect(ctx, record, args, rules):
     wanted = [("check", args.check)] + ([("red", args.red), ("green", args.green)] if args.no_behaviour is None else [])
     loaded = {name: load(ctx, path, name, rules, again) for name, path in wanted}
     rules.stop()
+    repo = Path(loaded["check"][1]["repo"]).resolve()
+    same_repository(ctx, record, repo, rules, "work in the repository the record started in or a worktree of it, "
+                                             "then " + again)
+    rules.stop()
+    head = ctx.head(repo)
     used = {d for e in record.evidence().values() for d in e.get("runs", [])}
     digests = {name: records.sha256_file(target) for name, (target, _) in loaded.items()}
     for name, digest in digests.items():
         rules.check("run-used", digest not in used, f"--{name} already served another step", again)
     rules.check("run-distinct", len(set(digests.values())) == len(digests),
                 "one run record is named twice; red, green and check are separate runs", again)
-    judge(ctx, record, loaded, repo, rules)
+    trees = trees_of(ctx, record, repo, loaded["check"][1]["before"]["head"])
+    judge(ctx, record, loaded, repo, rules, trees)
     clean = ctx.tool.snapshot(repo, head, ["."])
     rules.check("check-clean", not clean["workingTreePaths"] and not clean["indexPaths"],
                 "tracked files hold uncommitted changes", "commit them, then " + again)
-    new = sorted(set(ctx.untracked()) - set(record.untracked_at_start()))
+    before, now = record.at_start().get("untracked", {}), ctx.untracked(repo)
+    new = sorted(set(now) - set(before))
     rules.check("check-untracked", not new, f"new files are in no commit: {', '.join(new[:3])}",
+                "commit or ignore them, then " + again)
+    left = sorted(set(now) & set(before))
+    changed = [n for n in left if now[n] != before[n]]
+    rules.check("untracked-changed", not changed,
+                f"changed since start and in no commit: {', '.join(changed[:3])}",
                 "commit or ignore them, then " + again)
     check = loaded["check"][1]
     rules.check("check-head", check["before"]["head"] == head and check["after"]["head"] == head,
@@ -114,7 +139,14 @@ def collect(ctx, record, args, rules):
     rules.check("check-current", current["snapshotSha256"] == check["after"]["snapshotSha256"]
                 == check["before"]["snapshotSha256"], "the content changed during or after --check", again)
     rules.stop()
-    return {"kind": NAME, "files": [[str(t), digests[n]] for n, (t, _) in loaded.items()],
+    notes = [f"untracked since start and in no commit: {', '.join(left)}"] if left else []
+    if "red" in loaded:
+        began = records.log_time(loaded["red"][1]["startedAt"])
+        for name in record.needed_reads(record.current()[1]):
+            read = record.first_read(name)
+            if read is not None and read > began:
+                notes.append(f"read order unproven: {name}")
+    return {"kind": NAME, "trees": trees, "notes": notes, "files": [[str(t), digests[n]] for n, (t, _) in loaded.items()],
             "names": list(loaded), "runs": list(digests.values()), "why": why, "repo": str(repo),
             "covers": f"commit {head}"}
 
@@ -131,4 +163,7 @@ def verify(ctx, record, entry, rules):
                 "the implement evidence does not list its run records' digests", fix)
     loaded = {name: load(ctx, target, name, rules, fix) for name, target in paths.items()}
     if all(loaded.values()):
-        judge(ctx, record, loaded, ctx.worktree() or Path(entry["repo"]), rules)
+        repo = Path(entry["repo"]).resolve()
+        same_repository(ctx, record, repo, rules, fix)
+        commit = loaded["check"][1]["before"]["head"]
+        judge(ctx, record, loaded, repo, rules, trees_of(ctx, record, repo, commit) or entry.get("trees"))

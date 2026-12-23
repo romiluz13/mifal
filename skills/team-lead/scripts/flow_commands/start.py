@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import hashlib
-import shlex
 
 import flow_record as records
 from flow_commands import show
@@ -20,7 +19,8 @@ def add_arguments(parser):
     parser.add_argument("--single", help="a one-session build, and why it needs no spec or tickets")
     parser.add_argument("--stated", help="the request's words stating the behaviour (with --single)")
     parser.add_argument("--source", help="where --stated was said")
-    parser.add_argument("--read", action="append", default=[], help="skills you loaded, comma separated")
+    parser.add_argument("--read", action="append", default=[],
+                        help="the skill bodies you read before flow could run, comma separated")
     parser.add_argument("--executor", default="agent", help="who does the work")
     parser.add_argument("--ddd", default="n/a: not selected at start")
     parser.add_argument("--ux", default="n/a: no user-facing change stated at start")
@@ -31,7 +31,7 @@ def names(values):
 
 
 def run(ctx, args):
-    example = ('start build --goal GOAL --done "CLAIM: CHECK" --read engineering-workflow,ask-matt')
+    example = records.START_EXAMPLE
     fix = ctx.command(example)
     rules = records.Rules()
     path = ctx.path()
@@ -43,7 +43,7 @@ def run(ctx, args):
         if existing.is_flow():
             where = f"goal '{show.clip(existing.goal(), 60)}', step {existing.current()[0]}"
             rules.check("second-start", False, f"a record is open ({where})",
-                        f"continue it: {ctx.command()} (or move {records.tilde(path)} aside)")
+                        f"move {records.tilde(path)} aside, or continue it: {ctx.command()}")
         else:
             rules.check("foreign-file", False, f"{records.tilde(path)} exists and flow did not write it",
                         ctx.command(example + " --record NEW-PATH"))
@@ -64,9 +64,9 @@ def run(ctx, args):
     rules.check("executor", ctx.vc.workflow_value(args.executor) and not set("|:\n") & set(args.executor),
                 "--executor needs a plain name", fix)
     read = names(args.read)
-    rules.check("start-reads", set(records.REQUIRED_AT_START) <= set(read),
-                "start needs the reads of engineering-workflow and ask-matt",
-                f"{ctx.prog} {shlex.join(args.argv)} --read engineering-workflow,ask-matt")
+    for name in records.REQUIRED_AT_START:
+        rules.check("start-reads", name in read, f"start needs the read of {name}",
+                    f"read {name} in full and name it in --read; to print it: " + ctx.command(f"load {name}"))
     for name in read:
         rules.check("read-known", ctx.skill_path(name).is_file(), f"no skill '{name}' in ~/.agents/skills",
                     ctx.command("load NAME"))
@@ -100,10 +100,11 @@ def run(ctx, args):
     for name in read:
         record.record_read(name, "read by the harness skill tool, reported to flow", when)
     record.start_step("scope", when, "flow start")
-    record.log(event="start", untracked=ctx.untracked() if head else [])
+    root = ctx.worktree()
+    record.log(event="start", untracked=ctx.untracked(root) if root else {},
+               common=ctx.common_dir(root) if root else None)
     record.log(event="opened", step="scope", at=records.log_stamp(when))
-    record.log(event="evidence", step="scope", kind="start", by=args.executor, at=records.log_stamp(when),
-               covers="goal and done means")
+    record.close("scope", {"kind": "start", "covers": "goal and done means"})
     record.advance()
     if args.stated is not None:
         entry = grilling.close(ctx, record, "stated", args.stated, args.source, rules, fix)

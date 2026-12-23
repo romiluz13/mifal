@@ -17,6 +17,8 @@ from pathlib import Path
 LOG = "Flow log"
 CHECKLIST = "Phase checklist"
 REQUIRED_AT_START = ("engineering-workflow", "ask-matt")
+# NAMES stays a placeholder: a printed command must never claim a read.
+START_EXAMPLE = 'start build --goal GOAL --done "CLAIM: CHECK" --read NAMES'
 GRILLING_SKILLS = {"grill-with-docs", "grill-me", "grilling", "domain-modeling"}
 
 
@@ -87,9 +89,9 @@ class Context:
         except (OSError, ValueError):
             return None
 
-    def head(self):
+    def head(self, repo=None):
         try:
-            return self.tool.git(self.cwd, "rev-parse", "--verify", "HEAD").decode().strip()
+            return self.tool.git(repo or self.cwd, "rev-parse", "--verify", "HEAD").decode().strip()
         except (OSError, ValueError):
             return None
 
@@ -98,9 +100,19 @@ class Context:
         short = self.cwd == self.worktree() and self.cwd in path.parents
         return shlex.quote(str(path.relative_to(self.cwd) if short else path))
 
-    def untracked(self):
-        listed = self.tool.git(self.cwd, "ls-files", "--others", "--exclude-standard", "--full-name", "-z", ":/")
-        return [os.fsdecode(n) for n in listed.split(b"\0") if n]
+    def common_dir(self, repo):
+        """The Git folder a repository and its worktrees share, or None."""
+        try:
+            found = os.fsdecode(self.tool.git(repo, "rev-parse", "--git-common-dir")).strip()
+        except (OSError, ValueError):
+            return None
+        return str((Path(repo) / found).resolve())
+
+    def untracked(self, repo):
+        """{name: digest} of the files Git neither tracks nor ignores."""
+        listed = self.tool.git(repo, "ls-files", "--others", "--exclude-standard", "--full-name", "-z", ":/")
+        names = [os.fsdecode(n) for n in listed.split(b"\0") if n]
+        return {n: sha256_file(repo / n) if (repo / n).is_file() else None for n in names}
 
     def default_record(self):
         root = self.worktree()
@@ -123,8 +135,8 @@ class Context:
     def open_record(self):
         record = self.record()
         if record is None or not record.is_flow():
-            start = 'start build --goal GOAL --done "CLAIM: CHECK" --read engineering-workflow,ask-matt'
-            raise Refused([f"refused: there is no open flow record at {tilde(self.path())} | fix: {self.command(start)}"])
+            raise Refused([f"refused: there is no open flow record at {tilde(self.path())}"
+                           f" | fix: {self.command(START_EXAMPLE)}"])
         return record
 
     def command(self, rest=""):
@@ -232,8 +244,12 @@ class Record:
     def log(self, **event):
         self._replace_section(LOG, self._trimmed(LOG) + ["- " + json.dumps(event, ensure_ascii=True)])
 
-    def untracked_at_start(self):
-        return next((e.get("untracked", []) for e in self.events() if e.get("event") == "start"), [])
+    def at_start(self):
+        return next((e for e in self.events() if e.get("event") == "start"), {})
+
+    def first_read(self, name):
+        times = [log_time(e["at"]) for e in self.events() if e.get("event") == "read" and e.get("name") == name]
+        return min(times, default=None)
 
     def evidence(self):
         return {e["step"]: e for e in self.events() if e.get("event") == "evidence"}
@@ -339,6 +355,7 @@ class Record:
             self.add("Procedure", shown)
         self.add("Loaded", f"{shown} | {self.value('Executor')}: sha256:{sha256_file(body.resolve())} "
                            f"{pointer} at:{stamp(when)}")
+        self.log(event="read", name=name, at=log_stamp(when))
 
     def started(self, step):
         return any(re.match(rf"start {re.escape(step)}\s*\|\s*passed\b", v, re.I) for v in self.values("Check"))

@@ -20,9 +20,10 @@ def run(ctx, args):
     path = ctx.path()
     record = ctx.record() if path else None
     if record is None or not record.is_flow():
-        print("No open flow record. Start: " + ctx.command(
-            "start build --goal GOAL --done \"CLAIM: CHECK\" --read engineering-workflow,ask-matt")
-              + ("" if path else " --record PATH (outside Git the record is named)"))
+        print("No open flow record. Start: " + ctx.command(records.START_EXAMPLE)
+              + ("" if path else " --record PATH (outside Git the record is named)")
+              + "\nNAMES: the skill bodies you read, at least " + " and ".join(records.REQUIRED_AT_START)
+              + ". To print one: " + ctx.command("load NAME"))
         return 0
     print(view(ctx, record))
     return 0
@@ -33,23 +34,20 @@ def clip(text, size):
     return text if len(data) <= size else data[:size - 3].decode("utf-8", "ignore") + "..."
 
 
-def next_command(ctx, record, step, row):
-    """The exact next command, and what the step owes."""
+def next_commands(ctx, record, step, row):
+    """What the step owes and the exact next commands: a load per unread body, before anything that closes it."""
     if step == "branch":
         return ("Ask Matt's branch: one session, or a spec and tickets",
-                ctx.command('branch no --reason "WHY"'),
-                "or: " + ctx.command("branch yes --spec FILE --tickets FILE --builder implement"))
+                ["Next: " + ctx.command('branch no --reason "WHY"'),
+                 "or: " + ctx.command("branch yes --spec FILE --tickets FILE --builder implement")])
     if step == "report":
-        return "report the result", ctx.command(), ""
+        return "report the result", ["Next: " + ctx.command()]
     kind = flow_kinds.load().get(row.evidence)
+    loads = ["Next: " + ctx.command(f"load {name}") for name in record.missing_reads(row)]
     if kind is None:
-        first = record.needed_reads(row)
-        command = ctx.command(f"load {first[0]}") if first else ctx.command()
-        return f"{row.evidence}: this version of flow cannot close this step", command, ""
+        return f"{row.evidence}: this version of flow cannot close this step", loads or ["Next: " + ctx.command()]
     owed, flags = kind.hint(ctx, record)
-    missing = record.missing_reads(row)
-    read = f" --read {','.join(missing)}" if missing else ""
-    return owed, ctx.command(f"done {step}{read} {flags}"), ""
+    return owed, loads or ["Next: " + ctx.command(f"done {step} {flags}")]
 
 
 def view(ctx, record):
@@ -57,17 +55,16 @@ def view(ctx, record):
     steps = [r.step for r in record.steps()]
     where = f" ({steps.index(step) + 1} of {len(steps)})" if step in steps else ""
     head = [f"Flow {record.route()} | step: {step}{where}", "Goal: " + clip(record.goal(), 100)]
-    owed, command, other = next_command(ctx, record, step, row)
+    owed, tail = next_commands(ctx, record, step, row)
     needed = record.needed_reads(row)
-    optional = [n for n, _, only in row.skills if only is None and n not in needed] if row else []
+    optional = [n for n, _, only in row.skills if only is None and n not in needed] if step == "grilling" else []
     missing = record.missing_reads(row) if row else []
     if needed:
-        head.append("Load: " + ", ".join(f"{n} ({'to read' if n in missing else 'read'})" for n in needed)
-                    + "  in ~/.agents/skills/NAME/SKILL.md, or: " + ctx.command("load NAME"))
+        how = ". `load NAME` prints one; add --have if your skill tool already returned it" if missing else ""
+        head.append("Load: " + ", ".join(f"{n} ({'to read' if n in missing else 'read'})" for n in needed) + how)
     if optional:
         head.append("Skills if you interview: " + ", ".join(optional))
     head.append("Evidence: " + owed)
-    tail = ["Next: " + command] + ([other] if other else [])
     rest = []
     later = steps[steps.index(step) + 1:] + ["report"] if step in steps else []
     if later:
