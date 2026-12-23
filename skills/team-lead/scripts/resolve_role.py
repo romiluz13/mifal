@@ -24,6 +24,9 @@ from pathlib import Path
 from string import Template
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(SKILL_ROOT / "scripts"))
+from flow_briefs import receipt_part  # noqa: E402
 ROLES_DIR = SKILL_ROOT / "roles"
 GENERIC_ROLE = "_generic"
 FOLDER_FILES = ("ONBOARDING.md", "DOORBELL.md", "tools.md", "brief-template.md")
@@ -206,6 +209,10 @@ def main(argv) -> int:
                 "stop_rule": fields["stopRuleDefault"],
             }
             rendered = Template(text).safe_substitute(mapping)
+            done_means = rendered.partition("\n## Done means\n")[2].partition("\n## ")[0]
+            check = f"python3 ~/.agents/skills/team-lead/scripts/validate_contracts.py receipt {return_path}"
+            rendered = rendered.rstrip("\n") + "\n\n" + receipt_part(
+                args.task, re.findall(r"(?m)^- ([^:\n]+):", done_means), [], member, check=check)
             target = out / "starter-brief.md"
         else:
             rendered = text

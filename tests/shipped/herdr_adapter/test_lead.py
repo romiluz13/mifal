@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import re
 import shutil
 import subprocess
 import sys
@@ -129,6 +130,35 @@ class LeadTest(unittest.TestCase):
         self.assertTrue((self.root / "compliance-log.jsonl").exists())
         self.assertEqual(self.turn()["action"], "wait")
         self.assertEqual(len(self.sent_states), 1, "never re-dispatch on idle or restart")
+
+    def test_the_brief_carries_the_ready_receipt_and_the_member_fills_it_in_place(self):
+        self.init()
+        self.assertEqual(self.turn()["action"], "dispatch")
+        path = self.root / "tasks/7.md"
+        text = path.read_text()
+        self.assertIn("\n## Return — your receipt\n", text)
+        self.assertIn("\nCloses: <write 7 here>\n", text)
+        self.assertIn("\n- greeting: untested\n", text)
+        self.assertEqual(self.turn()["action"], "wait", "an unfilled receipt is not a return")
+        sidecar = self.root / "tasks/7/result.txt"
+        sidecar.parent.mkdir(exist_ok=True, parents=True)
+        sidecar.write_bytes(b"hello\n")
+        digest = hashlib.sha256(b"hello\n").hexdigest()
+        head, form = text.split("\n## Return — your receipt\n")
+        self.assertIn(f"receipt {path}", form)
+        self.assertNotIn("Append your receipt", head)
+        form = form.replace("<write 7 here>", "7").replace(
+            "- greeting: untested", f"- greeting: the written file: passed (sha256 {digest})")
+        half = head + "\n## Return — your receipt\n" + form
+        form = re.sub(r"<what changed[^>]*>", "hello written", form).replace(
+            "<what you inspected or produced, as paths>", str(sidecar))
+        path.write_text(half)
+        self.ring("DONE 7 tasks/7.md")
+        self.assertEqual(self.turn()["action"], "receipt-pending", "a half-filled form is not accepted")
+        path.write_text(head + "\n## Return — your receipt\n" + form)
+        self.ring("DONE 7 tasks/7.md")
+        result = self.turn()
+        self.assertEqual(result["action"], "accept", result)
 
     def test_blocked_then_report_then_idle_by_leverage(self):
         self.add_member("beta", "scratch:p2")
@@ -715,6 +745,16 @@ class LeadTest(unittest.TestCase):
         checked = self.brief_check(path)
         self.assertEqual(checked.returncode, 0, checked.stderr)
 
+    def test_a_matt_brief_carries_a_receipt_with_blank_reads_for_its_procedures(self):
+        workflow = self.build_workflow(
+            route_decision="multi-session: no; reason: one documentation correction needs no spec and tickets")
+        self.init([self.task(kind="implementation", workflow=workflow)])
+        self.assertEqual(self.turn()["action"], "dispatch")
+        form = (self.root / "tasks/7.md").read_text().split("\n## Return — your receipt\n")[1]
+        for body in workflow["skills"]:
+            self.assertIn(f"- Loaded: {body} | alpha: sha256:<digest of the body>", form)
+        self.assertIn("- Check: start implement | <passed or failed>", form)
+
     def test_matt_workflow_forwards_a_pinned_multi_session_route_decision(self):
         spec, tickets = self.project / "spec.md", self.project / "tickets.md"
         spec.write_text("# Spec\nCorrect the documentation.\n")
@@ -985,7 +1025,7 @@ class LeadTest(unittest.TestCase):
             self.assertEqual(row["bytes"], len(body))
             self.assertEqual((self.root / row["copy"]).read_bytes(), body)
             self.assertIn(f"{value} | sha256:{row['sha256']} bytes:{len(body)} | {row['copy']}", brief)
-        self.assertNotIn("Loaded:", brief, "delivery must not invent worker read records")
+        self.assertNotRegex(brief, r"Loaded:.*sha256:[0-9a-f]{64}", "delivery must not invent worker read records")
 
     def test_unreadable_selected_procedure_refuses_before_any_send(self):
         for breakage in ("missing", "directory", "oversize"):
@@ -2878,7 +2918,7 @@ class LeadTest(unittest.TestCase):
         self.turn()
         path = self.root / "tasks/7.md"
         path.write_text(path.read_text().replace("Write hello", "Write goodbye", 1))
-        self.assertNotIn("Closes:", path.read_text())
+        self.assertNotRegex(path.read_text(), r"(?m)^Closes: [0-9]", "nothing closes the attempt")
         action = self.turn()
         self.assertEqual(action["action"], "receipt-refused", "an unjudgeable return still goes to review")
         self.assertEqual(self.lead_state()["tasks"]["7"].get("returned_at", {}), {})

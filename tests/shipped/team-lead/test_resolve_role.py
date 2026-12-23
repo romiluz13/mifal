@@ -78,10 +78,24 @@ class ReservedSectionTests(unittest.TestCase):
             with self.subTest(role=role):
                 text = (ROLES / role / "brief-template.md").read_text()
                 section = " ".join(text.split("\n## Return\n", 1)[1].split())
-                self.assertIn("Claims lists only the names under Done means", section)
                 self.assertIn("the whole return to at most 60 lines", section)
-                self.assertIn("has its own section in the receipt contract", section)
                 self.assertIn("give the same return as your final message", section)
+                self.assertNotIn("Claims lists only", text)
+
+    def test_a_starter_brief_ends_with_the_receipt_form_for_its_claims(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for role in SHIPPED:
+                with self.subTest(role=role):
+                    out = Path(tmp) / role
+                    done = subprocess.run([sys.executable, "-I", str(SCRIPT), role, "--project", tmp, "--member", "kai",
+                                           "--task", "7", "--title", "t", "--return", "tasks/7.md", "--out", str(out)],
+                                          capture_output=True, text=True, timeout=30)
+                    self.assertEqual(done.returncode, 0, done.stderr)
+                    above, form = (out / "starter-brief.md").read_text().split("\n## Return — your receipt\n")
+                    claims = above.split("\n## Done means\n")[1].split("\n## ")[0]
+                    for name in re.findall(r"(?m)^- ([^:\n]+):", claims):
+                        self.assertIn(f"\n- {name}: untested\n", form)
+                    self.assertIn("its own `###` section", form)
 
     def test_every_brief_template_carries_the_identical_reserved_section_before_the_stop_rule(self):
         self.assertEqual(sorted(p.parent.name for p in ROLES.glob("*/brief-template.md")), SHIPPED, "a template for every shipped role, and no other")

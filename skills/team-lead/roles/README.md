@@ -9,7 +9,7 @@ per-role dialect. Shipped defaults live here; projects override any part.
 ## Layout
 
 - `_generic/` — the fallback folder for unknown roles (flagged to the lead)
-- `researcher/`, `implementer/`, `reviewer/` — shipped defaults for the roles
+- `researcher/`, `implementer/`, `reviewer/`, `griller/` — shipped defaults for the roles
   the fleet actually staffs, grounded in the
   [skill inventory](../stewardship/generated/INVENTORY.md)
 - `examples/demo-project/` — a worked project override, used by the
