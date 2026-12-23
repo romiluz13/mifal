@@ -575,6 +575,47 @@ class RunBoth(Project):
         self.assertIn("system ran alone", result.stdout)
         self.assertNotIn("at the same time", result.stdout)
 
+    def test_a_parallel_run_leaves_no_bytecode_in_the_tree(self):
+        self.write("tools/probed.py", "VALUE = 1\n")
+        probe = ("import os\nimport subprocess\nimport sys\nimport unittest\n\n\nclass T(unittest.TestCase):\n"
+                 "    def test_it(self):\n"
+                 "        subprocess.run([sys.executable, '-c', 'import probed'], check=True,\n"
+                 f"                       env=dict(os.environ, PYTHONPATH={str(self.repo / 'tools')!r}))\n")
+        for name in ("tests/test_other.py", "tests/shipped/tools/test_tests_shipped_tools.py"):
+            self.write(name, probe)
+        result = self.plain_run({"MIFAL_PARALLEL_PYTHONS": "1"})
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual([str(p.relative_to(self.repo)) for p in self.repo.rglob("*.pyc")], [])
+
+    def test_without_a_python3_on_path_the_system_suites_still_run_and_the_run_fails(self):
+        tools = self.root / "tools-only"
+        tools.mkdir()
+        for name in ("cat", "cp", "dirname", "env", "git", "head", "ln", "mkdir", "mktemp", "rm"):
+            os.symlink(shutil.which(name), tools / name)
+        for extra in ({}, {"MIFAL_PARALLEL_PYTHONS": "1"}):
+            with self.subTest(extra=extra):
+                self.log.unlink(missing_ok=True)
+                result = self.plain_run(extra, path=str(tools))
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertEqual(len(self.ran()), 7, result.stdout)
+
+    def test_a_run_that_a_test_starts_is_not_parallel(self):
+        said = self.root / "nested.log"
+        self.write("tests/test_other.py",
+                   "import subprocess\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_it(self):\n"
+                   "        inner = subprocess.run(['/bin/bash', 'run.sh', '-k', 'no_test_is_named_this'],\n"
+                   "                               capture_output=True, text=True, timeout=60)\n"
+                   f"        with open({str(said)!r}, 'a') as f:\n            f.write(inner.stdout)\n")
+        result = self.plain_run({"MIFAL_PARALLEL_PYTHONS": "1"})
+        self.assertIn("== Python", said.read_text(), result.stdout)
+        self.assertNotIn("at the same time", said.read_text())
+
+    def plain_run(self, extra, path=None):
+        env = {"PATH": path or f"{self.bin}:/usr/bin:/bin", "HOME": str(self.root), "LANG": "en_US.UTF-8",
+               "MIFAL_SYSTEM_PYTHON": str(self.root / "system-python"), **extra}
+        return subprocess.run(["/bin/bash", str(self.repo / "tests" / "run.sh")], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, env=env, timeout=300)
+
 
 if __name__ == "__main__":
     unittest.main()

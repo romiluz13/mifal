@@ -8,6 +8,9 @@
 set -eu
 here="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(dirname "$here")"
+# Read once and dropped, so that a run.sh a test starts is not parallel too.
+parallel="${MIFAL_PARALLEL_PYTHONS:-}"
+unset MIFAL_PARALLEL_PYTHONS
 
 # Everything about --changed is checked here, before any interpreter starts.
 changed=
@@ -35,11 +38,12 @@ mkdir -p "$home/.agents/mifal"
 ln -s "$repo/skills" "$home/.agents/skills"
 ln -s "$repo/tools" "$home/.agents/mifal/tools"
 
+nobytecode=
 shipped() {
     local py="$1" dir="$2"
     echo "-- $dir"
     (cd "$repo" && env -i HOME="$home" PATH=/usr/bin:/bin TERM=dumb LANG=en_US.UTF-8 \
-        "$py" -B -m unittest discover -s "$dir" -p 'test_*.py')
+        ${nobytecode:+PYTHONDONTWRITEBYTECODE=1} "$py" -B -m unittest discover -s "$dir" -p 'test_*.py')
 }
 
 system="${MIFAL_SYSTEM_PYTHON:-/usr/bin/python3}"
@@ -105,10 +109,12 @@ suites() {
     return "$status"
 }
 
-current="$(command -v python3)"
-if [ "${MIFAL_PARALLEL_PYTHONS:-}" = 1 ]; then
+current="$(command -v python3)" || current=
+if [ "$parallel" = 1 ]; then
     # For CI: it takes twice the memory. The second Python gets its own HOME, and its output is held back so that
-    # the two don't mix.
+    # the two don't mix. Both HOMEs link into this tree, so neither side may write bytecode there.
+    nobytecode=1
+    export PYTHONDONTWRITEBYTECODE=1
     second="$(mktemp -d)"
     trap 'rm -rf "${home:?}" "${second:?}"' EXIT
     second="$(cd -P "$second" && pwd)"
