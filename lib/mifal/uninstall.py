@@ -9,7 +9,8 @@ from . import codex_config as cc
 from . import harness
 from .herdr import removal_hint
 from .install import moved_folders
-from .journal import Fs, check_filesystems, clear_save_temp, clear_temps, save_aside, use_token
+from .journal import (Fs, check_filesystems, clear_save_temp, clear_temps, missing_folders, say_left, save_aside,
+                      use_token, within)
 from .manifest import Home, diverted, expected, linked_skill_folders, read_rules, save_temp, temp_for, write_text
 
 
@@ -17,29 +18,39 @@ def _depth_first(entries):
     return sorted(entries, key=lambda e: (-len(Path(e["path"]).parts), e["path"]))
 
 
-def uninstall(h: Home, data: dict, fs: Fs) -> int:
+def uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool = False) -> int:
     try:
-        return _uninstall(h, data, fs)
+        return _uninstall(h, data, fs, disk_gone)
     except OSError as e:
         raise SystemExit(f"mifal: uninstall stopped: {e}. Nothing it still needs was deleted; what it had not "
                          f"restored is under {h.show(h.engine / 'backup')}. Fix the cause, then run it again.")
 
 
-def _uninstall(h: Home, data: dict, fs: Fs) -> int:
-    moved = moved_folders(h, data.get("folders", {}))
+def _uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool) -> int:
+    moved = moved_folders(h, data.get("folders", {}), missing_folders(h, data) if disk_gone else [])
     if moved:
         for line in moved:
             fs.out(line)
         fs.out("Nothing was removed. Put those folders back where they were, then run uninstall again.")
         return 1
-    check_filesystems(h, data, [(Path(e["path"]), Path(e["backup"])) for e in data["entries"] if e["kind"] == "backup"])
+    gone = check_filesystems(h, data, [(Path(e["path"]), Path(e["backup"])) for e in data["entries"]
+                                       if e["kind"] == "backup"], disk_gone)
     use_token(h, data, fs)
-    clear_temps(fs, [Path(e["path"]) for e in data["entries"]], fs.token)
+    on_gone = [e for e in data["entries"] if within(Path(e["path"]), gone)]
+    say_left(h, [Path(e["path"]) for e in on_gone], gone, fs)
+    # A backup of what was there must not stay in Mifal's folder, which outlives no Manifest.
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    for e in on_gone:
+        held = e["backup"] if e["kind"] in ("backup", "key") else None
+        if held and fs.exists(Path(held)):
+            save_aside(h, Path(held), Path(e["path"]), stamp, fs)
+    present = [e for e in data["entries"] if e not in on_gone]
+    clear_temps(fs, [Path(e["path"]) for e in present], fs.token)
     kept = []
     links = {}
     entries = []
     through = linked_skill_folders(data)
-    for e in data["entries"]:
+    for e in present:
         link = diverted(e["path"], through) or (diverted(e["backup"], through) if e["kind"] == "backup" else None)
         if link:
             links.setdefault(link, h.show(e["path"]))
@@ -131,7 +142,8 @@ def _remove_key(h, e, fs, kept):
     yours = f"; your copy from before install is {h.show(backup)}" if backup and fs.exists(backup) else ""
     if not fs.exists(path):
         if yours:
-            kept.append(f"kept {h.show(backup)}: {h.show(path)} is gone, and this is your copy from before install")
+            kept.append(f"kept your copy from before install: {h.show(path)} is gone")
+            _save_backup(h, path, backup, fs)
         return
     try:
         found = cc.split(cc.read(fs.source_of(path)), e["sha256"]) if fs.state(path)[0] == "file" else None
@@ -140,7 +152,9 @@ def _remove_key(h, e, fs, kept):
     if found is None:
         text = _unmarked(path, fs)
         if text is None:
-            kept.append(f"kept {where}: changed since install{yours}")
+            kept.append(f"kept {where}: changed since install")
+            if yours:
+                _save_backup(h, path, backup, fs)
         else:
             # The block is gone already, as after an uninstall stopped here.
             _drop_backup(h, e, path, backup, text, fs)
@@ -152,6 +166,11 @@ def _remove_key(h, e, fs, kept):
         if not fs.dry_run:
             write_text(path, found[1], temp_for(path, fs.token))
     _drop_backup(h, e, path, backup, found[1], fs)
+
+
+def _save_backup(h, path, backup, fs):
+    """Keep the person's copy from before install among their saved files, out of Mifal's own folder."""
+    save_aside(h, backup, path, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"), fs)
 
 
 def _unmarked(path, fs):
@@ -171,7 +190,7 @@ def _drop_backup(h, e, path, backup, text, fs):
     if _without_block(fs.source_of(backup).read_bytes().decode("utf-8")) == text:
         fs.remove(backup, f"remove {h.show(backup)}")
     else:
-        save_aside(h, backup, path, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"), fs)
+        _save_backup(h, path, backup, fs)
 
 
 def _without_block(text):

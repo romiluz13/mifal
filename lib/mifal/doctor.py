@@ -52,7 +52,10 @@ def _edited(h, data) -> bool:
         if e["kind"] in ("file", "symlink") and state(path) not in (expected(e), mf.MISSING):
             return True
         if e["kind"] == "block" and path.is_file() and not path.is_symlink():
-            found = harness.BLOCK.findall(path.read_text(encoding="utf-8", errors="replace"))
+            try:
+                found = harness.BLOCK.findall(path.read_text(encoding="utf-8", errors="replace"))
+            except OSError:
+                continue  # _guide reports it
             # A block removed from a file that is still there stops a plain reinstall too.
             if e["sha256"] not in map(harness.digest, found):
                 return True
@@ -60,6 +63,12 @@ def _edited(h, data) -> bool:
 
 
 def _reinstall(h, data) -> str:
+    # --overwrite-edits saves a file by moving it, which Mifal does not do between filesystems.
+    across = [h.show(e["path"]) for e in data["entries"] if e["kind"] in ("file", "symlink")
+              and state(Path(e["path"])) not in (expected(e), mf.MISSING)
+              and mf.device(Path(e["path"]).parent) != mf.device(h.saved)]
+    if across:
+        return f"move {', '.join(across)} out of the way, then run `{mf.installer_for(data)}`"
     if _edited(h, data):
         return (f"run `{mf.installer_for(data, ' --overwrite-edits')}`; it saves a copy of each file you changed, "
                 "then replaces it")
@@ -111,7 +120,7 @@ def doctor(h: mf.Home, env, out) -> int:
     except Unreadable as e:
         r.line("WARN", "engine", f"completeness could not be checked: {e}",
                "restore the clone recorded in the Manifest at its installed revision, or run "
-               f"`{mf.installer(None, url=source.get('url'))}`")
+               f"`{mf.installer_for(dict(data, source={'url': source.get('url')}))}`")
     else:
         if absent:
             r.line("WARN", "engine", f"{len(absent)} file(s) the installed revision installs are missing from "
@@ -148,7 +157,11 @@ def doctor(h: mf.Home, env, out) -> int:
             continue
         if rec["status"] != "wired":
             again = f"run `{mf.installer_for(data)}`"
-            w = harness.plan(name, h.home, env, Path(rec["root"]), show, again)
+            try:
+                w = harness.plan(name, h.home, env, Path(rec["root"]), show, again)
+            except (OSError, UnicodeError):
+                r.line("WARN", f"guide {name}", f"not wired, and {show(rec['root'])} holds a file that cannot be read")
+                continue
             why = None
             if not w.skip and w.rules.is_symlink():
                 why = blocker(h, env, name, Path(rec["root"]), guide_text, again)
@@ -364,15 +377,21 @@ def _readers(r, h, data, shell):
         pass
     seen = set()
     for base in bases:
-        folders = sorted(p for p in base.iterdir() if p.is_dir()) if base.is_dir() else []
+        try:
+            folders = sorted(base.iterdir())
+        except OSError:
+            folders = []
         for folder in folders:
-            if os.path.realpath(folder) in served:
-                continue
             reads = set()
-            for name in ("AGENTS.md", "CLAUDE.md"):
-                rules = folder / name
-                if rules.is_symlink() or rules.is_file() and os.path.realpath(rules) not in shared:
-                    reads |= _reads(h.home, rules) & shared
+            try:
+                if not folder.is_dir() or os.path.realpath(folder) in served:
+                    continue
+                for name in ("AGENTS.md", "CLAUDE.md"):
+                    rules = folder / name
+                    if rules.is_symlink() or rules.is_file() and os.path.realpath(rules) not in shared:
+                        reads |= _reads(h.home, rules) & shared
+            except OSError:
+                continue  # a folder nobody named never fails the doctor
             for path in sorted(reads):
                 if (os.path.realpath(folder), path) in seen:
                     continue
@@ -385,6 +404,10 @@ def _guide(r, name, rules: Path, root: Path, entry, guide_sha, h, env, data, fix
     try:
         now = harness.reads_now(name, h.home, env, root)
         text = rules.read_text(encoding="utf-8") if rules.is_file() else ""
+    except UnicodeDecodeError:
+        r.line("WARN", check, f"{show(rules)} is not UTF-8; Guide status unknown",
+               f"save it as UTF-8, then run mifal doctor again")
+        return
     except OSError:
         r.line("WARN", check, f"{show(root)} cannot be read; Guide status unknown",
                f"restore read access to {show(root)}, then run mifal doctor again")

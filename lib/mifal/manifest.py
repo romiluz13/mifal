@@ -31,9 +31,22 @@ def installer(clone, args: str = "", url=None) -> str:
     return " && ".join(manual_commands(url, args))
 
 
-def installer_for(data: dict, args: str = "") -> str:
+def installer_for(data: dict, args: str = "", extra=()) -> str:
+    """The installer command for the install data records, with the flag its folders, or those in extra that the
+    command names, need."""
     source = data.get("source") or {}
+    home = data.get("home")
+    folders = [f["real"] for f in (data.get("folders") or {}).values()]
+    folders += [os.path.realpath(p) for p in [*linked_skill_folders(data), *extra]]
+    if home and any(not (f + os.sep).startswith(home + os.sep) for f in folders):
+        args += " --allow-root-outside-home"
     return installer(source.get("path"), args, source.get("url"))
+
+
+def uninstaller_for(data: dict, args: str = "") -> str:
+    clone = (data.get("source") or {}).get("path")
+    script = Path(clone) / "bin" / "mifal" if clone else None
+    return (shlex.quote(str(script)) if script and script.is_file() else "mifal") + " uninstall" + args
 
 
 class Home:
@@ -122,6 +135,13 @@ def device(path: Path) -> int:
     while not os.path.exists(path):
         path = path.parent
     return os.stat(path).st_dev
+
+
+def mount_of(path: Path) -> str:
+    """The mount point path is under, or would be made under."""
+    while not os.path.ismount(path):
+        path = path.parent
+    return str(path)
 
 
 def holds_something(path: Path) -> bool:

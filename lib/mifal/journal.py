@@ -19,6 +19,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import codex_config as cc
+from . import harness
 from . import manifest as mf
 from .manifest import MISSING, state
 
@@ -68,10 +70,10 @@ class Fs:
         self.made.discard(path)
         self.came_from.pop(path, None)
 
-    def move(self, src: Path, dst: Path, line):
+    def move(self, src: Path, dst: Path, line, own: bool = False):
         self.out(line)
         if not self.dry_run:
-            _rename(src, dst, mf.temp_for(dst, self.token))
+            _rename(src, dst, mf.temp_for(dst, self.token), own)
         at = self.source_of(src)
         self.came_from.pop(src, None)
         self.gone.add(src)
@@ -182,16 +184,19 @@ def _copy(src: Path, dst: Path, private: bool, tmp: Path) -> None:
             os.unlink(tmp)
 
 
-def _rename(src, dst, tmp: Path) -> None:
-    """os.rename, or to another filesystem a copy that is whole at dst before src goes: a file, a link, or an empty
-    folder, and only ever one Mifal wrote, since the plan and the recovery refuse to move any other across. A stop in
-    between leaves both."""
+def _rename(src, dst, tmp: Path, own: bool) -> None:
+    """os.rename. When the system refuses it as cross-device (another filesystem, or a bind mount, which no device
+    number shows) and what moves is Mifal's own stash, a copy that is whole at dst before src goes: a file, a link or
+    an empty folder. A stop in between leaves both. Anything else is the person's, and nothing of it is copied."""
     try:
         os.rename(src, dst)
         return
     except OSError as e:
         if e.errno != errno.EXDEV:
             raise
+        if not own:
+            raise OSError(errno.EXDEV, f"{src} cannot be moved to {dst} in one step, and Mifal does not copy your "
+                                       "files; move it out of the way yourself, then run again") from e
         src, dst = Path(src), Path(dst)
         if mf.holds_something(src):
             raise
@@ -223,7 +228,7 @@ def _do(step, own: Path, planned: dict, token: str) -> None:
         # The journal folder holds copies of the person's files.
         Path(op["path"]).mkdir(mode=0o700 if Path(op["path"]).name == TXN else 0o777)
     elif kind == "move":
-        _rename(op["from"], op["to"], temp(op["to"]))
+        _rename(op["from"], op["to"], temp(op["to"]), op["why"] == "stash")
     elif kind == "write":
         path = Path(op["path"])
         mf.replace_file(path, Path(step.src).read_bytes(), mf.mode_of(Path(step.src)), temp(path))
@@ -302,20 +307,60 @@ def clear_save_temp(h, fs: Fs, line=None) -> None:
         fs.remove(tmp, line)
 
 
-def check_filesystems(h, data: dict, moves) -> None:
-    """Stop, before anything is written, when a disk the install used is not there, or when putting back a file of
-    the person's, (its place, where it is saved) in moves, would take it to another filesystem."""
+def missing_folders(h, data: dict) -> list:
+    """The recorded folders on another disk that are not there now: the folder is on the engine's filesystem, or its
+    mount point is none any more, and what the Manifest records inside it is not there as recorded. A disk copied
+    onto the home's own is there."""
     engine = mf.device(h.engine)
-    for folder in data.get("elsewhere", []):
-        if mf.device(Path(folder)) == engine:
-            raise SystemExit(f"mifal: {h.show(folder)} was on another filesystem than {h.show(h.engine)} when Mifal "
-                             "installed, and is not now; a disk may not be mounted. Nothing was changed. Mount it, "
-                             "then run again.")
+    return [Path(folder) for folder, mount in data.get("elsewhere", {}).items()
+            if (mf.device(Path(folder)) == engine or not os.path.ismount(mount))
+            and not _as_recorded(Path(folder), data)]
+
+
+def _as_recorded(folder: Path, data: dict) -> bool:
+    inside = [e for e in data["entries"] if e["kind"] in ("file", "symlink", "dir", "block", "key")
+              and folder in Path(e["path"]).parents]
+    return bool(inside) and all(map(_present, inside))
+
+
+def _present(entry: dict) -> bool:
+    path = Path(entry["path"])
+    try:
+        if entry["kind"] == "block":
+            return any(harness.digest(b) == entry["sha256"] for b in harness.BLOCK.findall(mf.read_rules(path)))
+        if entry["kind"] == "key":
+            return cc.split(cc.read(path), entry["sha256"]) is not None
+        return state(path) == mf.expected(entry)
+    except (OSError, UnicodeDecodeError, cc.Invalid):
+        return False
+
+
+def within(path: Path, folders: list) -> bool:
+    return any(path == f or f in path.parents for f in folders)
+
+
+def check_filesystems(h, data: dict, moves, disk_gone: bool = False) -> list:
+    """Stop, before anything is written, when a disk the install used is not there, or when putting back a file of
+    the person's, (its place, where it is saved) in moves, would take it to another filesystem. With disk_gone the
+    folders of a missing disk do not stop the run; they are returned, to be left as they are."""
+    gone = missing_folders(h, data)
+    if gone and not disk_gone:
+        raise SystemExit(f"mifal: {h.show(gone[0])} was on another filesystem than {h.show(h.engine)} when Mifal "
+                         "installed, and is not there now; a disk may not be mounted. Nothing was changed. Mount it, "
+                         "then run again. If that disk is gone for good, run "
+                         f"`{mf.uninstaller_for(data, ' --disk-gone')}`: it leaves what was on it, names each path, "
+                         "and removes the rest.")
     for path, saved in moves:
-        if os.path.lexists(saved) and mf.device(path.parent) != mf.device(saved.parent):
+        if not within(path, gone) and os.path.lexists(saved) and mf.device(path.parent) != mf.device(saved.parent):
             raise SystemExit(f"mifal: {h.show(path)} is on another filesystem than your saved {h.show(saved)}, and "
                              "Mifal does not move your files between filesystems. Nothing was changed. Move the saved "
                              "one back yourself, then run again.")
+    return gone
+
+
+def say_left(h, paths, gone: list, fs: Fs) -> None:
+    for path in sorted({p for p in paths if within(p, gone)}):
+        fs.out(f"left {h.show(path)}: its disk is missing")
 
 
 def use_token(h, data: dict, fs: Fs) -> None:
@@ -333,29 +378,34 @@ def update_note(journal: dict):
     if not u:
         return None
     return (f"The interrupted update had moved the clone {u['clone']} from {u['from'][:12]} to {u['to'][:12]}; "
-            f"the install is back at {u['from'][:12]}. To install {u['to'][:12]}, run `{mf.installer(u['clone'])}`, "
+            f"the install is back at {u['from'][:12]}. To install {u['to'][:12]}, run "
+            f"`{mf.installer_for(dict(journal, source={'path': u['clone']}))}`, "
             "or run mifal update again.")
 
 
-def rollback(h, journal: dict, fs: Fs) -> None:
+def rollback(h, journal: dict, fs: Fs, disk_gone: bool = False) -> None:
     try:
-        _rollback(h, journal, fs)
+        _rollback(h, journal, fs, disk_gone)
     except OSError as e:
         raise SystemExit(f"mifal: the rollback stopped: {e}. Nothing it still needs was deleted; its copies are in "
                          f"{h.show(h.engine / TXN)}. Fix the cause, then run mifal again to finish.")
 
 
-def _rollback(h, journal: dict, fs: Fs) -> None:
+def _rollback(h, journal: dict, fs: Fs, disk_gone: bool) -> None:
     steps, pre = journal["steps"], journal["pre"]
-    check_filesystems(h, journal, [(Path(op["from"]), Path(op["to"])) for op in steps
-                                   if op["op"] == "move" and op["why"] != "stash"])
+    gone = check_filesystems(h, journal, [(Path(op["from"]), Path(op["to"])) for op in steps
+                                          if op["op"] == "move" and op["why"] != "stash"], disk_gone)
     use_token(h, journal, fs)
     clear_save_temp(h, fs)
     through = mf.linked_skill_folders(journal)
     planned = _planned(steps, journal["previous"])
     displaced = [(Path(op["from"]), Path(op["to"])) for op in steps if op["op"] == "move"]
-    clear_temps(fs, _paths(steps), fs.token)
+    say_left(h, [Path(op[k]) for op in steps for k in ("path", "from") if k in op], gone, fs)
+    clear_temps(fs, [p for p in _paths(steps) if not within(p, gone)], fs.token)
     for op in reversed(steps[pre:]):
+        # A copy only ever removes or saves what is on the engine's side, so it is undone whatever is missing.
+        if op["op"] != "copy" and any(within(Path(op[k]), gone) for k in ("path", "from", "to") if k in op):
+            continue
         # Matching bytes or link targets do not prove a write ran before its planned displacement.
         if op["op"] in ("write", "link", "mkdir"):
             path = Path(op["path"])
@@ -425,7 +475,7 @@ def _undo(h, op: dict, planned: dict, fs: Fs, through=()) -> None:
         else:
             for parent in reversed([p for p in src.parents if not fs.exists(p)]):
                 fs.mkdir(parent, f"create {h.show(parent)}")
-            fs.move(dst, src, f"restore {h.show(src)}")
+            fs.move(dst, src, f"restore {h.show(src)}", op["why"] == "stash")
         return
     if kind == "copy":
         src, dst = Path(op["from"]), Path(op["to"])
