@@ -461,11 +461,16 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     now_folders = folders(h, homes)
     plan.stops += moved_folders(h, {k: f for k, f in (old or {}).get("folders", {}).items()
                                     if k in now_folders or k.startswith("harness:") and k.split(":")[1] in names})
-    if old and not plan.stops:
+    if old:
         # A plan made while a disk is unplugged would write a second copy under its mount point. A folder the person
         # moved is reported as moved, above, and one gone from a disk still mounted is made again.
         disks = find_disks(h, old)
-        check_filesystems(h, old, disks._replace(gone=[f for f in disks.gone if not os.path.ismount(disks.off[f])]), [])
+        unplugged = [f for f in disks.gone if not os.path.ismount(disks.off[f])]
+        if not plan.stops:
+            check_filesystems(h, old, disks._replace(gone=unplugged), [])
+        elif unplugged:
+            plan.stops.append(f"If the disk that held {show(unplugged[0])} is gone for good, run "
+                              f"`{mf.uninstaller_for(old, ' --disk-gone')}`, then install again.")
     for key, f in now_folders.items():
         if not allow_outside and not _inside(Path(f["real"]), h.real):
             plan.stops.append(f"{show(f['path'])} resolves to {f['real']}, outside your home folder. "

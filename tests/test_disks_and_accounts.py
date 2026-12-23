@@ -315,6 +315,9 @@ class Mounted(Disk):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("now resolves to", result.stdout)
         self.assertNotIn("may not be mounted", result.stderr)
+        self.assertLess(result.stdout.index("now resolves to"), result.stdout.index("--disk-gone"))
+        self.run_cmd("/bin/bash", "-c", result.stdout.split("`")[1])
+        self.assertFalse(self.manifest_left())
 
     def test_a_bind_mount_never_takes_your_file_by_copy(self):
         self.harness_fakes("claude", "droid")
