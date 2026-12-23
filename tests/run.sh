@@ -3,6 +3,7 @@
 # python3. Both must pass.
 # Any argument goes to unittest for tests/ only and skips the shipped suites; the run says so when it ends.
 # --changed BASE instead runs the tests that tests/changed_tests.py picks for the changes since BASE.
+# MIFAL_PARALLEL_PYTHONS=1 runs the two Pythons at the same time, as the workflows do; --changed ignores it.
 # The shipped suites read ~/.agents, so they run in a disposable HOME whose Pool and tools are this tree's.
 set -eu
 here="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -90,7 +91,10 @@ if [ -n "$changed" ]; then
         "a release needs the full MIFAL_RELEASE_REHEARSAL=1 tests/run.sh." >&2
     exit $status
 fi
-for py in "$system" "$(command -v python3)"; do
+# One Python's suites: unittest's arguments for tests/, after the interpreter.
+suites() {
+    local py="$1" status=0 dir
+    shift
     echo "== $("$py" --version 2>&1) ($py), $(/bin/bash --version | head -1)"
     (cd "$here" && MIFAL_TEST_PYTHON="$py" "$py" -B -m unittest discover -s . -p 'test_*.py' "$@") || status=1
     if [ $# -eq 0 ]; then
@@ -98,7 +102,28 @@ for py in "$system" "$(command -v python3)"; do
             shipped "$py" "$dir" || status=1
         done
     fi
-done
+    return "$status"
+}
+
+current="$(command -v python3)"
+if [ "${MIFAL_PARALLEL_PYTHONS:-}" = 1 ]; then
+    # For CI: it takes twice the memory. The second Python gets its own HOME, and its output is held back so that
+    # the two don't mix.
+    second="$(mktemp -d)"
+    trap 'rm -rf "${home:?}" "${second:?}"' EXIT
+    second="$(cd -P "$second" && pwd)"
+    cp -R "$home/.agents" "$second/.agents"
+    echo "tests/run.sh: $current runs at the same time as $system; its output follows $system's."
+    (home="$second"; suites "$current" "$@") >"$second/output" 2>&1 &
+    other=$!
+    suites "$system" "$@" || status=1
+    wait "$other" || status=1
+    cat "$second/output"
+else
+    for py in "$system" "$current"; do
+        suites "$py" "$@" || status=1
+    done
+fi
 if [ $# -gt 0 ]; then
     echo "tests/run.sh: arguments given, so only tests/ ran and the shipped suites did not run" \
         "(validator, stewardship, tools, adapter); run tests/run.sh with no arguments for the full suite." >&2
