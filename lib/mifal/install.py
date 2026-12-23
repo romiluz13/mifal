@@ -176,11 +176,13 @@ def source_info(source: Path) -> dict:
     return {"path": str(source), "revision": _git_out(source, "rev-parse", "HEAD"), "upstream": upstream, "url": url}
 
 
-def _only_leftovers(path: Path) -> bool:
-    """Whether path holds nothing of anyone's: what a run stopped part-way leaves there, which is empty folders and
-    the temporary file of a Manifest it was saving."""
+def _only_leftovers(h: Home) -> bool:
+    """Whether the engine folder holds nothing of anyone's: what a run stopped part-way leaves there, which is empty
+    folders and the temporary file of a Manifest it was saving."""
+    path = h.engine
+
     def stray(root, name):
-        return (Path(root) == path and name.startswith(".install-manifest.json.") and name.endswith(".mifal-tmp")
+        return (Path(root) == path and mf.is_temp_of(name, h.manifest)
                 and not os.path.islink(os.path.join(root, name)))
     return path.is_dir() and not path.is_symlink() and all(
         all(stray(root, f) for f in files) and not any(os.path.islink(os.path.join(root, d)) for d in dirs)
@@ -228,6 +230,15 @@ def linked_folder(h: Home, folder: Path):
     return ("ok" if _inside(Path(os.path.realpath(target)), h.real) else "outside"), None, target
 
 
+def _cannot_move_across(h: Home, src: Path, dest: Path, through) -> str:
+    links = list(h.linked()) + [(f, Path(os.path.realpath(f))) for f in sorted(through)]
+    link = next(((f, real) for f, real in links if _inside(src, real)), None)
+    where = (f"{h.show(link[0])} is a link to {link[1]}, on another filesystem than {h.show(dest)}" if link else
+             f"{h.show(src)} is on another filesystem than {h.show(dest)}")
+    return (f"{where}, so Mifal cannot move your {h.show(src)} there. Move that folder out of the way yourself"
+            + (", or point the link at a folder on the same filesystem" if link else "") + ", then run again.")
+
+
 def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False, selected=None, env=None,
               allow_outside: bool = False, source_record=None, named=None, linked=()) -> Plan:
     """named: Homes by Harness, given with --home or taken from an update's records. Every recorded Home of a planned
@@ -237,7 +248,7 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     with that delivery keeps it."""
     loaded = mf.load(h)
     old, previous = loaded if loaded else (None, None)
-    if old is None and os.path.lexists(h.engine) and not _only_leftovers(h.engine):
+    if old is None and os.path.lexists(h.engine) and not _only_leftovers(h):
         raise SystemExit(f"mifal: {h.show(h.engine)} exists but holds no Manifest. Move it aside and run the installer again.")
     if old and old.get("state") != "complete":
         raise SystemExit("mifal: an interrupted install must be rolled back first; run the installer again.")
@@ -408,6 +419,8 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     seen = set()
     for path, target in [(h.link, link_target)] + sorted(skill_links.items()):
         leaf = physical(path)
+        if leaf == target:
+            continue
         if leaf in seen:
             entries.append({"kind": "symlink", "path": str(path), "target": target})
             continue
@@ -602,6 +615,12 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
 
     if any(s.op["why"] == "stash" for s in moves):
         need(h.engine / TXN, h.engine / TXN, transient)
+
+    for step in moves:
+        if step.op["op"] == "move" and step.op["why"] != "stash":
+            src, dest = Path(step.op["from"]), Path(step.op["to"])
+            if mf.holds_something(src) and mf.device(src.parent) != mf.device(dest.parent):
+                plan.stops.append(_cannot_move_across(h, src, dest, through))
 
     outer, inner = [], []
     for path in sorted(recorded | transient, key=_depth):

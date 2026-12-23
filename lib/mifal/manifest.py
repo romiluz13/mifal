@@ -96,14 +96,40 @@ def linked_skill_folders(data: dict) -> set:
     return {f for f in found if f.is_symlink() and f not in made}
 
 
+def device(path: Path) -> int:
+    """The filesystem path is on, or would be made on."""
+    while not os.path.exists(path):
+        path = path.parent
+    return os.stat(path).st_dev
+
+
+def holds_something(path: Path) -> bool:
+    """Whether path is a folder with anything in it, which cannot move to another filesystem in one step."""
+    return path.is_dir() and not path.is_symlink() and any(path.iterdir())
+
+
+TEMP_SUFFIX = ".mifal-tmp"
+
+
+def temp_prefix(path: Path) -> str:
+    return f".{path.name}."
+
+
+def is_temp_of(name: str, path: Path) -> bool:
+    """Whether name is that of a temporary file replace_file makes for path: with a random part, so a file named
+    like a plain backup of path is not one."""
+    head = temp_prefix(path)
+    return name.startswith(head) and name.endswith(TEMP_SUFFIX) and len(name) > len(head) + len(TEMP_SUFFIX)
+
+
 def replace_file(path: Path, data: bytes, mode: int, tmp: Path | None = None) -> None:
     """Put data at path through a temporary file this call creates, never one that already exists and never through
     a link, then rename it over path. tmp is a name in a folder the caller owns; without one, or when path is on
     another filesystem, the temporary file is a fresh random name beside path."""
-    if tmp is not None and os.stat(tmp.parent).st_dev != os.stat(path.parent).st_dev:
+    if tmp is not None and device(tmp.parent) != device(path.parent):
         tmp = None
     if tmp is None:
-        fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".mifal-tmp")
+        fd, name = tempfile.mkstemp(dir=path.parent, prefix=temp_prefix(path), suffix=TEMP_SUFFIX)
         tmp = Path(name)
     else:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)

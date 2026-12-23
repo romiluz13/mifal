@@ -7,6 +7,9 @@
 - The team lead's steward and recruit tools write to the project's team folder named with `--record`; without it they print the result and write nothing. They no longer write into the installed skill.
 - No test is installed: the tests that sat inside `skills/` and `tools/` are now under `tests/shipped/`. An update removes unedited copies and keeps one you edited, with a note.
 - `teach` no longer ships, so 36 skills do. Ask Matt still names it; the workflow map lists it as not shipped. An update removes an unedited copy and keeps one you edited, with a note.
+- A skills folder on another filesystem can be updated, and `~/.claude/skills` may be a link to `~/.agents/skills`. A folder of yours that cannot move between filesystems stops the install before anything is written, with the way out.
+- `mifal uninstall --dry-run` after an interrupted update shows what the real run does, and uninstall removes a half-saved Manifest.
+- The design guidance is reviewed against Impeccable 4.13.20: locale-aware casing, fresh captures after a fix, alternatives on the real page, and quoting page text in commands.
 
 ## 0.6.0
 
