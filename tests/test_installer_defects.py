@@ -38,18 +38,128 @@ class PoolOnAnotherFilesystem(Sandbox):
         self.mifal("uninstall")
         self.assertEqual(os.listdir(self.pool), [])
 
-    def test_a_skill_of_your_own_that_cannot_be_moved_is_refused_before_anything_is_written(self):
-        flags = self.seed()
-        (self.pool / "grilling").mkdir()
-        (self.pool / "grilling/SKILL.md").write_text("mine\n")
-        before = snapshot(self.home), snapshot(self.pool)
+    def assert_refused(self, flags):
+        before = self.everything()
         for extra in (["--dry-run"], []):
             result = self.install(*flags, *extra, check=False)
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertIn("~/.agents/skills is a link to", result.stdout)
             self.assertIn("another filesystem", result.stdout)
             self.assertNotIn("rolled back", result.stdout + result.stderr)
-            self.assertEqual((snapshot(self.home), snapshot(self.pool)), before)
+            self.assertEqual(self.everything(), before)
+
+    def everything(self):
+        inode = lambda p: (os.lstat(p).st_ino, os.lstat(p).st_mode)
+        return (snapshot(self.home), snapshot(self.pool),
+                inode(self.pool / "grilling") if os.path.lexists(self.pool / "grilling") else None)
+
+    def test_a_file_of_yours_is_refused_before_anything_is_written(self):
+        flags = self.seed()
+        (self.pool / "grilling").write_text("mine\n")
+        self.assert_refused(flags)
+
+    def test_a_link_of_yours_is_refused_before_anything_is_written(self):
+        flags = self.seed()
+        (self.pool / "grilling").symlink_to("nowhere")
+        self.assert_refused(flags)
+
+    def test_an_empty_folder_of_yours_is_refused_before_anything_is_written(self):
+        flags = self.seed()
+        (self.pool / "grilling").mkdir(mode=0o751)
+        self.assert_refused(flags)
+
+    def test_a_full_folder_of_yours_is_refused_before_anything_is_written(self):
+        flags = self.seed()
+        (self.pool / "grilling").mkdir()
+        (self.pool / "grilling/SKILL.md").write_text("mine\n")
+        self.assert_refused(flags)
+
+    def test_your_edit_of_a_mifal_file_is_not_saved_across(self):
+        flags = self.seed()
+        self.install(*flags)
+        (self.pool / "grilling/SKILL.md").write_text("my edit\n")
+        self.release("9.9.9", **{"SKILL.md": "grilling 9.9.9\n"})
+        self.assert_refused(flags + ["--overwrite-edits"])
+
+
+# The command line with some folders reported on another filesystem, or on the engine's, than they are.
+MOUNTS = """
+import os, sys
+sys.path.insert(0, sys.argv.pop(1))
+from mifal import cli
+under, device = sys.argv.pop(1), int(sys.argv.pop(1))
+real = os.stat
+def stat(path, *args, **kw):
+    found = real(path, *args, **kw)
+    if not str(path).startswith(under):
+        return found
+    fields = list(found)
+    fields[2] = device
+    return os.stat_result(fields)
+os.stat = stat
+sys.exit(cli.main(sys.argv[1:]))
+"""
+
+
+class Mounts(Sandbox):
+    def run_with(self, under, device, *args):
+        return self.run_cmd(self.fakebin / "python3", "-B", "-c", MOUNTS, self.clone / "lib", under, device, *args,
+                            check=False)
+
+    def unmounted(self, rel, crash):
+        """A disk under rel that is not mounted: an empty folder where it goes, on the home's filesystem."""
+        self.harness_fakes("claude")
+        away = other_filesystem(self)
+        disk = away / "disk"
+        disk.mkdir()
+        (self.home / rel).parent.mkdir(exist_ok=True)
+        (self.home / rel).symlink_to(disk)
+        (self.home / ".claude").mkdir(exist_ok=True)
+        flags = CLAUDE + ["--allow-root-outside-home"]
+        if crash:
+            result = self.install(*flags, check=False, MIFAL_TEST_FAIL_AT="before-publication:exit")
+            self.assertEqual(result.returncode, 70, result.stdout + result.stderr)
+        else:
+            self.install(*flags)
+        disk.rename(away / "kept")
+        disk.mkdir()
+        before = snapshot(self.home)
+        for extra in (["--dry-run"], []):
+            result = self.run_with(disk, os.stat(self.home).st_dev, "uninstall", *extra)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("may not be mounted", result.stderr)
+            self.assertEqual((snapshot(self.home), os.listdir(disk)), (before, []))
+        disk.rmdir()
+        (away / "kept").rename(disk)
+        self.clone_mifal("uninstall")
+        self.assertFalse((self.home / ".agents/mifal/install-manifest.json").exists())
+
+    def test_recovery_without_the_pools_disk_stops(self):
+        self.unmounted(".agents/skills", crash=True)
+
+    def test_uninstall_without_the_pools_disk_stops(self):
+        self.unmounted(".agents/skills", crash=False)
+
+    def test_recovery_without_the_rules_disk_stops(self):
+        self.unmounted(".claude", crash=True)
+
+    def test_a_backup_that_is_now_on_another_filesystem_is_not_moved_back(self):
+        for crash in (True, False):
+            with self.subTest(crash=crash):
+                self.setUp()
+                self.harness_fakes("claude")
+                (self.home / ".claude").mkdir()
+                (self.home / ".agents/skills").mkdir(parents=True)
+                (self.home / ".agents/skills/grilling").write_text("mine\n")
+                if crash:
+                    self.install(*CLAUDE, check=False, MIFAL_TEST_FAIL_AT="before-publication:exit")
+                else:
+                    self.install(*CLAUDE)
+                before = snapshot(self.home)
+                result = self.run_with(self.home / ".agents/mifal/backup", 1, "uninstall")
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("does not move your files between filesystems", result.stderr)
+                self.assertEqual(snapshot(self.home), before)
 
 
 class SkillsFolderLinkedToThePool(Sandbox):
@@ -94,7 +204,7 @@ class PreviewOfAnUninstallAfterAnInterruptedUpdate(Sandbox):
 
 
 class HalfSavedManifest(Sandbox):
-    def test_uninstall_removes_it(self):
+    def test_the_next_install_and_uninstall_leave_none(self):
         self.harness_fakes("claude")
         (self.home / ".claude").mkdir()
         # Killed where the Manifest is renamed into place, so the name is the one a real kill leaves.
@@ -116,8 +226,7 @@ sys.exit(cli.main(sys.argv[1:]))
         engine = self.home / ".agents/mifal"
         self.assertEqual(len(list(engine.glob("*.mifal-tmp"))), 1)
         self.install(*CLAUDE)
-        preview = self.clone_mifal("uninstall", "--dry-run").stdout
-        self.assertIn(".mifal-tmp", preview)
+        self.assertEqual(list(engine.glob("*.mifal-tmp")), [])
         self.clone_mifal("uninstall")
         # The killed run's empty folders stay; no file of Mifal's does.
         self.assertEqual({k for k, v in snapshot(self.home).items() if v != "dir"}, set())
