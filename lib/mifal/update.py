@@ -16,9 +16,6 @@ from . import install as inst
 from . import journal
 from . import manifest as mf
 
-REPO_URL = "https://github.com/romiluz13/mifal.git"
-
-
 RELEASE_TAG = re.compile(r"^v([0-9]+)\.([0-9]+)\.([0-9]+)$", re.ASCII)
 TAGS = "refs/mifal/tags"
 
@@ -48,11 +45,6 @@ def warn_old_git() -> None:
               "team-lead Git evidence need Git 2.45 or later.", file=sys.stderr, flush=True)
 
 
-def manual_commands(source: dict) -> list:
-    url = source.get("url") or REPO_URL
-    return [f"git clone {url} mifal", "cd mifal && ./install.sh"]
-
-
 def latest_release(clone, upstream):
     """(tag, commit) of the highest vX.Y.Z release, or None. Only tags fetched into Mifal's own namespace count, and
     only those on the recorded upstream branch whose VERSION is the tag, so a mistyped, off-branch, local or
@@ -80,7 +72,7 @@ def candidate(source: dict, branch: bool = False) -> tuple:
     upstream = source.get("upstream")
     if not upstream:
         raise Refused(f"{clone} has no upstream branch recorded; set one with "
-                      f"`git -C {clone} branch --set-upstream-to=origin/main` and run ./install.sh there.")
+                      f"`git -C {clone} branch --set-upstream-to=origin/main` and run `{mf.installer(clone)}`.")
     if _git(clone, "status", "--porcelain", "--untracked-files=no").stdout.strip():
         raise Refused(f"{clone} has uncommitted changes to tracked files; commit or stash them first.")
     remote = upstream.split("/", 1)[0]
@@ -195,7 +187,7 @@ def _plan(h, tree, version, args, data, src, clone, head, sha, stamp):
         if rec["status"] == "wired" or os.path.lexists(rec["root"]):
             homes.setdefault(name, []).append(Path(rec["root"]))
     plan = inst.make_plan(h, tree, version, args.overwrite_edits, list(records) if records else None, env,
-                          source_record=src, named=homes)
+                          source_record=src, named=homes, update=True)
     for name, rec in records.items():
         plan.data["harnesses"].setdefault(name, rec)
     for path in ignored_collisions(clone, head, sha):
@@ -223,14 +215,15 @@ def update(h, data, args, out) -> int:
     clone = Path(source["path"]) if source.get("path") else None
     if clone is None or not (clone / ".git").exists():
         out("mifal: the clone this install came from is gone. To update, clone Mifal again and install:")
-        for line in manual_commands(source):
+        for line in mf.manual_commands(source.get("url")):
             out(f"  {line}")
         return 1
     warn_old_git()
     installed = source.get("revision")
     # A Codex Home served through config.toml is re-checked on every run, so its hooks can make it pending,
     # hold it, or let a pending Home get the key, even when there is no new release.
-    recheck = bool(installed) and any(r.get("delivery") == "config" for _, r in mf.homes(data))
+    # So is an agent served through its link, since Mifal wrote nothing into that rules file.
+    recheck = bool(installed) and any(r.get("delivery") in ("config", "link") for _, r in mf.homes(data))
     try:
         clone, upstream, sha, head = candidate(source, getattr(args, "branch", False))
     except Current as e:
@@ -272,7 +265,7 @@ def update(h, data, args, out) -> int:
             _persist_migrated(h, data, out)
             return 0
         if recheck:
-            out(f"Mifal {version} at {sha[:12]} is installed; a Codex Home it serves through config.toml changed:")
+            out(f"Mifal {version} at {sha[:12]} is installed; an agent it serves through config.toml or a link changed:")
         elif missing:
             out(f"Mifal {version} at {sha[:12]}: this install is missing {len(missing)} file(s) this version installs:")
         else:
@@ -329,4 +322,6 @@ def update(h, data, args, out) -> int:
                 f"{_git(clone, 'rev-parse', 'HEAD').stdout.strip()[:12]}.")
             return 1
     out(f"Updated Mifal to {version} at {sha[:12]}.")
+    for line in plan.not_wired():
+        out(line)
     return 0

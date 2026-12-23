@@ -9,8 +9,8 @@ from . import codex_config as cc
 from . import harness
 from .herdr import removal_hint
 from .install import moved_folders
-from .journal import Fs, clear_temps, copied_only, save_aside
-from .manifest import Home, diverted, expected, is_temp_of, linked_skill_folders, read_rules, write_text
+from .journal import Fs, check_filesystems, clear_save_temp, clear_temps, save_aside, use_token
+from .manifest import Home, diverted, expected, linked_skill_folders, read_rules, save_temp, temp_for, write_text
 
 
 def _depth_first(entries):
@@ -32,6 +32,9 @@ def _uninstall(h: Home, data: dict, fs: Fs) -> int:
             fs.out(line)
         fs.out("Nothing was removed. Put those folders back where they were, then run uninstall again.")
         return 1
+    check_filesystems(h, data, [(Path(e["path"]), Path(e["backup"])) for e in data["entries"] if e["kind"] == "backup"])
+    use_token(h, data, fs)
+    clear_temps(fs, [Path(e["path"]) for e in data["entries"]], fs.token)
     kept = []
     links = {}
     entries = []
@@ -88,14 +91,11 @@ def _uninstall(h: Home, data: dict, fs: Fs) -> int:
     for e in entries:
         if e["kind"] == "backup":
             original, saved = Path(e["path"]), Path(e["backup"])
-            clear_temps(fs, original)
             if not fs.exists(saved):
                 if fs.exists(original):
                     kept.append(f"kept {h.show(original)}: its saved copy is missing; leaving the existing path alone")
                 else:
                     kept.append(f"missing backup {h.show(saved)} for {h.show(original)}")
-            elif fs.exists(original) and copied_only(fs, saved, original):
-                fs.remove(saved)
             elif fs.exists(original):
                 kept.append(f"kept backup {h.show(saved)}: {h.show(original)} exists again")
             else:
@@ -106,9 +106,7 @@ def _uninstall(h: Home, data: dict, fs: Fs) -> int:
             kept.append(f"kept {h.show(e['path'])}: your edited copy of {h.show(e['original'])}")
 
     # Without this the engine folder would outlive the uninstall, holding what a run killed mid-save left.
-    for stray in sorted(h.engine.iterdir()) if h.engine.is_dir() else ():
-        if is_temp_of(stray.name, h.manifest) and stray.is_file() and not stray.is_symlink():
-            fs.remove(stray, f"remove {h.show(stray)}")
+    clear_save_temp(h, fs, f"remove {h.show(save_temp(h))}")
     fs.remove(h.manifest, f"remove {h.show(h.manifest)}")
     _remove_empty(h, [path for path in dirs if not restored(path)], fs)
     for line in kept:
@@ -152,7 +150,7 @@ def _remove_key(h, e, fs, kept):
     else:
         fs.out(f"remove {where.replace(' in ', ' from ', 1)}")
         if not fs.dry_run:
-            write_text(path, found[1])
+            write_text(path, found[1], temp_for(path, fs.token))
     _drop_backup(h, e, path, backup, found[1], fs)
 
 
@@ -207,4 +205,4 @@ def _remove_block(h, e, fs, kept):
     else:
         fs.out(f"remove the Mifal block from {h.show(path)}")
         if not fs.dry_run:
-            write_text(path, rest)
+            write_text(path, rest, temp_for(path, fs.token))
