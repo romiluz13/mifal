@@ -90,12 +90,20 @@ class Context:
             self._tool = self.vc.run_snapshot_tool()
         return self._tool
 
-    def worktree(self):
-        """The worktree's root, or None outside Git."""
+    def worktree(self, folder=None):
+        """The root of the worktree holding `folder` or the caller, or None outside Git."""
         try:
-            return Path(os.fsdecode(self.tool.git(self.cwd, "rev-parse", "--show-toplevel")).strip()).resolve()
+            found = self.tool.git(folder or self.cwd, "rev-parse", "--show-toplevel")
         except (OSError, ValueError):
             return None
+        return Path(os.fsdecode(found).strip()).resolve()
+
+    def holds(self, repo, commit):
+        try:
+            self.tool.git(repo, "cat-file", "-e", f"{commit}^{{commit}}")
+        except (OSError, ValueError):
+            return False
+        return True
 
     def head(self, repo=None):
         try:

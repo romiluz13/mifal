@@ -100,12 +100,19 @@ def trees_of(ctx, record, repo, commit):
     return [empty if done else after, after]
 
 
-def same_repository(ctx, record, repo, rules, fix):
-    """A worktree may move or go, but code from another repository is not this task's."""
-    expected = record.at_start().get("common") or record.opened_from("implement").get("common")
-    found = ctx.common_dir(repo) if expected else None
-    return rules.check("same-repository", found == expected or (found is None and not repo.is_dir()),
-                       f"{repo} shares no Git folder with the repository at start", fix)
+def same_repository(ctx, record, repo, rules, fix, later=False):
+    """A worktree may move or go and a folder may be renamed, but code from another repository is not this task's."""
+    seen = record.opened_from("implement")
+    expected = record.at_start().get("common") or seen.get("common")
+    if not expected or (later and ctx.worktree(repo) != repo):
+        return
+    if Path(expected).exists():
+        ok = ctx.common_dir(repo) == expected
+    else:
+        start = record.value("Start")
+        base = start if not start.startswith("sha256:") else seen.get("head")
+        ok = not base or ctx.holds(repo, base)
+    rules.check("same-repository", ok, f"{repo} shares no Git folder with the repository at start", fix)
 
 
 def collect(ctx, record, args, rules):
@@ -184,6 +191,6 @@ def verify(ctx, record, entry, rules):
     loaded = {name: load(ctx, target, name, rules, fix) for name, target in paths.items()}
     if all(loaded.values()):
         repo = Path(entry["repo"]).resolve()
-        same_repository(ctx, record, repo, rules, fix)
+        same_repository(ctx, record, repo, rules, fix, later=True)
         commit = loaded["check"][1]["before"]["head"]
         judge(ctx, record, loaded, repo, rules, trees_of(ctx, record, repo, commit) or entry.get("trees"))
