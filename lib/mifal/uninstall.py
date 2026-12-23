@@ -9,7 +9,7 @@ from . import codex_config as cc
 from . import harness
 from .herdr import removal_hint
 from .install import moved_folders
-from .journal import (Fs, check_filesystems, clear_save_temp, clear_temps, missing_folders, say_left, save_aside,
+from .journal import (Disks, Fs, check_filesystems, clear_save_temp, clear_temps, find_disks, say_left, save_aside,
                       use_token, within)
 from .manifest import Home, diverted, expected, linked_skill_folders, read_rules, save_temp, temp_for, write_text
 
@@ -18,26 +18,26 @@ def _depth_first(entries):
     return sorted(entries, key=lambda e: (-len(Path(e["path"]).parts), e["path"]))
 
 
-def uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool = False) -> int:
+def uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool = False, disks: Disks | None = None) -> int:
     try:
-        return _uninstall(h, data, fs, disk_gone)
+        return _uninstall(h, data, fs, disk_gone, disks or find_disks(h, data))
     except OSError as e:
         raise SystemExit(f"mifal: uninstall stopped: {e}. Nothing it still needs was deleted; what it had not "
                          f"restored is under {h.show(h.engine / 'backup')}. Fix the cause, then run it again.")
 
 
-def _uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool) -> int:
-    moved = moved_folders(h, data.get("folders", {}), missing_folders(h, data) if disk_gone else [])
+def _uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool, disks: Disks) -> int:
+    moved = moved_folders(h, data.get("folders", {}), disks.gone if disk_gone else [])
     if moved:
         for line in moved:
             fs.out(line)
         fs.out("Nothing was removed. Put those folders back where they were, then run uninstall again.")
         return 1
-    gone = check_filesystems(h, data, [(Path(e["path"]), Path(e["backup"])) for e in data["entries"]
+    gone = check_filesystems(h, data, disks, [(Path(e["path"]), Path(e["backup"])) for e in data["entries"]
                                        if e["kind"] == "backup"], disk_gone)
     use_token(h, data, fs)
     on_gone = [e for e in data["entries"] if within(Path(e["path"]), gone)]
-    say_left(h, data, [Path(e["path"]) for e in on_gone], gone, fs)
+    say_left(h, data, disks, [Path(e["path"]) for e in on_gone], fs)
     # A backup of what was there must not stay in Mifal's folder, which outlives no Manifest.
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     for e in on_gone:
@@ -130,7 +130,8 @@ def _uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool) -> int:
 
 def _remove_empty(h, dirs, fs):
     for path in dirs:
-        if fs.state(path) == ("dir",) and fs.empty(path):
+        # A mount point cannot be removed while its disk is mounted.
+        if fs.state(path) == ("dir",) and fs.empty(path) and not os.path.ismount(path):
             fs.remove(path, f"remove {h.show(path)}")
 
 
