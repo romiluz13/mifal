@@ -17,7 +17,7 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - name: Note when the job started
         continue-on-error: true
@@ -55,6 +55,7 @@ jobs:
         if: steps.need.outputs.run == 'true'
         env:
           MIFAL_RELEASE_REHEARSAL: "1"
+          MIFAL_PARALLEL_PYTHONS: "1"
           MIFAL_SYSTEM_PYTHON: ${{ steps.oldest.outputs.python-path }}
         run: /bin/bash tests/run.sh
       - name: Upgrade rehearsal from the previous release

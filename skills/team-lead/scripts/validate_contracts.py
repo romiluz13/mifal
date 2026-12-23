@@ -2175,23 +2175,29 @@ def workflow_digest(path):
 TICK_RE = re.compile(r"^(\s*- \[)[xX](\])")
 
 
+def lines_digest(lines):
+    """The pin's line rule: every `- [x]` or `- [X]` reads as `- [ ]`; line endings, trailing whitespace and closing
+    blank lines do not count, and every other character does."""
+    lines = [TICK_RE.sub(r"\1 \2", line.rstrip(" \t")) for line in lines]
+    while lines and not lines[-1]:
+        lines.pop()
+    return hashlib.sha256("".join(line + "\n" for line in lines).encode("utf-8")).hexdigest()
+
+
 def brief_parts(text):
     """(digest, unclosed): the sha256 over the brief text above its first '## Return' line, which no code fence
-    hides, and whether an unclosed fence left no such line to find. Every `- [x]` or `- [X]` reads as `- [ ]`, so
-    a worker can tick its Phase checklist without changing the digest; line endings, trailing whitespace and
-    closing blank lines do not count, and every other character does."""
+    hides, and whether an unclosed fence left no such line to find. It follows `lines_digest`, so a worker can tick
+    its Phase checklist without changing the digest."""
     rows, unclosed, _ = scan_markdown(text)
     lines = []
     for row in rows:
         if not row.fenced and RETURN_LABEL_RE.match(row.line):
             break
-        lines.append(TICK_RE.sub(r"\1 \2", row.line.rstrip(" \t")))
+        lines.append(row.line)
     else:
         if unclosed == "fence":
             return None, True
-    while lines and not lines[-1]:
-        lines.pop()
-    return hashlib.sha256("".join(line + "\n" for line in lines).encode("utf-8")).hexdigest(), False
+    return lines_digest(lines), False
 
 
 def brief_pin_errors(text, name, pinned):
@@ -2753,7 +2759,8 @@ def validate_receipt(text: str, name: str, names=None):
 
         if label == "Return — your receipt":
             for blank in flow_module("flow_briefs").unfilled(visible(portion)):
-                errors.append(prefix + f"the receipt form still holds {blank}; write what it asks for")
+                errors.append(prefix + f"the receipt form still holds {blank}; write what it asks for, or put a quoted one "
+                              "in a code fence")
 
         secs = sections(portion, 3)
         for name_ in REQUIRED_RECEIPT_SECTIONS:

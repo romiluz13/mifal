@@ -173,8 +173,9 @@ class InsideTheSkillTests(RecruitCase):
         pitch = self.pitch("zorbing-maps")["zorbing-maps"]
         self.approve(pitch, "declined")
         command = re.search(r"- declined: `(.*)`", pitch.read_text()).group(1)
-        subprocess.run(["bash", "-c", command], env=dict(os.environ, HOME=str(self.home)),
-                       check=True, capture_output=True, timeout=60)
+        env = dict(os.environ, HOME=str(self.home))
+        env.pop("PYTHONDONTWRITEBYTECODE", None)
+        subprocess.run(["bash", "-c", command], env=env, check=True, capture_output=True, timeout=60)
 
 
 class EarlierWritesTests(RecruitCase):

@@ -145,7 +145,7 @@ class LeadTest(unittest.TestCase):
         sidecar.write_bytes(b"hello\n")
         digest = hashlib.sha256(b"hello\n").hexdigest()
         head, form = text.split("\n## Return — your receipt\n")
-        self.assertIn(f"receipt {path}", form)
+        self.assertIn(f"receipt {path.resolve()}", form)  # macOS: /tmp is a link to /private/tmp
         self.assertNotIn("Append your receipt", head)
         form = form.replace("<write 7 here>", "7").replace(
             "- greeting: untested", f"- greeting: the written file: passed (sha256 {digest})")

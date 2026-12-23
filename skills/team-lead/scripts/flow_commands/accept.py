@@ -1,11 +1,9 @@
 """`accept`: check the return in a brief this record wrote."""
 from __future__ import annotations
 
-import hashlib
 import re
 from pathlib import Path
 
-import flow_briefs as briefs
 import flow_record as records
 from flow_commands import brief
 
@@ -38,21 +36,21 @@ def run(ctx, args):
     for error in errors:
         rules.check("accept-receipt", False, error.replace(f"{path}: ", "", 1), fix)
     said = written[-1]
-    size, digest = said["agreed"]
-    rules.check("accept-agreed", hashlib.sha256(text[:size].encode("utf-8")).hexdigest() == digest,
+    lines, digest = said["agreed"]
+    rules.check("accept-agreed", vc.lines_digest(text.splitlines()[:lines]) == digest,
                 "the brief above the receipt form changed since flow wrote it",
                 "restore it, or brief the changed task as a new attempt with its own ID")
-    label, portion = vc.split_returns(text)[-1]
+    portion = vc.split_returns(text)[-1][1]
     latest = vc.visible(portion)
     secs = vc.sections(latest, 3)
     rules.check("accept-result", (vc.find_section(secs, "Result") or "").strip(),
                 "the receipt's Result is empty", fix)
     checks = [v.split("|") for v in re.findall(r"(?mi)^\s*(?:- )?Check:\s*(start\b.+)$", latest)]
-    # A return appended below the form may hold no start Check; the form's own must be there.
-    rules.check("accept-start", all(len(c) > 2 and c[1].strip() == "passed" for c in checks)
-                and (checks or label != briefs.FORM[3:]), "the receipt's start Check is not passed", fix)
+    rules.check("accept-start", checks and all(len(c) > 2 and c[1].strip() == "passed" for c in checks),
+                "the receipt holds no passed start Check", fix)
     if said["plan"]:
         design = vc.design_digest(vc.regular_text(Path(said["plan"])))
+        rules.check("accept-design", design, "the plan has no design digest, so nothing binds the grilling to it", fix)
         for error in (vc.griller_frontier_errors(path, latest)
                       + vc.griller_binding_errors(path, latest, Path(said["plan"]), design)):
             rules.check("accept-grilled", False, error, fix)
