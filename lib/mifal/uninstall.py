@@ -130,7 +130,8 @@ def _uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool, disks: Disks) -> in
 
 def _remove_empty(h, dirs, fs):
     for path in dirs:
-        if fs.state(path) == ("dir",) and fs.empty(path):
+        # A mount point cannot be removed while its disk is mounted.
+        if fs.state(path) == ("dir",) and fs.empty(path) and not os.path.ismount(path):
             fs.remove(path, f"remove {h.show(path)}")
 
 

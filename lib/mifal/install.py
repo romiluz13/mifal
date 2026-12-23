@@ -466,10 +466,15 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
         # An install begins only with every recorded folder on its disk, so that nothing it writes or takes, and
         # nothing its recovery puts back, is ever where a disk is not.
         uninstall = mf.uninstaller_for(old, " --disk-gone" if disks.gone else "")
-        why = ("that folder is meant to be a plain one now, or the disk is gone for good" if disks.gone else
-               "you copied the disk here, or that folder is meant to be a plain one now")
-        way = (f"{show(next(iter(disks.off)))} is not on the disk Mifal found it on; a disk may not be mounted. "
-               f"Nothing was changed. Mount it, then run again. If {why}, run `{uninstall}`, then "
+        named_off = [f for f in disks.off  # not a folder inside one that already says the same of it
+                     if not any(p in disks.off and (p in disks.gone) == (f in disks.gone) for p in f.parents)]
+        folders_off = "".join(
+            f"\n  {show(f)}: Mifal's files are not here; --disk-gone leaves what was on its disk" if f in disks.gone else
+            f"\n  {show(f)}: Mifal's files are here, as after copying its disk" for f in named_off)
+        first = "Put each moved folder back first. " if moved_folders(h, old.get("folders", {}), disks.gone) else ""
+        way = (f"a disk may not be mounted. These folders are not on the disk Mifal found them on:{folders_off}\n"
+               f"Nothing was changed. {first}Mount the disks, then run again. If none is coming back (gone for good, "
+               f"copied here, or a folder meant to be a plain one now), run `{uninstall}`, then "
                f"`{mf.installer_for(old)}`.")
         if not plan.stops:
             raise SystemExit(f"mifal: {way}")

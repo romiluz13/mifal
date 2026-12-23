@@ -365,6 +365,62 @@ class Mounted(Disk):
         self.run_cmd("/bin/bash", "-c", result.stdout.split("`")[1])
         self.assertFalse(self.manifest_left())
 
+    def claude_on_its_own_disk(self, *install):
+        claude = self.home / ".claude"
+        second = other_filesystem(self) / "claude"
+        shutil.copytree(claude, second, symlinks=True)
+        self.binds, self.mounted = self.binds + [(second, claude)], True
+        self.install(*install)
+        return claude, second
+
+    def test_the_way_on_keeps_a_folder_mifal_made_that_a_disk_is_mounted_on(self):
+        for disk in ("copied home", "gone"):
+            with self.subTest(disk=disk):
+                self.setUp()
+                self.harness_fakes("claude")
+                (self.home / ".claude").mkdir()
+                (self.home / ".claude/CLAUDE.md").write_text("mine\n")
+                self.install(*CLAUDE)
+                pool = self.home / ".agents/skills"
+                self.disk = other_filesystem(self) / "pool"
+                shutil.copytree(pool, self.disk, symlinks=True)
+                self.binds = [(self.disk, pool)]
+                claude, second = self.claude_on_its_own_disk(*CLAUDE)
+                self.binds = [(self.disk, pool)]
+                shutil.rmtree(claude)
+                if disk == "copied home":
+                    shutil.copytree(second, claude, symlinks=True)
+                else:
+                    claude.mkdir()
+                self.assertEqual("--disk-gone" in self.way_on(*CLAUDE), disk == "gone")
+
+    def test_an_install_names_every_folder_off_its_disk_and_which_the_flag_would_leave(self):
+        self.mount()
+        claude, _ = self.claude_on_its_own_disk(*OUTSIDE)
+        self.mounted = False
+        shutil.copytree(self.disk, self.point, symlinks=True, dirs_exist_ok=True)
+        shutil.rmtree(claude)
+        claude.mkdir()
+        said = self.install(*OUTSIDE, check=False).stderr
+        self.assertIn("\n  ~/.claude: Mifal's files are not here; --disk-gone leaves what was on its disk\n", said)
+        self.assertIn(f"\n  {self.point}/skills: Mifal's files are here, as after copying its disk\n", said)
+        self.assertNotIn(f"{self.point}/skills/", said)
+
+    def test_a_moved_folder_is_to_be_put_back_before_the_way_on(self):
+        self.mount()
+        self.mounted = False
+        shutil.copytree(self.disk, self.point, symlinks=True, dirs_exist_ok=True)
+        link = self.home / ".agents/skills"
+        link.unlink()
+        shutil.copytree(self.point / "skills", link, symlinks=True)
+        result = self.install(*OUTSIDE, check=False)
+        said = result.stdout + result.stderr
+        self.assertLess(said.index("Put each moved folder back first"), said.index("uninstall"))
+        shutil.rmtree(link)
+        link.symlink_to(self.point / "skills")
+        self.assertNotIn("Put each moved folder back first", self.install(*OUTSIDE, check=False).stderr)
+        self.way_on(*OUTSIDE)
+
     def test_an_install_stops_and_its_way_on_works_after_a_disk_was_copied_home(self):
         self.mount()
         self.merged()
