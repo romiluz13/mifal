@@ -356,9 +356,9 @@ class NotShippedTests(MapFixture):
         self.assertEqual(len(found), 1, name)
         return found[0]
 
-    def name_in_ask_matt(self, name):
+    def name_in_ask_matt(self, name, form="**`/{}`**"):
         body = self.pool / "ask-matt" / "SKILL.md"
-        body.write_text(body.read_text() + f"\nSee **`/{name}`** too.\n")
+        body.write_text(body.read_text() + f"\nSee {form.format(name)} too.\n")
         map_file = self.pool / MAP
         map_file.write_text(re.sub(r"(?m)^Ask Matt body: sha256:[0-9a-f]{64}$", self.hash_line(), map_file.read_text()))
 
@@ -372,6 +372,13 @@ class NotShippedTests(MapFixture):
         self.edit_map(self.line("teach"), self.line("teach") + "\n- juggling: left out on purpose")
         result = self.gate()
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_name_is_found_however_ask_matt_writes_it(self):
+        for form in ("/{}", "**/{}**", "`run /{}`", "(/{})"):
+            with self.subTest(form=form):
+                self.setUp()
+                self.name_in_ask_matt("juggling", form)
+                self.refused("/juggling")
 
     def test_a_listed_and_shipped_name_is_refused(self):
         for name in ("tdd", "ddd"):
