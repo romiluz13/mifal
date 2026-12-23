@@ -2,7 +2,7 @@
 
 Read for the affected surface; scale the work to the task. This is the primary
 Matt interface guidance, adapted from reviewed Impeccable 4.8.0, 4.9.2 and
-4.13.8 material.
+4.13.20 material.
 
 ## Ground the direction
 
@@ -64,6 +64,10 @@ novelty. Distinguish primary actions and semantic states; use readable type,
 visible focus and adequate contrast. Keep overlays unclipped and controls
 reachable. On phones, recompose navigation and content for the task instead
 of shrinking the desktop arrangement.
+
+Set `lang` on localized text and pass the locale when code changes displayed
+case (Turkish `i` uppercases to `İ`); keys, identifiers and URL values keep
+plain casing.
 
 Choose imagery/3D/media only when it serves the brief. A procedural asset or
 pre-rendered illustration can supply character without a live GPU scene.

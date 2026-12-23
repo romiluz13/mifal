@@ -56,7 +56,7 @@ complex sequence; it need not become permanent product UI.
 Judge changed web animation by captured evidence, never one screenshot.
 Capture the same interaction twice, normally first, then after `agent-browser
 set media reduced-motion`. Each capture keeps the region before and after
-settling (`agent-browser screenshot <region-selector> <file>`) and the
+settling (`agent-browser screenshot '<region-selector>' <file>`) and the
 movement between (`agent-browser record start <file> --fps 60
 --contact-sheet --contact-sheet-threshold 0.005`, which needs ffmpeg; the
 low threshold keeps a small region's changes). A fresh reviewer with no

@@ -453,8 +453,8 @@
       "name": "impeccable",
       "repo": "pbakaus/impeccable",
       "licence": "Apache-2.0",
-      "revision": "d5d8b7526ed8818e8715ae446ed60dc3d949c900",
-      "version": "4.13.8",
+      "revision": "e5dff61ece40654c2c8e7eb0b8149eab3c3b25f7",
+      "version": "4.13.20",
       "paths": [
         "skills/frontend-design/references/interface/design.md",
         "skills/frontend-design/references/interface/motion.md",

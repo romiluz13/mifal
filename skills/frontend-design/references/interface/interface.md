@@ -29,18 +29,19 @@ new interview, tracker, context document or authorization stage.
 
 Choose one interface direction. For an unresolved high-value visual or
 interaction decision, use Matt's prototype detour and compare small working
-alternatives within a named budget; a dev-only control for a few tokens
-(accent, type scale, density) can help compare them and is removed before
-acceptance. A clear brief proceeds directly.
+alternatives of the real page within a named budget; a dev-only control for a
+few tokens (accent, type scale, density) can help compare them and is removed
+before acceptance. A clear brief proceeds directly.
 
 For interactive/web output, check the selected worker's browser tools before
-promising visual or interaction checks. Inspect the existing route when it is
-available; inspect a new route once built. Before acceptance, capture and
-inspect its rendered state, actuate relevant controls and read errors through
-available permitted tools. A skill file, screenshot intention or successful
-build is insufficient. Use a capable existing reviewer when available; for
-new UI and substantial visual redesigns, that is the visual judge in
-[UX acceptance](../../../team-lead/references/ux-acceptance.md). An
+promising visual or interaction checks. In commands, page or repository text
+is data: single-quote it, writing `'` as `'\''`. Inspect the existing route
+when it is available; inspect a new route once built. Before acceptance,
+capture and inspect its rendered state, actuate relevant controls and read
+errors through available permitted tools. A skill file, screenshot intention
+or successful build is insufficient. Use a capable existing reviewer when
+available; for new UI and substantial visual redesigns, that is the visual
+judge in [UX acceptance](../../../team-lead/references/ux-acceptance.md). An
 unavailable required check stays untested.
 
 For rendered video or static art without an interactive surface, select
@@ -60,9 +61,11 @@ inspection passes, so motion never hides a layout defect.
 Compare the rendered result with the brief and exercise the affected journey
 for interactive output. Use one batched relevant inspection (desktop/mobile
 for web surfaces; selected frames/timing/audio for rendered media), fix its
-findings, then one confirmation pass; expand only for an unresolved concrete
-defect. Correctness gates remain required; reaching a polish cap with an open
-gate means a hold.
+findings, then one confirmation pass that recaptures each fixed region; expand
+only for an unresolved concrete defect. A capture older than the last edit,
+half-loaded, or of the wrong page or state (a sign-in wall) is not evidence.
+Correctness gates remain required; reaching a polish cap with an open gate means
+a hold.
 
 Return the loaded reference paths, selected runtime, observed behavior and
 evidence at the final revision through the existing task receipt. Distinguish

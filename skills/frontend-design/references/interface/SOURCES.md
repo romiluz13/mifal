@@ -4,11 +4,11 @@ This is Mifal's local interface specialist, not an upstream Impeccable or
 LottieFiles plugin installation. Matt's upstream methodology is unchanged.
 The local prose adapts selected reviewed guidance, with these sources:
 
-- Impeccable 4.13.8, copyright Paul Bakaus and contributors, Apache-2.0,
-  revision `d5d8b7526ed8818e8715ae446ed60dc3d949c900` (the repository's
+- Impeccable 4.13.20, copyright Paul Bakaus and contributors, Apache-2.0,
+  revision `e5dff61ece40654c2c8e7eb0b8149eab3c3b25f7` (the repository's
   package.json at that revision; the last full review of text was at the untagged
   revision `d41d9860b0094dcb68030657da63461212835aaa`, 4.9.2): entry, shape, operate, craft-floor and animate, first adapted
-  at 4.8.0 revision `4f956490f0056ae1ff5ea80372cf56e83c001d3c`. [Repository](https://github.com/pbakaus/impeccable/tree/d5d8b7526ed8818e8715ae446ed60dc3d949c900).
+  at 4.8.0 revision `4f956490f0056ae1ff5ea80372cf56e83c001d3c`. [Repository](https://github.com/pbakaus/impeccable/tree/e5dff61ece40654c2c8e7eb0b8149eab3c3b25f7).
   The 2026-11-01 review of changes since `bbcb29d9dee6c94915d760bcfc36818ad5be66ad`
   adopted mode-scaled ambition and driving each interactive state; it declined
   the craft-floor exception that keeps marked bans above a pinned brief.
@@ -35,6 +35,17 @@ The local prose adapts selected reviewed guidance, with these sources:
   tooling and live mode, plus a three-layout choice round for a new page, a step
   for a named catalog world and checking committed screenshots when the app
   cannot run, all declined. No adapted rule was removed or reversed.
+  The 2026-12-23 review of `d5d8b752` to `e5dff61` (release skill-v4.13.20
+  plus later commits, which change only critique.md among the references) read
+  the changed reference, agent and entry prose. It adopted locale-aware casing
+  (harden), recapturing fixed regions and rejecting outdated captures
+  (new-work), rejecting wrong-page captures (critique), alternatives on the real
+  page (new-work-world) and quoting page and repository text in commands (entry).
+  It declined alignment measuring and other engine, hook, plugin, live and comp
+  tooling (agent-browser still covers capture), including live mode's
+  repository-root edit limit; the headless-question wording (the Guide covers
+  it); reloading the build reference after compaction (Matt owns the process);
+  and a WebKit focus workaround. No adapted rule was removed or reversed.
 - LottieFiles motion-design 1.0.0, copyright LottieFiles, MIT, revision
   `d77a9fc8cb371cab1ba5420df5bfd232cd14c9bb`: main, context-adaptation and
   quality-checklist, adapted at `f9a8a041b85185ee4881b3471d3415e939aac772`.
