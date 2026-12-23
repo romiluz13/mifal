@@ -192,6 +192,89 @@ class Report(Closing):
             self.assertEqual(env.flow("done", "retro", *flags).returncode, 1, flags)
 
 
+class Team(Closing):
+    def setUp(self):
+        self.a = a = self.env()
+        a.write(".gitignore", "__pycache__/\n.team/\n")
+        a.commit("ignore")
+        (a.repo / ".team").mkdir()
+        self.record = a.repo / ".team" / "state.md"
+        self.named = ("--record", str(self.record))
+        self.ok(a.flow(*START, "--single", "s", "--stated", "make add return the sum", "--source",
+                       str(a.repo / "request.md"), "--executor", "worker", "--read",
+                       "engineering-workflow,ask-matt," + BODIES, *self.named))
+        a.out = a.repo / ".team"
+        self.ok(a.flow("done", "implement", *a.implemented(), *self.named))
+
+    def test_the_executor_cannot_review_itself(self):
+        for who in ("self", "worker"):
+            refused = self.a.flow("done", "review", "--findings", self.findings(self.a, reviewer=who), *self.named)
+            self.assertIn("in a team the reviewer is not the Executor", refused.stderr)
+
+    def test_the_team_record_finishes_in_place_on_a_report(self):
+        a = self.a
+        self.ok(a.flow("done", "review", "--findings", self.findings(a, reviewer="reviewer-1"), *self.named))
+        check = a.run("final", sys.executable, "-B", "test_calc.py")
+        self.assertIn("--retro FILE", self.ok(a.flow(*self.named)))
+        refused = a.flow("done", "retro", "--smooth", "d", "--met", f"sum: {check}", *self.named)
+        self.assertIn("in a team the retro is a report", refused.stderr)
+        retro = a.out / "retro.md"
+        retro.write_text("## Sources\n- the records\n## Findings\n- none\n")
+        self.ok(a.flow("done", "retro", "--retro", str(retro), "--met", f"sum: {check}", *self.named))
+        gate = subprocess_gate(a, self.record)
+        self.assertEqual(gate.returncode, 0, gate.stderr)
+        self.assertIn("is finished", self.ok(a.flow(*self.named)))
+        self.assertIn("closed record", a.flow(*START, *READ_ENTRY, *self.named).stderr)
+
+
+class FinishedRecord(Closing):
+    """What the gate still holds a closed record to."""
+
+    def finished(self):
+        env = self.reviewed()
+        self.ok(self.finish(env))
+        record = self.done_record(env)
+        return env, record
+
+    def tamper(self, env, record, old, new, says):
+        text = record.read_text()
+        self.assertIn(old, text)
+        record.write_text(text.replace(old, new, 1))
+        self.assertIn(says, subprocess_gate(env, record).stderr)
+
+    def test_a_findings_file_changed_afterwards(self):
+        env, record = self.finished()
+        findings = env.out / "findings.md"
+        findings.write_text(findings.read_text() + "- F9 | a | b | c\n")
+        self.assertIn("review evidence changed", subprocess_gate(env, record).stderr)
+
+    def test_a_log_that_lost_a_finding(self):
+        env = self.built()
+        self.ok(env.flow("findings", self.findings(env, "- F1 | calc.py | t | c")))
+        self.ok(env.flow("rule", "F1", "rejected", "no"))
+        self.ok(env.flow("done", "review"))
+        self.ok(self.finish(env))
+        record = self.done_record(env)
+        self.tamper(env, record, '"findings": [{', '"findings": [], "was": [{', "does not say what the findings file")
+
+    def test_a_retro_line_that_names_another_file(self):
+        env, record = self.finished()
+        self.tamper(env, record, "retro-smooth.md\n", "other.md\n", "no longer names the retro")
+
+    def test_a_claim_dropped_from_the_retro_evidence(self):
+        env, record = self.finished()
+        self.tamper(env, record, '"met": {"sum"', '"met": {"other"', "does not cover every Done means claim")
+
+    def test_a_retry_after_a_refused_close_is_not_blocked_by_its_own_retro(self):
+        env = self.reviewed()
+        record = env.text()
+        env.record.write_text(record.replace("- [x] Grilling", "- [x] Grilling\n- [ ] Extra"))
+        refused = self.finish(env)
+        self.assertEqual(refused.returncode, 1)
+        env.record.write_text(record)
+        self.ok(self.finish(env))
+
+
 class Stop(Closing):
     def test_stop_closes_as_unfinished_never_as_done(self):
         env = self.built()

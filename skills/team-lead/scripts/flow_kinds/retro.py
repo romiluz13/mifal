@@ -83,11 +83,12 @@ def collect(ctx, record, args, rules):
                     "the retro is older than the retro step", fix)
     else:
         target = record.path.parent / "retro-smooth.md"
-        rules.check("retro-exists", not target.exists(), f"{records.tilde(target)} is in the way",
-                    "move it aside, then " + fix)
+        text = ("# Retrospective of a smooth session, as the agent declared it\n\n## Sources\n"
+                f"- {args.smooth.strip()}\n\n## Findings\n- none declared\n")
+        rules.check("retro-exists", not target.exists() or target.read_text(encoding="utf-8") == text,
+                    f"{records.tilde(target)} is in the way", "move it aside, then " + fix)
         rules.stop()
-        target.write_text("# Retrospective of a smooth session, as the agent declared it\n\n## Sources\n"
-                          f"- {args.smooth.strip()}\n\n## Findings\n- none declared\n", encoding="utf-8")
+        target.write_text(text, encoding="utf-8")
     pin = f"sha256:{records.sha256_file(target)} | {target}"
     _, faults, _ = ctx.vc.workflow_evidence(pin, record.path, ctx.vc.regular_text, "Retro", ("Sources", "Findings"),
                                             suffixed=True)
