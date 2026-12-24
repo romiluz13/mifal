@@ -1,5 +1,5 @@
 """What the return of a ticket's brief must prove: runs of its own, a commit of its own and, where each ticket is
-reviewed, findings by fresh agents with a ruling on each."""
+reviewed, findings by fresh agents with a ruling on each, which the review of the whole branch owes too."""
 from __future__ import annotations
 
 import os
@@ -22,7 +22,7 @@ FORM = review.FORMAT.replace("'Reviewer: self' or their name", "'Reviewer: ' and
 
 
 class Reviews(NamedTuple):
-    """What the findings files of one ticket came to."""
+    """What the findings files of one ticket, or of the whole branch, came to."""
     files: list
     rounds: list
     rulings: list
@@ -123,7 +123,9 @@ def rulings_of(lines, rules, fix):
 
 
 def reviews(ctx, record, brief, said_before, repo, start, commit, own, values, rules, fix):
-    """Judge the ticket's findings files against its commits."""
+    """Judge the findings files of a ticket, or of the whole branch, against the commits from `start` to `commit`."""
+    whole = flow_tickets.is_whole(said_before)
+    takers = flow_tickets.takers(record, said_before) if whole else ()
     files, rounds, ruled, notes, ids = [], [], [], [], {}
     last = None
     for value in values:
@@ -133,18 +135,22 @@ def reviews(ctx, record, brief, said_before, repo, start, commit, own, values, r
         rest = [line for line in lines if not re.match(r"\s*(?:- )?Ruling:", line)]
         told = review.parse("\n".join(rest))
         reviewed, reviewer, found = told["reviewed"], told["reviewer"], told["findings"]
-        rules.check("ticket-spec", review.no_spec(told["spec"]) is None, f"{target.name}: the ticket is the spec, so "
-                    "'## Spec' is owed; write 'Spec: ' and the ticket's path", fix)
+        rules.check("ticket-spec", review.no_spec(told["spec"]) is None, f"{target.name}: "
+                    + ("the build has a spec, so '## Spec' is owed; write 'Spec: ' and its path" if whole else
+                       "the ticket is the spec, so '## Spec' is owed; write 'Spec: ' and the ticket's path"), fix)
         lacks = review.fault(told)
-        rules.check("ticket-findings", not lacks, f"{target.name}: {lacks}; it needs {FORM}", fix)
-        rules.check("ticket-reviewer", records.filled(reviewer) and reviewer.strip().casefold()
-                    not in ("self", said_before["owner"].casefold()),
-                    f"{target.name}: a ticket is reviewed by fresh agents, not by who built it", fix)
+        rules.check("ticket-findings", not lacks, f"{target.name}: {lacks}; it needs {review.FORMAT if whole else FORM}", fix)
+        rules.check("ticket-reviewer", records.filled(reviewer) and not (
+            review.is_self(record, reviewer) if whole else
+            reviewer.strip().casefold() in ("self", said_before["owner"].casefold())),
+                    f"{target.name}: {'the whole branch' if whole else 'a ticket'} is reviewed by fresh agents, not by who "
+                    "built it", fix)
         rules.check("ticket-review-fresh", target.stat().st_mtime > records.log_time(said_before["at"]).timestamp() - 1,
                     f"{target.name} is older than the brief", fix)
         seen = ctx.commit(repo, reviewed)
         rules.check("ticket-reviewed", seen in listed(ctx, repo, f"{start}..{commit}"),
-                    f"{target.name} says it reviewed {reviewed[:12] or 'no commit'}, which is no commit of this ticket", fix)
+                    f"{target.name} says it reviewed {reviewed[:12] or 'no commit'}, which is no commit "
+                    + (f"of {start[:12]}..{commit[:12]}" if whole else "of this ticket"), fix)
         if rules.lines:
             return Reviews(files, rounds, ruled, notes)
         rulings = rulings_of(mine, rules, fix)
@@ -156,10 +162,16 @@ def reviews(ctx, record, brief, said_before, repo, start, commit, own, values, r
             if not rules.check("ticket-ruled", ruling is not None, f"{item['id']} has no ruling", fix):
                 continue
             if ruling["verdict"] == "upheld":
-                rules.check("ticket-fix", ruling["fix"], f"{item['id']} is upheld and names no fix commit", fix)
+                rules.check("ticket-fix", ruling["fix"], f"{item['id']} is upheld and names no fix commit"
+                            + " and no ticket that takes it" * whole, fix)
+                if ruling["fix"] in takers:
+                    ruled.append({**ruling, "fix": None, "taker": ruling["fix"], "trigger": item["trigger"]})
+                    continue
                 full = ctx.commit(repo, ruling["fix"] or "")
                 rules.check("ticket-fix-later", not ruling["fix"] or full in after, f"{item['id']}: "
-                            f"'{(ruling['fix'] or '')[:12]}' is no commit made after the reviewed one", fix)
+                            f"'{(ruling['fix'] or '')[:12]}' is no commit made after the reviewed one"
+                            + (f", and no ticket that can still take it ({', '.join(takers) or 'none is open'})" if whole
+                               else ""), fix)
                 ruling["fix"] = full
             ruled.append({**ruling, "trigger": item["trigger"]})
         rules.check("ticket-ruling-known", not rulings, f"a ruling names no finding: {', '.join(rulings)}", fix)
@@ -167,7 +179,8 @@ def reviews(ctx, record, brief, said_before, repo, start, commit, own, values, r
         rounds.append({"reviewer": reviewer, "reviewed": seen, "spec": told["spec"], "findings": found,
                        "scopes": told["scopes"]})
         last = seen
-    if last and not rules.lines and flow_place.content(ctx, record, repo, last) != flow_place.content(ctx, record, repo, commit):
+    if last and not whole and not rules.lines \
+            and flow_place.content(ctx, record, repo, last) != flow_place.content(ctx, record, repo, commit):
         fixes = {r["fix"] for r in ruled}
         unseen = [c for c in listed(ctx, repo, f"{last}..{commit}") if c in own and c not in fixes]
         rules.check("ticket-unseen", not unseen, f"commit {unseen[0][:12] if unseen else ''} came after the review and no "
@@ -270,4 +283,26 @@ def collect(ctx, record, before, brief, latest, handed, rules):
     return {"quotes": implement.quotes(ctx, loaded),
             "commit": commit, "commits": own, "changed": changed, "runs": list(digests.values()),
             "why": why[0] if why else "", "reviews": seen.rounds, "rulings": seen.rulings, "notes": seen.notes + unseen,
+            "files": [[str(p), records.sha256_file(p)] for p in (brief, *kept)]}
+
+
+def collect_whole(ctx, record, before, brief, latest, handed, rules):
+    """The accept event's proof for the whole-branch review `before`: its findings, each with the lead's ruling."""
+    accept = ctx.command(f"accept {before['id']}")
+    fix = (f"the reviewer's return in {records.tilde(brief)} names the findings file, and under its findings you write a line "
+           f"on each, {flow_tickets.RULING}; then {accept}")
+    repo = ctx.worktree()
+    rules.check("needs-git", repo is not None, "a review of the branch is accepted from a checkout of its repository", accept)
+    rules.stop()
+    implement.same_repository(ctx, record, repo, rules, "stand in the repository of the record, then " + accept)
+    rules.stop()
+    values = [str((ctx.cwd / handed).resolve())] if handed else said(latest, "Findings")
+    lacking = next((v for v in values if not named(ctx, v, brief).is_file()), None)
+    rules.check("ticket-review", bool(values) and lacking is None, f"'{lacking[:60]}' is no findings file" if lacking else
+                "the return names no Findings", fix)
+    rules.stop()
+    seen = reviews(ctx, record, brief, before, repo, before["start"], ctx.head(repo), (), values, rules, fix)
+    rules.stop()
+    kept = [keep(record, brief, p) for p in seen.files]
+    return {"reviews": seen.rounds, "rulings": seen.rulings,
             "files": [[str(p), records.sha256_file(p)] for p in (brief, *kept)]}

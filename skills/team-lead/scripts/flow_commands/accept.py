@@ -19,7 +19,8 @@ HELP = "check a worker's return"
 
 def add_arguments(parser):
     parser.add_argument("number", metavar="ID", help="the ID the brief was written with")
-    parser.add_argument("--findings", help="a ticket: the findings file of the reviewer you sent, each finding ruled")
+    parser.add_argument("--findings", help="the findings file of the reviewer you sent, for a ticket or the "
+                                             "whole branch, each finding ruled")
     parser.add_argument("--still", help="a ticket changed since its brief: why this return covers it as it is now")
 
 
@@ -82,14 +83,17 @@ def run(ctx, args):
         if found:
             rules.check("accept-passed", found[1] == "passed", f"claim '{found[0]}' is {found[1]}", fix)
     ticket = said.get("ticket")
-    rules.check("accept-ticket-flags", ticket or (args.findings is None and args.still is None),
-                "--findings and --still belong to a ticket's brief", ctx.command(f"accept {args.number}"))
+    whole = flow_tickets.is_whole(said)
+    rules.check("accept-ticket-flags", ticket or args.still is None and (whole or args.findings is None),
+                "--findings and --still belong to a ticket's brief, --findings also to that of a whole-branch review",
+                ctx.command(f"accept {args.number}"))
     rules.stop()
     read_notes = list(vc.READ_NOTES)
     judge, pictures = flow_screen.judge(ctx, record, said, path, latest, rules)
     rules.stop()
-    proof = accept_ticket(ctx, record, args, said, path, latest, rules) if ticket else {
-        "files": [[str(path), records.sha256_file(path)]]}
+    proof = accept_ticket(ctx, record, args, said, path, latest, rules) if ticket else \
+        flow_proof.collect_whole(ctx, record, said, path, latest, args.findings, rules) if whole else {
+            "files": [[str(path), records.sha256_file(path)]]}
     proof["files"] += pictures
     record.log(event="accept", id=args.number, **proof, **judge, at=records.log_stamp(records.now()))
     record.write()

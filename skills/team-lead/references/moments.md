@@ -65,12 +65,14 @@ against the spec, walk the journey. A reviewer agent is a second brake, not your
    ([integration](communication.md#parallel-agents-in-one-repository)); once it is a pull request, read its CI failures
    and review comments [after the PR](communication.md#after-the-pr).
 
-When the report is a review, run each finding's evidence before you rule on it: its command, case or trace,
-at the revision it names. `flow rule` records the ruling. A finding you can't reproduce is recorded as inconclusive, with what you ran. When a re-review
-finds the same class of problem as an earlier review of the task, write a redesign note before the next attempt, at any
-attempt: the class, why the last fix didn't close it, and the changed approach. A fix you write yourself gets its own
-small fresh review before it merges, by a reviewer outside your session, and `state.md` records that review's task id on
-the fix's line; the whole-branch review doesn't stand in for it.
+When the report is a review, run each finding's evidence before you rule on it: its command, case or trace, at the
+revision it names. At the review step `flow rule` records the ruling; of a whole-branch review during implement, write
+it as a `Ruling:` line under the findings in its file, which `flow accept ID` asks for and the report shows. A finding
+you can't reproduce is recorded as inconclusive, with what you ran. When a re-review finds the same class of problem as
+an earlier review of the task, write a redesign note before the next attempt, at any attempt: the class, why the last
+fix didn't close it, and the changed approach. A fix you write yourself gets its own small fresh review before it
+merges, by a reviewer outside your session, and `state.md` records that review's task id on the fix's line; the
+whole-branch review doesn't stand in for it.
 
 A code/doc disagreement is a question, not permission to pick one; simplicity isn't a reason to ignore a demonstrated
 defect. Then decide:

@@ -21,6 +21,7 @@ BLANK = {
     "green": "<run record of the same command passing after it>",
     "check": "<run record of the repository's check at the final commit>",
     "findings": "<findings file, each finding ruled>",
+    "filed": "<your findings file>",
     "judge": "<who judged the screen, accept or fix, the pictures and what stays open; or none: and why>",
     "plan": "<the plan you grilled>",
     "design": "<what design-digest prints>",
@@ -45,6 +46,7 @@ BINDING = (f"Plan path: {BLANK['plan']}", f"Design digest: sha256:{BLANK['design
 
 PROOF = (f"- Red run: {BLANK['red']}", f"- Green run: {BLANK['green']}", f"- Check run: {BLANK['check']}")
 REVIEWED = (f"- Findings: {BLANK['findings']}",)
+FILED = (f"- Findings: {BLANK['filed']}",)
 JUDGED = (f"- Judge: {BLANK['judge']}",)
 
 
