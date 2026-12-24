@@ -27,11 +27,18 @@ def add_arguments(parser):
     parser.add_argument("--read", action="append", default=[],
                         help="the skill bodies you read before flow could run, comma separated")
     parser.add_argument("--executor", default="agent", help="who does the work")
-    parser.add_argument("--ddd", default="n/a: not selected at start",
+    parser.add_argument("--ddd", default=records.UNSAID["DDD"],
                         help="'applies: WHY' or 'n/a: WHY': whether unfamiliar technology needs its documentation checked")
-    parser.add_argument("--ux", default="n/a: no user-facing change stated at start",
+    parser.add_argument("--ux", default=records.UNSAID["UX"],
                         help="'applies: WHY' or 'n/a: WHY': whether a user journey or a screen changes")
     flow_request.add_arguments(parser)
+
+
+def scope_offers(ctx, record):
+    """The offers of the scope `start` closes itself, so no later view shows them; setup's condition flow can see."""
+    offers = [f"if {c}: {s}" for c, s in record.steps()[0].offers
+              if s != "setup-matt-pocock-skills" or ctx.tracker_missing()] if record.goal_is_scope() else []
+    return ["Offers of scope: " + "; ".join(offers)] if offers else []
 
 
 def names(values):
@@ -163,7 +170,7 @@ def run(ctx, args):
         raise records.Refused(record.refusals(errors, "correct it, then " + fix))
     flow_request.keep(copy)
     record.write()
-    print(show.view(ctx, record))
+    print("\n".join([show.view(ctx, record), *scope_offers(ctx, record)]))
     folder = path.parent.relative_to(root).as_posix() if root and path.parent.is_relative_to(root) else "."
     if folder != "." and ctx.tool.git(root, "ls-files", "-z", "--", f":(top,literal){folder}"):
         own = shlex.quote(ctx.typed(path.parent / "record" / path.name))
