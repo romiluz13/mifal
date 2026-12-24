@@ -4,9 +4,9 @@
 
 The method is Matt's: interview, spec, tickets, build, review, retro. Mifal installs his skills into the agents you already use, and adds three things:
 
-- **It runs by itself.** You ask for a feature or a fix, and your agent starts each of Matt's steps without you typing its name.
-- **Every step owes evidence.** A small program, `mifal flow`, refuses to close a step until its evidence is there, such as a test that failed first and passes now.
-- **You stay at the gate.** You get the change on a branch, with a report of what was proven and what was not. Merging, publishing and anything that cannot be undone wait for you.
+- **It runs by itself.** You ask for a feature or a fix, and your agent starts each of Matt's steps without you typing its name. Matt's interview still asks you.
+- **Every step of a build or a fix owes evidence.** A small program, `mifal flow`, refuses to close a step until its evidence is there, such as a test that failed first and passes now.
+- **You stay at the gate.** You get the change on a branch, with a report of what was proven and what was not. Your agent is told to leave merging, releasing and anything that cannot be undone to you. Only that instruction and your repository's own protection hold it.
 
 For developers who use Claude Code, Codex, Droid, Pi or OpenCode on macOS or Linux. **[Install it in four commands](#quickstart)**, or [watch the build replay on the website](https://romiluz13.github.io/mifal/).
 
@@ -103,7 +103,7 @@ flowchart TB
 | A fix has no good place for a regression test, or you ask for a health check of the code | `improve-codebase-architecture` |
 | You say a message did not land | `wait-what` |
 
-A step that Matt's branches keep is dropped only in your own words, and the drop is recorded with them. The agent shows its route in one `Path:` line before it starts.
+Your agent is told to drop a step that Matt's branches keep only when you say so. `mifal flow cut` asks for your words and where you said them, checks them when that is a file, and prints them in the report. The agent shows its route in one `Path:` line before it starts. Research, a plan or a review that fits one session and changes nothing opens no record, so there `mifal flow` holds nothing.
 
 </details>
 
@@ -141,7 +141,7 @@ Mifal 0.1 was built this way: a Claude lead, a Codex reviewer, a Claude research
 
 **What runs without you:** once you ask, the agent starts each step itself. It interviews you if you are there. If you are away, it takes the choice that can be undone and writes it down.
 
-**What does not:** nothing starts until you open an agent and ask, and a choice that cannot be undone waits for you. *Mifal* is Hebrew for factory, but it is a factory on your own machine with you at the gate: no schedule or ticket starts it, and it does not merge or deploy.
+**What does not:** nothing starts until you open an agent and ask, and your agent is told to leave a choice that cannot be undone to you. If you set up an issue tracker, Matt's skills do post specs, tickets and comments there. *Mifal* is Hebrew for factory, but it is a factory on your own machine with you at the gate: no schedule or ticket starts it, and it has no step that merges into your default branch or deploys.
 
 ## Quickstart
 

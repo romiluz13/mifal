@@ -10,12 +10,12 @@ The step tracker
 
 - `mifal flow` records a build and refuses to close a step without its evidence: the interview or what stands in for it; a failing run, a passing run and your own check; a findings file with every finding ruled; a retrospective.
 - It runs every route: build, with or without a spec and tickets, debug, research, plan, review, triage and wayfinder. The entry skill sends agents to it before the first edit.
-- `mifal flow back` returns to an earlier step and says what has to be done again, `mifal flow route` changes the route with the reason, and `mifal flow cut` drops a step only with your own words and where you said them.
+- `mifal flow back` returns to an earlier step and says what has to be done again, `mifal flow route` changes the route with the reason, and `mifal flow cut` drops a step. It asks for your words and where you said them, checks them when that is a file, and prints them in the report.
 - Its interview closes on your recorded words or an accepted plan; an agent answering for you must say why nobody can, or the request must already state the behaviour.
 - Its review takes Standards and Spec findings apart. The final report counts each, lists the retrospective's candidates, marks claims without a run record, and says what flow cannot prove.
 - The report lists each commit in the history since the start beside the ranges put before a reviewer, in closed reviews that stand, and names those in none of them. It does not say what a reviewer read, because flow cannot know that.
-- Your request can be saved with the record in your own words (`--request`), and the reviewer of the plan and of the work is given it. What only you can set up is asked for when the spec is written, not when the build stops at it.
-- The first screen a build finishes, named with `--screen`, is judged by someone other than its author, or the return says why nobody could. When a passed run's own summary says that no test ran, `mifal flow` quotes it beside the run.
+- Your request can be saved with the record in your own words (`--request`), and the reviewer of the plan and of the work is given it. With a spec, the agent is told to list there what only you can set up.
+- A worker's brief can name the screen it finishes (`mifal flow brief --screen`). The first one is judged by someone other than its author, or the return says why nobody could. When a passed run's own summary says that no test ran, `mifal flow` quotes it beside the run.
 - `mifal flow brief` writes a worker's brief for an implementer, reviewer, griller or researcher, and `mifal flow accept` refuses an unfinished return.
 - A build of several tickets runs in flow. The spec and tickets are recorded with their digests, one brief builds each ticket, and accepting its return needs a check of its own, a commit and, where behaviour changes, a failing and a passing run.
 - With `implement`, each ticket's findings are ruled before its return is accepted, and a review of the whole branch falls due at two thirds of the tickets; one that was skipped is named in the report. With `implement-spec`, the one review comes at the end.
