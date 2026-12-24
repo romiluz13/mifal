@@ -117,7 +117,7 @@ def run(ctx, args):
         design, unclosed = ctx.vc.design_parts(ctx.vc.regular_text(plan))
         rules.check("brief-design", design and not unclosed,
                     "the plan has no readable '## Design decisions' section, so nothing can bind the grilling to it",
-                    fix)
+                    f"add the section to {records.tilde(plan)}, then {ctx.prog} {shlex.join(args.argv)}")
     rules.check("brief-review", args.role == "reviewer" or (args.end is None and args.of is None),
                 "--end and --of are the reviewer's", fix)
     rules.check("brief-of", args.of is None or brief_path(record, args.of).is_file(),

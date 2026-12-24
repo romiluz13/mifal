@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import flow_briefs as briefs
 import flow_record as records
 from flow_commands import brief
 
@@ -14,6 +15,17 @@ HELP = "check a worker's return"
 
 def add_arguments(parser):
     parser.add_argument("number", metavar="ID", help="the ID the brief was written with")
+
+
+# What may follow the brief's last line: a heading of a return, or a return written straight below the brief.
+RETURN_STARTS = re.compile(r"## Return\b|### |Closes:")
+
+
+def as_agreed(vc, text, lines, digest):
+    """Whether the brief reads as flow wrote it and only a return follows it."""
+    rows = text.splitlines()
+    after = next((row for row in rows[lines:] if row.strip()), None)
+    return vc.lines_digest(rows[:lines]) == digest and (after is None or bool(RETURN_STARTS.match(after)))
 
 
 def run(ctx, args):
@@ -36,12 +48,14 @@ def run(ctx, args):
     for error in errors:
         rules.check("accept-receipt", False, error.replace(f"{path}: ", "", 1), fix)
     said = written[-1]
-    lines, digest = said["agreed"]
-    rules.check("accept-agreed", vc.lines_digest(text.splitlines()[:lines]) == digest,
+    rules.check("accept-agreed", as_agreed(vc, text, *said["agreed"]),
                 "the brief above the receipt form changed since flow wrote it",
                 "restore it, or brief the changed task as a new attempt with its own ID")
-    portion = vc.split_returns(text)[-1][1]
+    label, portion = vc.split_returns(text)[-1]
     latest = vc.visible(portion)
+    # The receipt check looks for blanks under the form's own heading only.
+    for blank in briefs.unfilled(latest) if f"## {label}" != briefs.FORM else ():
+        rules.check("accept-blank", False, f"the receipt still holds {blank}", fix)
     secs = vc.sections(latest, 3)
     rules.check("accept-result", (vc.find_section(secs, "Result") or "").strip(),
                 "the receipt's Result is empty", fix)
@@ -50,7 +64,9 @@ def run(ctx, args):
                 "the receipt holds no passed start Check", fix)
     if said["plan"]:
         design = vc.design_digest(vc.regular_text(Path(said["plan"])))
-        rules.check("accept-design", design, "the plan has no design digest, so nothing binds the grilling to it", fix)
+        rules.check("accept-design", design, "the plan has no design digest, so nothing binds the grilling to it",
+                    f"restore {records.tilde(Path(said['plan']))} as it was grilled, then "
+                    + ctx.command(f"accept {args.number}"))
         for error in (vc.griller_frontier_errors(path, latest)
                       + vc.griller_binding_errors(path, latest, Path(said["plan"]), design)):
             rules.check("accept-grilled", False, error, fix)
