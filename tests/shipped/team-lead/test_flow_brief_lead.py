@@ -3,6 +3,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -179,6 +180,76 @@ class TeamGrillingTests(unittest.TestCase):
                 self.assertIn("an accepted plan (--plan FILE)", view)
                 self.assertEqual("--self-settled" in view, offered)
                 env.flow("stop", "--reason", "the fixture ends", *record)
+
+
+class RecordFolderTests(unittest.TestCase):
+    """The record's own folder is not the work: a check run outlives what flow and the lead write there."""
+    CHANGED = "the content changed during or after --check"
+
+    def proven(self, record, tracked=False):
+        """A build up to its check run, whose folder git does not ignore; returns it with `done implement`."""
+        env = Env()
+        self.addCleanup(env.close)
+        env.write(".team-notes.md", "here before the start\n")
+        named = ["--record", record]
+        for args in ([*START, *STATED, *READ_ENTRY], ["load", "implement", "--have"], ["load", "tdd", "--have"]):
+            done = env.flow(*args, *named)
+            self.assertEqual(done.returncode, 0, done.stderr)
+        red = env.check_run("red")
+        env.fix_code()
+        green = env.check_run("green")
+        env.git("add", "calc.py", *([record] if tracked else []))
+        env.git("commit", "-qm", "fix")
+        return env, ["done", "implement", "--red", red, "--green", green, "--check", env.check_run(), *named]
+
+    def test_a_check_run_outlives_a_change_in_the_records_folder(self):
+        for record, tracked in ((".team/state.md", False), (".team/state.md", True), (".mine/flow.md", False),
+                                (".mine/flow.md", True), ("flow.md", False), ("flow.md", True)):
+            for staged in (False, True):
+                with self.subTest(record=record, tracked=tracked, staged=staged):
+                    env, done = self.proven(record, tracked)
+                    path = env.repo / record
+                    path.write_text(path.read_text(encoding="utf-8") + "\n## Progress log\n- accepted 1\n", encoding="utf-8")
+                    if "/" in record:
+                        env.write(f"{path.parent.name}/tasks/1.md", "a return\n")
+                    if staged:
+                        env.git("add", record)
+                    closed = env.flow(*done)
+                    self.assertEqual(closed.returncode, 0, closed.stderr)
+
+    def test_a_change_beside_the_records_folder_still_refuses(self):
+        for name in (".team-notes.md", ".teams/state.md", "docs/.team/state.md", "calc.py", ".team.md"):
+            with self.subTest(changed=name):
+                env, done = self.proven(".team/state.md")
+                env.write(name, "changed after the check\n")
+                refused = env.flow(*done)
+                self.assertEqual(refused.returncode, 1, refused.stdout)
+                self.assertIn(self.CHANGED, refused.stderr)
+
+    def test_an_older_loose_file_that_went_after_the_check_still_refuses(self):
+        env, done = self.proven(".team/state.md")
+        (env.repo / ".team-notes.md").unlink()
+        refused = env.flow(*done)
+        self.assertEqual(refused.returncode, 1, refused.stdout)
+        self.assertEqual(refused.stderr.count("refused:"), 1, refused.stderr)
+        self.assertIn(self.CHANGED, refused.stderr)
+
+    def test_an_ignored_input_the_check_named_counts_unless_it_is_in_the_records_folder(self):
+        for named, code in (("local.cfg", 1), ("settings", 1), (".team", 0)):
+            with self.subTest(path=named):
+                env, done = self.proven(".team/state.md")
+                env.write(".git/info/exclude", "local.cfg\nsettings/\n")
+                inside = env.write(named if named.endswith(".cfg") else f"{named}/more.cfg", "a = 1\n")
+                out = env.out / "named.json"
+                ran = subprocess.run([sys.executable, "-B", str(env.scripts / "validate_contracts.py"), "run", "--out", str(out),
+                                      "--path", named, "--", sys.executable, "-B", "test_calc.py"], cwd=env.repo,
+                                     env=env.environment, capture_output=True, text=True)
+                self.assertEqual(ran.returncode, 0, ran.stderr)
+                inside.write_text("a = 2\n", encoding="utf-8")
+                done[done.index("--check") + 1] = str(out)
+                closed = env.flow(*done)
+                self.assertEqual(closed.returncode, code, closed.stderr)
+                self.assertEqual(self.CHANGED in closed.stderr, bool(code))
 
 
 class PathTests(LeadCase):

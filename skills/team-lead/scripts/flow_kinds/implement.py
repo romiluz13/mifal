@@ -212,8 +212,8 @@ def close(ctx, record, wanted, why, rules, again, delivered=None):
     rules.check("check-head", check["before"]["head"] == head and check["after"]["head"] == head,
                 "--check ran on an older commit", again)
     current = ctx.vc.run_identity(ctx.tool, repo, [Path(p) for p in check["scope"]["paths"]])
-    rules.check("check-current", current["snapshotSha256"] == check["after"]["snapshotSha256"]
-                == check["before"]["snapshotSha256"], "the content changed during or after --check", again)
+    held, after, began = (flow_place.seen(ctx, record, repo, state) for state in (current, check["after"], check["before"]))
+    rules.check("check-current", held == after == began, "the content changed during or after --check", again)
     rules.stop()
     notes = [f"untracked since start and in no commit: {', '.join(left)}"] if left else []
     built = {}

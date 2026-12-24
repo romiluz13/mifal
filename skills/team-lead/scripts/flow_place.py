@@ -34,6 +34,19 @@ def outside(name, folder):
     return folder is None or (name != folder and not name.startswith(folder + "/"))
 
 
+def seen(ctx, record, repo, state):
+    """What a run's `before` or `after` saw of the work. The whole-index digest is left out, because it covers the
+    record's folder too; every staged path outside it is still listed."""
+    folder = record_folder(ctx, record)
+    named = {}
+    for path, found in state["explicitFiles"].items():
+        for name, identity in found["files"].items() if found["kind"] == "directory" else [("", found)]:
+            named[os.path.relpath(os.path.join(path, name), repo)] = identity
+    return [state["head"], *({n: held[n] for n in held if outside(n, folder)} for held in (state["files"], named)),
+            *([n for n in state[key] if outside(n, folder)]
+              for key in ("workingTreePaths", "indexPaths", "indexWorktreeDifferPaths", "untrackedPaths"))]
+
+
 def blobs(ctx, record, repo, commit):
     """{path: mode and object id} of what `commit` holds, the record's folder left out."""
     listed = ctx.tool.git(repo, "ls-tree", "-r", "-z", "--full-tree", commit)
