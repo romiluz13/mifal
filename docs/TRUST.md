@@ -18,19 +18,21 @@ Checked by a program, every time it runs:
 - `mifal flow`: a step closes on evidence it can check, or is refused with the command that repairs it, when the agent runs it;
 - the contract validator, `~/.agents/skills/team-lead/scripts/validate_contracts.py`: a brief, a receipt or a phase record passes or is refused, when the agent or the lead runs it. A record that lacks its required fields, or whose checked identities and hashes don't match, is refused with a diagnostic, and a passing record still needs its cited work and evidence reviewed.
 
-Relying on the agent following the Guide: that it reads the engineering workflow, loads the skill for each phase, runs the validator at each gate, leaves cutting a step to you and reports only what its evidence shows. The validator can refuse a record; it cannot make an agent write one. Treat a session's claims as claims until you see the evidence they cite.
+Relying on the agent following the Guide: that it reads the engineering workflow, loads the skill for each phase, runs `mifal flow` at each step, leaves cutting a step to you and reports only what its evidence shows. The validator can refuse a record; it cannot make an agent write one. Treat a session's claims as claims until you see the evidence they cite.
 
-- **The Guide is an instruction.** It tells the agent to load `engineering-workflow` before an engineering request, name its owner, route, phase and next gate, and say in one `Path:` line which steps will run. Mifal does not force that.
+- **The Guide is an instruction.** It tells the agent to load `engineering-workflow` before an engineering request. That skill tells it to open a `mifal flow` record before the first edit, name its owner, route, phase and next gate, and say in one `Path:` line which steps will run. Mifal does not force that.
 - **Doctor starts no agent.** `mifal doctor` checks the recorded install, the Guide blocks, the configured skill paths and declared skill-setting files; it does not start agents or prove they loaded the Guide or the skills.
 - **The validator reads records.** It does not run your tests or prove an agent loaded a skill. For a Claude Code worker, `validate_contracts.py loads-proof` also checks the session log for a complete load of each skill its brief selects; that shows the skill was read, not that it was followed, and other agents' logs are not checked.
 - **An omitted claim is never a pass.** A worker answers every claim in its brief with passed, failed or untested and names the revision it checked; a claim left out keeps the receipt invalid.
 
 ## What `mifal flow` proves
 
-Flow proves files, digests and order, not that anyone read or thought, or that a fix mends its finding. It prints that line under every report.
+Flow proves files, digests and order, not that anyone read or thought, or that a fix mends its finding. It prints that line under the report of every build, fix and code review, and a shorter one under the other routes.
 
 - **It sees:** a run of your test that failed, a later run of the same command that passed, your check passing after the commit, which commit a review looked at, a ruling on each finding, and whether the delivered code is the reviewed code.
-- **It takes the agent's word for:** that a skill's text was read, the reason for a ruling, the reason a change has no behaviour to test, why nobody could answer the interview, and the words quoted from you. Where the source of a quote is not a file, the report adds that flow could not check it. A review whose file says `Reviewer: self` is reported as a self-review; any other name is reported as that file says. A claim with no run behind it is reported as stated by the agent.
+- **It lists what was put before a reviewer:** each commit since the start, beside the ranges that hold it, and the commits in none. A range says what was put before a reviewer, not what they read.
+- **It quotes a run that ran no test.** When a passed run's own summary says so, in a format flow knows, the report repeats the summary beside the run. It does not refuse the run, and an unknown format goes unnoticed.
+- **It takes the agent's word for:** that a skill's text was read, the reason for a ruling, the reason a change has no behaviour to test, why nobody could answer the interview, that a saved request holds your words, who judged a new screen, and the words quoted from you. Where the source of a quote is not a file, the report adds that flow could not check it. A review whose file says `Reviewer: self` is reported as a self-review; any other name is reported as that file says. A claim with no run behind it is reported as stated by the agent.
 - **It only covers records it made.** A record kept by hand, and every record from 0.6.0 or earlier, passes under the older rules with the note `hand-kept record: ticks are not proven`.
 - **It never clears a context.** It prints the recommended boundary between two steps, and the agent or you act on it.
 
@@ -39,7 +41,7 @@ Flow proves files, digests and order, not that anyone read or thought, or that a
 The lead is an agent too, so Mifal trusts it no further than its evidence. The Guide routes it to the engineering and team-lead procedures, which require these limits. The programs check the records where they can; they do not enforce the agent's behavior.
 
 - **It cannot approve its own plan.** Another agent grills the plan in rounds until no question is left open, and the validator refuses a grilling owned by the plan's author. A design change needs a new grilling; a scope change still needs the appropriate approval.
-- **It cannot cut a step.** Only the person who asked can drop part of the workflow, and the cut is recorded in their own words with where they said it: `Cut: <steps> | <quote> | <source>`. Silence is not a cut.
+- **It cannot cut a step.** Only the person who asked can drop part of the workflow, and the cut is recorded in their own words with where they said it. `mifal flow cut` refuses a cut without both. When the source is a file, the words must be in it; any other source is the agent's word. Silence is not a cut.
 - **It cannot accept a claim it cannot check.** The lead must compare the work and its evidence at the declared revision; a valid receipt alone is not proof that the work passed. A failed required check keeps acceptance open.
 - **It cannot blame the model first.** When work fails, the lead checks the brief, the context and the tools before it changes the assignment, and it treats "everyone agreed" as a warning rather than proof: agents are trained to agree. The output is one rule with a trigger, an owner and a check.
 

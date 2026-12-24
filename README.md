@@ -2,7 +2,11 @@
 
 **[Matt Pocock's engineering skills](https://github.com/mattpocock/skills), run from idea to retro by your own coding agent.**
 
-Mifal installs his skills into the agents you already use. You ask for a feature or a fix, and your agent starts each of Matt's steps itself. A small program, `mifal flow`, refuses to close a step until its evidence is there, such as a test that failed first and passes now. You get the change on a branch, and a report of what was proven and what was not.
+The method is Matt's: interview, spec, tickets, build, review, retro. Mifal installs his skills into the agents you already use, and adds three things:
+
+- **It runs by itself.** You ask for a feature or a fix, and your agent starts each of Matt's steps without you typing its name.
+- **Every step owes evidence.** A small program, `mifal flow`, refuses to close a step until its evidence is there, such as a test that failed first and passes now.
+- **You stay at the gate.** You get the change on a branch, with a report of what was proven and what was not. Merging, publishing and anything that cannot be undone wait for you.
 
 For developers who use Claude Code, Codex, Droid, Pi or OpenCode on macOS or Linux. **[Install it in four commands](#quickstart)**, or [watch the build replay on the website](https://romiluz13.github.io/mifal/).
 
@@ -94,7 +98,7 @@ flowchart TB
 | A question needs a runnable answer | `prototype`, with `handoff` there and back |
 | A fact needs outside reading | `research` |
 | The answer is in someone else's head | `to-questionnaire` |
-| Only you can take the step, such as setting up credentials | `wizard` |
+| Only you can take the step, such as setting up credentials | `wizard`: the agent writes the script unasked, and you run it |
 | The work goes up as a pull request | `pr` |
 | A fix has no good place for a regression test, or you ask for a health check of the code | `improve-codebase-architecture` |
 | You say a message did not land | `wait-what` |
@@ -124,7 +128,7 @@ His text ships word for word, except for one setting in 15 of the skills. If you
 
 | The lead does | You keep |
 |---|---|
-| Has another agent question its plan before any code exists | The goal and its scope |
+| Has another agent question its plan, beside your own request, before any code exists | The goal and its scope |
 | Gives each worker a written brief: the claims to prove, and when to stop | Which steps may be skipped |
 | Checks each return against its brief, and sends the code to a reviewer | Pushing, merging, installs, spending, anything destructive |
 | Reports each decision it took for you, with the cost if it was wrong | The last look at the pull request |
