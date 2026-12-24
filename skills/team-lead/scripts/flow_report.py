@@ -12,6 +12,7 @@ import flow_place
 import flow_record as records
 import flow_request
 import flow_screen
+import flow_tickets
 import flow_words
 from flow_kinds import implement, review
 
@@ -52,7 +53,7 @@ def interview(record, step, entry):
 
 def review_lines(ctx, record, repo, head):
     """Every round of every route, each told by what it looked at: a commit, or a document's digest."""
-    rulings, ranges = record.rulings(), flow_looked.ranges(record)
+    rulings, (ranges, taken) = record.rulings(), flow_looked.ranges(record)
     delivered = flow_place.blobs(ctx, record, repo, head) if repo and head else {}
     closed_at = {}
     for entry in review.closes(record):
@@ -92,9 +93,8 @@ def review_lines(ctx, record, repo, head):
         document = review.on_document(seen)
         name = next((r.told(ctx, repo) for r in ranges if r.seen == seen), None)
         if name is None:
-            back = any(review.NAME in e.get("undone", ()) and e["at"] > seen["at"] for e in record.logged("back"))
             name = "sha256:" * document + seen["reviewed"][:12] + ", in a review that " + (
-                "`back` took back" if back else "never closed")
+                "`back` took back" if seen in taken else "never closed")
         rows = review.told(record, seen, name, ruled(document))
         lines += rows if seen["findings"] else ["; ".join(rows)]
     for entry in review.closes(record):
@@ -159,6 +159,7 @@ def ending(record):
     lines = interview_lines(record) + flow_words.lines(record)
     for note in [n for e in record.evidence().values() for n in e.get("notes", [])]:
         lines.append(note[0].upper() + note[1:])
+    lines += flow_tickets.earlier_lines(record)
     lines += [quote for step, e in record.evidence().items() if step not in ("retro", "report")
               for quote in e.get("quotes", [])]
     return lines + flow_screen.report_lines(record)
