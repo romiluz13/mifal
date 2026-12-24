@@ -308,15 +308,18 @@ class Record:
         root = self.ctx.worktree(folder)
         if root is None:
             return beside
-        try:
-            self.ctx.tool.git(root, "check-ignore", "-q", "--", str(folder / "NAME.json"))
+        ignored = self.ctx.vc.run_ignore_checker(self.ctx.tool, root)
+
+        def unseen(place):
+            return all(ignored(str(place / f"NAME.json{kind}")) for kind in ("", ".stdout", ".stderr"))
+        if unseen(beside):
             return beside
-        except (OSError, ValueError):
-            made = folder / "runs"
-        if not made.exists():
-            made.mkdir()
-            (made / ".gitignore").write_text("*\n", encoding="utf-8")
-        if number and (made / ".gitignore").is_file():
+        made = folder / "runs"
+        if not unseen(made) and not self.ctx.tool.names(root, "ls-files", "-z", "--", str(made)):
+            made.mkdir(exist_ok=True)
+            with (made / ".gitignore").open("a", encoding="utf-8") as rule:
+                rule.write("\n*\n" if rule.tell() else "*\n")
+        if number and unseen(made):
             (made / number).mkdir(exist_ok=True)
         return made / number if number else made
 

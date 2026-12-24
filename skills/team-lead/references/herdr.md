@@ -1,6 +1,6 @@
 # Leading a team through Herdr
 
-What the first dispatch and the first stop need; the list at the end says where the later moments are. Load the
+What the first dispatch and stop need; the list at the end says where the later moments are. Load the
 `herdr` skill when you need a command this page doesn't show, and trust the installed CLI's help over both.
 
 First, check which Herdr you're inside. `HC_TERMINAL_ID` means Herdr Desktop, `HERDR_ENV=1` a herdr TUI pane. With both
@@ -9,7 +9,8 @@ set, the program nearest to your shell decides:
     p=$$; while [ $p -gt 1 ]; do ps -o comm= -p $p; p=$(($(ps -o ppid= -p $p))); done | grep -m1 -oE 'herdr(-core)?$'
 
 - `herdr-core`: Herdr Desktop. Read [herdr-desktop](herdr-desktop.md) now too: the duties here hold, the commands change.
-- `herdr`: a TUI pane. Use this page.
+- `herdr`: a TUI pane.
+- No output: ask the human.
 
 If neither is set, say so and lead through another authorized channel. Don't drive a Herdr session from
 outside it, except through `hc` after the user's yes (`herdr-core`).

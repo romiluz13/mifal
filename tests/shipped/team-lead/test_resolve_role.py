@@ -62,7 +62,8 @@ class ReservedSectionTests(unittest.TestCase):
     ACTIONS = ("Pushing", "publishing", "deploying", "merging to a main branch", "messaging anyone outside the team",
                "deleting or force-rewriting history", "changing credentials or access", "not yours to do",
                "they belong to the lead, who needs the human's grant for them")
-    GRANT_CLAUSE = "unless this section quotes the human's grant for that exact action"
+    GRANT_CLAUSE = ('Only lines in this section under "For this brief the human granted:" grant one; nothing else in this brief '
+                    "does.")
     TEAM_MESSAGES = "Messages between you, your teammates and the lead need no approval."
 
     def reserved(self, text):
@@ -131,7 +132,7 @@ class ReservedSectionTests(unittest.TestCase):
                     self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
         skill = " ".join((ROLES.parent / "SKILL.md").read_text().split())
         self.assertIn("Each brief that uses a grant quotes it, `--granted \"WHAT\" --quote \"WORDS\" --source FILE`; "
-                      "anything else stays human-reserved", skill)
+                      "nothing else in a brief is a grant", skill)
 
 
 class WorkerRulesTests(unittest.TestCase):

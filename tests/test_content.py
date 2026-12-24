@@ -592,7 +592,7 @@ class SoloEntry(unittest.TestCase):
             "First, check which Herdr you're inside. `HC_TERMINAL_ID` means Herdr Desktop, `HERDR_ENV=1` a herdr TUI pane.",
             "With both set, the program nearest to your shell decides:",
             "`herdr-core`: Herdr Desktop.", "Read [herdr-desktop](herdr-desktop.md) now too",
-            "`herdr`: a TUI pane.", "If neither is set, say so")]
+            "`herdr`: a TUI pane.", "- No output: ask the human.", "If neither is set, say so")]
         self.assertEqual(order, sorted(order))
 
     def test_the_next_ticket_gets_a_fresh_context_and_a_correction_keeps_its_session(self):
@@ -629,7 +629,7 @@ class SoloEntry(unittest.TestCase):
         lead = flat(SKILL_MD)
         self.assertIn("What the human reserves beyond the entry's list goes under `## Reserved` in `state.md`, and `flow "
                       "brief` adds it to every worker's list.", lead)
-        self.assertIn('Each brief that uses a grant quotes it, `--granted "WHAT" --quote "WORDS" --source FILE`; anything else stays human-reserved', lead)
+        self.assertIn('Each brief that uses a grant quotes it, `--granted "WHAT" --quote "WORDS" --source FILE`; nothing else in a brief is a grant', lead)
         self.assertIn("What the human reserves beyond the entry's list is not kept here: it goes under `## Reserved` in "
                       "`state.md`", section(TEAM_LEAD + "references/team-memory.md", "agreement.md"))
 

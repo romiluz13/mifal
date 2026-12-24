@@ -23,10 +23,11 @@ def branch(ctx, repo):
 
 def record_folder(ctx, record, repo):
     """The record's own folder (or file) as its worktree names it, which is never the work; None when the repository
-    judged, `repo`, is another one. A checkout that is gone names no repository, so its runs keep the rule."""
+    judged, `repo`, is another one. A checkout that is gone is of the repository the record was started in."""
     path = record.path.resolve()
     root = ctx.worktree(path.parent)
-    if root is None or ctx.common_dir(repo) not in (None, ctx.common_dir(root)):
+    judged = ctx.common_dir(repo) or record.at_start().get("common") or record.opened_from("implement").get("common")
+    if root is None or judged not in (None, ctx.common_dir(root)):
         return None
     inside = path.parent.relative_to(root)
     return (path.relative_to(root) if str(inside) == "." else inside).as_posix()

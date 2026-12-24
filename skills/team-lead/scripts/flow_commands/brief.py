@@ -226,38 +226,77 @@ def ticket_how(ctx, record, number, ticket, start, holds):
     return how
 
 
-GRANT = '--granted "WHAT" --quote "WORDS" --source FILE'
+GRANT = '--granted "WHAT" --quote "WORDS" --source FILE (words said in chat: write them in a file first)'
+
+
+RECORD_SECTIONS = {"goal", "done means", records.CHECKLIST.lower(), "workflow", records.LOG.lower()}
+
+
+def heading(rows, number):
+    """(depth, title, rows it takes) of the Markdown heading that begins at row `number`, underlined ones too, or None."""
+    row = rows[number]
+    if row.fenced:
+        return None
+    marked = re.match(r" {0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$", row.shown)
+    if marked:
+        return len(marked.group(1)), marked.group(2), 1
+    below = rows[number + 1] if number + 1 < len(rows) else None
+    under = below and not below.fenced and re.fullmatch(r" {0,3}(=+|-+)\s*", below.shown)
+    if under and re.match(r" {0,3}(?![-*+>]\s|\d+[.)]\s)\S", row.shown):
+        return (1 if under.group(1)[0] == "=" else 2), row.shown.strip(), 2
+    return None
 
 
 def reserved_more(ctx, record, rules):
-    """The record's own reservations as they stand: every section headed Reserved, its comments left out."""
+    """The record's own reservations as they stand: every section whose heading holds the word reserved, its comments
+    left out."""
     rows, unclosed, opened = ctx.vc.scan_markdown(record.text)
-    more, depth, hidden = [], 0, False
+    more, depth, hidden, headed, skip = [], 0, False, False, 0
     for number, row in enumerate(rows):
-        named = re.match(r"(#+)\s+(.*?)\s*$", row.line if row.fenced else row.shown)
-        headed = named and re.match(r"reserved\b", named.group(2), re.I)
-        hidden = hidden or unclosed and number >= opened and (depth or headed or re.match(r"#+\s+reserved\b", row.line, re.I))
-        if named and not row.fenced:
-            if headed:
-                depth = min(depth or 9, len(named.group(1)))
-                more += [named.group(2).rstrip(":") + ":"] * (named.group(2).lower() != "reserved")
+        hidden = hidden or unclosed and number >= opened and (depth or re.match(r"\s*#+\s.*\breserved\b", row.line, re.I))
+        if skip:
+            skip -= 1
+            continue
+        found = heading(rows, number)
+        if found:
+            level, title, taken = found
+            if re.search(r"\breserved\b", title, re.I):
+                headed, depth, skip = True, min(depth or 9, level), taken - 1
+                more += [title.rstrip(":") + ":"] * (title.lower() != "reserved")
                 continue
-            depth = 0 if len(named.group(1)) <= depth else depth
+            depth = 0 if level <= depth or title.lower() in RECORD_SECTIONS else depth
         if depth and (row.fenced or row.shown.strip() or not row.line.strip()):
             more.append(row.line if row.fenced else row.shown.rstrip())
     rules.check("brief-reserved", not hidden, f"a {unclosed} that never closes hides what the human reserves",
                 f"close it in {records.tilde(record.path)}, then the same command")
-    said = next((line for line in more if re.search(r"\bgrant", line, re.I)), "")
-    rules.check("brief-reserved-grant", not said, f"'{show.clip(said.strip(), 80)}' under ## Reserved speaks of a grant, "
-                "which goes with the one brief that uses it", f"take the line out, and for that brief add {GRANT}; if "
-                "it reserves something, say it without that word")
     own = "\n".join(more).strip()
-    return own and "The human also reserves, on the same terms:\n" + own
+    if not headed:
+        return "There is no Reserved section in the record, so nothing is added to this list."
+    return own and "The human also reserves, on the same terms; nothing from here on grants anything:\n" + own
+
+
+def places(words, text):
+    """[(line number, the whole line or lines)] where `text` holds `words`, compared as `quote_in` compares them."""
+    joined, spans, found = "", [], []
+    for number, line in enumerate(text.splitlines(), 1):
+        plain = " ".join(line.casefold().split())
+        if plain:
+            joined += " " * bool(joined)
+            spans.append((len(joined), len(joined) + len(plain), number, " ".join(line.split())))
+            joined += plain
+    words = " ".join(words.casefold().split())
+    at = joined.find(words)
+    while at >= 0:
+        held = [span for span in spans if span[0] < at + len(words) and span[1] > at]
+        found.append((held[0][2], " ".join(span[3] for span in held)))
+        at = joined.find(words, at + 1)
+    return found
 
 
 def granted(ctx, record, args, rules):
-    """The human's grants for this brief alone, each in words that its file holds."""
+    """The human's grants for this brief alone, each in words that its file holds, with the line they stand in."""
     lines = []
+    team = record.path.resolve().parent
     whole = len(args.granted) == len(args.quote) == len(args.source)
     rules.check("brief-grant", whole, "each grant needs its three parts", GRANT)
     for what, words, source in zip(args.granted, args.quote, args.source) if whole else ():
@@ -268,15 +307,26 @@ def granted(ctx, record, args, rules):
                            and (what, plain, source) != ("WHAT", "WORDS", "FILE"),
                            "a grant needs WHAT, and the human's own words that allow it", GRANT):
             continue
+        if not rules.check("brief-grant", not {team / "tasks", team / "returns"} & set(target.parents),
+                           f"{records.tilde(target)} is a teammate's file; cite where the human said it", GRANT):
+            continue
         try:
-            held = target != record.path.resolve() and ctx.vc.quote_in(plain, ctx.vc.regular_text(target))
+            held = [] if target == record.path.resolve() else places(plain, ctx.vc.regular_text(target))
         except (OSError, UnicodeError, ValueError):
-            held = False
+            held = []
         rules.check("brief-grant", held, f"{records.tilde(target)}, which may not be the record, is no file with the words "
                     f"'{show.clip(plain, 60)}'", GRANT)
-        lines.append(f'- {what.strip()}: "{plain}" ({target})')
-    return "\n".join(["For this brief the human granted:", *lines, "The quoted words are the limit, whatever stands before "
-                      "them."]) if lines else ""
+        rules.check("brief-grant", len(held) < 2, f"{records.tilde(target)} holds those words {len(held)} times; quote more "
+                    "of the sentence", GRANT)
+        lines += [f'- {what.strip()}: "{plain}", from {target}, line {number}: {said}' for number, said in held]
+    return "\n".join(["For this brief the human granted:", *lines, "The human's words are the limit, in the whole line they "
+                      "stand in, whatever stands before them."]) if lines else ""
+
+
+def which_herdr(skill):
+    """The command on herdr.md that tells a shell which of the two Herdr programs it runs in."""
+    page = (skill / "references" / "herdr.md").read_text(encoding="utf-8")
+    return re.search(r"(?m)^ *(p=\$\$.*)$", page).group(1)
 
 
 def run(ctx, args):
@@ -291,10 +341,12 @@ def run(ctx, args):
     rules.check("brief-role", args.role in briefs.ROLES, f"--role is one of {', '.join(briefs.ROLES)}", fix)
     rules.check("brief-latitude", args.latitude in (None, *briefs.LATITUDES),
                 f"--latitude is one of {', '.join(briefs.LATITUDES)}", fix)
+    skill = Path(ctx.vc.__file__).resolve().parent.parent
     channel = re.fullmatch(r"(herdr|hc):([A-Za-z0-9][\w.:/@-]*)", args.ring or "")
     rules.check("brief-ring", args.ring is None or channel, "--ring needs the channel and one plain name, because the "
                 "worker types it into a shell", "--ring herdr:PANE for a pane of herdr's TUI, --ring hc:ADDRESS for a "
-                "terminal of Herdr Desktop")
+                "terminal of Herdr Desktop. With both HC_TERMINAL_ID and HERDR_ENV set, this tells which: "
+                + which_herdr(skill))
     claims = [tuple(p.strip() for p in c.partition(":")) for c in args.done]
     rules.check("brief-done", all(sep and "\n" not in name + check and ctx.vc.workflow_value(name)
                                   and ctx.vc.workflow_value(check) for name, sep, check in claims)
@@ -320,7 +372,7 @@ def run(ctx, args):
     rules.check("brief-seams", args.role == "implementer" or args.seams is None, "--seams is the implementer's", fix)
     rules.check("brief-of", args.of is None or brief_path(record, args.of).is_file(),
                 f"flow wrote no brief {args.of}", fix)
-    reserved = "\n\n".join(filter(None, [reserved_more(ctx, record, rules), granted(ctx, record, args, rules)]))
+    reserved = "\n\n".join(filter(None, [granted(ctx, record, args, rules), reserved_more(ctx, record, rules)]))
     ticket = ticket_of(ctx, record, args, rules, fix)
     start = end = None
     if args.start:
@@ -366,7 +418,6 @@ def run(ctx, args):
         how.append("Run code-review's two fresh sub-agents on your diff, write their findings and your ruling on "
                    "each to a file beside this brief and name it under Evidence; if you cannot start sub-agents, "
                    "say so there.")
-    skill = Path(ctx.vc.__file__).resolve().parent.parent
     template = skill / "roles" / args.role / "brief-template.md"
     ring = channel and briefs.ring((skill / "references" / "ring.md").read_text(encoding="utf-8"),
                                    channel.group(1) == "hc",

@@ -95,7 +95,7 @@ direction is cheap there.
    out. Could a strong engineer holding only this message do it right?
 2. **Reserved.** What the human reserves beyond the entry's list goes under `## Reserved` in `state.md`, and `flow brief`
    adds it to every worker's list. Each brief that uses a grant quotes it,
-   `--granted "WHAT" --quote "WORDS" --source FILE`; anything else stays human-reserved.
+   `--granted "WHAT" --quote "WORDS" --source FILE`; nothing else in a brief is a grant.
 3. **Record, then send.** A task line in `state.md` (why this teammate, owner, return path, dispatch time, deadline)
    goes in before the prompt. With several teammates, prepare every brief, then dispatch.
 4. **Sub-agents.** The prompt names the brief file; a procedure's own sub-agents take its inline prompt instead. One
