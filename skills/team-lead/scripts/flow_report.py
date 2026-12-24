@@ -71,6 +71,10 @@ def undone_here(ctx, record, repo, finding, ruling, delivered):
     return bool(changed) and all(delivered.get(n) == was.get(n) for n in changed)
 
 
+def listed(names):
+    return ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+
+
 def command_of(ctx, path):
     words = shlex.join(ctx.vc.complete_run_record(Path(path))["argv"])
     return " ".join(words.split())
@@ -90,13 +94,25 @@ def report(ctx, record):
                      "other content.")
     _, named = flow_place.loose(ctx, record, repo, head)
     if named:
-        lines.append(f"Loose there, not part of the work, not looked at: {', '.join(named)}")
+        lines.append(f"Loose there before flow judged it, not looked at: {', '.join(named)}")
+    reason, same = flow_place.accepted(record, repo), flow_place.as_before(ctx, record, repo, head)
+    if reason:
+        missing = flow_place.work_missing(ctx, record, repo, head)
+        lines.append(f"The checkout was accepted with --here --reason {reason}"
+                     + ("; every file the work changed reads there as before the work" if missing else ""))
+    if same:
+        lines.append(f"These files of the work read as before the work: {listed(same)}")
+    skipped = flow_place.left_out(ctx, record, repo, head)
+    if skipped:
+        lines.append(f"In the record's folder, delivered and not compared with the review: {listed(skipped)}")
     for name, (text, stated) in retro["met"].items():
         if stated:
             lines.append(f"Claim {name}: stated by the agent, no run record: {text}")
         else:
             proof, _, path = text.rpartition(" | ")
-            lines.append(f"Claim {name}: passed, `{command_of(ctx, path)}`, {proof}")
+            beside = retro.get("lying", {}).get(name)
+            lines.append(f"Claim {name}: passed, `{command_of(ctx, path)}`, {proof}"
+                         + (f"; ran with {listed(beside)} in no commit" if beside else ""))
     lines += review_lines(ctx, record, repo, head)
     taken = decisions(record)
     if taken:

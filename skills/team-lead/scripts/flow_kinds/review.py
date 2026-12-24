@@ -102,18 +102,19 @@ def parse(text):
 
 
 def missing_work(ctx, record, repo, head, rules):
-    rules.check("work-missing", not flow_place.work_missing(ctx, record, repo, head),
-                f"none of what implement changed is in {records.tilde(repo)} at {head[:12]}",
-                "judge a checkout that holds it: " + ctx.command("done --here"))
+    rules.check("work-missing", not flow_place.lacks_work(ctx, record, repo),
+                f"none of what implement changed is in {records.tilde(repo)} at {head[:12]}", flow_place.ways_on(ctx))
 
 
 def work_absent(ctx, record):
     """The view of a judged checkout that holds none of the work, or None."""
     repo = flow_place.place(ctx, record)
-    if not flow_place.work_missing(ctx, record, repo, ctx.head(repo)):
+    if not flow_place.lacks_work(ctx, record, repo):
         return None
-    return (f"the work: none of what implement changed is in {records.tilde(repo)}. Bring it there, or from the "
-            "checkout that holds it", ["Next: " + ctx.command("done --here")])
+    reason = ctx.command('done --here --reason "WHERE THE WORK IS"')
+    return (f"the work: none of what implement changed is in {records.tilde(repo)}. Bring it there, or stand in the "
+            "checkout that holds it", ["Next: " + ctx.command("done --here"),
+                                       "or, only if it is there under other names: " + reason])
 
 
 def found_content(ctx, record, repo, seen):

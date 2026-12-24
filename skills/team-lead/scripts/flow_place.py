@@ -35,14 +35,15 @@ def outside(name, folder):
 
 
 def blobs(ctx, record, repo, commit):
-    """{path: object id} of what `commit` holds, the record's folder left out."""
+    """{path: mode and object id} of what `commit` holds, the record's folder left out."""
     listed = ctx.tool.git(repo, "ls-tree", "-r", "-z", "--full-tree", commit)
     folder, found = record_folder(ctx, record), {}
     for row in listed.split(b"\0"):
         if row:
             meta, name = row.split(b"\t", 1)
             if outside(os.fsdecode(name), folder):
-                found[os.fsdecode(name)] = meta.decode().split()[2]
+                mode, _, item = meta.decode().split()
+                found[os.fsdecode(name)] = f"{mode} {item}"
     return found
 
 
@@ -66,18 +67,45 @@ def differing(ctx, record, repo, old, new):
 
 
 def changes(ctx, record, repo, before, commit):
-    """{path: its object before the work, '' when it was not there} of every path the work changed."""
+    """{path: how it read before the work, '' when it was not there} of every path `commit` changes."""
     was = blobs(ctx, record, repo, before)
     return {name: was.get(name, "") for name in differing(ctx, record, repo, before, commit)}
 
 
-def work_missing(ctx, record, repo, head):
-    """Whether every file implement changed reads at `head` as it did before the work."""
-    changed = record.evidence()["implement"].get("changed")
-    if not changed:
-        return False
+def work_changes(record):
+    """{path: how it read before the work} of what implement and the ruled fixes changed."""
+    changed = {}
+    for ruling in record.rulings().values():
+        changed.update(ruling.get("changed") or {})
+    return {**changed, **(record.evidence()["implement"].get("changed") or {})}
+
+
+def as_before(ctx, record, repo, head):
+    """The files of the work that read at `head` as they did before it."""
     now = blobs(ctx, record, repo, head)
-    return all(now.get(name, "") == was for name, was in changed.items())
+    return sorted(name for name, was in work_changes(record).items() if now.get(name, "") == was)
+
+
+def work_missing(ctx, record, repo, head):
+    """Whether every file of the work reads at `head` as before it, with no sign that the work moved elsewhere."""
+    changed = work_changes(record)
+    if not changed or len(as_before(ctx, record, repo, head)) < len(changed):
+        return False
+    entry = record.evidence()["implement"]
+    # A later commit may have moved the work: implement's commit is in this history and Start is not the content.
+    return not (ctx.ancestor(repo, entry["covers"].split()[-1], head)
+                and content(ctx, record, repo, entry["trees"][0]) != content(ctx, record, repo, head))
+
+
+def left_out(ctx, record, repo, head):
+    """Tracked files in the record's own folder that differ from Start: delivered, and outside every comparison."""
+    folder = record_folder(ctx, record)
+    try:
+        listed = ctx.tool.git(repo, "diff-tree", "-r", "-z", "--name-only", "--no-renames",
+                              record.evidence()["implement"]["trees"][0], head)
+    except (OSError, ValueError):
+        return []
+    return [n for n in map(os.fsdecode, listed.split(b"\0")) if n and not outside(n, folder)]
 
 
 def same(ctx, record, repo):
@@ -106,8 +134,23 @@ def held(ctx, record):
     return same(ctx, record, repo) and (name is None or branch(ctx, repo) == name)
 
 
-def move(ctx, record, repo, why):
-    record.log(event="place", repo=str(repo), branch=branch(ctx, repo), why=why, at=records.log_stamp(records.now()))
+def loose_now(ctx, record, repo):
+    head = ctx.head(repo)
+    folder = record_folder(ctx, record)
+    found = implement.loose_files(ctx, record, repo, head) if head else []
+    return [n for n in found if outside(n, folder)]
+
+
+def move(ctx, record, repo, why, reason=None):
+    # What lay loose when a folder first became the judged one is not the agent's forgotten file. A later event for
+    # the same folder keeps that list, so nothing written since is let through.
+    seen = next((e for e in record.logged("place") if e["repo"] == str(repo)), None)
+    if str(repo) == record.evidence()["implement"]["repo"]:
+        lying = []
+    else:
+        lying = seen.get("loose", []) if seen else loose_now(ctx, record, repo)
+    record.log(event="place", repo=str(repo), branch=branch(ctx, repo), why=why, loose=lying,
+               **({"reason": reason} if reason else {}), at=records.log_stamp(records.now()))
 
 
 def settle(ctx, record):
@@ -119,10 +162,10 @@ def settle(ctx, record):
         return ""
     old, _ = recorded(record)
     here = ctx.worktree()
-    if not same(ctx, record, here):
+    if not same(ctx, record, here) or not branch(ctx, here):
         return ""
     if not held(ctx, record):
-        why = "the one judged is gone"
+        why = "its branch is no longer checked out there" if same(ctx, record, old) else "the one judged is gone"
     elif here != old and ctx.ancestor(here, record.evidence()["implement"]["covers"].split()[-1], "HEAD") \
             and str(here) not in {record.evidence()["implement"]["repo"], *(e["repo"] for e in record.logged("place"))}:
         why = "this checkout holds the checked commit"
@@ -132,21 +175,40 @@ def settle(ctx, record):
     return f"Judged checkout moved from {records.tilde(old)} to {records.tilde(here)}: {why}."
 
 
-def here(ctx, record, rules):
-    """`--here`: judge the caller's checkout from now on."""
+def accepted(record, repo):
+    """The reason `repo` was accepted with although the work reads there as before, or None."""
+    return next((e["reason"] for e in reversed(record.logged("place"))
+                 if e["repo"] == str(repo) and e.get("reason")), None)
+
+
+def lacks_work(ctx, record, repo):
+    return not accepted(record, repo) and work_missing(ctx, record, repo, ctx.head(repo))
+
+
+def ways_on(ctx):
+    """The way on where the work reads as before: bringing it is the way, the reason is the exception."""
+    return (f"bring the work here first, or stand in the checkout that holds it, then {ctx.command('done --here')} "
+            "(only if the work is already here under other names: "
+            f"{ctx.command('done --here --reason \"WHERE THE WORK IS\"')})")
+
+
+def here(ctx, record, rules, reason=None):
+    """`--here`: judge the caller's checkout from now on; `reason` says where the work is when flow cannot see it."""
     target = ctx.worktree()
     rules.check("here-repo", "implement" in record.evidence() and same(ctx, record, target),
                 "--here needs a checkout of the repository implement worked in", ctx.command())
+    rules.check("here-reason", reason is None or (records.filled(reason) and "\n" not in reason),
+                "--reason says in one line where the work is", ctx.command("done --here --reason \"WHERE THE WORK IS\""))
     rules.stop()
     head = ctx.head(target)
-    rules.check("here-work", not work_missing(ctx, record, target, head),
-                f"none of what implement changed is in {records.tilde(target)} at {head[:12]}",
-                "bring the work here first, then " + ctx.command("done --here"))
+    rules.check("here-work", reason is not None or accepted(record, target) is not None
+                or not work_missing(ctx, record, target, head),
+                f"none of what implement changed is in {records.tilde(target)} at {head[:12]}", ways_on(ctx))
     rules.stop()
     old, name = recorded(record)
-    if (target, branch(ctx, target)) == (old, name):
+    if (target, branch(ctx, target)) == (old, name) and reason is None:
         return ""
-    move(ctx, record, target, "--here")
+    move(ctx, record, target, "--here", reason)
     return f"Judged checkout moved from {records.tilde(old)} to {records.tilde(target)}: --here."
 
 
@@ -155,8 +217,8 @@ def place(ctx, record):
     repo, _ = recorded(record)
     if same(ctx, record, repo):
         return repo
-    raise records.Refused([f"refused: the judged checkout {records.tilde(repo)} is gone | fix: run it from another "
-                           f"checkout of that repository: {ctx.command()}"])
+    raise records.Refused([f"refused: the judged checkout {records.tilde(repo)} is gone | fix: stand in another "
+                           f"checkout of that repository, then {ctx.command('done --here')}"])
 
 
 def judged(ctx, record):
@@ -174,28 +236,24 @@ def elsewhere(ctx, record):
     return mine if content(ctx, record, mine, ctx.head(mine)) != content(ctx, record, repo, ctx.head(repo)) else None
 
 
-def work_files(ctx, record, repo):
-    """What the work touched: what implement changed and what the ruled fixes change."""
-    names = set(record.evidence()["implement"].get("changed") or {})
-    for ruling in record.rulings().values():
-        if ruling.get("fix") and ctx.holds(repo, ruling["fix"]):
-            listed = ctx.tool.git(repo, "diff-tree", "-r", "-z", "--root", "--no-commit-id", "--name-only",
-                                  "--no-renames", ruling["fix"]).split(b"\0")
-            names |= {os.fsdecode(n) for n in listed if n}
-    return names
+def exempt(record, repo):
+    """The loose files that hold nothing open in `repo`: those that lay there before flow judged it.
+
+    Only a team's record has them: there the work folder is not the one that holds the record.
+    """
+    entry = record.evidence()["implement"]
+    moved = record.logged("place")
+    if entry.get("own", True) or not moved or str(repo) == entry["repo"] or moved[-1]["repo"] != str(repo):
+        return set()
+    return set(moved[-1].get("loose") or [])
 
 
 def loose(ctx, record, repo, head):
-    """(loose files that hold the review open, loose files only to be named).
-
-    Elsewhere than implement's worktree, a loose file the work never touched is the person's own.
-    """
+    """(loose files that hold the review open, loose files only to be named)."""
     folder = record_folder(ctx, record)
     found = [n for n in implement.loose_files(ctx, record, repo, head) if outside(n, folder)]
-    if str(repo) == record.evidence()["implement"]["repo"]:
-        return found, []
-    work = work_files(ctx, record, repo)
-    return [n for n in found if n in work], [n for n in found if n not in work]
+    lay = exempt(record, repo)
+    return [n for n in found if n not in lay], [n for n in found if n in lay]
 
 
 def linked(ctx, record):

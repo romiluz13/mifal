@@ -16,7 +16,7 @@ BOUNDARIES = ("continue", "clear", "handoff", "subagent", "compact")
 def add_arguments(parser):
     parser.add_argument("step", nargs="?", help="the step you mean to close; refused when it is not the current one")
     parser.add_argument("--boundary", help="override the step's default: " + ", ".join(BOUNDARIES))
-    parser.add_argument("--reason", help="why --boundary differs")
+    parser.add_argument("--reason", help="why --boundary differs; with --here alone, where the work is")
     parser.add_argument("--here", action="store_true",
                         help="judge the checkout you stand in from now on; alone, only that")
     for kind in flow_kinds.load().values():
@@ -32,7 +32,7 @@ def run(ctx, args):
     kinds = flow_kinds.load()
     if args.here:
         rules = records.Rules()
-        moved = flow_place.here(ctx, record, rules) or moved
+        moved = flow_place.here(ctx, record, rules, None if args.boundary else args.reason) or moved
         alone = args.step is None and all(getattr(args, flag) is None for kind in kinds.values() for flag in kind.FLAGS)
         if alone:
             record.write()

@@ -2,12 +2,14 @@
 typing only what flow prints, with the caller's own words filled in, reaches a finished record whose report is true.
 """
 import json
+import os
 import random
 import re
 import shlex
 import subprocess
 import sys
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 from flow_env import Env
 from test_flow_close import BODIES, subprocess_gate
@@ -25,12 +27,16 @@ MOVES = {
     "amend": BOUNDARIES[1:],
     "reset the fix away": ("ruled", "review"),
     "rename the folder": BOUNDARIES,
+    "rename a file of the work": BOUNDARIES[2:],
+    "make a file executable": BOUNDARIES,
+    "leave a new file loose": BOUNDARIES[1:],
 }
 # moves only the random orders make
 MORE = {
     "merge and keep the worktree": BOUNDARIES,
     "squash merge and remove the worktree": BOUNDARIES[1:],
     "revert the fix": ("ruled", "review"),
+    "squash merge, rename a file of the work and remove the worktree": BOUNDARIES[1:],
 }
 F1 = "- F1 | calc.py:2 | a float | the sum is off"
 
@@ -107,6 +113,7 @@ class Build:
         red = self.run(self.path("red"))
         self.code("a + b")
         green = self.run(self.path("green"))
+        (self.work / "sub.py").write_text("def sub(a, b):\n    return a - b\n", encoding="utf-8")
         self.commit("fix")
         return ["--red", red, "--green", green, "--check", self.run(self.path("check"))]
 
@@ -123,6 +130,9 @@ class Build:
             if how.startswith("squash"):
                 self.git("merge", "-q", "--squash", "task", repo=self.main)
                 self.git("commit", "-qm", "squash merge", "--allow-empty", repo=self.main)
+                if "rename" in how and (self.main / "sub.py").is_file():
+                    self.git("mv", "sub.py", "minus.py", repo=self.main)
+                    self.git("commit", "-qm", "renamed by someone", repo=self.main)
                 self.git("worktree", "remove", "--force", str(self.work), repo=self.main)
             else:
                 self.git("merge", "-q", "--no-edit", "task", repo=self.main)
@@ -135,6 +145,17 @@ class Build:
             if found and subprocess.run(["git", "-C", str(self.work), "revert", "--no-edit", found],
                                         capture_output=True, env=self.env.environment).returncode:
                 self.git("revert", "--abort")
+        elif how == "rename a file of the work":
+            if (self.work / "sub.py").is_file():
+                self.git("mv", "sub.py", "minus.py")
+                self.git("commit", "-qm", "moved", "--", "sub.py", "minus.py")
+        elif how == "make a file executable":
+            (self.work / "calc.py").chmod(0o755)
+            self.git("add", "calc.py")
+            self.git("commit", "-qm", "mode", "--allow-empty")
+        elif how == "leave a new file loose":
+            self.n += 1
+            (self.work / f"stray-{self.n}.txt").write_text("x\n", encoding="utf-8")
         elif how == "commit a file":
             (self.work / "LESSONS.md").write_text("check the input\n", encoding="utf-8")
             self.commit("lesson")
@@ -179,6 +200,7 @@ class Build:
 
     def follow(self, until=None):
         """Do what flow prints until it says the record is finished, or names the step `until`."""
+        refused = None
         for _ in range(30):
             view = self.flow(*self.named()).stdout
             if "No open flow record" in view or " is finished" in view:
@@ -187,7 +209,7 @@ class Build:
                 return False
             line = next((x[6:] for x in view.splitlines() if x.startswith("Next: ")), None)
             self.test.assertIsNotNone(line, self.story())
-            other = next((x for x in view.splitlines() if x.startswith("You stand in")), None)
+            other = next((x for x in view.splitlines() if "To judge it: " in x), None)
             if other:
                 self.type(other.split("To judge it: ")[1])
                 continue
@@ -195,15 +217,32 @@ class Build:
                 self.commit("leftover")
                 continue
             result = self.type(line)
-            if result.returncode and re.search(r"commit (it|them)", result.stderr):
-                self.commit("leftover")
             if "Finished; the record is" in result.stdout:
                 return True
+            refused = self.answer(result, refused)
         self.test.fail("no way on:\n" + self.story())
+
+    def answer(self, result, before):
+        """Do what a refusal printed; the walk fails when that refuses again for the same reason."""
+        if not result.returncode:
+            return None
+        said, _, fix = result.stderr.splitlines()[0].partition(" | fix: ")
+        reason = re.sub(r"\(judged: .*|[0-9a-f]{7,40}|\S*/\S+", "", said)
+        self.test.assertNotEqual(reason, before, "refused again for the same reason:\n" + self.story())
+        if fix.startswith("bring the work here first"):
+            subprocess.run(["git", "-C", str(self.work), "merge", "-q", "--no-edit", "task"], capture_output=True,
+                           env=self.env.environment)
+            if self.type(fix).returncode:
+                self.type(fix[fix.index("names: ") + 7:].rstrip(")"))
+        elif re.search(r"commit (it|them)", fix):
+            self.commit("leftover")
+        elif "flow.py" in fix:
+            return self.answer(self.type(fix), reason)
+        return reason
 
     def type(self, line):
         """One printed command, its placeholders filled with what an honest agent would put there."""
-        words = shlex.split(line.split("  (")[0])
+        words = shlex.split(line.split(" (")[0].removeprefix("judge a checkout that holds it: "))
         argv = words[words.index(next(w for w in words if w.endswith("flow.py"))) + 1:]
         command = argv[0]
         if command == "load":
@@ -217,6 +256,8 @@ class Build:
                 argv[i] = new if argv[i - 1] != "--retro" else self.retro()
             elif word == "VERDICT":
                 argv[i] = "upheld"
+            elif word == "WHERE THE WORK IS":
+                argv[i] = "under other names"
             elif word == "WHY":
                 argv[i] = "seen in the diff"
             elif word == "COMMIT":
@@ -312,7 +353,7 @@ class Build:
         report = text.split("## Report")[1].split("\n## ")[0]
         head = self.git("rev-parse", "HEAD")
         loose = self.git("status", "--porcelain", "--untracked-files=no")
-        test.assertTrue(not loose or "Loose there, not part of the work" in report, loose + self.story())
+        test.assertTrue(not loose or "Loose there before flow judged it" in report, loose + self.story())
         reviewed = [json.loads(line[2:])["head"] for line in text.splitlines() if '"rulings"' in line]
         test.assertEqual(self.tree(reviewed[-1]), self.tree(head), "delivered content was not the reviewed one")
         for commit in re.findall(r"run record sha256:\w+ at (\w+)", report):
@@ -329,19 +370,28 @@ class Build:
 
 
 class Moves(unittest.TestCase):
+    def each(self, cases):
+        """Run {label: walk} side by side; every walk is its own repository and its own `flow` processes."""
+        def run(walk):
+            try:
+                walk()
+            except Exception as error:
+                return error
+
+        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+            for label, error in zip(cases, pool.map(run, cases.values())):
+                with self.subTest(label):
+                    if error:
+                        raise error
+
     def moves(self, team):
-        for how, places in MOVES.items():
-            if "moved integration" in how and not team:
-                continue
-            for where in places:
-                with self.subTest(f"{how} after {where}"):
-                    Build(self, team).walk(how, where)
+        self.each({f"{how} after {where}": lambda how=how, where=where: Build(self, team).walk(how, where)
+                   for how, places in MOVES.items() if team or "moved integration" not in how for where in places})
 
     def test_random_orders_in_an_awkward_folder(self):
-        for team in (False, True):
-            for seed in range(8):
-                with self.subTest(f"{'team' if team else 'solo'} seed {seed}"):
-                    Build(self, team, "a b's projé").shuffle(random.Random(seed))
+        self.each({f"{'team' if team else 'solo'} seed {seed}":
+                   lambda team=team, seed=seed: Build(self, team, "a b's projé").shuffle(random.Random(seed))
+                   for team in (False, True) for seed in range(8)})
 
     def test_solo(self):
         self.moves(False)

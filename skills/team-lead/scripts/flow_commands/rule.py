@@ -53,7 +53,7 @@ def run(ctx, args):
     rules.stop()
     finding, seen = known[args.finding]
     repo = flow_place.place(ctx, record)
-    fix, hit = None, None
+    fix, hit, changed = None, None, {}
     if args.fix is not None:
         fix = ctx.commit(repo, args.fix)
         since = f"{seen['reviewed']}..HEAD" if ctx.holds(repo, seen["reviewed"]) else "HEAD"
@@ -63,7 +63,10 @@ def run(ctx, args):
                     "in this branch", ctx.command(f"rule {args.finding} upheld \"WHY\" --fix COMMIT"))
         rules.stop()
         hit = touched(ctx, repo, finding, seen["reviewed"], fix)
-    record.log(event="ruling", id=args.finding, verdict=args.verdict, why=args.why.strip(), fix=fix, touches=hit,
+        if ctx.holds(repo, seen["reviewed"]):
+            was = flow_place.blobs(ctx, record, repo, record.evidence()["implement"]["trees"][0])
+            changed = {n: was.get(n, "") for n in flow_place.differing(ctx, record, repo, seen["reviewed"], fix)}
+    record.log(event="ruling", id=args.finding, verdict=args.verdict, why=args.why.strip(), fix=fix, touches=hit, changed=changed,
                at=records.log_stamp(records.now()))
     errors = record.gate()
     if errors:

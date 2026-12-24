@@ -46,10 +46,15 @@ def with_place(ctx, lines):
         flow_place.settle(ctx, record)
         where = flow_place.judged(ctx, record)
         other = flow_place.elsewhere(ctx, record)
+        lacking = other if other and flow_place.lacks_work(ctx, record, other) else None
+        at = flow_place.place(ctx, record)
     except (records.Refused, OSError, UnicodeError, ValueError, KeyError):
         return lines
     named = [line.replace(" | fix: ", f" (judged: {where}) | fix: ", 1) for line in lines]
-    if other:
+    if lacking:
+        named.append(f"refused: you stand in {records.tilde(lacking)}, which holds other content and not the work | "
+                     f"fix: review in {records.tilde(at)}")
+    elif other:
         named.append(f"refused: you stand in {records.tilde(other)}, which holds other content than the judged "
                      f"checkout | fix: {ctx.command('done --here')}")
     return named

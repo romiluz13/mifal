@@ -47,8 +47,9 @@ def commands(ctx, record):
 
 
 def met(ctx, record, repo, head, values, rules, fix):
-    """{claim: (evidence text, stated)}: a passing run at the final commit, or the agent's own words."""
-    owed, found = claims(record), {}
+    """{claim: (evidence text, stated)}: a passing run at the final commit, or the agent's own words; and
+    {claim: the loose files that lay there before flow judged the checkout}."""
+    owed, found, lying = claims(record), {}, {}
     for value in values or []:
         name, sep, evidence = (p.strip() for p in value.partition(":"))
         if not rules.check("met-form", sep and name in owed and name not in found and records.filled(evidence)
@@ -69,10 +70,23 @@ def met(ctx, record, repo, head, values, rules, fix):
                     and flow_place.content(ctx, record, repo, run["before"]["head"])
                     == flow_place.content(ctx, record, repo, head),
                     f"{evidence} did not run on the final commit", fix)
+        loose, lay = loose_in_run(ctx, record, run), flow_place.exempt(record, repo)
+        rules.check("met-loose", not loose - lay,
+                    f"{evidence} ran with {', '.join(sorted(loose - lay)[:3])} in no commit",
+                    "commit it, then run again: " + implement.run_hint(ctx, record, review.unused(record, "claim")))
+        if loose & lay:
+            lying[name] = sorted(loose & lay)
         found[name] = (f"run record sha256:{records.sha256_file(target)} at {run['before']['head'][:12]} | {target}", False)
     for name in owed:
         rules.check("met-missing-claim", name in found, f"claim '{name}' has no evidence", fix)
-    return found
+    return found, lying
+
+
+def loose_in_run(ctx, record, run):
+    """What lay in no commit when the run began."""
+    seen, folder = run["before"], flow_place.record_folder(ctx, record)
+    names = {n for key in ("workingTreePaths", "indexPaths", "untrackedPaths") for n in seen.get(key, [])}
+    return {n for n in names - set(record.at_start().get("untracked", {})) if flow_place.outside(n, folder)}
 
 
 def collect(ctx, record, args, rules):
@@ -95,7 +109,7 @@ def collect(ctx, record, args, rules):
     if args.pr is not None:
         rules.check("pr-read", "pr" in record.read_names(), "a pull request needs the read of pr",
                     ctx.command("load pr"))
-    evidence = met(ctx, record, repo, head, args.met, rules, fix)
+    evidence, lying = met(ctx, record, repo, head, args.met, rules, fix)
     rules.stop()
     opened = record.first_opened("retro")
     if args.retro is not None:
@@ -124,7 +138,7 @@ def collect(ctx, record, args, rules):
     for name, (text, stated) in evidence.items():
         record.add("Check", f"{name} | passed | {'stated by the agent: ' * stated}{text} at:{stamp}")
     return {"kind": NAME, "files": [[str(target), records.sha256_file(target)]], "smooth": args.smooth,
-            "met": {n: list(v) for n, v in evidence.items()}, "pr": args.pr, "head": head, "repo": str(repo),
+            "met": {n: list(v) for n, v in evidence.items()}, "lying": lying, "pr": args.pr, "head": head, "repo": str(repo),
             "covers": f"commit {head}"}
 
 

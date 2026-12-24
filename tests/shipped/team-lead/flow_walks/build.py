@@ -447,6 +447,8 @@ REVIEW_CLOSE = (
          lambda env: ["findings", findings(env)], unworked),
     Case("here-work", "move to a checkout without the work", "none of what implement changed",
          lambda env: ["done", "--here"], unworked),
+    Case("here-reason", "a printed reason for work flow cannot see", "says in one line where the work is",
+         lambda env: ["done", "--here", "--reason", "WHERE THE WORK IS"]),
     Case("review-findings", "empty evidence", "needs findings first", d("review")),
     Case("findings-file", "no findings file", "is not a findings file", d("review", "--findings", "none.md")),
     Case("findings-format", "a line that is no finding", "unjudged line",
@@ -515,6 +517,13 @@ def met(evidence):
     return lambda env: smooth(env, "--met", f"sum: {evidence(env)}")
 
 
+def dirty_run(env):
+    """A claim's run made while a new file lay loose, which is then dropped."""
+    env.write("stray.py", "x = 1\n")
+    env.run("dirty", sys.executable, "-B", "test_calc.py")
+    (env.repo / "stray.py").unlink()
+
+
 RETRO = (
     Case("retro-one", "empty evidence", "exactly one of", d("retro", "--met", "sum: x")),
     Case("retro-scope", "a printed scope", "what was examined", lambda env: ["done", "retro", "--smooth", "SCOPE",
@@ -530,6 +539,8 @@ RETRO = (
          met(lambda env: env.run("bad", sys.executable, "-B", "-c", "raise SystemExit(1)"))),
     Case("met-content", "a run of an older commit", "did not run on the final commit",
          lambda env: smooth(env, "--met", f"sum: {env.repo / '.mifal' / 'green.json'}")),
+    Case("met-loose", "a run over a file that is in no commit", "in no commit",
+         lambda env: smooth(env, "--met", f"sum: {env.repo / '.mifal' / 'dirty.json'}"), dirty_run),
     Case("met-missing-claim", "a claim with no evidence", "has no evidence", lambda env: smooth(env)),
     Case("retro-file", "no retro file", "is not a file", d("retro", "--retro", "none.md", "--met", "sum: x")),
     Case("retro-fresh", "a retro from before the step", "older than the retro step",

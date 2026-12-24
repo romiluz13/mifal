@@ -67,10 +67,13 @@ def place_lines(ctx, record, step, moved):
         return lines
     where = flow_place.judged(ctx, record)
     if moved:
-        lines.append(clip(moved + " It is logged when you next record.", 200))
+        lines.append(clip(moved, 200) + " It is logged if you record from here.")
     lines.append("Judged: " + where)
     other = flow_place.elsewhere(ctx, record)
-    if other:
+    if other and flow_place.lacks_work(ctx, record, other):
+        lines.append(f"You stand in {records.tilde(other)}, which holds other content and not the work. Review in "
+                     f"{records.tilde(flow_place.place(ctx, record))}.")
+    elif other:
         lines.append(f"You stand in {records.tilde(other)}, which holds other content. To judge it: "
                      + ctx.command("done --here"))
     return lines
