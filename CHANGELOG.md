@@ -36,6 +36,7 @@ Setup and installer
 - For a disk that is gone for good, `mifal uninstall --disk-gone` leaves what was on it, names each path, and removes the rest.
 - A Mifal block or `config.toml` key left without a record says which lines to delete, and a rules file that cannot be read stops an install with its name.
 - `mifal uninstall --dry-run` after an interrupted update shows what the real run does, and a half-saved Manifest is not left behind.
+- After an uninstall, folders that held only Python caches or `.DS_Store` are gone, and an install starts over such leftovers instead of refusing.
 
 Skills and files
 

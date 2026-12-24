@@ -8,7 +8,7 @@ from pathlib import Path
 from . import codex_config as cc
 from . import harness
 from .herdr import removal_hint
-from .install import moved_folders
+from .install import is_cache, moved_folders
 from .journal import (Disks, Fs, check_filesystems, clear_save_temp, clear_temps, find_disks, say_left, save_aside,
                       use_token, within)
 from .manifest import Home, diverted, expected, linked_skill_folders, read_rules, save_temp, temp_for, write_text
@@ -131,8 +131,29 @@ def _uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool, disks: Disks) -> in
 def _remove_empty(h, dirs, fs):
     for path in dirs:
         # A mount point cannot be removed while its disk is mounted.
-        if fs.state(path) == ("dir",) and fs.empty(path) and not os.path.ismount(path):
-            fs.remove(path, f"remove {h.show(path)}")
+        if fs.state(path) == ("dir",) and not os.path.ismount(path):
+            _remove_caches(h, path, fs)
+            if fs.empty(path):
+                fs.remove(path, f"remove {h.show(path)}")
+
+
+def _remove_caches(h, folder, fs):
+    """Remove the caches in folder when they are all it holds, so the folder can go; beside anything else they stay."""
+    found = []
+    for child in sorted(folder.iterdir()):
+        if not fs.exists(child):
+            continue
+        if child.name == "__pycache__" and child.is_dir() and not child.is_symlink():
+            inside = [f for f in sorted(child.iterdir()) if fs.exists(f)]
+            if not all(map(is_cache, inside)):
+                return
+            found += [*inside, child]
+        elif is_cache(child):
+            found.append(child)
+        else:
+            return
+    for path in found:
+        fs.remove(path, f"remove {h.show(path)}")
 
 
 def _remove_key(h, e, fs, kept):
