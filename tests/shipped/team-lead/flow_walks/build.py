@@ -175,12 +175,18 @@ def planned(env):
     return argv
 
 
+def online(env):
+    env.write("docs/agents/issue-tracker.md", "# Issue tracker: GitHub\n")
+
+
 def no_tracker(env):
     (env.repo / "docs" / "agents" / "issue-tracker.md").unlink()
 
 
 SPEC = (
     Case("tracker", "no issue tracker file", "docs/agents/issue-tracker.md does not say", d("to-spec"), no_tracker),
+    Case("spec-published", "an online tracker and no address", "where the spec was published",
+         lambda env: ["done", "to-spec", "--spec", spec_file(env)], online),
     Case("tracker", "the body of a step whose tracker is unknown", "docs/agents/issue-tracker.md does not say",
          lambda env: ["load", "to-spec"], no_tracker),
     Case("spec-file", "no spec file", "is not a non-empty file", d("to-spec")),
@@ -192,6 +198,8 @@ SPEC = (
 TICKETS = (
     Case("tracker", "no issue tracker file", "docs/agents/issue-tracker.md does not say",
          lambda env: ["done", "to-tickets", *three(env)], no_tracker),
+    Case("tickets-published", "an online tracker and no addresses", "one --published for each --ticket",
+         lambda env: ["done", "to-tickets", *three(env)], online),
     Case("ticket-names", "two files of one name", "two tickets are named 01-t1",
          lambda env: ["done", "to-tickets", *three(env), "--ticket", str(env.write("other/01-t1.md", "x\n"))]),
     Case("ticket-step", "a later ticket before building began", "the current step is to-tickets",
@@ -666,6 +674,10 @@ BRIEFING = (
          lambda env: env.edit("Grilling: accepted:", "Grilling: interview: again, was")),
     Case("ticket-changed", "a criterion rewritten", "ticket 02 changed since it was accepted", lambda env: brief(1), reword),
     Case("ticket-why", "a later ticket with no reason", "needs --reason and --source", later_ticket()),
+    Case("ticket-published", "a later ticket published nowhere", "say where ticket 04 was published",
+         later_ticket("--reason", "x", "--source", "y"), online),
+    Case("brief-seams", "seams for a researcher", "--seams is the implementer's",
+         lambda env: ["brief", "1", "--role", "researcher", *WORK, "--seams", "x"]),
     Case("placeholder", "a later ticket with the printed words", "WHY and WHERE stand for",
          later_ticket("--reason", "WHY", "--source", "WHERE")),
     Case("ticket-same", "a later ticket that is none", "there is nothing to record",
@@ -726,9 +738,15 @@ AFTER = (
 )
 
 
+CLOSING = (
+    Case("retro-ticket", "a retro over the lead's session alone", "names no source for ticket 02",
+         lambda env: ["done", "retro", "--smooth", "my session, tasks/1.md and ticket 03's log", "--met", "sum: x"]),
+)
+
+
 def ticket_stages(builder, *cases):
     """Three tickets: one after another with `implement`, side by side with `implement-spec`."""
-    briefing, returning, merging, after = cases or ((),) * 4
+    briefing, returning, merging, after, closing = cases or ((),) * 5
     bodies = ("implement", "implement-spec", "tdd") if builder == "implement-spec" else ("implement", "tdd")
     go = lambda *acts: Stage("implement", (), tickets(builder, *acts))
     merge = lambda n: lambda crew: crew.merge(n)
@@ -747,7 +765,7 @@ def ticket_stages(builder, *cases):
                                            ["done", "implement", "--check", ".mifal/check.json"]), merging),
             Stage("review", ("code-review",), tickets(builder, lambda crew: [
                 "done", "review", "--findings", str(crew.whole_review())]), after),
-            Stage("retro", ("retro", "writing-for-agents"), None))
+            Stage("retro", ("retro", "writing-for-agents"), None, closing))
 
 
 def to_implement(env):
@@ -775,7 +793,7 @@ def multi(builder, spec=(), listed=(), *cases):
 
 PATHS = {
     "single": (lambda env: start(env), START, SINGLE),
-    "tickets": (lambda env: start(env), (), multi("implement", SPEC, TICKETS, BRIEFING, RETURN, MERGED, AFTER)),
+    "tickets": (lambda env: start(env), (), multi("implement", SPEC, TICKETS, BRIEFING, RETURN, MERGED, AFTER, CLOSING)),
     "whole spec": (lambda env: start(env), (), multi("implement-spec")),
     "stated": (lambda env: start(env, *ONE, *said(env)), (), SINGLE[2:]),
 }
