@@ -28,9 +28,9 @@ def claims(record):
     return dict((name.strip(), check.strip()) for name, _, check in (line.partition(":") for line in lines))
 
 
-def hint(ctx, record):
+def hint(ctx, record, report=False):
     wanted = " ".join(f"--met \"{n}: EVIDENCE\"" for n in claims(record))
-    how = "--smooth \"SCOPE\"" if review.path_is_solo(record) else "--retro FILE"
+    how = "--smooth \"SCOPE\"" if review.path_is_solo(record) and not report else "--retro FILE"
     return (f"the retro: --retro FILE with '## Sources' and '## Findings' ({FORMAT}), or, solo and smooth, --smooth "
             f"\"SCOPE\" ({SCOPE}); and for each claim a passing run record or your words (--met); with a pull request, "
             "also --pr URL", f"{how} {wanted}")
@@ -125,7 +125,7 @@ def collect(ctx, record, args, rules):
     if found:
         review.not_finished(ctx, record, found, rules)
     rules.stop()
-    fix = ctx.command("done retro " + hint(ctx, record)[1])
+    fix = ctx.command("done retro " + hint(ctx, record, args.retro is not None)[1])
     solo = review.path_is_solo(record)
     rules.check("retro-one", (args.retro is None) != (args.smooth is None),
                 "retro needs exactly one of --retro FILE and --smooth \"SCOPE\"", fix)

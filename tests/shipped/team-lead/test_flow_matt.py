@@ -124,9 +124,9 @@ class Axes(Closing):
     def test_an_axis_that_found_nothing_says_what_it_examined(self):
         env = self.built()
         self.ok(env.flow("done", "review", "--findings", self.findings(
-            env, "none: calc.py against CONTRIBUTING.md and the smells", spec=["none: the one line of the request"])))
+            env, "none: calc.py against the standards file and the smells", spec=["none: the one line of the request"])))
         report = self.ok(self.finish(env))
-        self.assertIn("Standards: no findings (calc.py against CONTRIBUTING.md and the smells)", report)
+        self.assertIn("Standards: no findings (calc.py against the standards file and the smells)", report)
         self.assertIn("Spec (request.md): no findings (the one line of the request)", report)
 
     def test_a_review_that_leaves_an_axis_out_is_refused_by_its_name(self):
@@ -258,6 +258,12 @@ class Retro(Closing):
                 self.assertEqual(refused.returncode, 1, refused.stdout)
                 self.assertIn(says, refused.stderr)
                 self.assertIn("- C1 | category | finding | change", refused.stderr)
+
+    def test_a_refused_report_is_not_sent_to_the_smooth_form(self):
+        env = self.reviewed()
+        fix = self.give(env, "it was slow").stderr.split(" | fix: ")[1]
+        self.assertIn("--retro FILE", fix)
+        self.assertNotIn("--smooth", fix)
 
     def test_a_smooth_retro_is_asked_for_the_log_and_the_categories(self):
         env = self.reviewed()
