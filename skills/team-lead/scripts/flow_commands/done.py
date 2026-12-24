@@ -6,6 +6,7 @@ import flow_place
 import flow_record as records
 import flow_report
 from flow_commands import show
+from flow_kinds import review
 
 NAME = "done"
 ORDER = 2
@@ -45,6 +46,8 @@ def run(ctx, args):
     rules.check("branch-first", step != "branch", "record Ask Matt's branch before the next step",
                 ctx.command('branch no --reason "WHY"'))
     rules.stop()
+    if step == "report":
+        row = ctx.vc.Step(step, (), step, "accept", "continue", (), "")
     kind = kinds.get(row.evidence) if row else None
     rules.check("kind-known", kind is not None, f"this version of flow cannot close step {step}", look)
     rules.stop()
@@ -62,13 +65,15 @@ def run(ctx, args):
     for name in record.missing_reads(row):
         rules.check("step-reads", False, f"step {step} needs the read of {name}", ctx.command(f"load {name}"))
     rules.stop()
+    if record.past_review(step):
+        review.hold(ctx, record, rules)
     record.start_step(step, when, "flow closed the step")
     entry = kind.collect(ctx, record, args, rules)
     rules.stop()
     record.close(step, entry)
     boundary = args.boundary or row.boundary
     record.log(step=step, event="boundary", value=boundary, reason=args.reason or "default")
-    if record.current()[0] == "report":
+    if step in ("retro", "report"):
         return finish(ctx, record, step, entry, when)
     record.advance()
     errors = record.gate()

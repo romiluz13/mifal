@@ -6,6 +6,7 @@ import re
 import flow_kinds
 import flow_place
 import flow_record as records
+from flow_kinds import review
 
 NAME = "show"
 ORDER = 0
@@ -45,9 +46,11 @@ def next_commands(ctx, record, step, row):
         return ("Ask Matt's branch: one session, or a spec and tickets",
                 ["Next: " + ctx.command('branch no --reason "WHY"'),
                  "or: " + ctx.command("branch yes --spec FILE --tickets FILE --builder implement")])
-    if step == "report":
-        return "report the result", ["Next: " + ctx.command()]
-    kind = flow_kinds.load().get(row.evidence)
+    kind = flow_kinds.load().get(row.evidence if row else step)
+    if step not in ("retro", "report") and record.past_review(step):
+        owed = review.unfinished(ctx, record)
+        if owed:
+            return owed
     loads = ["Next: " + ctx.command(f"load {name}") for name in record.missing_reads(row)]
     if hasattr(kind, "commands"):
         owed, commands = kind.commands(ctx, record)
@@ -63,7 +66,7 @@ def place_lines(ctx, record, step, moved):
     lines = []
     if flow_place.linked(ctx, record):
         lines.append("This is a linked worktree: removing it removes this record.")
-    if step not in ("review", "retro"):
+    if not (step == "review" or record.past_review(step)) or not record.work():
         return lines
     where = flow_place.judged(ctx, record)
     if moved:
@@ -87,7 +90,7 @@ def view(ctx, record, moved=""):
             *place_lines(ctx, record, step, moved)]
     owed, tail = next_commands(ctx, record, step, row)
     needed = record.needed_reads(row)
-    optional = [n for n, _, only in row.skills if only is None and n not in needed] if step == "grilling" else []
+    optional = [n for n, _, _ in row.skills if n in records.GRILLING_SKILLS] if row else []
     missing = record.missing_reads(row) if row else []
     if needed:
         how = ". `load NAME` prints one; add --have if your skill tool already returned it" if missing else ""
@@ -96,7 +99,7 @@ def view(ctx, record, moved=""):
         head.append("Skills if you interview: " + ", ".join(optional))
     head.append("Evidence: " + owed)
     rest = []
-    later = steps[steps.index(step) + 1:] + ["report"] if step in steps else []
+    later = [s for s in steps[steps.index(step) + 1:] if not record.is_cut(s)] + ["report"] if step in steps else []
     if later:
         rest.append("Then: " + ", ".join(later))
     if row and row.offers:

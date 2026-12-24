@@ -76,8 +76,7 @@ def workflow_lines(ctx, record, role, owner, goal, start):
 def procedures(ctx, record, role):
     names = list(briefs.ROLES[role]["skills"])
     if role == "implementer":
-        builder = next((e["builder"] for e in record.events() if e.get("event") == "branch" and e.get("builder")), None)
-        if builder == "implement-spec":
+        if record.builder() == "implement-spec":
             names.remove("code-review")
     if record.value("DDD").lower().startswith("applies:"):
         phase = briefs.ROLES[role]["phase"]

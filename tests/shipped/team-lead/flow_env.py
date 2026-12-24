@@ -58,9 +58,9 @@ class Env:
         return subprocess.run([python, "-B", str(self.scripts / "flow.py"), *args], cwd=cwd or self.repo,
                               capture_output=True, text=True, env=dict(self.environment, **(env or {})))
 
-    def gate(self, record=None):
+    def gate(self, record=None, level="entry"):
         return subprocess.run([sys.executable, "-B", str(self.scripts / "validate_contracts.py"), "workflow",
-                               str(record or self.record), "--gate", "entry"], capture_output=True, text=True,
+                               str(record or self.record), "--gate", level], capture_output=True, text=True,
                               env=self.environment)
 
     def run(self, name, *argv, repo=None):

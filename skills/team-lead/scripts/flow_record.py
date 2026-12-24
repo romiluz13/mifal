@@ -19,17 +19,27 @@ CHECKLIST = "Phase checklist"
 REQUIRED_AT_START = ("engineering-workflow", "ask-matt")
 # NAMES stays a placeholder: a printed command must never claim a read.
 START_EXAMPLE = 'start build --goal GOAL --done "CLAIM: CHECK" --read NAMES'
+
+
+def start_example(route="build", flags=""):
+    return START_EXAMPLE.replace("build", route, 1).replace(" --read", f"{flags} --read")
+
+
 GRILLING_SKILLS = {"grill-with-docs", "grill-me", "grilling", "domain-modeling"}
 
 
 # A word flow prints where the caller's own words belong; typed as printed it is not evidence.
-PLACEHOLDERS = {"WHY", "FILE", "WORDS", "WHERE", "SCOPE", "URL", "COMMIT", "VERDICT", "CLAIM", "EVIDENCE",
+PLACEHOLDERS = {"WHY", "WHAT", "ISSUE", "STATE", "YES-OR-NO", "FILE", "WORDS", "WHERE", "SCOPE", "URL", "COMMIT", "VERDICT", "CLAIM", "EVIDENCE",
                 "CHECK", "GOAL", "NAME", "WHO", "WHERE THE WORK IS"}
 
 
 def filled(text):
     """Whether `text` is the caller's own: not blank and not a printed placeholder."""
     return bool(text and text.strip()) and text.strip() not in PLACEHOLDERS
+
+
+# What closes scope where the goal and the claims are the scope.
+GOAL_EVIDENCE = {"kind": "start", "covers": "goal and done means"}
 
 
 class Refused(Exception):
@@ -90,6 +100,10 @@ def tilde(path):
 
 # How a path inside the record's own folder is written, so a renamed project keeps its evidence.
 HERE = "././"
+# The step whose evidence is the committed code, on the routes that make some.
+WORK_STEPS = {"build": "implement", "debug": "diagnose"}
+# Where the maintainer of a repository says which tracker it uses; setup-matt-pocock-skills writes it.
+TRACKER_FILE = "docs/agents/issue-tracker.md"
 # The folders flow and a team lead keep records in; what lies beside one is its project.
 RECORD_FOLDERS = (".mifal", ".team")
 
@@ -116,6 +130,16 @@ def _swap(text, folder, stored):
 
 def expanded(text, path):
     return _swap(text, Path(path).parent, False)
+
+
+def keep(record, target, stem):
+    """Flow's own copy of `target` beside the record, so that later edits of the file change no closed step."""
+    kept, n = record.path.parent / f"{stem}-1{target.suffix}", 1
+    while kept.exists() and kept.read_bytes() != target.read_bytes():
+        n += 1
+        kept = record.path.parent / f"{stem}-{n}{target.suffix}"
+    kept.write_bytes(target.read_bytes())
+    return kept
 
 
 class Context:
@@ -239,6 +263,10 @@ class Context:
     def skill_path(self, name):
         return Path.home() / ".agents" / "skills" / name / "SKILL.md"
 
+    def tracker(self):
+        """The file that names the repository's issue tracker."""
+        return (self.worktree() or self.cwd) / TRACKER_FILE
+
     def table(self):
         map_path = Path.home() / ".agents" / "skills"
         map_path = map_path.joinpath(*self.vc.WORKFLOW_MAP)
@@ -307,6 +335,13 @@ class Record:
             body.append(f"{key}: {value}")
         self._replace_section("Workflow", body)
 
+    def unset(self, key):
+        """Take out every `key:` line; returns them."""
+        body = self._trimmed("Workflow")
+        gone = [line for line in body if re.match(rf"^\s*(?:- )?{re.escape(key)}:", line, re.I)]
+        self._replace_section("Workflow", [line for line in body if line not in gone])
+        return gone
+
     def add(self, key, value):
         self._replace_section("Workflow", self._trimmed("Workflow") + [f"{key}: {value}"])
 
@@ -332,6 +367,10 @@ class Record:
     def logged(self, event):
         return [e for e in self.events() if e.get("event") == event]
 
+    def builder(self):
+        """Who builds a multi-session build, as the branch in force says."""
+        return next((e["builder"] for e in reversed(self.logged("branch")) if e.get("builder")), "implement")
+
     def rulings(self):
         """{finding id: its latest ruling}."""
         return {e["id"]: e for e in self.logged("ruling")}
@@ -353,6 +392,28 @@ class Record:
                 found.pop(e["step"], None)
         return found
 
+    def work(self):
+        """The entry that says where the code under judgement is: the build's or the fix's evidence, or what flow
+        looked at when a review route began or the human cut the step that makes the code. None when there is none."""
+        step = self.work_step()
+        entry = self.evidence().get(step)
+        if entry:
+            return entry if entry.get("trees") else None
+        if self.route() == "review" or (step and self.is_cut(step)):
+            return next(iter(reversed(self.logged("work"))), None)
+        return None
+
+    def work_step(self):
+        return WORK_STEPS.get(self.route())
+
+    def is_cut(self, step):
+        return self.ctx.vc.step_key(step) in self.cuts()
+
+    def past_review(self, step):
+        """Whether `step` comes after the route's review, the report included."""
+        names = [row.step for row in self.steps()] + ["report"]
+        return "review" in names and step in names and names.index(step) > names.index("review")
+
     def used_runs(self):
         """Every run record any step was ever closed on."""
         return {d for e in self.logged("evidence") for d in e.get("runs", [])}
@@ -361,8 +422,9 @@ class Record:
         times = [log_time(e["at"]) for e in self.events() if e.get("event") == "opened" and e.get("step") == step]
         return times[0] if times else None
 
-    def reopen(self, step):
-        self.log(event="reopened", step=step, at=log_stamp(now()))
+    def reopen(self, step, history=False):
+        """Take the close of `step` back; with `history`, nothing it was closed on counts again."""
+        self.log(event="reopened", step=step, at=log_stamp(now()), **({"history": True} if history else {}))
         body = self._trimmed(CHECKLIST)
         key = self.ctx.vc.step_key(step)
         body = [re.sub(r"\[[xX]\]", "[ ]", line) if self.ctx.vc.step_key(line.partition("]")[2]) == key else line
@@ -383,8 +445,9 @@ class Record:
                 (re.match(r"^\s*- \[([ xX])\]\s+(.+)$", line) for line in self.section(CHECKLIST)) if m]
 
     def set_checklist(self, names, done):
-        self._replace_section(CHECKLIST, [f"- [{'x' if n.lower() in done else ' '}] {n[0].upper() + n[1:]}"
-                                          for n in names])
+        self._replace_section(CHECKLIST, [
+            f"- [x] {n[0].upper() + n[1:]}: cut by the human" if n != "report" and n not in done and self.is_cut(n)
+            else f"- [{'x' if n.lower() in done else ' '}] {n[0].upper() + n[1:]}" for n in names])
 
     def tick(self, step):
         body = self._trimmed(CHECKLIST)
@@ -414,13 +477,26 @@ class Record:
         """The table rows of this route and branch; before the branch is recorded, only the shared ones."""
         table = self.ctx.table()
         if self.route() != "build":
-            return table.get((self.route(), None), [])
+            rows = table.get((self.route(), self.value("Mode") or None), [])
+            if self.value("Retro").startswith("n/a: diagnosis-only:"):
+                return rows[:[row.step for row in rows].index("diagnose") + 1]
+            return rows
         branch = self.branch()
         rows = table.get(("build", branch or "yes"), [])
         if branch:
             return rows
         shared = {row.step for row in table.get(("build", "no"), [])}
         return [row for row in rows if row.step in shared]
+
+    def step_names(self):
+        """The checklist of this route and branch, the report last."""
+        if self.route() == "build" and not self.branch():
+            return ["scope", "grilling", "implement", "review", "retro", "report"]
+        return [row.step for row in self.steps()] + ["report"]
+
+    def goal_is_scope(self):
+        """Whether `start` closes scope; a triage or wayfinder scope still owes its body and its issue."""
+        return self.steps()[0].evidence == "file"
 
     def cuts(self):
         keys = {self.ctx.vc.step_key(r.step) for rows in self.ctx.table().values() for r in rows}
@@ -458,9 +534,7 @@ class Record:
         names = [name for name, _, only in row.skills
                  if only is None and name not in GRILLING_SKILLS]
         if "implement-spec" in names:
-            builder = next((e["builder"] for e in self.events() if e.get("event") == "branch" and e.get("builder")),
-                           "implement")
-            names = [n for n in names if n not in ("implement", "implement-spec") or n == builder]
+            names = [n for n in names if n not in ("implement", "implement-spec") or n == self.builder()]
             names = list(dict.fromkeys(["implement", *names]))
         return names
 
@@ -502,6 +576,13 @@ class Record:
             phase = "retro" if ready else "review done, retro next"
         elif phase is None:
             phase = step
+        if self.route() != "build":
+            # The gates ask a phase for its bodies, and a plan at resolve for its interview's: neither is owed yet.
+            phase = step
+            if row is not None and step != "scope" and self.missing_reads(row):
+                phase = f"scope; {step} next, its bodies unread"
+            elif self.route() == "plan" and row is not None and row.evidence == "grilling":
+                phase = f"context {step}"
         self.set("Phase", phase)
         self.set("Next gate", f"evidence for {step}" if step != "report" else "report")
         if ready:
@@ -512,7 +593,7 @@ class Record:
         when = now()
         step = self.current()[0]
         seen = {}
-        if step == "implement":
+        if step == self.work_step():
             root = self.ctx.worktree()
             if root:
                 seen = {"head": self.ctx.head(root), "common": self.ctx.common_dir(root)}

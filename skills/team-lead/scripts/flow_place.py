@@ -21,9 +21,14 @@ def branch(ctx, repo):
         return ""
 
 
+def holder(ctx, record):
+    """The worktree the record lies in, or will lie in once `start` has made its folder."""
+    return ctx.worktree(next(p for p in record.path.parents if p.is_dir()))
+
+
 def record_folder(ctx, record):
     """The record's own folder (or file) as its worktree names it, which is never the work; None outside Git."""
-    root = ctx.worktree(record.path.parent)
+    root = holder(ctx, record)
     if root is None:
         return None
     inside = record.path.parent.relative_to(root)
@@ -72,12 +77,32 @@ def changes(ctx, record, repo, before, commit):
     return {name: was.get(name, "") for name in differing(ctx, record, repo, before, commit)}
 
 
+def moves(record):
+    """The logged moves of the place since the work now under judgement was recorded; earlier ones are history."""
+    found, step = [], record.work_step()
+    for event in record.events():
+        if event.get("event") == "work" or (event.get("event") == "evidence" and event.get("step") == step):
+            found = []
+        elif event.get("event") == "place":
+            found.append(event)
+    return found
+
+
+def standing(ctx, record, repo, trees, lying):
+    """The entry that stands for the work when no step of this record made it: what `repo` holds now, against
+    `trees[0]`. `lying` are the loose files that are the person's, not this task's."""
+    head = ctx.head(repo)
+    record.log(event="work", at=records.log_stamp(records.now()), repo=str(repo), branch=branch(ctx, repo),
+               own=holder(ctx, record) == repo, trees=trees, content=content(ctx, record, repo, head),
+               changed=changes(ctx, record, repo, trees[0], head), loose=lying, covers=f"commit {head}")
+
+
 def work_changes(record):
     """{path: how it read before the work} of what implement and the ruled fixes changed."""
     changed = {}
     for ruling in record.rulings().values():
         changed.update(ruling.get("changed") or {})
-    return {**changed, **(record.evidence()["implement"].get("changed") or {})}
+    return {**changed, **(record.work().get("changed") or {})}
 
 
 def as_before(ctx, record, repo, head):
@@ -91,7 +116,7 @@ def work_missing(ctx, record, repo, head):
     changed = work_changes(record)
     if not changed or len(as_before(ctx, record, repo, head)) < len(changed):
         return False
-    entry = record.evidence()["implement"]
+    entry = record.work()
     # A later commit may have moved the work: implement's commit is in this history and Start is not the content.
     return not (ctx.ancestor(repo, entry["covers"].split()[-1], head)
                 and content(ctx, record, repo, entry["trees"][0]) != content(ctx, record, repo, head))
@@ -102,7 +127,7 @@ def left_out(ctx, record, repo, head):
     folder = record_folder(ctx, record)
     try:
         listed = ctx.tool.git(repo, "diff-tree", "-r", "-z", "--name-only", "--no-renames",
-                              record.evidence()["implement"]["trees"][0], head)
+                              record.work()["trees"][0], head)
     except (OSError, ValueError):
         return []
     return [n for n in map(os.fsdecode, listed.split(b"\0")) if n and not outside(n, folder)]
@@ -114,17 +139,17 @@ def same(ctx, record, repo):
         return False
     rules = records.Rules()
     implement.same_repository(ctx, record, repo, rules, "")
-    entry = record.evidence()["implement"]
-    known = record.at_start().get("common") or record.opened_from("implement").get("common")
+    entry = record.work()
+    known = record.at_start().get("common") or record.opened_from(record.work_step()).get("common")
     return not rules.lines and (bool(known) or ctx.holds(repo, entry["covers"].split()[-1]))
 
 
 def recorded(record):
     """(folder, branch or None) of the recorded place."""
-    moved = record.logged("place")
+    moved = moves(record)
     if moved:
         return Path(moved[-1]["repo"]), moved[-1].get("branch")
-    entry = record.evidence()["implement"]
+    entry = record.work()
     return Path(entry["repo"]), entry.get("branch")
 
 
@@ -145,7 +170,7 @@ def move(ctx, record, repo, why, reason=None):
     # What lay loose when a folder first became the judged one is not the agent's forgotten file. A later event for
     # the same folder keeps that list, so nothing written since is let through.
     seen = next((e for e in record.logged("place") if e["repo"] == str(repo)), None)
-    if str(repo) == record.evidence()["implement"]["repo"]:
+    if str(repo) == record.work()["repo"]:
         lying = []
     else:
         lying = seen.get("loose", []) if seen else loose_now(ctx, record, repo)
@@ -158,7 +183,7 @@ def settle(ctx, record):
 
     Commands that record call it before they judge, and the move is kept only if they write.
     """
-    if "implement" not in record.evidence() or record.closed():
+    if not record.work() or record.closed():
         return ""
     old, _ = recorded(record)
     here = ctx.worktree()
@@ -166,8 +191,8 @@ def settle(ctx, record):
         return ""
     if not held(ctx, record):
         why = "its branch is no longer checked out there" if same(ctx, record, old) else "the one judged is gone"
-    elif here != old and ctx.ancestor(here, record.evidence()["implement"]["covers"].split()[-1], "HEAD") \
-            and str(here) not in {record.evidence()["implement"]["repo"], *(e["repo"] for e in record.logged("place"))}:
+    elif here != old and ctx.ancestor(here, record.work()["covers"].split()[-1], "HEAD") \
+            and str(here) not in {record.work()["repo"], *(e["repo"] for e in moves(record))}:
         why = "this checkout holds the checked commit"
     else:
         return ""
@@ -177,7 +202,7 @@ def settle(ctx, record):
 
 def accepted(record, repo):
     """The reason `repo` was accepted with although the work reads there as before, or None."""
-    return next((e["reason"] for e in reversed(record.logged("place"))
+    return next((e["reason"] for e in reversed(moves(record))
                  if e["repo"] == str(repo) and e.get("reason")), None)
 
 
@@ -195,7 +220,7 @@ def ways_on(ctx):
 def here(ctx, record, rules, reason=None):
     """`--here`: judge the caller's checkout from now on; `reason` says where the work is when flow cannot see it."""
     target = ctx.worktree()
-    rules.check("here-repo", "implement" in record.evidence() and same(ctx, record, target),
+    rules.check("here-repo", record.work() and same(ctx, record, target),
                 "--here needs a checkout of the repository implement worked in", ctx.command())
     rules.check("here-reason", reason is None or (records.filled(reason) and "\n" not in reason),
                 "--reason says in one line where the work is", ctx.command("done --here --reason \"WHERE THE WORK IS\""))
@@ -241,8 +266,10 @@ def exempt(record, repo):
 
     Only a team's record has them: there the work folder is not the one that holds the record.
     """
-    entry = record.evidence()["implement"]
-    moved = record.logged("place")
+    entry = record.work()
+    moved = moves(record)
+    if entry.get("loose") and str(repo) == entry["repo"]:
+        return set(entry["loose"])
     if entry.get("own", True) or not moved or str(repo) == entry["repo"] or moved[-1]["repo"] != str(repo):
         return set()
     return set(moved[-1].get("loose") or [])

@@ -7,6 +7,9 @@ from pathlib import Path
 import flow_record as records
 
 NAME = "grilling"
+UNSETTLED = "interview: not settled yet"
+# The routes whose record carries a Grilling line before anything is settled.
+ROUTES = ("build", "plan")
 FLAGS = ("plan", "quote", "source", "self_settled", "stated")
 FORMS = "--plan FILE, --quote WORDS --source WHERE, --self-settled FILE or --stated WORDS --source WHERE"
 
@@ -52,8 +55,21 @@ def check_decisions(text, rules, fix):
                     "use --plan FILE or --quote WORDS --source WHERE")
 
 
+def step_of(record):
+    """The step this route's interview closes: grilling on a build, resolve on a plan."""
+    step, row = record.current()
+    return step if row and row.evidence == NAME else NAME
+
+
 def is_team(path):
     return path.name == "state.md"
+
+
+def closed_by(ctx, value):
+    """The step that wrote this Grilling line."""
+    record = ctx.record()
+    return next((step for step, entry in (record.evidence() if record else {}).items()
+                 if entry.get("covers") == value), NAME)
 
 
 def line_errors(ctx, path, value):
@@ -65,7 +81,7 @@ def line_errors(ctx, path, value):
     if settled:
         rules.check("settled-team", not is_team(path), "self-settled grilling is a solo record's",
                     "use --plan FILE or --quote WORDS --source WHERE")
-        fix = ctx.command("done grilling --self-settled FILE")
+        fix = ctx.command(f"done {closed_by(ctx, value)} --self-settled FILE")
         target = vc.workflow_path(settled.group(1).strip(), path)
         try:
             check_decisions(vc.regular_text(target), rules, fix)
@@ -73,7 +89,7 @@ def line_errors(ctx, path, value):
             rules.check("settled-read", False, f"the self-settled file is unavailable ({e})", fix)
         return rules.lines
     if human:
-        fix = ctx.command('done grilling --quote "WORDS" --source WHERE')
+        fix = ctx.command(f'done {closed_by(ctx, value)} --quote "WORDS" --source WHERE')
         said = human.group(1)
         if not rules.check("human-form", vc.quote_has_source(said),
                            "grilling needs the human's words and where they said them", fix):
@@ -90,7 +106,7 @@ def line_errors(ctx, path, value):
 def collect(ctx, record, args, rules):
     chosen = [n for n in ("plan", "quote", "self_settled", "stated") if getattr(args, n) is not None]
     rules.check("grilling-one", len(chosen) == 1, "grilling needs exactly one of " + FORMS,
-                ctx.command("done grilling --plan FILE"))
+                ctx.command(f"done {step_of(record)} --plan FILE"))
     rules.stop()
     return close(ctx, record, chosen[0], getattr(args, chosen[0]), args.source, rules)
 
@@ -98,7 +114,7 @@ def collect(ctx, record, args, rules):
 def close(ctx, record, name, value, source, rules, fix=None):
     """Write the Grilling line for one form and return its log entry; `fix` is the command that called."""
     def command(rest):
-        return fix or ctx.command("done grilling " + rest)
+        return fix or ctx.command(f"done {step_of(record)} " + rest)
 
     flag = "--" + name.replace("_", "-")
     rules.check("grilling-empty", bool(value.strip()) and "\n" not in value, f"{flag} is empty",

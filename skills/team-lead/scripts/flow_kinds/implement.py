@@ -44,12 +44,13 @@ def load(ctx, path, label, rules, fix):
 def judge(ctx, record, loaded, repo, rules, trees):
     """What holds at `done` and still holds at every later gate."""
     again = run_hint(ctx, record, "NEW-NAME")
-    opened = record.opened("implement")
+    step = record.work_step()
+    opened = record.opened(step)
     for name, (_, run) in loaded.items():
         rules.check("run-here", Path(run["repo"]).resolve() == repo,
                     f"--{name} ran in another repository ({run['repo']})", again)
         rules.check("run-fresh", opened is not None and records.log_time(run["startedAt"]) > opened,
-                    f"--{name} ran before the implement step opened", again)
+                    f"--{name} ran before the {step} step opened", again)
     if "red" in loaded:
         red, green = loaded["red"][1], loaded["green"][1]
         rules.check("red-fails", red["outcome"] == "failed", f"--red {red['outcome']}; it must fail", again)
@@ -82,7 +83,7 @@ def trees_of(ctx, record, repo, commit):
     was committed after the start.
     """
     start, began = record.value("Start"), record.at_start()
-    head = record.opened_from("implement").get("head")
+    head = record.opened_from(record.work_step()).get("head")
     base = start if not start.startswith("sha256:") else head
     try:
         empty = ctx.tool.git(repo, "hash-object", "-t", "tree", os.devnull).decode().strip()
@@ -102,7 +103,7 @@ def trees_of(ctx, record, repo, commit):
 
 def same_repository(ctx, record, repo, rules, fix, later=False):
     """A worktree may move or go and a folder may be renamed, but code from another repository is not this task's."""
-    seen = record.opened_from("implement")
+    seen = record.opened_from(record.work_step())
     expected = record.at_start().get("common") or seen.get("common")
     if not expected or (later and ctx.worktree(repo) != repo):
         return
@@ -123,7 +124,6 @@ def loose_files(ctx, record, repo, head):
 
 
 def collect(ctx, record, args, rules):
-    import flow_place
     fix = ctx.command("done implement --red RED --green GREEN --check CHECK")
     again = run_hint(ctx, record, "NEW-NAME")
     rules.check("needs-git", ctx.worktree() is not None and ctx.head() is not None,
@@ -142,6 +142,12 @@ def collect(ctx, record, args, rules):
     wanted = [("check", args.check)] + ([("red", args.red), ("green", args.green)] if args.no_behaviour is None else [])
     loaded = {name: load(ctx, path, name, rules, again) for name, path in wanted}
     rules.stop()
+    return prove(ctx, record, loaded, why, rules, again)
+
+
+def prove(ctx, record, loaded, why, rules, again):
+    """The evidence of a step that commits code, from its loaded runs; `why` says there is no red and green."""
+    import flow_place
     repo = Path(loaded["check"][1]["repo"]).resolve()
     same_repository(ctx, record, repo, rules, "work in the repository the record started in or a worktree of it, "
                                              "then " + again)

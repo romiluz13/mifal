@@ -25,6 +25,7 @@ def run(ctx, args):
         raise records.Refused(record.refusals(held))
     rules = records.Rules()
     look = ctx.command()
+    rules.check("branch-build", record.route() == "build", "only a build has this branch", look)
     rules.check("branch-once", record.branch() is None, "the branch is already recorded", look)
     rules.check("branch-grilled", record.current()[0] == "branch", "the branch is chosen after grilling closes", look)
     rules.stop()
@@ -51,7 +52,7 @@ def run(ctx, args):
         value = f"multi-session: yes; spec: {(ctx.cwd / args.spec).resolve()}; tickets: {(ctx.cwd / args.tickets).resolve()}"
     record.set("Route decision", f"{value} at:{records.stamp(when)}")
     record.log(event="branch", answer=args.answer, builder=builder, at=records.log_stamp(when))
-    record.set_checklist([*[r.step for r in record.steps()], "report"], set(record.evidence()))
+    record.set_checklist(record.step_names(), set(record.evidence()))
     record.advance()
     errors = record.gate()
     if errors:

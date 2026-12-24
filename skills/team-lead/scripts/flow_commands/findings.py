@@ -24,16 +24,20 @@ def run(ctx, args):
         raise records.Refused(record.refusals(held))
     rules = records.Rules()
     step, row = record.current()
-    rules.check("findings-step", step in ("review", "retro"), f"the current step is {step}, not review",
+    after = record.past_review(step)
+    rules.check("findings-step", step == "review" or after, f"the current step is {step}, not review",
                 ctx.command())
     rules.stop()
     if args.here:
         moved = flow_place.here(ctx, record, rules) or moved
-    if step == "retro":
+    if after:
         rules.check("findings-reopen", review.stale(ctx, record) is not None,
                     "the delivered content is the reviewed one, so there is nothing to look at", ctx.command())
         rules.stop()
-        record.reopen("review")
+        names = [r.step for r in record.steps()]
+        for later in names[names.index("review"):]:
+            if later in record.evidence():
+                record.reopen(later)
         step, row = record.current()
     for name in record.missing_reads(row):
         rules.check("step-reads", False, f"step review needs the read of {name}", ctx.command(f"load {name}"))

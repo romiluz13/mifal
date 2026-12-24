@@ -21,6 +21,8 @@ def errors(vc, path, text):
         kinds = flow_kinds.load()
         evidence = record.evidence()
         rows = {r.step: r for r in record.steps()}
+        if "report" in evidence:
+            rows["report"] = vc.Step("report", (), "report", "accept", "continue", (), "")
         cut = record.cuts()
         fix = f"close the step with evidence, as shown by: {ctx.command()}"
         for done, label in record.checklist():
