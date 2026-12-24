@@ -19,6 +19,7 @@ from pathlib import Path
 import flow_walks
 from flow_env import READ_ENTRY, Env
 from flow_walks import Case
+from flow_walks.shared import SAID
 from paths import SCRIPTS
 
 VIEW_LIMIT = 1500
@@ -122,13 +123,18 @@ class Walker:
     def command(self, argv, label):
         result = self.env.flow(*argv)
         self.test.assertEqual(result.returncode, 0, f"{label}: {result.stderr}")
-        gate = self.env.gate()
+        done = sorted((self.env.repo / ".mifal" / "done").glob("*.md"))
+        gate = self.env.gate(done[-1], "accept") if done else self.env.gate()
         self.test.assertEqual(gate.returncode, 0, f"{label}: the gate refuses flow's record: {gate.stderr}")
         return result
 
     def walk(self, name, path):
         start, start_cases, stages = path
         env = self.env
+        if not name.startswith("build:"):
+            env.write("docs/agents/issue-tracker.md", "Issues live on example.invalid.\n")
+            env.write("chat.md", f"The human: {SAID}\n")
+            env.commit("tracker")
         for case in start_cases:
             self.attempt(case, f"{name} start: {case.label}")
         unread = [a for a in start(env) if a not in READ_ENTRY]
