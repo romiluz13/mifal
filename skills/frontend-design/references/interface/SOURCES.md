@@ -5,10 +5,10 @@ LottieFiles plugin installation. Matt's upstream methodology is unchanged.
 The local prose adapts selected reviewed guidance, with these sources:
 
 - Impeccable 4.13.20, copyright Paul Bakaus and contributors, Apache-2.0,
-  revision `e5dff61ece40654c2c8e7eb0b8149eab3c3b25f7` (the repository's
+  revision `a6ee310ec2cd7dd51334d47a111dd25fc38ecdef` (the repository's
   package.json at that revision; the last full review of text was at the untagged
   revision `d41d9860b0094dcb68030657da63461212835aaa`, 4.9.2): entry, shape, operate, craft-floor and animate, first adapted
-  at 4.8.0 revision `4f956490f0056ae1ff5ea80372cf56e83c001d3c`. [Repository](https://github.com/pbakaus/impeccable/tree/e5dff61ece40654c2c8e7eb0b8149eab3c3b25f7).
+  at 4.8.0 revision `4f956490f0056ae1ff5ea80372cf56e83c001d3c`. [Repository](https://github.com/pbakaus/impeccable/tree/a6ee310ec2cd7dd51334d47a111dd25fc38ecdef).
   The 2026-11-01 review of changes since `bbcb29d9dee6c94915d760bcfc36818ad5be66ad`
   adopted mode-scaled ambition and driving each interactive state; it declined
   the craft-floor exception that keeps marked bans above a pinned brief.
@@ -46,6 +46,12 @@ The local prose adapts selected reviewed guidance, with these sources:
   repository-root edit limit; the headless-question wording (the Guide covers
   it); reloading the build reference after compaction (Matt owns the process);
   and a WebKit focus workaround. No adapted rule was removed or reversed.
+  The 2026-12-24 review of `e5dff61` to `a6ee310` (43 commits, still 4.13.20)
+  read the two changed skill files and the commit subjects, and adopted
+  nothing. It declined the rule that the user picks a new look on the decision
+  page before any code, and running the concept roll and that page outside the
+  shell sandbox: both belong to the concept-seed and decision-page tools Mifal
+  excludes. The rest is CLI, account, journey and browser-extension tooling.
 - LottieFiles motion-design 1.0.0, copyright LottieFiles, MIT, revision
   `d77a9fc8cb371cab1ba5420df5bfd232cd14c9bb`: main, context-adaptation and
   quality-checklist, adapted at `f9a8a041b85185ee4881b3471d3415e939aac772`.

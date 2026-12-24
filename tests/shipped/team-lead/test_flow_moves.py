@@ -23,6 +23,7 @@ MOVES = {
     "edit a file": BOUNDARIES,
     "merge and remove the worktree": BOUNDARIES,
     "merge into a moved integration branch": BOUNDARIES,
+    "squash merge and keep the worktree": BOUNDARIES[1:],
     "squash": BOUNDARIES[1:],
     "amend": BOUNDARIES[1:],
     "reset the fix away": ("ruled", "review"),
@@ -123,7 +124,7 @@ class Build:
         return self.git("rev-parse", "HEAD")
 
     def move(self, how):
-        if how in MORE and how != "revert the fix":
+        if "keep" in how or how in MORE and how != "revert the fix":
             self.git("add", "-A")
             if self.git("status", "--porcelain"):
                 self.commit("leftover")
@@ -133,7 +134,8 @@ class Build:
                 if "rename" in how and (self.main / "sub.py").is_file():
                     self.git("mv", "sub.py", "minus.py", repo=self.main)
                     self.git("commit", "-qm", "renamed by someone", repo=self.main)
-                self.git("worktree", "remove", "--force", str(self.work), repo=self.main)
+                if "remove" in how:
+                    self.git("worktree", "remove", "--force", str(self.work), repo=self.main)
             else:
                 self.git("merge", "-q", "--no-edit", "task", repo=self.main)
             self.work = self.main
@@ -353,16 +355,20 @@ class Build:
         report = text.split("## Report")[1].split("\n## ")[0]
         head = self.git("rev-parse", "HEAD")
         loose = self.git("status", "--porcelain", "--untracked-files=no")
-        test.assertTrue(not loose or "Loose there before flow judged it" in report, loose + self.story())
+        test.assertTrue(not loose or "In no commit, not looked at, first seen when the judging moved there" in report,
+                        loose + self.story())
         reviewed = [json.loads(line[2:])["head"] for line in text.splitlines() if '"rulings"' in line]
         test.assertEqual(self.tree(reviewed[-1]), self.tree(head), "delivered content was not the reviewed one")
+        # A kept worktree with the same content may still be the judged checkout; the report names which one it is.
+        delivered = re.search(r"Delivered: .+ at (\w+)", report).group(1)
+        test.assertEqual(self.tree(delivered), self.tree(head), "what the report calls delivered is not here")
         for commit in re.findall(r"run record sha256:\w+ at (\w+)", report):
             test.assertEqual(self.tree(commit), self.tree(head), f"claim run at {commit} is not the delivered content")
         for line in report.splitlines():
             found = re.search(r"fix commit (\w+)", line)
             if found:
                 held = subprocess.run(["git", "-C", str(self.work), "merge-base", "--is-ancestor", found.group(1),
-                                       head], env=self.env.environment).returncode == 0
+                                       delivered], env=self.env.environment).returncode == 0
                 test.assertEqual("not in the delivered history" not in line, held, line)
 
     def tree(self, commit):
@@ -386,7 +392,8 @@ class Moves(unittest.TestCase):
 
     def moves(self, team):
         self.each({f"{how} after {where}": lambda how=how, where=where: Build(self, team).walk(how, where)
-                   for how, places in MOVES.items() if team or "moved integration" not in how for where in places})
+                   for how, places in MOVES.items()
+                   if team or "moved integration" not in how and "keep" not in how for where in places})
 
     def test_random_orders_in_an_awkward_folder(self):
         self.each({f"{'team' if team else 'solo'} seed {seed}":
