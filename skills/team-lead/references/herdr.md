@@ -108,6 +108,9 @@ amend a brief, stamp it again.
 
 ## Wait
 
+A send proves only that the text was submitted. See the work start first, `herdr agent wait <name> --until working
+--timeout 30000`, because a wait on a worker that is still idle ends at once.
+
 At dispatch, start `herdr agent wait <name> --timeout <ms>` running to the assignment's deadline, in the background
 where your harness allows, so its end wakes you; a ring only wakes you sooner. In the foreground it shows you as
 `working`, so a ring has to wait: keep it short. That wait and the deadline replace polling: don't run a bare polling

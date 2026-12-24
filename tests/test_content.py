@@ -380,11 +380,33 @@ class SoloEntry(unittest.TestCase):
         "When the chain refuses your task line, write the line in the form it prints rather than adjust the check. After "
         "you amend a brief, stamp it again.",
         "With several teammates, send all the prompts without `--wait`, then wait on each.",
+        "A send proves only that the text was submitted. See the work start first, `herdr agent wait <name> --until "
+        "working --timeout 30000`, because a wait on a worker that is still idle ends at once.",
         "`idle` or `done` with no return is not completion: go to [deadlines](herdr-watch.md#deadlines).",
         "Never approve a dialog just to keep things moving: an approval is the human's, so leave that pane held, keep the "
         "rest of the team working and follow [M4](moments.md#m4-blocked).",
         "Use `--no-focus`, and leave the user's focus where it is. Don't close panes, tabs or workspaces you didn't "
         "create. Never stop the Herdr server.",
+        "Load the `herdr` skill when you need a command this page doesn't show, and trust the installed CLI's "
+        "help over both.",
+        "Briefs, rings and the record all use names, so give every team pane a short, stable one (`herdr agent "
+        "rename <pane> <name>`), note it in `agreement.md`, and name your own pane, `$HERDR_PANE_ID`, so workers "
+        "can reach you.",
+        "Make a pane, unless a shell of yours is free: `herdr pane split --current --direction right --cwd "
+        "<worktree> --no-focus` (`down` when yours is narrow).",
+        "`herdr agent start <name> --kind <kind> --pane <id> -- <agent args>` returns when the agent is ready. "
+        "When the requested account or setup needs its own shell command, use `herdr pane run <id> \"<command>\"`, "
+        "check `herdr agent get <id>` (`agent explain <id>` when detection is unclear), then rename it.",
+        "The guarded send checks this, for the dialogs and composers it knows, and sends once. It never clears "
+        "input or moves the focus: `python3 ~/.agents/mifal/tools/herdr_adapter/guard_send.py <name> \"<text>\"`",
+        "The prompt points at the brief file; a tiny task can go inline. A correction uses its attempt id: `flow "
+        "brief` gives `7.2` its own file, and a brief kept by hand stays in `tasks/7.md`.",
+        "A record flow keeps (`Flow: 1`) stays on `--gate entry` for that review too",
+        "In the foreground it shows you as `working`, so a ring has to wait: keep it short.",
+        "A return that closes the attempt goes to [M5](moments.md#m5-a-report-comes-in).",
+        "Read it: `herdr agent get <name>`, then `herdr agent read <name> --source visible`.",
+        "A question within your authority you answer in the dialog, with `herdr agent send-keys <name> <key>`; "
+        "the guarded send refuses a blocked pane.",
     )
     DESKTOP_FIRST = (
         "Without `--outlive-parent` a teammate ends when your session ends.",
@@ -395,6 +417,28 @@ class SoloEntry(unittest.TestCase):
         "Never `hc send --force` past a permission decision. Never stop or restart the user's core: every terminal runs "
         "in it.",
         "Accept through your own checks of each teammate's result.",
+        "Load the `herdr-core` skill and follow `hc --skill`, the manual of the installed `hc`, for syntax. The "
+        "duties in herdr.md and [herdr-watch](herdr-watch.md) still hold; the commands change:",
+        "Start each teammate named for its role, through your login shell: `hc run --bg --outlive-parent --name "
+        "<role> --cwd <worktree> -- \"$SHELL\" -lc 'exec <agent>'`.",
+        "so a bare `claude` or `pi` fails with `spawn_failed`. Start Codex with `codex --no-daemon`, or its "
+        "commands run outside hc.",
+        "Record each name and its `t` address in `state.md`: a later lead session reaches the team by those "
+        "names, and kills and removes each teammate (`hc kill <role>; hc rm <role>`) when its last related work "
+        "is accepted.",
+        "on the others a trust, update or approval prompt takes whatever you send.",
+        "After the teammate boots, read its screen, then send the brief. herdr.md's chain still gates and stamps;"
+        " its last line becomes that read and an `hc send`. For a teammate that reports no status, `hc wait "
+        "<role>` returns only at its timeout, so bound each wait (`--timeout 10`) and read between them.",
+        "In place of herdr.md's ring, each brief ends with `Report with hc send <your address> when done or "
+        "stuck`, with your own `$HC_TERMINAL_ID` value written in",
+        "`hc wait --children any --timeout <seconds>` returns the next news or a check-in at the timeout, which "
+        "is not a failure.",
+        "it waits on each by name, `hc wait <role> --timeout <seconds>`.",
+        "`blocked` means the teammate needs a person: read its screen and ask your user.",
+        "`hc read --lines 100 <role>`, `hc send <role> \"<message>\"` after a read, and `hc interrupt <role>` to "
+        "stop a turn without ending the agent.",
+        "speak the TUI's socket; in Desktop they do nothing.",
     )
 
     def test_each_hard_rule_of_the_herdr_first_read_stays_whole(self):
