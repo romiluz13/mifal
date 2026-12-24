@@ -1,10 +1,12 @@
 """The build route: one session (stated request), and multi-session with a spec and tickets."""
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 from flow_env import READ_ENTRY, review_text, sha
+from flow_ticket_env import CLEAN, WORK, Workers
 from flow_walks import Case, Stage
 
 GOAL = ["--goal", "add returns the sum", "--done", "sum: python3 test_calc.py"]
@@ -166,11 +168,36 @@ def spec_file(env):
     return put(env, "spec.md", "The spec: add returns the sum.\n")
 
 
-def ticket_file(env):
+def plain_ticket(env):
     return put(env, "ticket-1.md", "Ticket 1: make add return the sum.\n")
 
 
+def three(env):
+    """The plan of three tickets, as the good commands take it."""
+    crew = Workers(env)
+    return [w for n in (1, 2, 3) for w in ("--ticket", str(crew.ticket_file(n)))]
+
+
+def planned(env):
+    argv = ["done", "to-tickets", *three(env)]
+    env.commit("the tickets")
+    return argv
+
+
+def online(env):
+    env.write("docs/agents/issue-tracker.md", "# Issue tracker: GitHub\n")
+
+
+def no_tracker(env):
+    (env.repo / "docs" / "agents" / "issue-tracker.md").unlink()
+
+
 SPEC = (
+    Case("tracker", "no issue tracker file", "docs/agents/issue-tracker.md does not say", d("to-spec"), no_tracker),
+    Case("spec-published", "an online tracker and no address", "where the spec was published",
+         lambda env: ["done", "to-spec", "--spec", spec_file(env)], online),
+    Case("tracker", "the body of a step whose tracker is unknown", "docs/agents/issue-tracker.md does not say",
+         lambda env: ["load", "to-spec"], no_tracker),
     Case("spec-file", "no spec file", "is not a non-empty file", d("to-spec")),
     Case("wrong-evidence", "evidence of another step", "takes spec evidence",
          lambda env: ["done", "to-spec", "--plan", str(env.plan())]),
@@ -178,17 +205,27 @@ SPEC = (
 )
 
 TICKETS = (
+    Case("tracker", "no issue tracker file", "docs/agents/issue-tracker.md does not say",
+         lambda env: ["done", "to-tickets", *three(env)], no_tracker),
+    Case("tickets-published", "an online tracker and no addresses", "one --published for each --ticket",
+         lambda env: ["done", "to-tickets", *three(env)], online),
+    Case("brief-ticket-step", "a ticket's brief before there are tickets", "tickets are built at implement",
+         lambda env: brief(1, "--ticket", "01")),
+    Case("ticket-names", "two files of one name", "two tickets are named 01-t1",
+         lambda env: ["done", "to-tickets", *three(env), "--ticket", str(env.write("other/01-t1.md", "x\n"))]),
+    Case("ticket-step", "a later ticket before building began", "the current step is to-tickets",
+         lambda env: ["ticket", plain_ticket(env), "--reason", "x", "--source", "y"]),
     Case("tickets-some", "empty evidence", "at least one --ticket", d("to-tickets")),
     Case("ticket-file", "an empty ticket", "non-empty file of its own",
          lambda env: ["done", "to-tickets", "--ticket", put(env, "t.md", "")]),
     Case("tickets-index", "an index somebody else wrote", "flow did not write it",
-         lambda env: ["done", "to-tickets", "--ticket", ticket_file(env)],
+         lambda env: ["done", "to-tickets", "--ticket", plain_ticket(env)],
          lambda env: put(env, "tickets.md", "my notes\n")),
     Case("file-changed", "the accepted spec changed", "to-spec evidence changed",
-         lambda env: ["done", "to-tickets", "--ticket", ticket_file(env)],
+         lambda env: ["done", "to-tickets", "--ticket", plain_ticket(env)],
          lambda env: put(env, "spec.md", "A different spec.\n")),
     Case("spec-pin", "the pin edited out of the Route decision", "no longer pins the accepted spec",
-         lambda env: ["done", "to-tickets", "--ticket", ticket_file(env)],
+         lambda env: ["done", "to-tickets", "--ticket", plain_ticket(env)],
          lambda env: unpin(env, "spec")),
 )
 
@@ -315,6 +352,8 @@ def used_already(env):
 
 
 IMPLEMENT = (
+    Case("delivered-tickets", "a ticket's flag on one build", "is for a build of several tickets",
+         implement(lambda env: ["--delivered", "x"])),
     Case("impl-behaviour", "empty evidence", "needs --red and --green", implement(lambda env: [])),
     Case("impl-behaviour", "an empty reason", "needs --red and --green",
          implement(lambda env: ["--no-behaviour", " "])),
@@ -571,6 +610,196 @@ RETRO = (
 )
 
 
+# ------------------------------------------------------------ several tickets
+
+def tickets(builder, *before):
+    """The stage's good command for the walk of `builder`: `before` acts on the crew, the last item is the argv."""
+    *acts, argv = before
+
+    def good(env):
+        crew = Workers(env, builder)
+        for act in acts:
+            act(crew)
+        return argv(crew) if callable(argv) else argv
+    return good
+
+
+def brief(number, *extra):
+    return ["brief", str(number), "--role", "implementer", *WORK, *extra]
+
+
+def built(number, n):
+    """The worker's code and runs; the return is not written yet."""
+    return lambda crew: crew.build(number, n, crew.worktree(number))
+
+
+def returned(number, *findings, drop=(), commit=None, swap=None, **options):
+    """The worker's return over the runs `built` made, with one fault."""
+    def act(crew):
+        folder = crew.brief_path(number).with_suffix("")
+        repo = crew.env.tmp / f"wt-{number}"
+        proof = {"Red run": folder / "red.json", "Green run": folder / "green.json", "Check run": folder / "check.json"}
+        if crew.builder == "implement":
+            proof["Findings"] = crew.findings(number, repo, *findings, commit=commit(crew, repo) if commit else None, **options)
+        proof.update(swap(crew, repo) if swap else {})
+        crew.fill(number, {k: v for k, v in proof.items() if k not in drop})
+    return act
+
+
+def case(rule, label, says, act, argv=("accept", "1")):
+    return Case(rule, label, says, lambda env: list(argv), lambda env: act(Workers(env)))
+
+
+def base(crew, repo):
+    return crew.git("rev-parse", "HEAD~1", repo=repo)
+
+
+def later_commit(crew, repo):
+    """One more commit and a check at it."""
+    (repo / "t1.py").write_text("def t1(*args):\n    return 1\n")
+    crew.git("commit", "-qam", "more", repo=repo)
+    return {"Check run": crew.check(1, repo, "check-2")}
+
+
+def loose(crew, repo):
+    (repo / "loose.py").write_text("x = 1\n")
+    return {"Check run": crew.check(1, repo, "check-2")}
+
+
+def nothing_done(crew, repo):
+    crew.git("reset", "-q", "--hard", "HEAD~1", repo=repo)
+    return {"No behaviour": "docs", "Check run": crew.check(1, repo, "check-2")}
+
+
+def older(crew):
+    returned(1)(crew)
+    os.utime(crew.brief_path(1).with_suffix("") / "findings.md", (1, 1))
+
+
+def later_ticket(*said, n=4):
+    return lambda env: ["ticket", str(Workers(env).ticket_file(n) if n > 3 else env.repo / f".scratch/three/issues/0{n}-t{n}.md"),
+                        *said]
+
+
+def reword(env):
+    path = env.repo / ".scratch/three/issues/02-t2.md"
+    path.write_text(path.read_text().replace("returns its number", "returns a word"))
+
+
+BRIEFING = (
+    Case("tickets-pin", "the tickets pin edited out", "no longer pins the accepted tickets",
+         lambda env: ["done", "implement", "--quote", "x"], lambda env: unpin(env, "tickets")),
+    Case("file-changed", "the accepted plan changed", "grilling evidence changed", lambda env: ["done", "implement"],
+         lambda env: put(env, "plan.md", (env.out / "plan.md").read_text() + "\nAnother decision.\n")),
+    Case("grilling-line", "the Grilling line replaced", "no longer matches", lambda env: ["done", "implement"],
+         lambda env: env.edit("Grilling: accepted:", "Grilling: interview: again, was")),
+    Case("ticket-changed", "a criterion rewritten", "ticket 02 changed since it was accepted", lambda env: brief(1), reword),
+    Case("ticket-why", "a later ticket with no reason", "needs --reason and --source", later_ticket()),
+    Case("ticket-published", "a later ticket published nowhere", "say where ticket 04 was published",
+         later_ticket("--reason", "x", "--source", "y"), online),
+    Case("brief-seams", "seams for a researcher", "--seams is the implementer's",
+         lambda env: ["brief", "1", "--role", "researcher", *WORK, "--seams", "x"]),
+    Case("placeholder", "a later ticket with the printed words", "WHY and WHERE stand for",
+         later_ticket("--reason", "WHY", "--source", "WHERE")),
+    Case("ticket-same", "a later ticket that is none", "there is nothing to record",
+         later_ticket("--reason", "x", "--source", "y", n=2)),
+    Case("ticket-dropped", "no such ticket dropped", "no ticket '09'",
+         lambda env: ["ticket", "09", "--dropped", "--reason", "x", "--source", "y"]),
+    Case("brief-ticket", "a brief on no ticket", "no ticket '09'", lambda env: brief(1, "--ticket", "09")),
+    Case("brief-ticket-role", "a ticket for a researcher", "only an implementer brief builds a ticket",
+         lambda env: ["brief", "1", "--role", "researcher", *WORK, "--ticket", "01"]),
+    Case("impl-tickets-own", "one pair of runs for all tickets", "each ticket brings its own runs",
+         lambda env: ["done", "implement", "--no-behaviour", "docs", "--check", "x.json"]),
+    Case("ticket-open", "tickets nobody built", "ticket 03 is open", lambda env: ["done", "implement"]),
+)
+
+RETURN = (
+    case("accept-dropped", "the return of a dropped ticket", "ticket 01 was dropped", lambda crew: (
+         returned(1)(crew), crew.env.flow("ticket", "01", "--dropped", "--reason", "x", "--source", "y"))),
+    case("ticket-run", "a return with no check", "names no Check run", returned(1, drop=("Check run",))),
+    case("ticket-both", "a reason and a red run", "cannot go with a Red run",
+         returned(1, swap=lambda crew, repo: {"No behaviour": "docs"})),
+    case("ticket-why", "a printed reason", "'No behaviour:' needs its reason",
+         returned(1, drop=("Red run", "Green run"), swap=lambda crew, repo: {"No behaviour": "WHY"})),
+    case("ticket-work", "a ticket with no commit", "nothing is committed for ticket 01",
+         returned(1, drop=("Red run", "Green run"), swap=nothing_done)),
+    case("ticket-loose", "a check over a loose file", "saw loose.py in no commit", returned(1, swap=loose)),
+    case("ticket-review", "no review of its own", "ticket 01 has no review of its own", returned(1, drop=("Findings",))),
+    case("ticket-findings", "a line that is no finding", "unjudged line", returned(1, F1, "also bad")),
+    case("ticket-spec", "a ticket reviewed against no spec", "the ticket is the spec",
+         returned(1, source="none: nobody wrote one")),
+    case("ticket-reviewer", "reviewed by who built it", "by fresh agents", returned(1, reviewer="implementer-1")),
+    case("ticket-reviewed", "a review of the commit before the work", "which is no commit of this ticket",
+         returned(1, commit=base)),
+    case("ticket-finding-id", "two findings of one name", "two findings are named F1",
+         returned(1, F1, F1, "Ruling: F1 | later | x")),
+    case("ticket-review-fresh", "a review from before the brief", "is older than the brief", older),
+    case("ticket-ruled", "a finding with no ruling", "F1 has no ruling", returned(1, F1)),
+    case("ruling-verdict", "no such verdict", "F1: the verdict is", returned(1, F1, "Ruling: F1 | maybe | x")),
+    case("ruling-form", "a printed reason", "needs 'Ruling: ID", returned(1, F1, "Ruling: F1 | later | WHY")),
+    case("ticket-ruling-known", "a ruling on nothing", "names no finding: F9", returned(1, "Ruling: F9 | later | x", CLEAN)),
+    case("ticket-fix", "upheld with no fix", "names no fix commit", returned(1, F1, "Ruling: F1 | upheld | x")),
+    case("ticket-fix-later", "the reviewed commit as its own fix", "is no commit made after the reviewed one",
+         returned(1, F1, "Ruling: F1 | upheld | x | HEAD")),
+    case("ticket-unseen", "a commit after the review", "came after the review",
+         returned(1, commit=lambda crew, repo: crew.git("rev-parse", "HEAD", repo=repo), swap=later_commit)),
+    Case("accept-ticket-flags", "a ticket's flag on another brief", "belong to a ticket's brief",
+         lambda env: ["accept", "5", "--still", "x"],
+         lambda env: (env.flow("brief", "5", "--role", "researcher", *WORK), Workers(env, "implement-spec").fill(5, {}))),
+    case("accept-still", "a printed reason", "--still needs one line", returned(1), ("accept", "1", "--still", "WHY")),
+)
+
+MERGED = (
+    case("impl-check", "no check of the whole", "needs --check", lambda crew: None, ("done", "implement")),
+    case("ticket-delivered", "a ticket left out of the branch", "ticket 03 is not in", lambda crew: (
+         crew.git("reset", "-q", "--hard", "HEAD~1"), crew.integration_run(crew.record.parent / "early.json")),
+         ("done", "implement", "--check", ".mifal/early.json")),
+    case("delivered-words", "a printed place", "says in one line where the work is", lambda crew: None,
+         ("done", "implement", "--check", ".mifal/check.json", "--delivered", "WHERE THE WORK IS")),
+)
+
+AFTER = (
+    Case("findings-spec", "no spec named beside a pinned one", "the record pins a spec",
+         lambda env: ["findings", findings(env, source="none: nobody wrote one", name="none.md")]),
+    Case("impl-tickets", "a ticket edited out of the evidence", "does not cover every ticket", d("review"),
+         lambda env: env.log_edit("implement", tickets=[])),
+    Case("impl-accept", "a return the log does not hold", "holds no accepted return 9", d("review"),
+         lambda env: env.log_edit("implement", tickets=[["01", "9", "x"], ["02", "9", "x"], ["03", "9", "x"]])),
+    Case("accept-changed", "an accepted return changed", "the accepted return 1 of ticket 01 changed", d("review"),
+         lambda env: put(env, "../repo/.mifal/tasks/1.md", "rewritten\n")),
+)
+
+
+CLOSING = (
+    Case("retro-ticket", "a retro over the lead's session alone", "names no source for ticket 02",
+         lambda env: ["done", "retro", "--smooth", "my session, tasks/1.md and ticket 03's log", "--met", "sum: x"]),
+)
+
+
+def ticket_stages(builder, *cases):
+    """Three tickets: one after another with `implement`, side by side with `implement-spec`."""
+    briefing, returning, merging, after, closing = cases or ((),) * 5
+    bodies = ("implement", "implement-spec", "tdd") if builder == "implement-spec" else ("implement", "tdd")
+    go = lambda *acts: Stage("implement", (), tickets(builder, *acts))
+    merge = lambda n: lambda crew: crew.merge(n)
+    if builder == "implement":
+        rounds = [Stage("implement", (), tickets(builder, returned(1), ["accept", "1"]), returning)]
+        for n in (2, 3):
+            rounds += [go(merge(n - 1), brief(n, "--ticket", f"0{n}")), go(built(n, n), returned(n), ["accept", str(n)])]
+    else:
+        rounds = [go(returned(1), ["accept", "1"])]
+        rounds[:0] = [go(brief(n, "--ticket", f"0{n}")) for n in (2, 3)]
+        rounds += [go(built(n, n), returned(n), ["accept", str(n)]) for n in (2, 3)]
+    last = [merge(3)] if builder == "implement" else [merge(n) for n in (1, 2, 3)]
+    return (Stage("implement", bodies, lambda env: brief(1, "--ticket", "01"), briefing),
+            go(built(1, 1), ["show"]), *rounds, go(*last, ["show"]),
+            Stage("implement", (), tickets(builder, lambda crew: crew.integration_run(crew.record.parent / "check.json"),
+                                           ["done", "implement", "--check", ".mifal/check.json"]), merging),
+            Stage("review", ("code-review",), tickets(builder, lambda crew: [
+                "done", "review", "--findings", str(crew.whole_review())]), after),
+            Stage("retro", ("retro", "writing-for-agents"), None, closing))
+
+
 def to_implement(env):
     return ["done", "implement", *env.implemented()]
 
@@ -585,40 +814,27 @@ SINGLE = (
     Stage("retro", ("retro", "writing-for-agents"), None, RETRO),
 )
 
-MULTI = (
-    Stage("grilling", (), lambda env: ["done", "grilling", "--plan", str(env.plan())], (
-        Case("grilling-read", "an interview without its procedure", "needs the read of grilling",
-             lambda env: ["done", "grilling", "--quote", "make add return the sum", "--source",
-                          str(env.repo / "request.md")]),
-        Case("grilling-read", "no interview, its procedure unread", "needs the read of grilling",
-             settled("- use plus | source: the request | cost: none | reversible: yes")),
-    )),
-    Stage("branch", (), lambda env: ["branch", "yes", "--spec", str(env.out / "spec.md"), "--tickets",
-                                     str(env.out / "tickets.md"), "--builder", "implement"]),
-    Stage("to-spec", ("to-spec",), lambda env: ["done", "to-spec", "--spec", spec_file(env)],
-          SPEC),
-    Stage("to-tickets", ("to-tickets",),
-          lambda env: ["done", "to-tickets", "--ticket", ticket_file(env)],
-          TICKETS),
-    Stage("implement", ("implement", "tdd"), to_implement, (
-        Case("tickets-pin", "the tickets pin edited out", "no longer pins the accepted tickets",
-             lambda env: ["done", "implement", "--quote", "x"],
-             lambda env: unpin(env, "tickets")),
-        Case("file-changed", "the accepted plan changed", "grilling evidence changed",
-             lambda env: ["done", "implement"],
-             lambda env: put(env, "plan.md", (env.out / "plan.md").read_text() + "\nAnother decision.\n")),
-        Case("grilling-line", "the Grilling line replaced", "no longer matches",
-             lambda env: ["done", "implement"],
-             lambda env: env.edit("Grilling: accepted:", "Grilling: interview: again, was")),
-    )),
-    Stage("review", ("code-review",), None, (
-        Case("findings-spec", "no spec named beside a pinned one", "the record pins a spec", lambda env: [
-            "findings", put(env, "none.md", f"Reviewed: {env.git('rev-parse', 'HEAD')}\nReviewer: self\n"
-                            "Spec: none: nobody wrote one\n## Standards\nnone: the diff\n")]),
-    )),
+UNREAD = (
+    Case("grilling-read", "an interview without its procedure", "needs the read of grilling",
+         lambda env: ["done", "grilling", "--quote", "make add return the sum", "--source", str(env.repo / "request.md")]),
+    Case("grilling-read", "no interview, its procedure unread", "needs the read of grilling",
+         settled("- use plus | source: the request | cost: none | reversible: yes")),
 )
+
+
+def multi(builder, grilled=(), spec=(), listed=(), *cases):
+    return (
+        Stage("grilling", (), lambda env: ["done", "grilling", "--plan", str(env.plan())], grilled),
+        Stage("branch", (), lambda env: ["branch", "yes", "--spec", str(env.out / "spec.md"), "--tickets",
+                                         str(env.out / "tickets.md"), "--builder", builder]),
+        Stage("to-spec", ("to-spec",), lambda env: ["done", "to-spec", "--spec", spec_file(env)], spec),
+        Stage("to-tickets", ("to-tickets",), planned, listed),
+        *ticket_stages(builder, *cases))
+
+
 PATHS = {
     "single": (lambda env: start(env), START, SINGLE),
-    "multi": (lambda env: start(env), (), MULTI),
+    "tickets": (lambda env: start(env), (), multi("implement", UNREAD, SPEC, TICKETS, BRIEFING, RETURN, MERGED, AFTER, CLOSING)),
+    "whole spec": (lambda env: start(env), (), multi("implement-spec")),
     "stated": (lambda env: start(env, *ONE, *said(env)), (), SINGLE[2:]),
 }

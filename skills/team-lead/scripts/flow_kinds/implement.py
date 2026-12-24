@@ -9,7 +9,7 @@ from pathlib import Path
 import flow_record as records
 
 NAME = "implement"
-FLAGS = ("red", "green", "check", "no_behaviour")
+FLAGS = ("red", "green", "check", "no_behaviour", "delivered")
 
 
 def add_arguments(parser):
@@ -17,6 +17,8 @@ def add_arguments(parser):
     parser.add_argument("--green", help="implement: the run record of the same command passing after it")
     parser.add_argument("--check", help="implement: the run record of the repository's check after the commit")
     parser.add_argument("--no-behaviour", help="implement: why there is no behaviour (docs, config, renames)")
+    parser.add_argument("--delivered", help="implement, several tickets: where the work of a ticket is that this branch "
+                                            "holds under other names")
 
 
 def run_hint(ctx, record, name):
@@ -26,9 +28,20 @@ def run_hint(ctx, record, name):
 
 
 def hint(ctx, record):
+    if record.branch() == "yes":
+        return (f"the repository's check on the merged tickets: {run_hint(ctx, record, 'NAME')}",
+                f"--check {ctx.typed(record.path.parent / 'check.json')}")
     flags = " ".join(f"--{n} {ctx.typed(record.path.parent / (n + '.json'))}" for n in ("red", "green", "check"))
     return (f"a failing then a passing run of one command (record each, a new file every time: "
             f"{run_hint(ctx, record, 'NAME')}), then the repository's check after the commit", flags)
+
+
+def commands(ctx, record):
+    if record.branch() == "yes":
+        import flow_tickets
+        return flow_tickets.commands(ctx, record)
+    owed, flags = hint(ctx, record)
+    return owed, ["Next: " + ctx.command(f"done implement {flags}")]
 
 
 def load(ctx, path, label, rules, fix):
@@ -41,15 +54,16 @@ def load(ctx, path, label, rules, fix):
     return target, found
 
 
-def judge(ctx, record, loaded, repo, rules, trees):
-    """What holds at `done` and still holds at every later gate."""
-    again = run_hint(ctx, record, "NEW-NAME")
-    opened = record.opened("implement")
+def judge(ctx, record, loaded, repo, rules, trees, since=None, again=None):
+    """What holds at `done` and still holds at every later gate; a ticket's runs are newer than `since`, its brief."""
+    again = again or run_hint(ctx, record, "NEW-NAME")
+    opened = since or record.opened("implement")
     for name, (_, run) in loaded.items():
         rules.check("run-here", Path(run["repo"]).resolve() == repo,
                     f"--{name} ran in another repository ({run['repo']})", again)
         rules.check("run-fresh", opened is not None and records.log_time(run["startedAt"]) > opened,
-                    f"--{name} ran before the implement step opened", again)
+                    f"--{name} ran before " + ("this brief was written" if since else "the implement step opened"),
+                    again)
     if "red" in loaded:
         red, green = loaded["red"][1], loaded["green"][1]
         rules.check("red-fails", red["outcome"] == "failed", f"--red {red['outcome']}; it must fail", again)
@@ -123,13 +137,15 @@ def loose_files(ctx, record, repo, head):
 
 
 def collect(ctx, record, args, rules):
-    import flow_place
     fix = ctx.command("done implement --red RED --green GREEN --check CHECK")
     again = run_hint(ctx, record, "NEW-NAME")
     rules.check("needs-git", ctx.worktree() is not None and ctx.head() is not None,
                 "implement is proven by run records and a commit, which need a Git repository with a commit",
                 "git init && git commit --allow-empty -m start, then " + ctx.command())
     rules.stop()
+    if record.branch() == "yes":
+        return collect_tickets(ctx, record, args, rules)
+    rules.check("delivered-tickets", args.delivered is None, "--delivered is for a build of several tickets", fix)
     behaviour = args.red is not None or args.green is not None
     why = (args.no_behaviour or "").strip()
     rules.check("impl-behaviour", (args.red and args.green) if args.no_behaviour is None else bool(why),
@@ -140,6 +156,29 @@ def collect(ctx, record, args, rules):
                 fix)
     rules.stop()
     wanted = [("check", args.check)] + ([("red", args.red), ("green", args.green)] if args.no_behaviour is None else [])
+    return close(ctx, record, wanted, why, rules, again)
+
+
+def collect_tickets(ctx, record, args, rules):
+    """Every ticket brought its own proof with its return; what is left is the merged whole."""
+    import flow_tickets
+    again = run_hint(ctx, record, "NEW-NAME")
+    fix = ctx.command("done implement --check CHECK")
+    rules.check("impl-tickets-own", args.red is args.green is args.no_behaviour is None,
+                "each ticket brings its own runs with its return; this step takes --check alone", fix)
+    rules.check("delivered-words", args.delivered is None or (records.filled(args.delivered) and "\n" not in args.delivered),
+                "--delivered says in one line where the work is", fix)
+    flow_tickets.ready(ctx, record, rules)
+    rules.stop()
+    rules.check("impl-check", bool(args.check), "implement needs --check, the repository's own check on the merged "
+                "tickets", again + ", then " + fix)
+    rules.stop()
+    return close(ctx, record, [("check", args.check)], "", rules, again, args.delivered)
+
+
+def close(ctx, record, wanted, why, rules, again, delivered=None):
+    """Judge the runs and the checkout they speak of; returns the log entry."""
+    import flow_place
     loaded = {name: load(ctx, path, name, rules, again) for name, path in wanted}
     rules.stop()
     repo = Path(loaded["check"][1]["repo"]).resolve()
@@ -177,6 +216,12 @@ def collect(ctx, record, args, rules):
                 == check["before"]["snapshotSha256"], "the content changed during or after --check", again)
     rules.stop()
     notes = [f"untracked since start and in no commit: {', '.join(left)}"] if left else []
+    built = {}
+    if record.branch() == "yes":
+        import flow_tickets
+        built["tickets"], said = flow_tickets.delivered(ctx, record, repo, head, delivered, rules)
+        rules.stop()
+        notes += said
     if "red" in loaded:
         began = records.log_time(loaded["red"][1]["startedAt"])
         for name in record.needed_reads(record.current()[1]):
@@ -188,12 +233,15 @@ def collect(ctx, record, args, rules):
             "content": flow_place.content(ctx, record, repo, head),
             "changed": flow_place.changes(ctx, record, repo, trees[0], head), "trees": trees, "notes": notes, "files": [[str(t), digests[n]] for n, (t, _) in loaded.items()],
             "names": list(loaded), "runs": list(digests.values()), "why": why, "repo": str(repo),
-            "covers": f"commit {head}"}
+            "covers": f"commit {head}", **built}
 
 
 def verify(ctx, record, entry, rules):
     fix = "restore the run records, or " + ctx.command()
-    expected = ["check"] if entry.get("why") else ["check", "green", "red"]
+    if record.branch() == "yes":
+        import flow_tickets
+        flow_tickets.verify(ctx, record, entry, rules)
+    expected = ["check"] if entry.get("why") or record.branch() == "yes" else ["check", "green", "red"]
     paths = dict(zip(entry.get("names", []), (p for p, _ in entry.get("files", []))))
     if not rules.check("impl-shape", sorted(paths) == expected and len(entry.get("runs", [])) == len(expected),
                        "the implement evidence lacks its run records", fix):

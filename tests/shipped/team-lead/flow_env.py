@@ -31,6 +31,7 @@ class Env:
             self.write("calc.py", "def add(a, b):\n    return 0\n")
             self.write("test_calc.py", "from calc import add\nassert add(1, 2) == 3\n")
             self.write(".gitignore", "__pycache__/\n")
+            self.write("docs/agents/issue-tracker.md", "# Issue tracker: Local Markdown\n")
             self.git("add", "-A")
             self.git("commit", "-qm", "start")
 
