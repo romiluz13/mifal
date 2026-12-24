@@ -34,6 +34,18 @@ def tracked(step, *flags, says="needs --tracker"):
 
 OUTCOME = ["done", "outcome", "--tracker", ISSUE + "#c2", "--state"]
 VERIFY = ["done", "verify-claim", "--claim"]
+RECOMMEND = ["done", "recommend", "--tracker", ISSUE, "--note", "a bug, ready-for-agent"]
+
+
+def undirected(env):
+    """The outcome of an issue nobody gave direction on."""
+    for argv in (["back", "recommend", "--reason", "nobody was there"],
+                 [*RECOMMEND[:-1], "a bug", "--away", "asleep", "--state", "needs-triage"],
+                 [*VERIFY, "failed", "--source", "calc.py:9"], ["done", "grill", "--no-grill", "nobody to ask"]):
+        result = env.flow(*argv)
+        assert result.returncode == 0, result.stderr
+
+
 TRIAGE = (
     Stage("scope", ("triage",), d("scope", "--tracker", ISSUE), (
         tracked("scope", "--note", "x"),
@@ -50,9 +62,16 @@ TRIAGE = (
         Case("tracker-quote", "words where none are owed", "are not evidence of step context",
              with_human("done", "context", "--tracker", ISSUE, *NOTE)),
     )),
-    Stage("recommend", (), d("recommend", "--tracker", ISSUE, "--note", "a bug, ready-for-agent"), (
+    Stage("recommend", (), with_human(*RECOMMEND), (
+        Case("words-needed", "a recommendation nobody answered", "needs the human's own words", d(*RECOMMEND[1:])),
+        Case("words-source", "direction nobody gave", "does not hold the words",
+             with_human(*RECOMMEND, words="never said")),
+        Case("tracker-away-state", "nobody there, and ready for an agent", "stays needs-triage",
+             d(*RECOMMEND[1:], "--away", "asleep", "--state", "ready-for-agent")),
+        Case("tracker-away", "nobody there, for the printed reason", "stands alone for the human's words",
+             d(*RECOMMEND[1:], "--away", "WHY", "--state", "needs-triage")),
         Case("tracker-used", "the words of the step before", "already closed step context",
-             d("recommend", "--tracker", ISSUE, *NOTE)),
+             with_human("done", "recommend", "--tracker", ISSUE, *NOTE)),
     )),
     Stage("verify-claim", (), lambda env: [*VERIFY, "confirmed", "--run", env.run("bug", *BUG)], (
         Case("claim-verdict", "empty evidence", "--claim is one of", d("verify-claim")),
@@ -69,6 +88,8 @@ TRIAGE = (
     )),
     Stage("outcome", (), lambda env: [*OUTCOME, "ready-for-agent"], (
         Case("tracker-state", "the printed state", "--state is one of", lambda env: [*OUTCOME, "STATE"]),
+        Case("tracker-undirected", "ready with no direction", "so it stays needs-triage",
+             lambda env: [*OUTCOME, "ready-for-agent"], undirected),
         Case("words-needed", "a request closed with no words", "needs the human's own words",
              lambda env: [*OUTCOME, "wontfix"]),
         Case("words-source", "a request closed on words nobody said", "does not hold the words",

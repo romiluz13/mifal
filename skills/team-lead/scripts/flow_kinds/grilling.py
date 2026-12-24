@@ -27,8 +27,10 @@ def add_arguments(parser):
 
 def hint(ctx, record):
     if record.route() in HUMAN_SIDE:
+        fog = ("If no fog came up, the way is clear and no map is needed: stop and ask the human how to go on; "
+               "`route` changes this record to a build, `stop` closes it. ") * (record.current()[0] == "frontier")
         skip = '; or, when the issue leaves nothing to ask, --no-grill "WHY"' * (record.route() == "triage")
-        return ("the human's own answers (--quote \"WORDS\" --source WHERE). With nobody here, leave your questions "
+        return (fog + "the human's own answers (--quote \"WORDS\" --source WHERE). With nobody here, leave your questions "
                 "under '## Waiting on you' in the record and stop" + skip, '--quote "WORDS" --source WHERE')
     return ("an accepted plan (--plan FILE), the human's words (--quote \"WORDS\" --source WHERE), or, solo, your "
             "decisions (--self-settled FILE, a line each: - decision | source: X | cost: Y | reversible: yes)",

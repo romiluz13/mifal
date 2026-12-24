@@ -10,6 +10,9 @@ BUG = [sys.executable, "-B", "test_calc.py"]
 SAID = "take the plus operator, and yes, close it"
 
 
+GUESSES = "Ranked:\n1. add returns a constant\n2. the test imports another calc\n3. the arguments are swapped\n"
+
+
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -88,8 +91,12 @@ class Routes(unittest.TestCase):
         self.start(env, "debug", *start)
         self.have(env, "diagnosing-bugs")
         self.ok(env, "done", "reproduce", "--red", env.run("bug", *BUG))
-        self.ok(env, "done", "hypothesis", "--file", self.note(env, "hypotheses.md", "1. add returns a constant\n"),
-                "--hard-to-reverse", "no")
+        self.ok(env, *self.guessed(env), "--hard-to-reverse", "no")
+
+    def guessed(self, env, text=GUESSES):
+        """The ranked list and the smallest command that still fails, here the one of reproduce."""
+        return ["done", "hypothesis", "--file", self.note(env, "hypotheses.md", text), "--minimised",
+                str(env.repo / ".mifal" / "bug.json")]
 
     def fixing(self, env, label=""):
         """Red, the fix with a regression test, green, the commit, then the loop and the check."""

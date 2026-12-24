@@ -2,6 +2,8 @@
 repository's check after the commit. Or a diagnosis alone, which leaves the repository as it was."""
 from __future__ import annotations
 
+import re
+
 import flow_place
 import flow_record as records
 from flow_kinds import implement, reproduce
@@ -36,6 +38,18 @@ def commands(ctx, record):
 
 def hint(ctx, record):
     return "", names(ctx, record, "loop", "red", "green", "check")
+
+
+def probes(ctx, record, repo, trees):
+    """The files where a line this work added still holds a tagged debug log, as diagnosing-bugs tags them."""
+    found = []
+    for name in flow_place.differing(ctx, record, repo, *trees):
+        shown = ctx.tool.git(repo, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U0",
+                             *trees, "--", f":(top,literal){name}")
+        added = (line for line in shown.split(b"\n") if line.startswith(b"+") and not line.startswith(b"+++ "))
+        if any(re.search(rb"\[DEBUG-\w+\]", line) for line in added):
+            found.append(name)
+    return found
 
 
 def only(ctx, record, why, rules):
@@ -103,6 +117,10 @@ def collect(ctx, record, args, rules):
                     ctx.command("load tdd"))
     rules.stop()
     entry = implement.prove(ctx, record, loaded, why, rules, again)
+    left = probes(ctx, record, entry["repo"], entry["trees"])
+    rules.check("diagnose-probes", not left, f"lines this fix added still hold a [DEBUG-...] tag, in "
+                f"{', '.join(left[:5])}", "take them out, commit, then " + again + ", then --check with it")
+    rules.stop()
     if why:
         entry["notes"].append(f"no regression test holds the fix: {why}; improve-codebase-architecture looks for the "
                               "missing seam")

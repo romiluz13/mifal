@@ -99,9 +99,15 @@ def claim_lines(ctx, closing):
 
 def step_lines(record):
     """What each step that owes no code was closed on, and by whom that is known."""
-    return [f"Step {step}: {entry['covers']}" + (f" ({flow_words.NOTE})" if entry["kind"] == "tracker" else "")
-            for step, entry in record.evidence().items() if step != record.work_step() or entry.get("only")
-            if entry["kind"] in ("file", "tracker", "verify-claim", "hypothesis", "reproduce", "diagnose", "regression")]
+    lines = []
+    for step, entry in record.evidence().items():
+        if entry["kind"] not in STATED or step == record.work_step() and not entry.get("only"):
+            continue
+        lines.append(f"Step {step}: {entry['covers']}" + (f" ({flow_words.NOTE})" if entry["kind"] == "tracker" else ""))
+        if entry.get("ranked"):
+            lines += [f"Smallest failing case: `{entry['minimised']}`", "Hypotheses, as ranked before testing:",
+                      *[f"- {guess}" for guess in entry["ranked"]]]
+    return lines
 
 
 def ending(record):
@@ -115,6 +121,8 @@ def ending(record):
     return lines
 
 
+# The kinds whose steps the report names one by one; the others have lines of their own.
+STATED = ("file", "tracker", "verify-claim", "hypothesis", "reproduce", "diagnose", "regression")
 LIMIT = "Flow proves files, digests and order, not that anyone read or thought"
 
 

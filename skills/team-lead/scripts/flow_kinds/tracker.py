@@ -9,7 +9,7 @@ import flow_words
 from flow_kinds import file
 
 NAME = "tracker"
-FLAGS = ("tracker", "note", "state", "type", "quote", "source")
+FLAGS = ("tracker", "note", "state", "type", "quote", "source", "away")
 STATES = ("ready-for-agent", "ready-for-human", "needs-info", "needs-triage", "wontfix")
 TYPES = ("research", "prototype", "grilling", "task")
 # The tickets the wayfinder skill resolves with the human in the session.
@@ -17,7 +17,7 @@ HUMAN_TYPES = ("prototype", "grilling")
 ASKS = {
     ("triage", "scope"): ("the issue to triage", False),
     ("triage", "context"): ("the issue, and what its thread, the code and earlier rejections say", True),
-    ("triage", "recommend"): ("the issue, and the category and state you recommend", True),
+    ("triage", "recommend"): ("your category and state recommendation, told to the human, and their direction", True),
     ("triage", "outcome"): ("the comment or brief you posted, and the state it now has", False),
     ("wayfinder", "map"): ("the map issue", False),
     ("wayfinder", "tickets"): ("each ticket made, one --tracker each", False),
@@ -32,6 +32,8 @@ def add_arguments(parser):
     parser.add_argument("--tracker", action="append", help="triage, wayfinder: the issue as a web address, #N or a "
                                                            "file that exists; again for each one")
     parser.add_argument("--note", help="triage, wayfinder: what it says, in one line")
+    parser.add_argument("--away", help="triage recommend: why nobody could give direction; the issue then stays "
+                                       "needs-triage")
     parser.add_argument("--state", help="triage outcome: " + ", ".join(STATES))
     parser.add_argument("--type", help="wayfinder resolve: the ticket's type, " + ", ".join(TYPES))
 
@@ -48,12 +50,23 @@ def flags(record):
     """The flags this step takes, as they are typed."""
     step = record.current()[0]
     return "--tracker ISSUE" + ' --note "WHAT"' * asks(record)[1] + " --state STATE" * (step == "outcome") \
-        + " --type TYPE" * (step == "resolve")
+        + " --type TYPE" * (step == "resolve") + ' --quote "WORDS" --source WHERE' * (step == "recommend")
+
+
+def waiting(record):
+    """Why nobody gave this triage its direction, or None: the issue then stays needs-triage."""
+    return record.evidence().get("recommend", {}).get("away")
 
 
 def hint(ctx, record):
     step = record.current()[0]
     owed = asks(record)[0]
+    if step == "recommend":
+        owed += (". The request itself may hold it. With nobody to ask, in place of the words: --away \"WHY\" --state "
+                 "needs-triage")
+    if step == "outcome" and waiting(record):
+        return "the issue, left at needs-triage: nobody gave direction. ISSUE is a web address, #N or a file", \
+            "--tracker ISSUE --state needs-triage"
     if step == "outcome":
         owed += f" (--state {', '.join(STATES)}; wontfix also needs the human's --quote \"WORDS\" --source WHERE)"
     if step == "resolve":
@@ -77,8 +90,19 @@ def collect(ctx, record, args, rules):
     rules.check("tracker-needed", bool(args.tracker), f"step {step} needs --tracker: {asks(record)[0]}", fix)
     rules.check("tracker-note", records.filled(note) and "\n" not in note if args.note is not None
                 else not asks(record)[1], f"step {step} needs --note, one line: {asks(record)[0]}", fix)
-    rules.check("tracker-state", args.state in STATES if step == "outcome" else args.state is None,
+    away = args.away if step == "recommend" else None
+    held = ctx.command(f"done {step} --tracker ISSUE --note \"WHAT\" --away \"WHY\" --state needs-triage")
+    rules.check("tracker-away", args.away is None or step == "recommend" and records.filled(away) and "\n" not in away
+                and args.quote is args.source is None, "--away stands alone for the human's words at recommend, and "
+                "says why nobody could give them", held)
+    rules.check("tracker-away-state", away is None or args.state == "needs-triage",
+                "with nobody to give direction the issue stays needs-triage", held)
+    rules.check("tracker-state", args.state in STATES if step == "outcome" else away is not None or args.state is None,
                 f"--state is one of {', '.join(STATES)}, at outcome", fix)
+    rules.check("tracker-undirected", step != "outcome" or not waiting(record) or args.state == "needs-triage",
+                f"nobody gave this issue its direction ({waiting(record)}), so it stays needs-triage",
+                ctx.command("done outcome --tracker ISSUE --state needs-triage") + "; or, once the human directs: "
+                + ctx.command("back recommend --reason \"WHY\""))
     rules.check("tracker-type", args.type in TYPES if step == "resolve" else args.type is None,
                 f"--type is one of {', '.join(TYPES)}, at resolve", fix)
     rules.stop()
@@ -93,20 +117,23 @@ def collect(ctx, record, args, rules):
     if args.type in ("research", "prototype"):
         rules.check("tracker-read", args.type in record.read_names(), f"a {args.type} ticket needs the read of "
                     f"{args.type}", ctx.command(f"load {args.type}"))
-    asked = "closing someone's request" if args.state == "wontfix" else \
+    asked = "the direction on your recommendation" if step == "recommend" and away is None else \
+        "closing someone's request" if args.state == "wontfix" else \
         f"a {args.type} ticket" if args.type in HUMAN_TYPES else None
     rules.check("tracker-quote", asked or args.quote is args.source is None,
                 f"--quote and --source are not evidence of step {step} here", fix)
     words = flow_words.heard(ctx, record, args.quote, args.source, rules,
                              fix.replace("STATE", "wontfix").replace("TYPE", args.type or "")
-                             + ' --quote "WORDS" --source WHERE', asked) if asked else None
+                             + ' --quote "WORDS" --source WHERE' * (step != "recommend"), asked) if asked else None
     said = " | ".join(filter(None, [", ".join(records.tilde(p) for p in found), args.state or args.type, note]))
     served = file.used(record).get(said)
     rules.check("tracker-used", served is None, f"the same words already closed step {served}, so they do not show "
                 f"what step {step} did", f"say what is there now: {ctx.command(f'done {step} {flags(record)}')}"
                 + ' --note "WHAT"' * (not asks(record)[1]))
     rules.stop()
-    return {"kind": NAME, "files": [], "proof": said, "words": words, "covers": said}
+    return {"kind": NAME, "files": [], "proof": said, "words": words, "away": away, "covers": said,
+            "notes": [f"{step}: nobody gave direction, because {away.strip()}; the issue stays needs-triage"]
+            if away else []}
 
 
 def verify(ctx, record, entry, rules):

@@ -96,7 +96,7 @@ class Debug(Routes):
         self.have(env, "diagnosing-bugs")
         self.ok(env, "done", "reproduce", "--red", env.run("bug", *BUG))
         self.assertIn("hard to reverse", self.ok(env))
-        why = ["done", "hypothesis", "--file", self.note(env, "h.md", "1. a constant\n"), "--hard-to-reverse"]
+        why = [*self.guessed(env), "--hard-to-reverse"]
         self.no(env, "is the fix you expect hard to reverse", *why[:-1])
         self.no(env, "a griller or the human", *why, "yes")
         self.no(env, "hard to reverse", *why, "maybe")
@@ -110,8 +110,7 @@ class Debug(Routes):
         self.start(env, "debug")
         self.have(env, "diagnosing-bugs")
         self.ok(env, "done", "reproduce", "--red", env.run("bug", *BUG))
-        self.ok(env, "done", "hypothesis", "--file", self.note(env, "h.md", "1. a constant\n"),
-                "--hard-to-reverse", "yes", "--plan", str(env.plan()))
+        self.ok(env, *self.guessed(env), "--hard-to-reverse", "yes", "--plan", str(env.plan()))
         self.assertEqual(self.step(env), "diagnose")
 
     def test_a_regression_test_that_is_the_reproduction_needs_no_second_run(self):
@@ -168,6 +167,44 @@ class Debug(Routes):
                                                                "--green", str(env.repo / ".mifal" / "green2.json")])
         self.ok(env, "done", "regression", *self.again(env, "3"))
         self.assertEqual(self.step(env), "retro")
+
+
+class DebugByTheBook(Routes):
+    """What diagnosing-bugs asks beside the fix: a minimal case, a ranked list the human sees, no probe left."""
+
+    def reproduced(self, env):
+        self.start(env, "debug")
+        self.have(env, "diagnosing-bugs")
+        self.ok(env, "done", "reproduce", "--red", env.run("bug", *BUG))
+
+    def test_hypothesis_names_the_smallest_failing_command_and_the_ranked_list(self):
+        env = self.env()
+        self.reproduced(env)
+        easy = ["--hard-to-reverse", "no"]
+        good = self.guessed(env)
+        self.no(env, "needs --minimised", *good[:4], *easy)
+        self.no(env, "it must still fail", *good[:4], "--minimised", env.run("ok", sys.executable, "-c", "pass"), *easy)
+        self.no(env, "3 to 5", *self.guessed(env, "it is the constant\n"), *easy)
+        small = env.run("small", sys.executable, "-B", "-c", "from calc import add; assert add(0, 1)")
+        out = self.ok(env, *self.guessed(env)[:4], "--minimised", small, *easy)
+        self.assertIn("Show the human", out)
+        self.ok(env, "done", "diagnose", "--diagnosis-only", "the owner fixes it")
+        report = self.ok(env, "done", "report", "--met", WORDS)
+        self.assertIn("assert add(0, 1)", report)
+        self.assertLess(report.index("1. add returns a constant"), report.index("3. the arguments are swapped"))
+
+    def test_a_tagged_probe_left_in_the_fix_is_refused(self):
+        env = self.env()
+        self.diagnosed(env)
+        self.have(env, "tdd")
+        env.write("probe.py", "print('[DEBUG-a4f2] here')\n")
+        flags = self.fixing(env)
+        self.no(env, "probe.py", "done", "diagnose", *flags)
+        env.git("rm", "-q", "probe.py")
+        env.write("notes.md", "grep for [DEBUG-...] when done\n")
+        env.commit("take the probe out")
+        flags[-1] = env.run("check2", sys.executable, "-B", "-c", "import test_calc, test_add")
+        self.ok(env, "done", "diagnose", *flags)
 
 
 class Review(Routes):
@@ -284,9 +321,50 @@ class Triage(Routes):
         self.ok(env, "done", "scope", "--tracker", ISSUE)
 
     def recommended(self, env):
+        self.context(env)
+        self.ok(env, *self.RECOMMEND, *self.human(env))
+
+    RECOMMEND = ["done", "recommend", "--tracker", ISSUE, "--note", "bug, ready-for-agent"]
+
+    def context(self, env):
         self.opened(env)
         self.ok(env, "done", "context", "--tracker", ISSUE, "--note", "no such function yet, none rejected before")
-        self.ok(env, "done", "recommend", "--tracker", ISSUE, "--note", "bug, ready-for-agent")
+
+    def test_a_recommendation_waits_for_the_humans_direction(self):
+        env = self.env()
+        self.context(env)
+        self.no(env, "--quote and --source", *self.RECOMMEND)
+        self.no(env, "does not hold the words", *self.RECOMMEND, *self.human(env, "never said"))
+        self.ok(env, *self.RECOMMEND, *self.human(env))
+        self.assertEqual(self.step(env), "verify-claim")
+
+    def test_with_nobody_there_the_issue_stays_needs_triage(self):
+        env = self.env()
+        self.context(env)
+        away = [*self.RECOMMEND, "--away", "the maintainer is asleep"]
+        self.no(env, "needs-triage", *away)
+        self.no(env, "needs-triage", *away, "--state", "ready-for-agent")
+        self.no(env, "--away", *self.RECOMMEND, "--away", "WHY", "--state", "needs-triage")
+        self.no(env, "--away", *away, "--state", "needs-triage", *self.human(env))
+        self.ok(env, *away, "--state", "needs-triage")
+        self.ok(env, "done", "verify-claim", "--claim", "failed", "--source", "calc.py:1")
+        self.ok(env, "done", "grill", "--no-grill", "nobody to ask")
+        out = ["done", "outcome", "--tracker", ISSUE, "--state"]
+        self.no(env, "needs-triage", *out, "ready-for-agent")
+        self.no(env, "needs-triage", *out, "wontfix", *self.human(env))
+        self.ok(env, *out, "needs-triage")
+        report = self.ok(env, "done", "report", "--met", "sum: waiting")
+        self.assertIn("the maintainer is asleep", report)
+
+    def test_the_human_who_comes_back_directs_after_all(self):
+        env = self.env()
+        self.context(env)
+        self.ok(env, *self.RECOMMEND, "--away", "asleep", "--state", "needs-triage")
+        self.ok(env, "back", "recommend", "--reason", "the human is here")
+        self.ok(env, *self.RECOMMEND[:-1], "bug, ready", *self.human(env))
+        self.ok(env, "done", "verify-claim", "--claim", "failed", "--source", "calc.py:1")
+        self.ok(env, "done", "grill", "--no-grill", "clear")
+        self.ok(env, "done", "outcome", "--tracker", ISSUE, "--state", "ready-for-agent")
 
     def test_from_start_to_finished_with_a_bug_confirmed(self):
         env = self.env()
@@ -332,7 +410,8 @@ class Triage(Routes):
         self.no(env, "--note", "done", "context", "--tracker", ISSUE)
         self.no(env, "is no web address", "done", "context", "--tracker", "the board", "--note", "x")
         self.ok(env, "done", "context", "--tracker", ISSUE, "--note", "nothing like it")
-        self.no(env, "already closed step context", "done", "recommend", "--tracker", ISSUE, "--note", "nothing like it")
+        self.no(env, "already closed step context", "done", "recommend", "--tracker", ISSUE, "--note", "nothing like it",
+                *self.human(env))
 
 
 class Wayfinder(Routes):
@@ -345,6 +424,8 @@ class Wayfinder(Routes):
         for step, words in (("destination", "take the plus operator"), ("frontier", "yes, close it")):
             self.no(env, "human's", "done", step, "--self-settled", settled)
             self.no(env, "human's", "done", step, "--no-grill", "it is clear")
+            if step == "frontier":
+                self.assertIn("no map is needed", self.ok(env))
             self.ok(env, "done", step, *self.human(env, words))
         env.write(".scratch/sums/map.md", "## Destination\n")
         env.write(".scratch/sums/issues/01.md", "Type: grilling\n")
@@ -398,6 +479,36 @@ class Tracker(Routes):
         env.write("docs/agents/issue-tracker.md", "GitHub\n")
         self.no(env, "--mode", "start", "wayfinder", *go)
         self.ok(env, "start", "triage", *go)
+
+
+class Words(Routes):
+    """What flow prints beside the step."""
+
+    def test_the_offers_and_the_boundary_follow_ask_matt(self):
+        env = self.env()
+        self.start(env, "build", "--single", "one line", "--stated", SAID, "--source", str(env.repo / "chat.md"))
+        self.have(env, "implement", "tdd")
+        out = self.ok(env)
+        self.assertRegex(out, r"side task found mid-phase[^;]*: handoff")
+        self.assertIn(": prototype", out)
+        red = env.run("red", *BUG)
+        env.fix_code()
+        green = env.run("green", *BUG)
+        env.commit("fix")
+        out = self.ok(env, "done", "implement", "--red", red, "--green", green, "--check", env.run("check", *BUG))
+        self.assertRegex(out, r"before its body is written: pr")
+        line = next(r for r in out.splitlines() if r.startswith("Closed implement."))
+        at = [line.index(word) for word in ("continue", "clear", "handoff", "subagent", "compact")]
+        self.assertEqual(at, sorted(at), line)
+        out = self.ok(env, "back", "implement", "--reason", "x")
+        self.have(env)
+        red = env.run("red2", sys.executable, "-B", "-c", "import nothing_there")
+        env.write("nothing_there.py", "")
+        green = env.run("green2", sys.executable, "-B", "-c", "import nothing_there")
+        env.commit("more")
+        out = self.ok(env, "done", "implement", "--red", red, "--green", green, "--check", env.run("check2", *BUG),
+                      "--boundary", "clear", "--reason", "disposable")
+        self.assertIn("Closed implement. Boundary: clear.\n", out)
 
 
 class Turns(Routes):

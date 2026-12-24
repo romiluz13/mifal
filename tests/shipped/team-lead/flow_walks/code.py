@@ -12,11 +12,11 @@ TEST = [sys.executable, "-B", "test_add.py"]
 
 
 def guesses(env):
-    return put(env, "guesses.md", "1. add returns a constant\n")
+    return put(env, "guesses.md", "1. add returns a constant\n2. another calc is imported\n3. swapped arguments\n")
 
 
-def hypothesis(*flags):
-    return lambda env: ["done", "hypothesis", "--file", guesses(env), *flags]
+def hypothesis(*flags, small=lambda env: ".mifal/bug.json"):
+    return lambda env: ["done", "hypothesis", "--file", guesses(env), "--minimised", small(env), *flags]
 
 
 def fixed(env, *leave_out):
@@ -31,6 +31,11 @@ def fixed(env, *leave_out):
 
 def diagnose(build):
     return lambda env: ["done", "diagnose", *build(env)]
+
+
+def probed(env):
+    env.write("probe.py", "print('[DEBUG-a4f2] here')\n")
+    return fixed(env)
 
 
 def not_the_bug(env):
@@ -76,6 +81,13 @@ DEBUG = (
              lambda env: [*hypothesis("--hard-to-reverse", "yes")(env), *human(env, "never said")]),
         Case("hypothesis-easy", "no, with words", "settle a fix that is hard to reverse",
              lambda env: [*hypothesis("--hard-to-reverse", "no")(env), *human(env)]),
+        Case("hypothesis-minimised", "no minimal case", "needs --minimised",
+             lambda env: ["done", "hypothesis", "--file", guesses(env), "--hard-to-reverse", "no"]),
+        Case("minimised-fails", "a minimal case that passes", "it must still fail",
+             hypothesis("--hard-to-reverse", "no", small=lambda env: env.run("small", *PASS))),
+        Case("hypothesis-ranked", "one guess", "it takes 3 to 5",
+             lambda env: ["done", "hypothesis", "--file", put(env, "one.md", "1. it is the constant\n"), "--minimised",
+                          ".mifal/bug.json", "--hard-to-reverse", "no"]),
         Case("run-shape", "the log lost the failing run", "reproduce evidence lost its run", d("hypothesis"),
              lambda env: env.log_edit("reproduce", files=[], runs=[])),
     )),
@@ -186,7 +198,9 @@ REVIEW = (
                 d("report", "--met", "sum: x"), lambda env: env.write("new.py", "x = 1\n"))),
 )
 PATHS = {
-    "debug": (start("debug"), (), (*DEBUG[:2], DEBUG[2]._replace(good=None), READ_TDD, DEBUG[2]._replace(cases=()),
+    "debug": (start("debug"), (), (*DEBUG[:2], DEBUG[2]._replace(good=None), READ_TDD, DEBUG[2]._replace(cases=(
+                                       Case("diagnose-probes", "a tagged probe left in", "still hold a [DEBUG-",
+                                            diagnose(probed)),)),
                                    *AFTER)),
     "review": (review, REVIEW_START, REVIEW),
 }
