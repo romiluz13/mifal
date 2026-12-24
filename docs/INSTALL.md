@@ -25,6 +25,8 @@ Five words this page uses:
 
 ## Before you install
 
+Check these six points first:
+
 - **System.** macOS and Linux are supported; the installer refuses other systems.
 - **Tools.** You need git and Python 3.9 or later; check them with `git --version` and `python3 --version`. On a Mac, `xcode-select --install` provides both; on Linux, use your distribution's package manager. The review snapshot and the team lead's Git evidence need Git 2.45 or later; an older Git installs with a warning.
 - **Agents.** Mifal wires five agent families: Claude Code, Codex, Droid, Pi and OpenCode. Other tools, Gemini say, are not served.
@@ -141,9 +143,13 @@ A skills folder can be a link, for example when a second Claude Home shares the 
 
 ## Update
 
+One command moves Mifal to the newest release:
+
 ```sh
 mifal update
 ```
+
+It works in three steps:
 
 1. It fetches in the clone you installed from.
 2. It picks the newest release tag (`vX.Y.Z`, never a pre-release), so commits on `main` that are not released yet are not offered. If the clone's remote has no release tags, it follows the recorded upstream branch instead.
@@ -224,10 +230,14 @@ Your own text and skills stay through all three steps. In a rules file, Mifal's 
 
 ## Uninstall
 
+Look at the dry run first. It prints what would be removed or restored, and changes nothing:
+
 ```sh
 mifal uninstall --dry-run
 mifal uninstall
 ```
+
+What uninstall does with your files:
 
 - **It removes** the recorded files, links and Marked blocks that are unchanged, in every recorded Home. Each Home is then left byte for byte as it was. A linked Codex Home loses only the marked key.
 - **It keeps** whatever you edited after the install, with its backup, and any path that now leads elsewhere, and says so.
