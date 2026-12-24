@@ -6,8 +6,11 @@ import shlex
 from pathlib import Path
 
 import flow_briefs as briefs
+import flow_place
 import flow_record as records
+import flow_tickets
 from flow_commands import show
+from flow_kinds import review, spec
 
 NAME = "brief"
 ORDER = 5
@@ -27,6 +30,7 @@ def add_arguments(parser):
     parser.add_argument("--owner", help="who does it; default: ROLE-ID")
     parser.add_argument("--start", help="the commit the worker starts at; default: the record's")
     parser.add_argument("--plan", help="griller: the plan to grill")
+    parser.add_argument("--ticket", help="implementer, in a build of several tickets: the ticket's name or file")
     parser.add_argument("--end", help="reviewer: the last commit to review; default: HEAD")
     parser.add_argument("--of", help="reviewer: the ID of the worker's brief whose return is under review")
 
@@ -88,6 +92,56 @@ def procedures(ctx, record, role):
     return paths
 
 
+def ticket_of(ctx, record, args, rules, fix):
+    """The ticket this brief builds, or None; a correction inherits it from the brief it corrects."""
+    known = flow_tickets.tickets(record)
+    asked = args.ticket
+    if asked is None and args.role == "implementer":
+        base = args.number.partition(".")[0]
+        asked = next((e["ticket"] for e in reversed(flow_tickets.briefs(record))
+                      if e["id"].partition(".")[0] == base and args.number != base), None)
+        if asked is None or record.current()[0] != "implement":
+            return None
+    if asked is None:
+        return None
+    rules.check("brief-ticket-role", args.role == "implementer", "only an implementer brief builds a ticket", fix)
+    step = record.current()[0]
+    rules.check("brief-ticket-step", step == "implement", f"the current step is {step}; tickets are built at implement",
+                ctx.command())
+    rules.stop()
+    path = str((ctx.cwd / asked).resolve())
+    name = asked if asked in known else next((n for n, t in known.items() if t["path"] == path), None)
+    rules.check("brief-ticket", name, f"no ticket '{asked}'" + (f" (there are {', '.join(known)})" if known else ""),
+                ctx.command())
+    rules.stop()
+    return known[name]
+
+
+def ticket_how(ctx, record, number, ticket, start):
+    """What only a ticket's worker needs: the ticket, how it is proven and, by builder, its review or its merge."""
+    folder = brief_path(record, number).with_suffix("")
+    run = ctx.validator_command(f"run --out {shlex.quote(str(folder / 'NAME.json'))} -- COMMAND")
+    branch = flow_place.branch(ctx, ctx.worktree())
+    how = [f"Your ticket: {ticket['path']}. Read it and the spec, {spec.decided(record, 'spec')}, first: its criteria "
+           "are part of what done means.",
+           f"Work in your own worktree on your own branch, from {start}" + (f" ({branch})" if branch else "") + ". A new "
+           "worktree that stands elsewhere and holds no work of yours may be reset to it.",
+           f"Record three runs with `{run}`, a new NAME each: the ticket's test failing before the change, the same "
+           "command passing after it, and the repository's own check at your final commit with nothing left uncommitted. "
+           "Name them on the Red run, Green run and Check run lines. When the ticket changes no behaviour, replace the "
+           "first two lines with `- No behaviour: WHY`."]
+    if flow_tickets.builder(record) == "implement":
+        how.append(f"Run code-review's two fresh sub-agents on your commits and write what they found to {folder}/"
+                   f"findings.md: {review.FORMAT}. Under them add your ruling on each finding: `Ruling: F1 | upheld | WHY "
+                   "| COMMIT` with the commit that fixes it, `Ruling: F2 | rejected | WHY` or `Ruling: F3 | later | WHY`. "
+                   "Make the Check run after the last fix. If you cannot start sub-agents, say so on the Findings line; "
+                   "the lead then sends a reviewer.")
+    else:
+        how.append("Before the Check run, merge the integration branch" + (f" ({branch})" if branch else "")
+                   + " into yours. No review is owed: the whole branch gets one.")
+    return how
+
+
 def run(ctx, args):
     record = ctx.open_record()
     held = record.gate()
@@ -122,12 +176,17 @@ def run(ctx, args):
                 "--end and --of are the reviewer's", fix)
     rules.check("brief-of", args.of is None or brief_path(record, args.of).is_file(),
                 f"flow wrote no brief {args.of}", fix)
+    ticket = ticket_of(ctx, record, args, rules, fix)
     start = end = None
     if args.start:
         start = commit(ctx, args.start)
         rules.check("brief-start", start, f"--start {args.start} is no commit here", fix)
+    elif ticket:
+        start = ctx.head()
+        rules.check("brief-start", start, "a ticket's worker starts at a commit; stand in the integration checkout", fix)
     if args.role == "reviewer":
-        start = start or commit(ctx, record.value("Start"))
+        worker = next((e for e in record.logged("brief") if e["id"] == args.of), {})
+        start = start or worker.get("start") or commit(ctx, record.value("Start"))
         end = commit(ctx, args.end or "HEAD")
         rules.check("brief-range", start and end and start != end,
                     "a reviewer brief names the range to review and there is none: commit the work, or pass "
@@ -148,7 +207,11 @@ def run(ctx, args):
     if args.of:
         how.insert(1, f"Return under review: {brief_path(record, args.of)}")
     selected = procedures(ctx, record, args.role)
-    if args.role == "implementer" and any(p.endswith("/code-review/SKILL.md") for p in selected):
+    proof = ()
+    if ticket:
+        how += ticket_how(ctx, record, args.number, ticket, start)
+        proof = briefs.PROOF + (briefs.REVIEWED if flow_tickets.builder(record) == "implement" else ())
+    elif args.role == "implementer" and any(p.endswith("/code-review/SKILL.md") for p in selected):
         how.append("Run code-review's two fresh sub-agents on your diff, write their findings and your ruling on "
                    "each to a file beside this brief and name it under Evidence; if you cannot start sub-agents, "
                    "say so there.")
@@ -159,6 +222,7 @@ def run(ctx, args):
         "title": show.clip(goal, 60), "why": args.why or f"This task serves: {record.goal()}",
         "claims": [(name, check) for name, _, check in claims], "stop": args.stop.strip(),
         "least": args.least_sure, "how": how, "reserved": reserved, "procedures": selected, "worker": args.of,
+        "proof": proof,
         "self_check": ctx.validator_command(f"receipt {shlex.quote(str(path))} --matt"),
         "workflow": workflow_lines(ctx, record, args.role, owner, goal, start),
         "check": ctx.validator_command(f"brief {shlex.quote(str(path))} --matt"),
@@ -172,13 +236,17 @@ def run(ctx, args):
                   "correct the record, then ") + f"{ctx.prog} {shlex.join(args.argv)}"
         raise records.Refused([f"refused: no brief written: {e.replace(f'{path}: ', '', 1)} | fix: {repair}"
                                for e in errors])
-    path.parent.mkdir(parents=True, exist_ok=True)
+    (path.with_suffix("") if ticket else path.parent).mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8") as out:
         out.write(text)
     agreed = text.split("\n" + briefs.FORM + "\n")[0]
-    record.log(event="brief", ticket=args.number, role=args.role, plan=str(plan) if plan else None,
-               agreed=[len(agreed.splitlines()), ctx.vc.lines_digest(agreed.splitlines())])
+    record.log(event="brief", id=args.number, role=args.role, owner=owner, plan=str(plan) if plan else None, of=args.of,
+               agreed=[len(agreed.splitlines()), ctx.vc.lines_digest(agreed.splitlines())],
+               **({"ticket": ticket["ticket"], "digest": ticket["digest"], "start": start} if ticket else {}),
+               at=records.log_stamp(records.now()))
     record.write()
+    if args.role == "implementer" and not ticket and flow_tickets.tickets(record):
+        print("This brief names no --ticket, so accepting it closes none.")
     print(f"Wrote {records.tilde(path)}. Hand it to the worker unchanged, then: "
           f"{ctx.command('accept ' + args.number)}")
     return 0

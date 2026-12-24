@@ -7,6 +7,9 @@ Commands live in flow_commands/ and evidence kinds in flow_kinds/; adding a file
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
+import os
 import shlex
 import sys
 from pathlib import Path
@@ -60,6 +63,24 @@ def with_place(ctx, lines):
     return named
 
 
+@contextlib.contextmanager
+def one_at_a_time(path):
+    """Hold the record's folder while a command reads, judges and writes, so two at once do not lose one's entry."""
+    folder = path.parent if path else None
+    try:
+        held = os.open(folder, os.O_RDONLY) if folder and folder.is_dir() else None
+    except OSError:
+        held = None
+    try:
+        if held is not None:
+            with contextlib.suppress(OSError):
+                fcntl.flock(held, fcntl.LOCK_EX)
+        yield
+    finally:
+        if held is not None:
+            os.close(held)
+
+
 def main(argv, prog=None):
     prog = prog or program()
     validate_contracts.FLOW_PROGRAM = prog
@@ -77,7 +98,8 @@ def main(argv, prog=None):
     args.argv = argv
     ctx = records.Context(validate_contracts, prog, getattr(args, "record", None), Path.cwd())
     try:
-        return commands[args.command or "show"].run(ctx, args)
+        with one_at_a_time(ctx.path()):
+            return commands[args.command or "show"].run(ctx, args)
     except records.Refused as refused:
         for line in with_place(ctx, refused.lines):
             print(validate_contracts.shown(line), file=sys.stderr)

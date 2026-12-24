@@ -65,3 +65,207 @@ def written_index(index):
 
 def index_line(index, name, path, said):
     return f"- {name} {Path(os.path.relpath(path, index.parent)).as_posix()} sha256:{said}\n"
+
+
+# ------------------------------------------------------------ where each ticket stands
+
+def builder(record):
+    """`implement`, `implement-spec`, or None for a build with no tickets."""
+    return next((e["builder"] for e in reversed(record.logged("branch"))), None)
+
+
+def briefs(record, name=None):
+    return [e for e in record.logged("brief") if e.get("ticket") and name in (None, e["ticket"])]
+
+
+def accepts(record, name=None):
+    return [e for e in record.logged("accept") if e.get("ticket") and name in (None, e["ticket"])]
+
+
+def lost(accept):
+    """The first file of an accepted return that is no longer as it was accepted, or None."""
+    return next((path for path, said in accept["files"] if records.digest_or_none(Path(path)) != said), None)
+
+
+def covers(accept, ticket):
+    return ticket["digest"] in (accept["digest"], accept.get("still"))
+
+
+def standing(record):
+    """{ticket name: (state, brief id)}: open, waits, accepted, changed (since that return) or lost."""
+    known, found = tickets(record), {}
+    found = {name: ("open", None) for name in known}
+    for event in record.events():
+        name = event.get("ticket")
+        if name not in known or event.get("event") not in ("brief", "accept"):
+            continue
+        if event["event"] == "brief":
+            found[name] = ("waits", event["id"])
+        else:
+            state = "changed" if not covers(event, known[name]) else "lost" if lost(event) else "accepted"
+            found[name] = (state, event["id"])
+    return found
+
+
+def accepted(record):
+    return [name for name, (state, _) in standing(record).items() if state == "accepted"]
+
+
+def milestone(record):
+    """(accepted, all) once two thirds are accepted and no whole-branch review was briefed since, else None.
+
+    `implement-spec` has one review, at its end.
+    """
+    known, done, due = tickets(record), set(), False
+    if not known or builder(record) != "implement":
+        return None
+    need = -(-2 * len(known) // 3)
+    for event in record.events():
+        name = event.get("ticket")
+        if event.get("event") == "accept" and name in known and covers(event, known[name]):
+            done.add(name)
+            due = due or len(done) >= need
+        elif event.get("event") == "brief" and event["role"] == "reviewer" and not event.get("of"):
+            if len(done) >= need:
+                return None
+    return (len(done), len(known)) if due else None
+
+
+def milestone_line(ctx, record):
+    reached = milestone(record)
+    if not reached:
+        return ""
+    repo = ctx.worktree()
+    out = [n for n in accepted(record) if repo and not ctx.ancestor(repo, accepts(record, n)[-1]["commit"], "HEAD")]
+    first = f"merge {', '.join(out)} here first, then " if out else ""
+    return (f"The whole-branch review is due, {reached[0]} of {reached[1]} tickets are accepted: {first}"
+            + ctx.command(f'brief {next_id(record)} --role reviewer --goal GOAL --done "CLAIM: CHECK" --stop RULE'))
+
+
+def next_id(record):
+    """The next free task number."""
+    used = [p.stem.partition(".")[0] for p in (record.path.parent / "tasks").glob("*.md")]
+    return max([int(n) for n in used if n.isdigit()], default=0) + 1
+
+
+def brief_command(ctx, record, name, number=None):
+    return ctx.command(f'brief {number or next_id(record)} --role implementer --ticket {name} --goal GOAL '
+                       '--done "CLAIM: CHECK" --stop RULE')
+
+
+SAYS = {"open": "{} open", "waits": "{} waits for {}", "accepted": "{} accepted ({})", "changed": "{} changed since {}",
+        "lost": "{}: the evidence of {} changed"}
+
+
+def way_on(ctx, record, name, state, number):
+    """The command that moves a ticket that is not accepted."""
+    if state == "changed":
+        base, n = number.partition(".")[0], 2
+        while (record.path.parent / "tasks" / f"{base}.{n}.md").exists():
+            n += 1
+        return brief_command(ctx, record, name, f"{base}.{n}")
+    return brief_command(ctx, record, name) if state == "open" else ctx.command(f"accept {number}")
+
+
+def commands(ctx, record):
+    """What implement owes in a build of tickets, and the commands that move it."""
+    stands = standing(record)
+    said = ", ".join(SAYS[state].format(name, number) for name, (state, number) in stands.items())
+    left = [(name, *stands[name]) for name in stands if stands[name][0] != "accepted"]
+    due = milestone_line(ctx, record)
+    owed = (due + ". " if due else "") + f"every ticket built by its brief and accepted. Tickets: {said}"
+    if not left:
+        return (due + ". " if due else "") + f"the repository's check on the merged tickets. Tickets: {said}", None
+    waiting = [t for t in left if t[1] == "waits"]
+    ready = [t for t in left if t[1] != "waits"]
+    # With `implement` one ticket is built at a time; `implement-spec` builds every ready one.
+    first = [*waiting[:1], *ready[:1]] if builder(record) == "implement" else [*ready[:1], *waiting[:1]]
+    lines = [way_on(ctx, record, *t) for t in first]
+    if first[0][1] == "changed":
+        lines.append(ctx.command(f'accept {first[0][2]} --still "WHY"') + "  (when that return already covers it)")
+    return owed, ["Next: " + lines[0], *("or: " + line for line in lines[1:2])]
+
+
+# ------------------------------------------------------------ closing implement on the merged tickets
+
+OWES = {"open": "ticket {} is open: no brief builds it", "waits": "ticket {} waits for {}",
+        "changed": "ticket {} changed since {} was briefed", "lost": "ticket {}: the evidence of {} changed since it "
+        "was accepted"}
+
+
+def ready(ctx, record, rules):
+    """Refuse each ticket that no accepted return covers as it now reads."""
+    for name, (state, number) in standing(record).items():
+        rules.check("ticket-open", state == "accepted", OWES.get(state, "").format(name, number),
+                    way_on(ctx, record, name, state, number))
+
+
+def delivered(ctx, record, repo, head, where, rules):
+    """([ticket, return, commit] rows, notes): each accepted ticket's work is in `head`, or why flow cannot see it."""
+    import flow_place
+    now, rows, notes = flow_place.blobs(ctx, record, repo, head), [], []
+    known = tickets(record)
+    for name in known:
+        latest = accepts(record, name)[-1]
+        inside = ctx.ancestor(repo, latest["commit"], head)
+        same = [n for n, was in latest["changed"].items() if now.get(n, "") == was]
+        absent = not inside and len(same) == len(latest["changed"])
+        rules.check("ticket-delivered", not absent or where, f"ticket {name} is not in {records.tilde(repo)} at "
+                    f"{head[:12]}: its commit is not in this history and its files read as before it",
+                    f"git merge {latest['commit'][:12]}, then the check again (only if its work is here under other names: "
+                    + ctx.command('done implement --check CHECK --delivered "WHERE THE WORK IS"') + ")")
+        rows.append([name, latest["id"], latest["commit"]])
+        notes.append(ticket_note(ctx, repo, head, known[name], accepts(record, name), inside, same, where if absent else None))
+    if builder(record) == "implement" and milestone(record):
+        notes.append("the whole-branch review due at two thirds of the tickets was not briefed through flow")
+    return rows, notes
+
+
+def ticket_note(ctx, repo, head, ticket, taken, inside, same, where):
+    """One line on a ticket for the report: what flow saw of it, and what it only was told."""
+    latest = taken[-1]
+    said = [f"return {latest['id']} at {latest['commit'][:12]}"]
+    for seen in latest["reviews"]:
+        said.append(f"reviewed by {seen['reviewer']} at {seen['reviewed'][:12]}, as the findings file says, "
+                    + (f"{seen['found']} finding(s)" if seen["found"] else f"no findings ({seen['scope']})"))
+    if not latest["reviews"]:
+        said.append("no review of its own")
+    for ruling in latest["rulings"]:
+        said.append(f"{ruling['id']} {ruling['verdict']}" + (f" (fix commit {ruling['fix'][:12]})" if ruling["fix"] else "")
+                    + f": {ruling['why']}")
+    if latest["why"]:
+        said.append(f"no behaviour: {latest['why']}")
+    if where:
+        said.append(f"its files read as before it here; as said with --delivered: {where}")
+    elif not inside:
+        said.append("its commit is not in this history; its files are changed here")
+    elif len(same) == len(latest["changed"]):
+        said.append("every file it changed reads here as before it")
+    elif same:
+        said.append(f"as before it here: {', '.join(same[:5])}")
+    if latest.get("still"):
+        said.append(f"changed after its brief and taken as covered: {latest['covered']}")
+    earlier = {e["id"]: e["commit"] for e in taken if e["id"] != latest["id"]}
+    out = [n for n, commit in earlier.items() if not ctx.ancestor(repo, commit, head)]
+    if out:
+        said.append(f"not in this history: the earlier return {', '.join(out)}")
+    name = ticket["ticket"]
+    if ticket.get("how"):
+        name += f" was {ticket['how']} after building began: {ticket['reason']} ({ticket['source']})"
+        return f"Ticket {name}. Its work: " + "; ".join(said + latest["notes"])
+    return f"Ticket {name}: " + "; ".join(said + latest["notes"])
+
+
+def verify(ctx, record, entry, rules):
+    """Every ticket of the plan is in the evidence, on a return that still reads as it was accepted."""
+    rows = entry.get("tickets", [])
+    rules.check("impl-tickets", [r[0] for r in rows] == list(tickets(record)) and bool(rows),
+                "the implement evidence does not cover every ticket of the plan", "restore the record, or " + ctx.command())
+    for name, number, commit in rows:
+        taken = next((e for e in reversed(accepts(record, name)) if e["id"] == number and e["commit"] == commit), None)
+        if rules.check("impl-accept", taken is not None, f"the log holds no accepted return {number} for ticket {name}",
+                       "restore the record, or " + ctx.command()):
+            gone = lost(taken)
+            rules.check("accept-changed", not gone, f"the accepted return {number} of ticket {name} changed or is gone"
+                        + (f" ({records.tilde(gone)})" if gone else ""),
+                        f"restore the file as it was accepted, then {ctx.command()}")

@@ -5,8 +5,10 @@ import re
 from pathlib import Path
 
 import flow_briefs as briefs
+import flow_proof
 import flow_record as records
-from flow_commands import brief
+import flow_tickets
+from flow_commands import brief, show
 
 NAME = "accept"
 ORDER = 6
@@ -15,6 +17,8 @@ HELP = "check a worker's return"
 
 def add_arguments(parser):
     parser.add_argument("number", metavar="ID", help="the ID the brief was written with")
+    parser.add_argument("--findings", help="a ticket: the findings file of the reviewer you sent, each finding ruled")
+    parser.add_argument("--still", help="a ticket changed since its brief: why this return covers it as it is now")
 
 
 # What may follow the brief's last line: a heading of a return, or a return written straight below the brief.
@@ -34,7 +38,7 @@ def run(ctx, args):
     held = record.gate()
     if held:
         raise records.Refused(record.refusals(held))
-    written = [e for e in record.events() if e.get("event") == "brief" and e.get("ticket") == args.number]
+    written = [e for e in record.events() if e.get("event") == "brief" and e["id"] == args.number]
     rules = records.Rules()
     path = brief.brief_path(record, args.number)
     rules.check("accept-known", written and path.is_file(), f"flow wrote no brief {args.number} that is still there",
@@ -75,10 +79,47 @@ def run(ctx, args):
         found = vc.claim_line(line.strip(), names)
         if found:
             rules.check("accept-passed", found[1] == "passed", f"claim '{found[0]}' is {found[1]}", fix)
+    ticket = said.get("ticket")
+    rules.check("accept-ticket-flags", ticket or (args.findings is None and args.still is None),
+                "--findings and --still belong to a ticket's brief", ctx.command(f"accept {args.number}"))
     rules.stop()
-    record.log(event="accept", ticket=args.number, files=[[str(path), records.sha256_file(path)]])
+    read_notes = list(vc.READ_NOTES)
+    proof = accept_ticket(ctx, record, args, said, path, latest, rules) if ticket else {
+        "files": [[str(path), records.sha256_file(path)]]}
+    record.log(event="accept", id=args.number, **proof, at=records.log_stamp(records.now()))
     record.write()
     print(f"Accepted {args.number}: the receipt checks out and {len(names)} claim(s) are reported passed.")
-    for note in vc.READ_NOTES:
+    for note in read_notes:
         print(f"note: {note}")
+    if ticket:
+        print_ticket(ctx, record, args.number, ticket)
     return 0
+
+
+def accept_ticket(ctx, record, args, said, path, latest, rules):
+    """Tie the return to implement: its runs, its commit and its review, for the ticket as the brief named it."""
+    name, number = said["ticket"], args.number
+    step = record.current()[0]
+    rules.check("accept-step", step == "implement", f"the current step is {step}; tickets are accepted at implement",
+                ctx.command())
+    base = number.partition(".")[0]
+    later = [e["id"] for e in flow_tickets.accepts(record, name) if e["id"].partition(".")[0] == base
+             and int(e["id"].partition(".")[2] or 1) > int(number.partition(".")[2] or 1)]
+    rules.check("accept-corrected", not later, f"{later[-1] if later else ''} corrected it and is accepted", ctx.command())
+    still = (args.still or "").strip()
+    rules.check("accept-still", args.still is None or (records.filled(still) and "\n" not in still),
+                "--still needs one line of why this return covers the changed ticket",
+                ctx.command(f'accept {number} --still "WHY"'))
+    rules.stop()
+    proof = flow_proof.collect(ctx, record, said, path, latest, args.findings, rules)
+    now = flow_tickets.tickets(record)[name]["digest"]
+    return {"ticket": name, "digest": said["digest"], **({"still": now, "covered": still} if still else {}), **proof}
+
+
+def print_ticket(ctx, record, number, name):
+    stands = flow_tickets.standing(record)
+    print(f"{len(flow_tickets.accepted(record))} of {len(stands)} tickets are accepted.")
+    if stands[name][0] == "changed":
+        print(f"ticket {name} changed after this brief was written, so it stays open: brief the change, or, when this "
+              f"return covers it, " + ctx.command(f'accept {number} --still "WHY"'))
+    print(show.view(ctx, record))

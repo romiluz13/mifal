@@ -1,7 +1,10 @@
 """A build of several tickets: the plan they come from, their briefs and returns, and what `done implement` asks."""
+import shutil
+import subprocess
+import sys
 import unittest
 
-from flow_ticket_env import Tickets, typed
+from flow_ticket_env import WORK, Tickets, typed
 
 
 class TrackerTests(unittest.TestCase):
@@ -97,6 +100,360 @@ class PlanTests(unittest.TestCase):
         twin = build.env.write("other/01-more.md", "# another\n")
         build.ok(*build.closes_tickets(), "--ticket", str(twin))
         self.assertIn("- ticket 01-more ", build.index.read_text())
+
+
+class LaterTicketTests(unittest.TestCase):
+    """A ticket added or changed after building began."""
+
+    def setUp(self):
+        self.build = Tickets(self, count=2)
+        self.running = self.build.brief(7, "01")
+
+    def still_valid(self):
+        self.assertEqual(self.build.validator("workflow", self.build.record, "--gate", "entry").returncode, 0)
+        self.assertEqual(self.build.validator("brief", self.running, "--matt").returncode, 0)
+
+    def test_an_added_ticket_is_recorded_and_running_briefs_stay_valid(self):
+        build = self.build
+        pinned = build.index.read_bytes()
+        path = build.ticket_file(3)
+        said = ["--reason", "found while testing", "--source", "return 7"]
+        out = build.ok("ticket", str(path), *said)
+        self.assertIn("03", out)
+        event = build.events("ticket")[0]
+        self.assertEqual((event["ticket"], event["reason"], event["source"], event["how"]),
+                         ("03", "found while testing", "return 7", "added"))
+        self.assertEqual(pinned, build.index.read_bytes())
+        self.still_valid()
+        build.fill(7, build.build(7, 1))
+        self.assertEqual(build.validator("receipt", self.running, "--matt").returncode, 0)
+        self.assertIn("nothing to record", build.refused("ticket 03", "ticket", str(path), *said))
+
+    def test_a_changed_ticket_is_recorded_and_running_briefs_stay_valid(self):
+        build = self.build
+        for path in build.files:
+            path.write_text(path.read_text().replace("returns its number", "returns a word"))
+        said = build.refused("ticket 02 changed", "brief", "8", "--role", "researcher", "--goal", "g", "--done", "a: b",
+                             "--stop", "s")
+        for line in said.splitlines():
+            command = typed(line)
+            self.assertEqual(command[0], "ticket")
+            build.refused("stand for", *command)
+            build.ok(*[{"WHY": "the wording was wrong", "WHERE": "the human, in chat"}.get(w, w) for w in command])
+        self.assertEqual([e["how"] for e in build.events("ticket")], ["changed", "changed"])
+        self.still_valid()
+
+    def test_a_later_ticket_needs_a_file_a_reason_and_the_implement_step(self):
+        build = self.build
+        path = str(build.ticket_file(3))
+        build.refused("needs --reason", "ticket", path)
+        build.refused("needs --reason", "ticket", path, "--reason", "x")
+        build.refused("is not a non-empty file", "ticket", "none.md", "--reason", "x", "--source", "y")
+        early = Tickets(self, upto="to-tickets")
+        early.refused("current step is to-tickets", "ticket", path, "--reason", "x", "--source", "y")
+
+
+F1 = "- F1 | t1.py:1 | a caller with an argument | it fails"
+F2 = "- F2 | t1.py:2 | nothing | the name is short"
+
+
+class AcceptTests(unittest.TestCase):
+    """A ticket's return is tied to implement: runs, a commit and, with `implement`, a review of its own."""
+
+    def briefed(self, builder="implement"):
+        build = Tickets(self, builder)
+        build.brief(7, "01")
+        repo = build.worktree(7)
+        return build, repo, build.build(7, 1, repo)
+
+    def test_the_brief_names_the_ticket_its_start_and_the_proof_it_owes(self):
+        build = Tickets(self)
+        head = build.git("rev-parse", "HEAD")
+        text = build.brief(7, "01").read_text()
+        for words in (str(build.files[0]), str(build.spec), f"Start: {head}", "- Red run: <", "- Green run: <",
+                      "- Check run: <", "- Findings: <", "tasks/7/NAME.json", "Ruling: F1 | "):
+            self.assertIn(words, text)
+        self.assertEqual(build.validator("brief", build.brief_path(7), "--matt").returncode, 0)
+        build.refused("no ticket '09'", "brief", "8", "--role", "implementer", *WORK, "--ticket", "09")
+        build.refused("only an implementer", "brief", "8", "--role", "researcher", *WORK, "--ticket", "01")
+        spec = Tickets(self, "implement-spec")
+        text = spec.brief(7, "01").read_text()
+        self.assertNotIn("- Findings: <", text)
+        self.assertNotIn("code-review", text)
+        self.assertIn("merge the integration branch", text)
+
+    def test_a_finished_ticket_is_accepted_and_counted(self):
+        build, repo, proof = self.briefed()
+        proof["Findings"] = build.findings(7, repo)
+        build.fill(7, proof)
+        self.assertEqual(build.validator("receipt", build.brief_path(7), "--matt").returncode, 0)
+        out = build.ok("accept", "7")
+        self.assertIn("1 of 3 tickets", out)
+        event = build.events("accept")[0]
+        self.assertEqual((event["id"], event["ticket"], event["commit"]),
+                         ("7", "01", build.git("rev-parse", "HEAD", repo=repo)))
+        self.assertEqual(sorted(event["changed"]), ["t1.py", "test_t1.py"])
+
+    def test_with_implement_a_ticket_with_no_review_of_its_own_is_refused(self):
+        build, repo, proof = self.briefed()
+        for said in (None, "I cannot start sub-agents"):
+            with self.subTest(said=said):
+                build.fill(7, {**proof, **({"Findings": said} if said else {})})
+                refused = build.refused("ticket 01 has no review of its own", "accept", "7")
+                self.assertIn("--role reviewer", refused)
+                self.assertIn("accept 7 --findings FILE", refused)
+        sent = build.findings(7, repo, name="from-the-lead.md")
+        build.ok("accept", "7", "--findings", str(sent))
+
+    def test_with_implement_spec_no_ticket_owes_a_review(self):
+        build, repo, proof = self.briefed("implement-spec")
+        build.fill(7, proof)
+        build.ok("accept", "7")
+
+    def test_each_finding_is_ruled_and_nothing_after_the_review_is_unseen(self):
+        build, repo, proof = self.briefed()
+        reviewed = build.git("rev-parse", "HEAD", repo=repo)
+        (repo / "t1.py").write_text("def t1(*args):\n    return 1\n")
+        build.git("commit", "-qam", "fix F1", repo=repo)
+        fix = build.git("rev-parse", "HEAD", repo=repo)
+        proof["Check run"] = build.check(7, repo, "check-2")
+
+        def judged(*lines, says=None, **file):
+            build.fill(7, {**proof, "Findings": build.findings(7, repo, *lines, **{"commit": reviewed, **file})})
+            return build.refused(says, "accept", "7") if says else build.ok("accept", "7")
+
+        upheld, later = f"Ruling: F1 | upheld | it fails | {fix}", "Ruling: F2 | later | a rename is its own ticket"
+        judged(F1, F2, upheld, says="F2 has no ruling")
+        judged(F1, "Ruling: F1 | upheld | it fails", says="names no fix commit")
+        judged(F1, f"Ruling: F1 | upheld | it fails | {reviewed}", says="no commit made after the reviewed one")
+        judged(F1, "Ruling: F1 | maybe | it fails", says="the verdict is")
+        judged(F1, "Ruling: F1 | rejected | it is by design", says="came after the review")
+        judged(F1, upheld, "also bad", says="unjudged line")
+        judged(F1, upheld, reviewer="self", says="fresh agents")
+        judged(F1, upheld, reviewer="implementer-7", says="fresh agents")
+        judged(F1, upheld, commit="0" * 40, says="reviewed")
+        judged(F1, F2, upheld, later)
+        self.assertEqual([r["verdict"] for r in build.events("accept")[0]["rulings"]], ["upheld", "later"])
+
+    def test_a_second_look_is_a_second_findings_line(self):
+        build, repo, proof = self.briefed()
+        first = build.findings(7, repo)
+        (repo / "t1.py").write_text("def t1(*args):\n    return 1\n")
+        build.git("commit", "-qam", "more", repo=repo)
+        proof["Check run"] = build.check(7, repo, "check-2")
+        build.fill(7, {**proof, "Findings": first})
+        build.refused("came after the review", "accept", "7")
+        second = build.findings(7, repo, name="findings-2.md")
+        path = build.fill(7, {**proof, "Findings": first})
+        path.write_text(path.read_text() + f"- Findings: {second}\n")
+        build.ok("accept", "7")
+
+    def test_the_runs_are_the_tickets_own(self):
+        build, repo, proof = self.briefed("implement-spec")
+
+        def judged(says, **changed):
+            lines = {k: v for k, v in {**proof, **{k.replace("_", " "): v for k, v in changed.items()}}.items() if v}
+            build.fill(7, lines)
+            build.refused(says, "accept", "7")
+
+        judged("names no Check run", Check_run=None)
+        judged("names no Red run", Red_run=None)
+        judged("not a complete run record", Check_run="nowhere.json")
+        judged("it must fail", Red_run=build.check(7, repo, "passing"))
+        judged("cannot go with", No_behaviour="docs")
+        (repo / "loose.py").write_text("x = 1\n")
+        judged("in no commit", Check_run=build.check(7, repo, "check-2"))
+        (repo / "loose.py").unlink()
+        build.fill(7, proof)
+        build.ok("accept", "7")
+        build.merge(7)
+        build.brief(8, "02")
+        build.fill(8, proof)
+        build.refused("already served return 7", "accept", "8")
+
+    def test_a_ticket_with_no_commit_of_its_own_is_refused(self):
+        build, repo, proof = self.briefed("implement-spec")
+        build.fill(7, proof)
+        build.ok("accept", "7")
+        build.brief(8, "02")
+        other = build.worktree(8)
+        build.git("merge", "-q", "--no-ff", "--no-edit", "task-7", repo=other)
+        build.fill(8, {"No behaviour": "docs only", "Check run": build.check(8, other)})
+        build.refused("nothing is committed for ticket 02", "accept", "8")
+        (other / "notes.md").write_text("t2\n")
+        build.git("add", "-A", repo=other)
+        build.git("commit", "-qm", "docs", repo=other)
+        build.fill(8, {"No behaviour": "docs only", "Check run": build.check(8, other, "check-2")})
+        build.ok("accept", "8")
+        self.assertEqual(sorted(build.events("accept")[1]["changed"]), ["notes.md"])
+
+    def test_evidence_in_a_worktree_outlives_it(self):
+        build, repo, proof = self.briefed()
+        away = repo.parent / "away"
+        away.mkdir()
+        proof["Findings"] = build.findings(7, repo)
+        for name, path in proof.items():
+            shutil.copy(path, away / path.name)
+            proof[name] = away / path.name
+        build.fill(7, proof)
+        build.ok("accept", "7")
+        shutil.rmtree(away)
+        build.merge(7)
+        build.git("worktree", "remove", "--force", str(repo))
+        self.assertIn("01 accepted (7)", build.ok())
+
+    def test_a_correction_after_the_return_takes_its_place(self):
+        build = Tickets(self)
+        repo, _ = build.ticket(7, 1)
+        self.assertIn("01 accepted (7)", build.ok())
+        text = build.brief("7.2").read_text()
+        self.assertIn(str(build.files[0]), text)
+        self.assertIn("01 waits for 7.2", build.ok())
+        proof = build.build("7.2", 1, build.worktree("7.2"), value=11)
+        repo = build.env.tmp / "wt-7.2"
+        build.fill("7.2", {**proof, "Findings": build.findings("7.2", repo)})
+        build.ok("accept", "7.2")
+        self.assertIn("01 accepted (7.2)", build.ok())
+        build.refused("7.2 corrected it", "accept", "7")
+
+    def test_a_changed_ticket_stays_open_until_its_change_is_built_or_said_to_be_covered(self):
+        build = Tickets(self)
+        build.brief(7, "01")
+        build.work(7, 1)
+        build.files[0].write_text(build.files[0].read_text().replace("returns its number", "returns a number"))
+        build.ok("ticket", str(build.files[0]), "--reason", "wording", "--source", "chat")
+        out = build.ok("accept", "7")
+        self.assertIn("ticket 01 changed after this brief was written", out)
+        self.assertIn("01 changed since 7", build.ok())
+        build.refused("needs one line", "accept", "7", "--still", "WHY")
+        build.ok("accept", "7", "--still", "only the wording changed")
+        self.assertIn("01 accepted (7)", build.ok())
+
+    def test_returns_accepted_at_the_same_moment_are_all_recorded(self):
+        build = Tickets(self, "implement-spec")
+        for number in (7, 8, 9):
+            build.brief(number, f"{number - 6:02d}")
+        for number in (7, 8, 9):
+            build.work(number, number - 6)
+        script = str(build.env.scripts / "flow.py")
+        running = [subprocess.Popen([sys.executable, "-B", script, "accept", str(n)], cwd=build.env.repo,
+                                    env=build.env.environment, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                   for n in (7, 8, 9)]
+        for process in running:
+            self.assertEqual(process.communicate()[1], b"")
+        self.assertEqual(sorted(e["id"] for e in build.events("accept")), ["7", "8", "9"])
+
+    def test_the_whole_branch_review_is_announced_at_two_thirds(self):
+        due = "whole-branch review is due"
+        for count, at in ((3, 2), (4, 3)):
+            with self.subTest(count=count):
+                build = Tickets(self, count=count)
+                said = [due in build.ticket(6 + n, n)[1] for n in range(1, at + 1)]
+                self.assertEqual(said, [False] * (at - 1) + [True])
+                self.assertIn(due, build.ok())
+                build.ok("brief", "20", "--role", "reviewer", *WORK)
+                self.assertNotIn(due, build.ok())
+        spec = Tickets(self, "implement-spec")
+        self.assertFalse([1 for n in (1, 2) if due in spec.ticket(6 + n, n)[1]])
+
+
+class CloseTests(unittest.TestCase):
+    """`done implement` closes a build of tickets on the merged branch."""
+
+    def done(self, build, *extra):
+        return ["done", "implement", "--check", build.integration_check(), *extra]
+
+    def test_a_three_ticket_build_closes_on_the_integration_branch(self):
+        build = Tickets(self)
+        build.ticket(7, 1)
+        build.ticket(8, 2)
+        said = build.refused("ticket 03 is open", *self.done(build))
+        self.assertIn("--role implementer --ticket 03", said)
+        build.brief(9, "03")
+        self.assertIn("accept 9", build.refused("ticket 03 waits for 9", *self.done(build)))
+        repo = build.work(9, 3, F1.replace("t1", "t3"), "Ruling: F1 | later | its own ticket")
+        build.ok("accept", "9")
+        view = build.ok()
+        self.assertIn("Next: ", view)
+        self.assertIn("done implement --check", view)
+        build.refused("ticket 03 is not in", *self.done(build))
+        build.merge(9)
+        build.git("worktree", "remove", "--force", str(repo))
+        build.refused("each ticket brings its own", *self.done(build), "--no-behaviour", "x")
+        out = build.ok(*self.done(build))
+        self.assertIn("Ticket 03: return 9 at ", out)
+        self.assertIn("reviewed by fresh sub-agents", out)
+        self.assertIn("F1 later: its own ticket", out)
+        self.assertIn("step: review", out)
+        entry = [e for e in build.events("evidence") if e["step"] == "implement"][0]
+        self.assertEqual(entry["repo"].replace("././../", f"{build.env.repo}/").rstrip("/"), str(build.env.repo))
+        self.assertEqual(sorted(entry["changed"])[-6:], ["t1.py", "t2.py", "t3.py", "test_t1.py", "test_t2.py",
+                                                         "test_t3.py"])
+        self.assertEqual(build.validator("workflow", build.record, "--gate", "entry").returncode, 0)
+
+    def test_an_accepted_return_that_changed_is_accepted_again_or_refused_later(self):
+        build = Tickets(self, count=1)
+        build.ticket(7, 1)
+        path = build.brief_path(7)
+        whole = path.read_text()
+        path.write_text(whole + "\nmore\n")
+        self.assertIn("accept 7", build.refused("the evidence of 7 changed", *self.done(build)))
+        build.ok("accept", "7")
+        build.ok(*self.done(build))
+        path.write_text(whole)
+        self.assertIn("accepted return 7", build.validator("workflow", build.record, "--gate", "entry").stderr)
+
+    def test_a_squashed_ticket_is_named_and_one_under_other_names_needs_words(self):
+        build = Tickets(self, "implement-spec", count=2)
+        build.ticket(7, 1, merge=False)
+        build.ticket(8, 2)
+        build.git("merge", "-q", "--squash", "task-7")
+        build.git("commit", "-qm", "squash t1")
+        out = build.ok(*self.done(build))
+        self.assertRegex(out, "Ticket 01: .*its commit is not in this history; its files are changed here")
+        other = Tickets(self, "implement-spec", count=1)
+        other.ticket(7, 1, merge=False)
+        other.env.write("one.py", "def t1():\n    return 1\n")
+        other.env.commit("t1 under another name")
+        refused = other.refused("ticket 01 is not in", *self.done(other))
+        self.assertIn("git merge", refused)
+        other.refused("where the work is", *self.done(other, "--delivered", "WHERE THE WORK IS"))
+        out = other.ok(*self.done(other, "--delivered", "renamed to one.py"))
+        self.assertIn("as said with --delivered: renamed to one.py", out)
+
+    def test_a_ticket_added_late_holds_the_step_open_and_is_named(self):
+        build = Tickets(self, "implement-spec", count=1)
+        build.ticket(7, 1)
+        path = build.ticket_file(2)
+        build.git("add", "-A")
+        build.git("commit", "-qm", "ticket 2")
+        build.ok("ticket", str(path), "--reason", "found while testing", "--source", "return 7")
+        build.refused("ticket 02 is open", *self.done(build))
+        build.ticket(8, 2)
+        self.assertIn("Ticket 02 was added after building began: found while testing (return 7)",
+                      build.ok(*self.done(build)))
+
+    def test_the_team_record_beside_the_repository_is_judged_the_same(self):
+        build = Tickets(self, count=1, team=True)
+        build.ticket(7, 1)
+        self.assertIn("step: review", build.ok(*self.done(build)))
+
+    def test_each_builder_reaches_a_finished_record_whose_report_names_every_ticket(self):
+        for builder in ("implement", "implement-spec"):
+            with self.subTest(builder):
+                build = Tickets(self, builder)
+                for n in (1, 2, 3):
+                    build.ticket(6 + n, n)
+                build.ok(*self.done(build))
+                build.have("code-review", "retro", "writing-for-agents")
+                build.ok("done", "review", "--findings", str(build.whole_review()))
+                out = build.ok("done", "retro", "--smooth", "the three returns", "--met",
+                               f"all: {build.integration_check()}")
+                for n in (1, 2, 3):
+                    self.assertIn(f"Ticket 0{n}: return {6 + n} at ", out)
+                self.assertIn(f"Delivered: {build.env.repo} at {build.git('rev-parse', 'HEAD')[:12]}", out)
+                self.assertEqual("no review of its own" in out, builder == "implement-spec")
+                self.assertEqual("was not briefed through flow" in out, builder == "implement")
 
 
 if __name__ == "__main__":

@@ -367,8 +367,8 @@ class Record:
         return found
 
     def used_runs(self):
-        """Every run record any step was ever closed on."""
-        return {d for e in self.logged("evidence") for d in e.get("runs", [])}
+        """Every run record any step was ever closed on, or a ticket accepted on."""
+        return {d for e in self.logged("evidence") + self.logged("accept") for d in e.get("runs", [])}
 
     def first_opened(self, step):
         times = [log_time(e["at"]) for e in self.events() if e.get("event") == "opened" and e.get("step") == step]
