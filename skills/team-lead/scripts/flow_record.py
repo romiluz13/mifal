@@ -19,6 +19,9 @@ CHECKLIST = "Phase checklist"
 REQUIRED_AT_START = ("engineering-workflow", "ask-matt")
 # NAMES stays a placeholder: a printed command must never claim a read.
 START_EXAMPLE = 'start build --goal GOAL --done "CLAIM: CHECK" --read NAMES'
+# Steps whose skill publishes to the issue tracker, and the file its setup writes.
+TRACKER_STEPS = ("to-spec", "to-tickets")
+TRACKER = "docs/agents/issue-tracker.md"
 GRILLING_SKILLS = {"grill-with-docs", "grill-me", "grilling", "domain-modeling"}
 
 
@@ -191,6 +194,16 @@ class Context:
                                "--full-name", "-z", ":/")
         names = [os.fsdecode(n) for n in listed.split(b"\0") if n]
         return {n: digest_or_none(repo / n) for n in names}
+
+    def tracker_missing(self):
+        """Whether neither the caller's checkout nor the record's says how the repository's issue tracker works."""
+        path = self.path()
+        roots = {self.worktree() or self.cwd, path and path.parent.is_dir() and self.worktree(path.parent)}
+        return not any((root / TRACKER).is_file() for root in roots if root)
+
+    def tracker_fix(self):
+        return (f"run setup-matt-pocock-skills until {TRACKER} is there (with the human away, its local Markdown "
+                f"tracker); its body: {self.command('load setup-matt-pocock-skills')}")
 
     def default_record(self):
         root = self.worktree()
@@ -471,7 +484,10 @@ class Record:
     def record_read(self, name, pointer, when):
         body = self.ctx.skill_path(name)
         shown = tilde(body)
-        if shown not in self.values("Procedure"):
+        # A body only offered beside the steps is reached mid-step; a Procedure line would call its read late.
+        rows = [row for rows in self.ctx.table().values() for row in rows]
+        offered = {skill for row in rows for _, skill in row.offers} - {n for row in self.steps() for n, _, _ in row.skills}
+        if name not in offered and shown not in self.values("Procedure"):
             self.add("Procedure", shown)
         self.add("Loaded", f"{shown} | {self.value('Executor')}: sha256:{sha256_file(body.resolve())} "
                            f"{pointer} at:{stamp(when)}")

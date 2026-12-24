@@ -1,0 +1,191 @@
+"""A build of several tickets: the spec, the ticket files, and the workers that build them in their own worktrees."""
+import json
+import re
+import shlex
+import subprocess
+import sys
+
+from flow_env import READ_ENTRY, Env, sha
+
+GOAL = ["start", "build", "--goal", "three functions", "--done", "all: run every test"]
+WORK = ["--goal", "build the ticket", "--done", "it works: its test", "--stop", "Stop after two failed attempts."]
+EVERY = ("import glob, runpy; [runpy.run_path(p) for p in sorted(glob.glob('test_t*.py'))]",)
+CLEAN = "none: the whole diff"
+FORM = "\n## Return — your receipt\n"
+
+
+class Tickets:
+    def __init__(self, test, builder="implement", count=3, upto="implement", team=False, name="repo"):
+        self.test, self.builder, self.count = test, builder, count
+        self.env = Env(name=name)
+        test.addCleanup(self.env.close)
+        env = self.env
+        self.named = []
+        if team:
+            env.write(".gitignore", "__pycache__/\n.team/\n")
+            env.commit("ignore")
+            self.named = ["--record", ".team/state.md"]
+        self.runs = 0
+        self.spec = env.write(".scratch/three/spec.md", "# Spec\nThree functions.\n")
+        self.files = [self.ticket_file(n) for n in range(1, count + 1)]
+        self.index = env.repo / ".scratch" / "three" / "index.md"
+        env.commit("plan")
+        self.ok(*GOAL, *READ_ENTRY)
+        self.plan = env.plan()
+        self.ok("done", "grilling", "--plan", str(self.plan))
+        self.ok("branch", "yes", "--spec", str(self.spec), "--tickets", str(self.index), "--builder", builder)
+        if upto == "to-spec":
+            return
+        self.have("to-spec")
+        self.ok("done", "to-spec")
+        self.have("to-tickets")
+        if upto == "to-tickets":
+            return
+        self.ok(*self.closes_tickets())
+        self.commit_index()
+        if upto == "implement":
+            self.have("implement", "tdd", *(["implement-spec"] if builder == "implement-spec" else []))
+
+    def commit_index(self):
+        self.env.commit("tickets index")
+
+    def closes_tickets(self):
+        return ["done", "to-tickets", *(w for f in self.files for w in ("--ticket", str(f)))]
+
+    def ticket_file(self, n, criterion="returns its number"):
+        return self.env.write(f".scratch/three/issues/{n:02d}-t{n}.md",
+                              f"# {n:02d}: Function t{n}\n\n**What to build:** t{n} returns {n}.\n\n**Blocked by:** None\n\n"
+                              f"**Status:** ready-for-agent\n\n- [ ] t{n} {criterion}\n- [ ] it is tested\n")
+
+    # ------------------------------------------------------------ flow
+
+    @property
+    def record(self):
+        return self.env.repo / ".team" / "state.md" if self.named else self.env.record
+
+    def flow(self, *args, cwd=None):
+        return self.env.flow(*args, *self.named, cwd=cwd)
+
+    def ok(self, *args, cwd=None):
+        result = self.flow(*args, cwd=cwd)
+        self.test.assertEqual(result.returncode, 0, f"{args}: {result.stderr}")
+        return result.stdout
+
+    def refused(self, says, *args, cwd=None):
+        before = self.record.read_bytes()
+        result = self.flow(*args, cwd=cwd)
+        self.test.assertNotEqual(result.returncode, 0, f"accepted: {args}\n{result.stdout}")
+        self.test.assertIn(says, result.stderr)
+        self.test.assertEqual(before, self.record.read_bytes(), "a refusal changed the record")
+        for line in result.stderr.splitlines():
+            self.test.assertIn(" | fix: ", line)
+        return result.stderr
+
+    def have(self, *names):
+        for name in names:
+            self.ok("load", name, "--have")
+
+    def events(self, kind=None):
+        found = [json.loads(line[2:]) for line in self.record.read_text().splitlines() if line.startswith("- {")]
+        return [e for e in found if kind in (None, e.get("event"))]
+
+    def validator(self, *args):
+        return subprocess.run([sys.executable, "-B", str(self.env.scripts / "validate_contracts.py"), *map(str, args)],
+                              capture_output=True, text=True, env=self.env.environment)
+
+    # ------------------------------------------------------------ a worker
+
+    def brief_path(self, number):
+        return self.record.parent / "tasks" / f"{number}.md"
+
+    def brief(self, number, ticket=None, *extra):
+        self.ok("brief", str(number), "--role", "implementer", *WORK, *(["--ticket", ticket] if ticket else []), *extra)
+        return self.brief_path(number)
+
+    def git(self, *args, repo=None):
+        return subprocess.run(["git", "-C", str(repo or self.env.repo), *args], check=True, capture_output=True,
+                              text=True, env=self.env.environment).stdout.strip()
+
+    def run(self, number, name, argv, repo):
+        path = self.brief_path(number).with_suffix("") / f"{name}.json"
+        done = subprocess.run([sys.executable, "-B", str(self.env.scripts / "validate_contracts.py"), "run", "--out",
+                               str(path), "--", *argv], cwd=repo, capture_output=True, text=True, env=self.env.environment)
+        self.test.assertTrue(path.is_file() and path.stat().st_size, done.stderr)
+        return path
+
+    def worktree(self, number, start="HEAD"):
+        path = self.env.tmp / f"wt-{number}"
+        self.git("worktree", "add", "-q", str(path), "-b", f"task-{number}", start)
+        return path
+
+    def build(self, number, n, repo=None, value=None):
+        """Red, the code, green, the commit and the check for ticket `n`, in the worker's worktree."""
+        repo = repo or self.worktree(number)
+        (repo / f"test_t{n}.py").write_text(f"from t{n} import t{n}\nassert t{n}() == {value or n}\n")
+        red = self.run(number, "red", [sys.executable, "-B", f"test_t{n}.py"], repo)
+        (repo / f"t{n}.py").write_text(f"def t{n}():\n    return {value or n}\n")
+        green = self.run(number, "green", [sys.executable, "-B", f"test_t{n}.py"], repo)
+        self.git("add", "-A", repo=repo)
+        self.git("commit", "-qm", f"t{n}", repo=repo)
+        return {"Red run": red, "Green run": green, "Check run": self.check(number, repo)}
+
+    def check(self, number, repo, name="check"):
+        return self.run(number, name, [sys.executable, "-B", "-c", *EVERY], repo)
+
+    def findings(self, number, repo, *lines, reviewer="fresh sub-agents", commit=None, name="findings.md"):
+        path = self.brief_path(number).with_suffix("") / name
+        path.write_text("\n".join([f"Reviewed: {commit or self.git('rev-parse', 'HEAD', repo=repo)}",
+                                   f"Reviewer: {reviewer}", *(lines or [CLEAN])]) + "\n")
+        return path
+
+    def fill(self, number, proof, status="passed"):
+        """What the worker writes: the form filled in, with the proof lines given."""
+        path = self.brief_path(number)
+        head, form = path.read_text(encoding="utf-8").split(FORM)
+        form = re.sub(r"(?m)^Closes: .*$", f"Closes: {number}", form)
+        form = form.replace("<what changed, with commit, path or digest>", "Built.")
+        form = form.replace("<what you inspected or produced, as paths>", "the diff")
+        form = re.sub(r"(?m)^(- [^:\n]+): untested$", rf"\1: {status} at the commit", form)
+        form = re.sub(r"(?m)^(- Loaded: (\S+) \| \S+: )sha256:.*$",
+                      lambda m: f"{m[1]}sha256:{sha(m[2])} read in full at:2026-01-01T00:00:00Z", form)
+        form = re.sub(r"(?m)^- Check: start (\S+) \|.*$",
+                      r"- Check: start \1 | passed | the brief check at:2026-01-01T00:01:00Z", form)
+        form = re.sub(r"(?m)^- (Red run|Green run|Check run|Findings): .*\n", "", form)
+        form = form.rstrip("\n") + "\n" + "".join(f"- {k}: {v}\n" for k, v in proof.items())
+        path.write_text(head + FORM + form, encoding="utf-8")
+        return path
+
+    def work(self, number, n, *findings, repo=None):
+        """A worker's whole round for ticket `n`; returns its worktree."""
+        repo = repo or self.worktree(number)
+        proof = self.build(number, n, repo)
+        if self.builder == "implement":
+            proof["Findings"] = self.findings(number, repo, *findings)
+        self.fill(number, proof)
+        return repo
+
+    def merge(self, number):
+        self.git("merge", "-q", "--no-edit", f"task-{number}")
+
+    def ticket(self, number, n, merge=True):
+        self.brief(number, f"{n:02d}")
+        repo = self.work(number, n)
+        out = self.ok("accept", str(number))
+        if merge:
+            self.merge(number)
+        return repo, out
+
+    def integration_check(self, name="whole"):
+        self.runs += 1
+        path = self.record.parent / f"{name}-{self.runs}.json"
+        done = subprocess.run([sys.executable, "-B", str(self.env.scripts / "validate_contracts.py"), "run", "--out",
+                               str(path), "--", sys.executable, "-B", "-c", *EVERY], cwd=self.env.repo,
+                              capture_output=True, text=True, env=self.env.environment)
+        self.test.assertTrue(path.is_file(), done.stderr)
+        return str(path)
+
+
+def typed(line):
+    """The flow arguments of a printed command."""
+    words = shlex.split(line[line.index("python3 "):])
+    return words[2:]
