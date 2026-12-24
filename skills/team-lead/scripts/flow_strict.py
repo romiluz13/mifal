@@ -58,7 +58,7 @@ def errors(vc, path, text):
             kind.verify(ctx, record, entry, rules)
     except records.Refused as refused:
         return refused.lines
-    except (KeyError, TypeError, ValueError, AttributeError) as error:
+    except (LookupError, TypeError, ValueError, AttributeError) as error:
         return [f"refused: the flow log is not as flow wrote it ({error}) | fix: restore {records.tilde(path)}"]
     return rules.lines
 

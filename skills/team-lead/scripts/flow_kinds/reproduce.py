@@ -60,8 +60,9 @@ def collect(ctx, record, args, rules):
 
 def verify(ctx, record, entry, rules):
     fix = "restore the run record, or " + ctx.command()
-    rules.check("run-shape", entry["runs"] == [d for _, d in entry["files"]] and len(entry["runs"]) == 1,
-                "the reproduce evidence lost its run", fix)
+    if not rules.check("run-shape", entry["runs"] == [d for _, d in entry["files"]] and len(entry["runs"]) == 1,
+                       "the reproduce evidence lost its run", fix):
+        return
     run = seen(ctx, record, rules, fix)
     if run:
         rules.check("red-fails", run["outcome"] != "passed", "--red passed; it must fail on this bug", fix)

@@ -1,10 +1,10 @@
 """Debug and review: code is judged, so the place and content rules of the build route hold here too."""
+import shutil
 import sys
 
-from flow_env import sha
+from flow_env import READ_ENTRY, sha
 from flow_walks import Case, Stage
-from flow_walks.shared import (BUG, GOAL, PASS, d, findings, human, put, report, source, start, with_human)
-from flow_env import READ_ENTRY
+from flow_walks.shared import BUG, GOAL, PASS, d, findings, human, put, report, source, start
 
 TEST = [sys.executable, "-B", "test_add.py"]
 
@@ -40,22 +40,17 @@ def not_the_bug(env):
 
 
 def still_there(env):
-    loop = env.run("loop", *BUG)
+    loop = env.run("still", *BUG)
     return ["--loop", loop, *fixed(env, "--loop")]
 
 
 def unchanged(env):
-    """The bug's command passes on the very content it failed on: only an ignored file differs."""
-    flags = fixed(env, "--loop")
-    bug = env.repo / ".mifal" / "bug.json"
-    import json
-    run = json.loads(bug.read_text())
-    loop = env.repo / ".mifal" / "loop.json"
-    env.run("loop", *BUG)
-    now = json.loads(loop.read_text())
-    now["before"]["snapshotSha256"] = now["after"]["snapshotSha256"] = run["before"]["snapshotSha256"]
-    loop.write_text(json.dumps(now))
-    return ["--loop", str(loop), *flags]
+    """The bug's command passes on the very content it failed on: only a file Git ignores differs."""
+    (env.repo / ".git" / "info" / "exclude").write_text("calc/\n")
+    env.write("calc/__init__.py", "def add(a, b):\n    return a + b\n")
+    loop = env.run("same", *BUG)
+    shutil.rmtree(env.repo / "calc")
+    return ["--loop", loop, *fixed(env, "--loop")]
 
 
 DEBUG = (
