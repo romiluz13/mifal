@@ -38,7 +38,7 @@ Check these six points first:
 
 1. Clone the release you want. The [README](../README.md#quickstart) has the commands.
 2. Run `./install.sh --dry-run` in the clone. It lists every file, link and Marked block the install would write, and changes nothing.
-3. Run `./install.sh`. Its last lines name the agents it wired, and any it did not, with the way out.
+3. Run `./install.sh`. A skill of yours with one of Mifal's names is moved to a backup first; see [Your own skills and edits](#your-own-skills-and-edits). Its last lines name the agents it wired, and any it did not, with the way out.
 4. Run `mifal doctor` to check the result. Each failure it reports comes with its fix.
 5. Open a wired agent and ask for engineering work. For a team in panes, start the session inside Herdr (`herdr`) or in a Herdr Desktop terminal, and ask for a team.
 
@@ -155,31 +155,33 @@ It works in three steps:
 2. It picks the newest release tag (`vX.Y.Z`, never a pre-release), so commits on `main` that are not released yet are not offered. If the clone's remote has no release tags, it follows the recorded upstream branch instead.
 3. It shows the changes and asks before it applies them, unless you pass `--yes`.
 
-A release the install already includes is never downgraded.
+A release the install already includes is never downgraded. A file of Mifal's that you edited, or a skill of yours with a newly reserved name, stops the update with nothing changed; see [Your own skills and edits](#your-own-skills-and-edits).
 
 **Every agent and Home is planned again,** also one that was skipped before, so all your Homes move to the new release in one run. An install from before 0.3.0 that skipped OpenCode picks it up this way if its folder exists. A skipped Home whose folder is gone stays skipped, with nothing written there, until you name it with `--home`.
 
 ### When there is no newer release
 
-`mifal update` prints "Mifal is up to date" and moves to no new release. Two repairs still happen:
+`mifal update` moves to no new release. If nothing needs repair, it prints "Mifal is up to date". It looks for two things:
 
 - **Missing files.** If the install lacks files its release installs, the update lists them and adds them once you confirm.
-- **A Codex Home that waited for its hooks.** Agents served through `config.toml` or through a link are checked again, so a Home gets its key once those hooks are gone.
+- **A Codex Home that waited for its hooks.** Agents served through `config.toml` or through a link are checked again, so a Home gets its key once those hooks are gone. This happens only if at least one agent is served that way, or waits to be.
 
-When neither is needed it changes nothing, with or without `--overwrite-edits`. To add an agent that was skipped, or one you installed since, run `./install.sh` in your clone. Doctor gives that advice too. For an OpenCode that was skipped it prints:
+In both cases the update plans every recorded Home again, so it also wires an agent that was skipped before and can be served now. It shows the changes and asks first.
+
+In every other case it changes nothing, with or without `--overwrite-edits`. To add an agent that was skipped, or one you installed since, run `./install.sh` in your clone. Doctor gives that advice too. For a skipped OpenCode that now reads your own lines in `~/.claude/CLAUDE.md`, it prints:
 
 ```text
 WARN guide opencode: found at ~/.config/opencode, not served
      fix: run `CLONE/install.sh --overwrite-edits`; OpenCode then reads ~/.config/opencode/AGENTS.md, not ~/.claude/CLAUDE.md
 ```
 
-If the skipped Home's folder is gone, the fix names it: `./install.sh --home opencode=PATH --overwrite-edits`.
+If the skipped Home's folder is gone, the fix names it, here with `--home opencode=PATH`. Without lines of yours in `CLAUDE.md`, the fix leaves out `--overwrite-edits`.
 
 ### What stops an update
 
 | In the clone | What happens | Your way on |
 |---|---|---|
-| Uncommitted changes to tracked files | The update refuses | Commit them or set them aside |
+| Uncommitted changes to tracked files | The update refuses | Set them aside, for example with `git stash`. A commit of your own stops the update too, as the next row says |
 | Your own commits, so that the release is not a fast-forward | The update refuses | Install from a fresh clone |
 | An untracked file where the release adds one | Git refuses, the update rolls back and your file is kept | Move the file out of the clone |
 | A file Git ignores where the release adds, renames or copies a tracked file, changes its type, or needs a folder | The update lists each file, says "Nothing was changed" and stops | Move it out of the clone and update again, or use `--overwrite-edits` |
@@ -216,7 +218,12 @@ There is no rollback command: you uninstall, then install the older release. On 
 2. Clone the older release tag: `git clone --branch v0.6.0 https://github.com/romiluz13/mifal.git`.
 3. Run `./install.sh` from that clone, with `--harness` for each agent you want wired.
 
-Your own text and skills stay through all three steps. In a rules file, Mifal's block may end up below your own text where it stood above it before, because uninstall takes the block out and the next install adds it at the end.
+Your own text and skills stay on disk through all three steps, though not always in place:
+
+- **Skill files with a Mifal name** (your own skill, one of Mifal's you edited, or a file you added to one) are moved by the older installer to `~/.agents/mifal/backup/`. They come back when you uninstall that version.
+- **A file you edited in `~/.agents/mifal/`,** such as the Guide, is kept by uninstall. The older installer then stops because the folder "exists but holds no Manifest". Move that folder aside and run it again.
+
+In a rules file, Mifal's block may end up below your own text where it stood above it before, because uninstall takes the block out and the next install adds it at the end.
 
 **OpenCode after going back to 0.2.3.** Uninstall removes the `~/.config/opencode/AGENTS.md` Mifal created; if it holds your own lines, only Mifal's block is taken out. What 0.2.3 does next depends on your files:
 
