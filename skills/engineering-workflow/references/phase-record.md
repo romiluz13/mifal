@@ -193,8 +193,11 @@ changed body, review the map against it, then update its `Ask Matt body:` line w
   checked. The flag is opt-in; without it `receipt` behaves as before.
 - **A Claude Code worker's reads** can be held to its session log with `loads-proof`, before acceptance. The log must have
   received the brief, and each body must be loaded completely there after the last compaction and before the start Check.
-  Find the log yourself, from the pane or session id. A worker that writes files could write a log too, so this raises the
-  cost of a false claim; other harnesses have no such check yet.
+  Find the log yourself, from the pane, session id or agent id. A sub-agent has a log of its own,
+  `subagents/agent-<id>.jsonl` in the folder named after the session that launched it: pass that one, because the
+  session's own log leaves sub-agents out. There a message that gives an idle sub-agent its next task counts as a prompt,
+  one that reaches it while it works does not, and it must have opened the brief itself before that Check. A worker that
+  writes files could write a log too, so this raises the cost of a false claim; other harnesses have no such check yet.
 - A passing receipt is a worker's return. It does not pass the parent's `accept`; the final phase and the comparison with
   the requirements stay the lead's.
 

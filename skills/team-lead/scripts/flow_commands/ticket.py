@@ -47,7 +47,8 @@ def run(ctx, args):
     again = ctx.command(f'ticket {shlex.quote(args.file)} {"--dropped " * args.dropped}--reason "WHY" --source WHERE')
     rules = records.Rules()
     rules.check("ticket-step", step == "implement" and known, f"the current step is {step}: a ticket is recorded this "
-                "way while a build of several tickets is at implement", ctx.command())
+                "way while a build of several tickets is at implement",
+                flow_tickets.to_implement(ctx, record) if known else ctx.command())
     rules.stop()
     said = (args.reason, args.source)
     rules.check("ticket-why", all(s and s.strip() and "\n" not in s for s in said), ("a dropped" if args.dropped else "a later")

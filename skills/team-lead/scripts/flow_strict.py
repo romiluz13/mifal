@@ -21,6 +21,8 @@ def errors(vc, path, text):
         kinds = flow_kinds.load()
         evidence = record.evidence()
         rows = {r.step: r for r in record.steps()}
+        if "report" in evidence:
+            rows["report"] = vc.Step("report", (), "report", "accept", "continue", (), "")
         cut = record.cuts()
         fix = f"close the step with evidence, as shown by: {ctx.command()}"
         for done, label in record.checklist():
@@ -29,6 +31,11 @@ def errors(vc, path, text):
                 rules.check("tick-unproven", step is not None and (step in evidence or vc.step_key(step) in cut),
                             f"'{label}' is ticked but flow holds no evidence for it",
                             f"untick it, then {fix}")
+        making = record.work_step()
+        again = ctx.command(f'cut {making} --quote "WORDS" --source WHERE')
+        rules.check("cut-unseen", not making or not record.is_cut(making) or record.logged("work"),
+                    f"the Cut line of {making} was written by hand, so flow never looked at what is there instead",
+                    f"take that line out, then {again}")
         seen = {}
         for step, digest in [(e["step"], d) for e in record.logged("evidence") for d in e.get("runs", [])]:
                 rules.check("run-reused", seen.get(digest, step) == step, f"one run record serves both {seen.get(digest)} and {step}",
@@ -52,7 +59,7 @@ def errors(vc, path, text):
             kind.verify(ctx, record, entry, rules)
     except records.Refused as refused:
         return refused.lines
-    except (KeyError, TypeError, ValueError, AttributeError) as error:
+    except (LookupError, TypeError, ValueError, AttributeError) as error:
         return [f"refused: the flow log is not as flow wrote it ({error}) | fix: restore {records.tilde(path)}"]
     return rules.lines
 

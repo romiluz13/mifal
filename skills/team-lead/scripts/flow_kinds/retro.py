@@ -50,17 +50,23 @@ def candidates(ctx, body):
 
 def commands(ctx, record):
     """Retro's commands, or, when the delivered content is no longer the reviewed one, the look it still owes."""
-    absent = review.work_absent(ctx, record)
-    if absent:
-        return absent
-    found = review.stale(ctx, record)
-    if found is None:
-        owed, flags = hint(ctx, record)
-        return owed, ["Next: " + ctx.command(f"done retro {flags}")]
-    kind, what = found
-    if kind == "loose":
-        return f"commit or ignore first: nobody looked at the uncommitted {what}", ["Next: " + ctx.command()]
-    return f"a finished review: nobody looked at {what}", ["Next: " + ctx.command("findings FILE")]
+    owed, flags = hint(ctx, record)
+    return review.unfinished(ctx, record) or (owed, ["Next: " + ctx.command(f"done retro {flags}")])
+
+
+def met_value(ctx, value, owed, found, rules, fix):
+    """(claim, evidence, run record path or None); words go straight into `found`."""
+    name, sep, evidence = (p.strip() for p in value.partition(":"))
+    if not rules.check("met-form", sep and name in owed and name not in found and records.filled(evidence)
+                       and "|" not in evidence and "\n" not in evidence,
+                       f"--met takes one 'CLAIM: EVIDENCE' per claim ({', '.join(owed)})", fix):
+        return name, evidence, None
+    target = (ctx.cwd / evidence).resolve()
+    if target.is_file():
+        return name, evidence, target
+    rules.check("met-missing", not evidence.endswith(".json"), f"there is no run record {evidence}", fix)
+    found[name] = (evidence, True)
+    return name, evidence, None
 
 
 def met(ctx, record, repo, head, values, rules, fix):
@@ -68,15 +74,8 @@ def met(ctx, record, repo, head, values, rules, fix):
     {claim: the loose files that lay there when the judging moved to the checkout}."""
     owed, found, lying = claims(record), {}, {}
     for value in values or []:
-        name, sep, evidence = (p.strip() for p in value.partition(":"))
-        if not rules.check("met-form", sep and name in owed and name not in found and records.filled(evidence)
-                           and "|" not in evidence and "\n" not in evidence,
-                           f"--met takes one 'CLAIM: EVIDENCE' per claim ({', '.join(owed)})", fix):
-            continue
-        target = (ctx.cwd / evidence).resolve()
-        if not target.is_file():
-            rules.check("met-missing", not evidence.endswith(".json"), f"there is no run record {evidence}", fix)
-            found[name] = (evidence, True)
+        name, evidence, target = met_value(ctx, value, owed, found, rules, fix)
+        if target is None:
             continue
         loaded = implement.load(ctx, target, "met", rules, fix)
         if loaded is None:
@@ -99,6 +98,26 @@ def met(ctx, record, repo, head, values, rules, fix):
     return found, lying
 
 
+def add_checks(record, evidence, stamp):
+    for name, (text, stated) in evidence.items():
+        record.add("Check", f"{name} | passed | {'stated by the agent: ' * stated}{text} at:{stamp}")
+
+
+def quoted(ctx, evidence):
+    """{claim: what its run printed} where `quiet_summaries` has something to quote."""
+    # Taken now: closing moves the saved output away from the path its run record holds.
+    runs = {name: text.rpartition(" | ")[2] for name, (text, stated) in evidence.items() if not stated}
+    quotes = {name: ctx.vc.quiet_summaries(ctx.vc.complete_run_record(Path(path))) for name, path in runs.items()}
+    return {name: quote for name, quote in quotes.items() if quote}
+
+
+def check_pr(ctx, record, args, rules, fix):
+    rules.check("pr-url", args.pr is None or records.filled(args.pr), "--pr needs the pull request", fix)
+    if args.pr is not None:
+        rules.check("pr-read", "pr" in record.read_names(), "a pull request needs the read of pr",
+                    ctx.command("load pr"))
+
+
 def loose_in_run(ctx, record, run):
     """What lay in no commit when the run began."""
     seen, folder = run["before"], flow_place.record_folder(ctx, record, Path(run["repo"]))
@@ -116,12 +135,7 @@ def each_ticket(ctx, record, sources, rules, fix):
 def collect(ctx, record, args, rules):
     repo = flow_place.place(ctx, record)
     head = ctx.head(repo)
-    review.missing_work(ctx, record, repo, head, rules)
-    rules.stop()
-    unseen = review.stale(ctx, record)
-    if unseen:
-        review.not_finished(ctx, record, unseen, rules)
-    rules.stop()
+    review.hold(ctx, record, rules)
     fix = ctx.command("done retro " + hint(ctx, record, args.retro is not None)[1])
     solo = review.path_is_solo(record)
     rules.check("retro-one", (args.retro is None) != (args.smooth is None),
@@ -129,10 +143,7 @@ def collect(ctx, record, args, rules):
     rules.check("retro-solo", solo or args.smooth is None, "in a team the retro is a report: --retro FILE", fix)
     rules.check("retro-scope", args.smooth is None or (records.filled(args.smooth) and "\n" not in args.smooth),
                 "--smooth needs what was examined", fix)
-    rules.check("pr-url", args.pr is None or records.filled(args.pr), "--pr needs the pull request", fix)
-    if args.pr is not None:
-        rules.check("pr-read", "pr" in record.read_names(), "a pull request needs the read of pr",
-                    ctx.command("load pr"))
+    check_pr(ctx, record, args, rules, fix)
     evidence, lying = met(ctx, record, repo, head, args.met, rules, fix)
     rules.stop()
     opened, found, examined = record.first_opened("retro"), [], ""
@@ -168,9 +179,9 @@ def collect(ctx, record, args, rules):
     record.set("Retro", pin)
     stamp = records.stamp(records.now())
     record.add("Check", f"retro | passed | {pin} at:{stamp}")
-    for name, (text, stated) in evidence.items():
-        record.add("Check", f"{name} | passed | {'stated by the agent: ' * stated}{text} at:{stamp}")
+    add_checks(record, evidence, stamp)
     return {"kind": NAME, "files": [[str(target), records.sha256_file(target)]], "smooth": args.smooth,
+            "quotes": quoted(ctx, evidence),
             "candidates": found, "examined": examined, "met": {n: list(v) for n, v in evidence.items()},
             "lying": lying, "pr": args.pr, "head": head, "repo": str(repo), "covers": f"commit {head}"}
 
@@ -183,8 +194,12 @@ def verify(ctx, record, entry, rules):
             review.not_finished(ctx, record, found, rules)
     rules.check("retro-pin", any(path in record.value("Retro") for path, _ in entry["files"]),
                 "the Retro line no longer names the retro that closed the step", fix)
+    verify_met(ctx, record, entry, rules, fix)
+
+
+def verify_met(ctx, record, entry, rules, fix):
     rules.check("met-claims", set(entry["met"]) == set(claims(record)),
-                "the retro evidence does not cover every Done means claim", fix)
+                f"the {entry['kind']} evidence does not cover every Done means claim", fix)
     for name, (text, stated) in entry["met"].items():
         if not stated:
             path = text.rpartition(" | ")[2]

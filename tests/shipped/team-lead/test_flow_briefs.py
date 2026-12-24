@@ -148,7 +148,7 @@ class Briefs(unittest.TestCase):
         self.ok(env.flow(*START, *READ_ENTRY))
         self.ok(env.flow("done", "grilling", "--plan", str(env.plan())))
         self.ok(env.flow("branch", "yes", "--spec", str(env.out / "spec.md"), "--tickets", str(env.out / "t.md"),
-                         "--builder", "implement"))
+                         "--builder", "implement", "--request", "none: a fixture"))
         env.write("../out/spec.md", "spec\n")
         env.write("../out/one.md", "ticket\n")
         for step, flags in (("to-spec", []), ("to-tickets", ["--ticket", str(env.out / "one.md")])):

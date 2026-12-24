@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import shlex
 
 import flow_record as records
+import flow_request
+import flow_route
 from flow_commands import show
 from flow_kinds import grilling
 
@@ -14,17 +17,21 @@ HELP = "open a record for one task"
 
 
 def add_arguments(parser):
-    parser.add_argument("route", help="the Ask Matt route; this version runs build")
+    parser.add_argument("route", help="build, debug, review, plan, research, triage or wayfinder")
     parser.add_argument("--goal", default="", help="what the task delivers, one line")
     parser.add_argument("--done", action="append", default=[], help="one 'CLAIM: CHECK' (repeat)")
+    flow_route.add_arguments(parser)
     parser.add_argument("--single", help="with --stated: why the build fits one session, with no spec or tickets")
     parser.add_argument("--stated", help="the request's words stating the behaviour (with --single)")
     parser.add_argument("--source", help="where --stated was said")
     parser.add_argument("--read", action="append", default=[],
                         help="the skill bodies you read before flow could run, comma separated")
     parser.add_argument("--executor", default="agent", help="who does the work")
-    parser.add_argument("--ddd", default="n/a: not selected at start")
-    parser.add_argument("--ux", default="n/a: no user-facing change stated at start")
+    parser.add_argument("--ddd", default="n/a: not selected at start",
+                        help="'applies: WHY' or 'n/a: WHY': whether unfamiliar technology needs its documentation checked")
+    parser.add_argument("--ux", default="n/a: no user-facing change stated at start",
+                        help="'applies: WHY' or 'n/a: WHY': whether a user journey or a screen changes")
+    flow_request.add_arguments(parser)
 
 
 def names(values):
@@ -32,7 +39,10 @@ def names(values):
 
 
 def run(ctx, args):
-    example = records.START_EXAMPLE
+    def example_of(route):
+        return records.start_example(route, flow_route.flags(route))
+
+    example = example_of(args.route) if args.route in ctx.vc.ROUTE_BRANCHES else records.START_EXAMPLE
     fix = ctx.command(example)
     rules = records.Rules()
     path = ctx.path()
@@ -60,7 +70,9 @@ def run(ctx, args):
         rules.check("second-record", not other.is_flow(), f"this worktree has an open record at {records.tilde(default)}",
                     f"continue it: {ctx.prog}")
         rules.stop()
-    rules.check("route", args.route == "build", f"this version of flow runs build, not '{args.route}'", fix)
+    flow_route.check(ctx, args, rules, lambda route: ctx.command(example_of(route)))
+    rules.check("single-build", args.route == "build" or (args.single is args.stated is None),
+                "--single and --stated are a build's", fix)
     rules.check("goal", bool(args.goal.strip()) and "\n" not in args.goal, "--goal needs one non-empty line", fix)
     claims = [tuple(p.strip() for p in c.partition(":")) for c in args.done]
     rules.check("done-means", bool(claims) and all(
@@ -70,7 +82,14 @@ def run(ctx, args):
     rules.check("executor", ctx.vc.workflow_value(args.executor) and not set("|:\n") & set(args.executor),
                 "--executor needs a plain name", fix)
     read = names(args.read)
-    for name in records.REQUIRED_AT_START:
+    required = list(records.REQUIRED_AT_START)
+    for key, value in (("DDD", args.ddd), ("UX", args.ux)):
+        said = re.fullmatch(r"(applies|n/a):\s*(.+)", value.strip(), re.I)
+        rules.check("applies-form", said and records.filled(said.group(2)),
+                    f'--{key.lower()} needs "applies: WHY" or "n/a: WHY"', fix)
+        if said and said.group(1).lower() == "applies":
+            required += records.APPLIES_AT_START[key]
+    for name in required:
         rules.check("start-reads", name in read, f"start needs the read of {name}",
                     f"read {name} in full and name it in --read; to print it: " + ctx.command(f"load {name}"))
     for name in read:
@@ -98,26 +117,30 @@ def run(ctx, args):
         "## Goal", args.goal.strip(), "",
         "## Done means", *[f"- {name}: {check}" for name, _, check in claims], "",
         "## Phase checklist", "",
-        "## Workflow", "Flow: 1", "Methodology: matt", f"Executor: {args.executor}", "Route: build", "Phase: scope",
+        "## Workflow", "Flow: 1", "Methodology: matt", f"Executor: {args.executor}", f"Route: {args.route}", "Phase: scope",
         "Next gate: evidence for scope", f"Start: {pinned}", f"DDD: {args.ddd}", f"UX: {args.ux}",
-        "Grilling: interview: not settled yet", "",
+        *(["Grilling: " + grilling.UNSETTLED] if args.route in grilling.ROUTES else []), "",
         f"## {records.LOG}", ""])
     record = records.Record(ctx, path, text)
     if args.single is not None:
         record.set("Route decision", f"multi-session: no; reason: {args.single.strip()} at:{records.stamp(when)}")
-    shown = [r.step for r in record.steps()]
-    order = shown if record.branch() else ["scope", "grilling", "implement", "review", "retro"]
-    record.set_checklist([*order, "report"], {"scope"})
+    root = ctx.worktree()
+    record.log(event="start", request=None, at=records.log_stamp(when), untracked=ctx.untracked(root) if root else {},
+               common=ctx.common_dir(root) if root else None, first=pinned,
+               **({"files": ctx.untracked(root, staged=True)} if root and not head else {}))
+    flow_route.begin(ctx, record, args, flow_route.uncommitted(ctx, root) if args.route == "review" else ())
+    record.set_checklist(record.step_names(), {"scope"} if record.goal_is_scope() else set())
     for name in read:
         record.record_read(name, "named at start by the agent", when)
-    record.start_step("scope", when, "flow start")
-    root = ctx.worktree()
-    record.log(event="start", at=records.log_stamp(when), untracked=ctx.untracked(root) if root else {},
-               common=ctx.common_dir(root) if root else None,
-               **({"files": ctx.untracked(root, staged=True)} if root and not head else {}))
+    copy = flow_request.take(ctx, record, args.request, rules, ctx.command(example + " --request FILE")) \
+        if args.request else None
     record.log(event="opened", step="scope", at=records.log_stamp(when))
-    record.close("scope", {"kind": "start", "covers": "goal and done means"})
-    record.advance()
+    if record.goal_is_scope():
+        record.start_step("scope", when, "flow start")
+        record.close("scope", records.GOAL_EVIDENCE)
+        record.advance()
+    else:
+        record.settle(when)
     if args.stated is not None:
         entry = grilling.close(ctx, record, "stated", args.stated, args.source, rules, fix)
         record.start_step("grilling", when, "flow start")
@@ -138,6 +161,7 @@ def run(ctx, args):
             ignore.unlink()
             path.parent.rmdir()
         raise records.Refused(record.refusals(errors, "correct it, then " + fix))
+    flow_request.keep(copy)
     record.write()
     print(show.view(ctx, record))
     folder = path.parent.relative_to(root).as_posix() if root and path.parent.is_relative_to(root) else "."

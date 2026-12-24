@@ -86,9 +86,8 @@ while blocked; one you can't phrase yet stays an open area.
 **The plan is the main review gate.** Check the decomposition and the done-means before any code exists: a wrong
 direction is cheap there.
 
-1. **Write the brief** with `flow brief ID --role implementer|reviewer|griller|researcher`. It copies the record's
-   workflow lines, names the procedures and adds the receipt. You supply the rest: the goal and why, as an outcome and
-   not a procedure; `--done` claims, each naming a command wherever one exists, red without the work and
+1. **Write the brief** with `flow brief ID --role implementer|reviewer|griller|researcher`. You supply the goal and
+   why, as an outcome and not a procedure; `--done` claims, each naming a command wherever one exists, red without the work and
    green with it (a claim only a reader can judge gets a reviewer); the stop rule; the latitude (`--latitude`) when it
    isn't the role's default; what you are least sure of; and with
    `--how` the workspace, the files to read and when, and the specialists that apply, saying why a relevant one is left

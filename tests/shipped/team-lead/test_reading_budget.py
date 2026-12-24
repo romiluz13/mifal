@@ -25,7 +25,6 @@ HERDR_PATHS = {"herdr TUI": (HERDR,),
 OURS = (GUIDE, ENTRY, TEAM_LEAD)
 # Every other file those three send a reader to, with the words, in the same paragraph, that put it at another moment.
 LATER = {
-    "ask-matt/PHASE-BOUNDARIES.md": r"`ask-matt/PHASE-BOUNDARIES\.md` when the choice is unclear",
     "engineering-workflow/references/workflow-map.md": r"\) row before you start it",
     "engineering-workflow/references/record-card.md": r"\) \(only for a record kept by hand\)",
     "engineering-workflow/references/phase-record.md": r"\) when a refusal is unclear",
@@ -66,14 +65,15 @@ def pointers(path):
 @unittest.skipUnless(GUIDE.is_file(), "an installed Pool has no Guide beside it")
 class ReadingBudgetTests(unittest.TestCase):
     def flow_output(self):
-        """What flow prints to a lead, on the team's record, from `start` to its first brief, the griller's, with an
-        installed user's paths: where this checkout and the temporary folder stand is no part of what a lead reads."""
+        """What flow prints to a lead, on the team's record, from the `start` the entry teaches to its
+        first brief, the griller's, with an installed user's paths: where this checkout and the temporary folder stand is
+        no part of what a lead reads."""
         env = Env()
         self.addCleanup(env.close)
         printed = []
         plan, record = env.plan(), ["--record", str(env.repo / ".team" / "state.md")]
         for args in (["start", "build", "--goal", "add returns the sum", "--done", "sum: python3 test_calc.py",
-                      *READ_ENTRY], [],
+                      "--request", "request.md", *READ_ENTRY], [],
                      ["brief", "1", "--role", "griller", "--goal", "settle the plan", "--done", "findings: the rounds",
                       "--stop", "Stop after three rounds.", "--plan", str(plan)]):
             done = env.flow(*args, *record)

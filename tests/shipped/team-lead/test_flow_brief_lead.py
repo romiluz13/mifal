@@ -498,6 +498,34 @@ class TeamRunsTests(LeadCase):
         self.assertTrue(path.is_file() and path.stat().st_size, done.stderr)
         return path
 
+    def test_a_teams_bug_is_not_fixed_by_what_lies_in_its_own_folder(self):
+        env, runs = Env(), ".team/runs/"
+        self.addCleanup(env.close)
+        named = ["--record", ".team/state.md"]
+        probe = [sys.executable, "-B", "-c", "import os, sys; sys.exit(not os.path.exists('.team/ok'))"]
+        said = self.ok(env.flow("start", "debug", "--goal", "g", "--done", "sum: a test", *READ_ENTRY, *named))
+        self.ok(env.flow("load", "diagnosing-bugs", "--have", *named))
+        said += self.ok(env.flow(*named))
+        self.assertIn(f"--red {runs}bug.json", said)
+        bug = self.recorded(env, env.repo / runs / "bug.json", probe)
+        said += self.ok(env.flow("done", "reproduce", "--red", str(bug), *named))
+        (env.out / "list.md").write_text("Ranked:\n1. a\n2. b\n3. c\n", encoding="utf-8")
+        said += self.ok(env.flow("done", "hypothesis", "--file", str(env.out / "list.md"), "--minimised", str(bug),
+                                 "--hard-to-reverse", "no", *named)) + self.ok(env.flow(*named))
+        for path in self.printed(said):
+            self.assertTrue(path.startswith(runs), path)
+        for flag in ("loop", "check"):
+            self.assertIn(f"--{flag} {runs}{flag}.json", said)
+        env.write(".team/ok", "")
+        loop = self.recorded(env, env.repo / runs / "loop.json", probe)
+        env.fix_code()
+        env.git("commit", "-qam", "fix")
+        check = self.recorded(env, env.repo / runs / "check.json", [sys.executable, "-B", "test_calc.py"])
+        refused = env.flow("done", "diagnose", "--loop", str(loop), "--check", str(check), "--no-seam", "none here",
+                           "--cause", "1", *named)
+        self.assertEqual(refused.returncode, 1, refused.stdout)
+        self.assertIn("so no change made it pass", refused.stderr)
+
     def test_a_folder_git_ignores_and_a_solo_record_stay_as_they_are(self):
         for folder, record in ((".team", ["--record", ".team/state.md"]), (".mifal", [])):
             with self.subTest(folder=folder):

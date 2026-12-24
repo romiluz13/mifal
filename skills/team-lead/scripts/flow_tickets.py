@@ -55,6 +55,9 @@ def lives(record):
         if kind == "evidence" and event.get("step") == "to-tickets":
             found = [{"ticket": t, "events": [], "dropped": None} for t in event.get("tickets", [])]
             continue
+        if kind == "reopened" and event.get("step") == "to-tickets":
+            found = []
+            continue
         life = next((x for x in reversed(found) if x["ticket"]["ticket"] == name), None) if name else None
         if kind == "ticket" and event["how"] == "dropped":
             if life:
@@ -100,7 +103,12 @@ def index_line(index, name, path, said, published=None):
 
 def builder(record):
     """`implement`, `implement-spec`, or None for a build with no tickets."""
-    return next((e["builder"] for e in reversed(record.logged("branch")) if e.get("builder")), None)
+    return record.builder() if tickets(record) else None
+
+
+def to_implement(ctx, record):
+    """The command that leads to implement, where tickets are built: back to it once it closed."""
+    return ctx.command('back implement --reason "WHY"' if "implement" in record.evidence() else "")
 
 
 def briefs(record, name):
@@ -150,11 +158,12 @@ def accepted(record):
     return [name for name, (state, _) in standing(record).items() if state == "accepted"]
 
 
-def unmerged(ctx, record):
-    """{ticket with an accepted return: its first `Landed` whose work is not at the caller's HEAD, or None}; empty
-    outside Git."""
+def unmerged(ctx, record, repo=None, head=None):
+    """{ticket with an accepted return: its first `Landed` whose work is not at `head`, or None}; by default at the
+    caller's HEAD, and empty outside Git."""
     import flow_place
-    repo, head = ctx.worktree(), ctx.head()
+    repo = repo or ctx.worktree()
+    head = head or ctx.head()
     known = {name: accepts(record, name) for name in tickets(record)}
     if not (repo and head and any(known.values())):
         return {}
@@ -195,22 +204,25 @@ def blocked_line(ctx, path):
             said = label.group(1).strip()
         else:
             continue
-        said = re.sub(r"\*\*|`", "", said)
-        return "" if NOBODY.match(said) else said
+        return re.sub(r"\*\*|`", "", said)
     return ""
 
 
+def title(ticket):
+    """The heading of a ticket's file without its number, or ''."""
+    try:
+        first = next((x for x in Path(ticket["path"]).read_text(encoding="utf-8").splitlines() if x.startswith("# ")), "")
+    except (OSError, UnicodeError):
+        return ""
+    return re.sub(r"^#\s+(?:[0-9]+[A-Za-z]?\s*[:.-]\s*)?", "", first).strip().casefold()
+
+
 def blockers(ctx, record, name, lacking):
-    """([(a ticket that blocks `name`, how it stands, whether that holds `name` up)], whether the line was read whole)."""
+    """(what the ticket says it is blocked by, '' for nothing; [(a ticket that blocks it, how that stands, whether that
+    holds it up)]; whether the line was read whole)."""
     here = tickets(record)
     known = {**{x["ticket"]["ticket"]: x["ticket"] for x in dropped(record)}, **here}
-    titles = {}
-    for other, ticket in known.items():
-        try:
-            first = next((x for x in Path(ticket["path"]).read_text(encoding="utf-8").splitlines() if x.startswith("# ")), "")
-        except (OSError, UnicodeError):
-            first = ""
-        titles[other] = re.sub(r"^#\s+(?:[0-9]+[A-Za-z]?\s*[:.-]\s*)?", "", first).strip().casefold()
+    titles = {other: title(ticket) for other, ticket in known.items()}
 
     def reads(item):
         """(the ticket an item names or None, whether it says nothing else)."""
@@ -232,6 +244,9 @@ def blockers(ctx, record, name, lacking):
         return None, False
 
     line = blocked_line(ctx, here[name]["path"])
+    if NOBODY.match(line):
+        named = any(reads(word)[0] not in (None, name) for word in line.split())
+        return line if named else "", [], not named
     bare, asides = re.sub(r"(?<!\])\([^)]*\)", "", line), " ".join(re.findall(r"(?<!\])\(([^)]*)\)", line))
     items = [x for x in (re.sub(r"^and\s+", "", x.strip()) for x in re.split(r"[,;]|\s+and\s+|\s+&\s+", bare)) if x]
     read = [reads(bare)] if reads(bare)[1] else [reads(x) for x in items]
@@ -246,7 +261,7 @@ def blockers(ctx, record, name, lacking):
             rows.append((other, "not accepted", True))
         else:
             rows.append((other, unplaced(lacking.get(other)), bool(lacking.get(other))))
-    return rows, whole
+    return line, rows, whole
 
 
 def milestone(record):
@@ -317,10 +332,11 @@ def way_on(ctx, record, name, state, number):
 
 
 def stands(ctx, record, lacking):
-    """[(rank, name, state, brief id, how it stands in words)], what needs the lead first."""
+    """[(rank, name, state, brief id, how it stands in words, what to know before its command)], what needs the lead
+    first."""
     rows = []
     for name, (state, number) in standing(record).items():
-        said, rank = f"{name} {state}" + (f" ({number})" if number else ""), 4
+        said, rank, note = f"{name} {state}" + (f" ({number})" if number else ""), 4, ""
         if state == "returned":
             rank = 0
         elif state == "lost":
@@ -334,14 +350,16 @@ def stands(ctx, record, lacking):
             since = next(e["at"][:19] + "Z" for e in reversed(briefs(record, name)) if e["id"] == number)
             said = f"{name} briefed ({number}, since {since})"
         else:
-            found, whole = blockers(ctx, record, name, lacking)
+            line, found, whole = blockers(ctx, record, name, lacking)
             held = [f"{other}: {how}" for other, how, holds in found if holds]
-            rank = 6 if held else 5 if whole else 5.5
+            unsure = [other for other, how, holds in found if holds and how.startswith("flow")]
+            rank = 6 if len(unsure) < len(held) else 5.8 if held else 5 if whole else 5.5
+            note = {5.5: "  (read its 'Blocked by' line first)",
+                    5.8: f"  (if the work of {both(unsure)} is in the branch)"}.get(rank, "")
             said += (", blocked by " + ", ".join(held) if held else "") \
                 + "".join(f", its blocker {other} was {how}" for other, how, _ in found if how.startswith("dropped")) \
-                + ("" if whole else f", says blocked by '{blocked_line(ctx, tickets(record)[name]['path'])}', which flow could "
-                   "not read")
-        rows.append((rank, name, state, number, said))
+                + ("" if whole else f", says blocked by '{line}', which flow could not read")
+        rows.append((rank, name, state, number, said, note))
     return sorted(rows, key=lambda row: row[0])
 
 
@@ -351,19 +369,21 @@ def commands(ctx, record):
     rows = stands(ctx, record, lacking)
     said = "; ".join(row[4] for row in rows)
     due, review = milestone_lines(ctx, record, lacking) or ("", None)
-    lines, waiting, held = [], [], []
-    for rank, name, state, number, _ in rows:
+    lines, waiting, held, unsure = [], [], [], []
+    for rank, name, state, number, _, note in rows:
         if rank == 3 and lacking[name].at is None:
             continue
         elif rank == 3:
-            lines.append(f"git merge {lacking[name].event['commit'][:12]}  (ticket {name})")
+            lines.append(f"git merge {lacking[name].event['commit'][:12]}  (ticket {name}"
+                         + ("" if lacking[name].same else ", unless its work is here already") + ")")
         elif state == "briefed":
             waiting.append(number)
         elif rank == 6:
             held.append(name)
+        elif rank == 5.8:
+            unsure.append(way_on(ctx, record, name, state, number) + note)
         elif state != "accepted":
-            lines.append(way_on(ctx, record, name, state, number)
-                         + ("  (read its 'Blocked by' line first)" if rank == 5.5 else ""))
+            lines.append(way_on(ctx, record, name, state, number) + note)
             if state == "changed":
                 lines.append(ctx.command(f'accept {number} --still "WHY"') + "  (when that return covers it as it is now)")
     owed = "Every ticket built by its brief and accepted"
@@ -372,13 +392,14 @@ def commands(ctx, record):
         owed, flags = implement.hint(ctx, record)
         owed = owed[0].upper() + owed[1:]
         lines.append(ctx.command(f"done implement {flags}"))
-    elif not lines and waiting:
+    elif not lines and not unsure and waiting:
         lines.append(f"wait for the return of {both(waiting)}; `accept` checks one once it is written"
                      + (f"; {both(held)} {'are' if len(held) > 1 else 'is'} blocked until then" if held else ""))
-    elif not lines:
+    elif not lines and not unsure:
         lines.append(brief_command(ctx, record, held[0]) + "  (every open ticket is blocked)")
+    lines = lines[:2] + unsure[:1]
     return (f"{due}{owed}. Tickets: {said}",
-            ["Next: " + lines[0], *("or: " + line for line in lines[1:2]), *([review] if review else [])])
+            ["Next: " + lines[0], *("or: " + line for line in lines[1:]), *([review] if review else [])])
 
 
 # ------------------------------------------------------------ closing implement on the merged tickets
@@ -408,11 +429,13 @@ def both(names):
 
 class Landed(NamedTuple):
     """An accepted return and the branch: `at` is a commit of the branch that holds its work, '' when none does and
-    None when Git cannot tell; `same` are its files that read at the head as before it."""
+    None when Git cannot tell; `changed` says the head no longer holds that work whole; `same` are its files that read at
+    the head as before it."""
     event: dict
     inside: bool
     same: list
     at: str | None
+    changed: bool = False
 
 
 def in_branch(ctx, repo, head, now, events):
@@ -427,13 +450,14 @@ def in_branch(ctx, repo, head, now, events):
         later |= set(event["changed"])
         inside = ctx.ancestor(repo, event["commit"], head)
         on = next((r for r in rows if ctx.ancestor(repo, event["commit"], r.event["commit"])), None)
-        at = head if inside else "" if same else on.at if on else arrived(ctx, repo, head, event)
-        rows.insert(0, Landed(event, inside, same, at))
+        at = (head, False) if inside else ("", False) if same else on[3:] if on else arrived(ctx, repo, head, event)
+        rows.insert(0, Landed(event, inside, same, *at))
     return rows
 
 
 def arrived(ctx, repo, head, event):
-    """The first commit of the branch, since the return left it, that merging the return would not change; '' or None.
+    """(the first commit of the branch, since the return left it, that merging the return would not change, '' or None;
+    whether that is no longer so at `head`).
 
     Asked along the branch and not only at `head`, where a line of a squash that was edited since reads as missing.
     """
@@ -444,14 +468,14 @@ def arrived(ctx, repo, head, event):
         said = ctx.tool.git(repo, "merge-tree", "--write-tree", "--stdin", "--no-messages", "--name-only",
                             data="".join(f"{c} {event['commit']}\n" for c, _ in trees).encode()).split(b"\0")
     except (OSError, ValueError):
-        return None
+        return None, False
     # Each merge is a status, a tree and the files in conflict, ended by an empty field.
+    first, whole = "", False
     for commit, tree in trees:
-        end = said.index(b"", 2)
-        if said[0] == b"1" and said[1].decode() == tree:
-            return commit
-        said = said[end + 1:]
-    return ""
+        whole = said[0] == b"1" and said[1].decode() == tree
+        first = first or (commit if whole else "")
+        said = said[said.index(b"", 2) + 1:]
+    return first, bool(first) and not whole
 
 
 def missing(rows):
@@ -459,9 +483,22 @@ def missing(rows):
     return next((row for row in rows if not row.inside and (row.same or not row.at)), None)
 
 
+def looked_at(ctx, record, repo, head):
+    """The commits of accepted returns that are no work left aside: a review of the ticket's own saw them, or their
+    work is in `head`, under whatever name."""
+    import flow_place
+    now, found = flow_place.blobs(ctx, record, repo, head), set()
+    for name in tickets(record):
+        events = accepts(record, name)
+        if events and (events[-1]["reviews"] or missing(in_branch(ctx, repo, head, now, events)) is None):
+            found.update(c for e in events for c in e["commits"])
+    return found
+
+
 def unplaced(row):
     """In words, what `missing` said of a ticket."""
-    return "merged" if not row else "not merged" if row.at is not None else "flow could not tell whether it is merged"
+    return "merged" if not row else "not merged" if row.same else "flow could not tell whether it is merged" \
+        if row.at is None else "flow did not find its work whole in the branch"
 
 
 def left_of(ctx, record, name):
@@ -486,8 +523,8 @@ def left_by(ctx, record, life, repo, head):
         return [f"accepted return {e['id']}" for e in events]
     now, said = flow_place.blobs(ctx, record, repo, head), []
     for row in in_branch(ctx, repo, head, now, [claimed] if claimed else events):
-        where = {"merged": "its work is in the branch", "not merged": "its work is not in the branch"}.get(
-            unplaced(missing([row])), "flow could not tell whether its work is in the branch")
+        how = unplaced(missing([row]))
+        where = {"merged": "its work is in the branch", "not merged": "its work is not in the branch"}.get(how, how)
         said.append(f"return {row.event['id']} at {row.event['commit'][:12]} was never accepted, {where}" if claimed else
                     f"accepted return {row.event['id']} at {row.event['commit'][:12]}, {where}")
     return said
@@ -502,11 +539,12 @@ def delivered(ctx, record, repo, head, where, rules):
         absent = missing(found)
         if absent and not where:
             place, gone = f"in {records.tilde(repo)} at {head[:12]}", absent.event
-            told = f"flow could not tell whether ticket {name} is {place}" if absent.at is None else f"ticket {name} is not {place}"
+            told = f"ticket {name} is not {place}" if absent.same else \
+                f"flow could not tell whether ticket {name} is {place}" if absent.at is None else \
+                f"flow did not find ticket {name} whole {place}"
             told += f": the commit of return {gone['id']} is not in this history" + (
-                f" and these files read as before it: {some(absent.same)}" if absent.same else
-                " and no commit here holds its work" if absent.at is not None else "")
-            words = "its work is here under other names: " + ctx.command(
+                f" and these files read as before it: {some(absent.same)}" if absent.same else "")
+            words = "its work is here already, solved by hand or under other names: " + ctx.command(
                 'done implement --check CHECK --delivered "WHERE THE WORK IS"')
             rules.check("ticket-delivered", False, told, f"git merge {gone['commit'][:12]}, then the check again (only "
                         f"if {words})" if ctx.holds(repo, gone["commit"]) else f"if {words}")
@@ -530,7 +568,7 @@ def ticket_note(record, ticket, latest, found, where):
     def ruled(finding):
         ruling = rulings[finding["id"]]
         return (f"{ruling['id']} {ruling['verdict']}" + (f" (fix commit {ruling['fix'][:12]})" if ruling["fix"] else "")
-                + f": {ruling['why']}")
+                + f": {finding['where']} | {finding['trigger']} | {finding['consequence']}; ruling: {ruling['why']}")
 
     before = [n for row in found for n in row.same]
     said = [f"these files read here as before it: {some(before)}"] if before else []
@@ -549,14 +587,14 @@ def ticket_note(record, ticket, latest, found, where):
     for row in found:
         if not row.inside and not row.same:
             said.append(("its commit" if row.event["id"] == latest["id"] else f"the commit of return {row.event['id']}")
-                        + " is not in this history" + (f"; {row.at[:12]} holds its work" if row.at else ""))
+                        + " is not in this history" + (f"; {row.at[:12]} holds its work" + ", changed here since" * row.changed if row.at else ""))
         elif not row.inside and row.event["id"] != latest["id"]:
             said.append(f"the commit of return {row.event['id']} is not in this history")
     name = ticket["ticket"]
     if ticket.get("how"):
         name += f" was {ticket['how']} after building began: {ticket['reason']} ({ticket['source']})"
-        return f"Ticket {name}. Its work: " + "; ".join(said + latest["notes"])
-    return f"Ticket {name}: " + "; ".join(said + latest["notes"])
+        return f"Ticket {name}. Its work: " + "; ".join(said + latest["notes"] + latest.get("quotes", []))
+    return f"Ticket {name}: " + "; ".join(said + latest["notes"] + latest.get("quotes", []))
 
 
 def verify(ctx, record, entry, rules):

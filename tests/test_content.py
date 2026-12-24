@@ -195,7 +195,7 @@ class SoloEntry(unittest.TestCase):
                                r"`Path:` line: [^.]*\.")
         start = text.split("## Start", 1)[1].split("## Working with flow", 1)[0]
         order = [start.index(words) for words in ("3. Show `Owner", "4. Before the first edit or dispatch, open the record",
-                                                  "Decide DDD and UX in words", "Then start.")]
+                                                  "Decide DDD and UX in words", "pass it as `--request FILE`", "Then start.")]
         self.assertEqual(order, sorted(order), "the record is open before the work starts")
         self.assertEqual(start.count("Then start."), 1)
         self.assertNotIn(self.RETIRED_QUESTION, text)
@@ -238,8 +238,7 @@ class SoloEntry(unittest.TestCase):
 
     def test_the_entry_carries_the_decision_list_the_review_and_the_retro_on_every_build(self):
         text = " ".join(self.workflow().split())
-        for needle in ("you write each design decision with its source or reason and its cost if wrong",
-                       "hard to reverse",
+        for needle in ("hard to reverse",
                        "a public interface, data or a schema, removed behaviour, security, a new dependency",
                        "states the behaviour concretely", "review-snapshot.py", "self-review",
                        "independent review means a reviewer outside the session",
@@ -306,8 +305,7 @@ class SoloEntry(unittest.TestCase):
 
     def test_the_entry_gives_matts_on_ramps_the_boundary_decision_and_the_brakes_a_place(self):
         text = " ".join(self.workflow().split())
-        for needle in ("`triage`", "`wayfinder`", "`ask-matt/PHASE-BOUNDARIES.md` when the choice is unclear",
-                       "**Brakes, in order:**", "types, lint, tests", "One agent is the default",
+        for needle in ("`triage`", "`wayfinder`", "never claim you cleared", "**Brakes, in order:**", "types, lint, tests", "One agent is the default",
                        "its human-in-the-loop tickets stay the human's",
                        "Yours without asking: reading, branches and worktrees, tests and builds, a sub-agent for a read, a fresh check or a scoped task",
                        "parallel writers on independent slices when the request or the agreement says so"):
@@ -661,8 +659,18 @@ class SoloEntry(unittest.TestCase):
         for text, needle in (
                 (entry, "a build's first step is Matt's interview"),
                 (entry, "close when they confirm a shared understanding"),
-                (entry, "Only when nobody can answer, settle it yourself: `--away` says why"),
-                (entry, "stay in two axes, Standards and Spec, never merged"),
+                (entry, "Only when nobody can answer, settle it yourself in the form flow prints"),
+                (entry, "Save the human's message word for word, pass it as `--request FILE`, then each file they gave: "
+                        "flow holds the griller and the last review to it. On triage, wayfinder and a diagnosis without a "
+                        "fix nobody does: check the result against it yourself."),
+                (entry, "The brief for a screen takes `--screen \"WHAT\"`."),
+                (entry, "`flow route` changes a route that proved wrong."),
+                (flat("skills/team-lead/references/ux-acceptance.md"),
+                 "The return of the first accepted one says who judged it, in one line under Evidence: `- Judge: NAME | "
+                 "accept | PICTURES`, `- Judge: NAME | fix | PICTURES | WHAT STAYS OPEN`, or `- Judge: none: WHY`."),
+                (flat("skills/team-lead/references/ux-acceptance.md"),
+                 "`flow brief` alone asks for this line, so without a brief, record the verdict yourself."),
+                (entry, "stay in two axes, Standards and Spec, never merged; each has its place, trigger, rule or spec line, consequence and evidence; an empty axis says what was examined"),
                 (entry, "recommend, then wait for the human's direction"),
                 (entry, "a request that names the outcome gives it for those states"),
                 (entry, "`--single WHY --stated \"WORDS\" --source WHERE`"),

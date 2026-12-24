@@ -9,6 +9,8 @@ import flow_briefs as briefs
 import flow_place
 import flow_proof
 import flow_record as records
+import flow_request
+import flow_screen
 import flow_tickets
 from flow_commands import show
 from flow_kinds import spec
@@ -38,8 +40,11 @@ def add_arguments(parser):
                         help="where the worker rings you: herdr:PANE, or in Herdr Desktop hc:ADDRESS")
     parser.add_argument("--start", help="the commit the worker starts at; default: the record's")
     parser.add_argument("--plan", help="griller: the plan to grill")
+    flow_request.add_arguments(parser)
     parser.add_argument("--ticket", help="implementer, in a build of several tickets: the ticket's name or file")
     parser.add_argument("--seams", help="implementer: the seams settled for its tests; default: what the plan says")
+    parser.add_argument("--screen", help="implementer: the screen this work finishes; adds frontend-design and "
+                                         "ux-acceptance to this brief, and the first screen of a build owes a judge")
     parser.add_argument("--end", help="reviewer: the last commit to review; default: HEAD")
     parser.add_argument("--of", help="reviewer: the ID of the worker's brief whose return is under review")
 
@@ -72,7 +77,7 @@ def free_id(record, number):
     return f"{base}.{n}"
 
 
-def workflow_lines(ctx, record, role, owner, goal, start):
+def workflow_lines(ctx, record, role, owner, goal, start, screen):
     grilling = record.value("Grilling")
     spec = briefs.ROLES[role]
     if role == "griller":
@@ -81,22 +86,24 @@ def workflow_lines(ctx, record, role, owner, goal, start):
         grilling = ""
     lines = [("Methodology", "matt"), ("Executor", owner), ("State", str(record.path)), ("Route", spec["route"]),
              ("Phase", spec["phase"]), ("Next gate", spec["gate"]), ("Start", start or record.value("Start")),
-             ("DDD", record.value("DDD")), ("UX", record.value("UX")),
+             ("DDD", record.value("DDD")), ("UX", f"applies: {screen}" if screen else record.value("UX")),
              ("Grilling", absolute_grilling(record, grilling)), ("Route decision", record.value("Route decision"))]
     return [(key, value) for key, value in lines if value]
 
 
-def procedures(ctx, record, role):
+def procedures(ctx, record, role, screen):
     names = list(briefs.ROLES[role]["skills"])
     if role == "implementer":
-        if flow_tickets.builder(record) == "implement-spec":
+        if record.builder() == "implement-spec":
             names.remove("code-review")
-    if record.value("DDD").lower().startswith("applies:"):
+    if screen:
+        names.append(flow_screen.SKILL)
+    if record.applies("DDD"):
         phase = briefs.ROLES[role]["phase"]
         names += ["ddd", *filter(None, [ctx.vc.DDD_PHASE_SKILL.get(phase)])]
     paths = [str(ctx.skill_path(name)) for name in names]
-    if record.value("UX").lower().startswith("applies:"):
-        paths.append(str(Path.home() / ".agents/skills/team-lead/references/ux-acceptance.md"))
+    if record.applies("UX") or screen:
+        paths.append(str(ctx.skill_path(records.UX)))
     return paths
 
 
@@ -115,7 +122,7 @@ def ticket_of(ctx, record, args, rules, fix):
     rules.check("brief-ticket-role", args.role == "implementer", "only an implementer brief builds a ticket", fix)
     step = record.current()[0]
     rules.check("brief-ticket-step", step == "implement", f"the current step is {step}; tickets are built at implement",
-                ctx.command())
+                flow_tickets.to_implement(ctx, record))
     rules.stop()
     path = str((ctx.cwd / asked).resolve())
     name = asked if asked in known else next((n for n, t in known.items() if t["path"] == path), None)
@@ -123,6 +130,17 @@ def ticket_of(ctx, record, args, rules, fix):
                 ctx.command())
     rules.stop()
     return known[name]
+
+
+WAITS = ("This ticket waits for the human: do what needs nothing of theirs, and put the rest into one `wizard` script that "
+         "they run.")
+
+
+def waits_for_human(ctx, record, ticket):
+    line = flow_tickets.blocked_line(ctx, ticket["path"]) if ticket else ""
+    for title in filter(None, map(flow_tickets.title, flow_tickets.tickets(record).values())):
+        line = re.sub(re.escape(title), "", line, flags=re.I)
+    return bool(re.search(r"\bhumans?\b(?!-)", line, re.I))
 
 
 SEAMS = re.compile(r"(?mi)^\s*(?:[-*]\s+)?(?:\*\*)?Seams?(?: under test)?:(?:\*\*)?[ \t]*(\S.*?)[ \t]*$")
@@ -159,18 +177,19 @@ def seams_line(ctx, record, said):
 
 def blocked_how(ctx, record, ticket):
     """The ticket's own `Blocked by` line, and how those tickets stood when the brief was written."""
-    line = flow_tickets.blocked_line(ctx, ticket["path"])
+    line, found, whole = flow_tickets.blockers(ctx, record, ticket["ticket"], flow_tickets.unmerged(ctx, record))
     if not line:
         return []
-    found, whole = flow_tickets.blockers(ctx, record, ticket["ticket"], flow_tickets.unmerged(ctx, record))
     said = [f"{name} was {how}" for name, how, _ in found if how.startswith("dropped")]
     left = [name for name, how, holds in found if holds and how.startswith("not ")]
-    unsure = [name for name, how, holds in found if holds and name not in left]
     if left:
         said.append(" and ".join(f"{name} was {how}" for name, how, _ in found if name in left)
                     + f", so {'its' if len(left) == 1 else 'their'} work is not in your start")
-    if unsure:
-        said.append(f"flow could not tell whether the work of {' and '.join(unsure)} was in the branch")
+    for start, words in (("flow did", "flow did not find the work of {} whole in the branch"),
+                         ("flow could", "flow could not tell whether the work of {} was in the branch")):
+        unsure = [name for name, how, _ in found if how.startswith(start)]
+        if unsure:
+            said.append(words.format(" and ".join(unsure)) + ": look for it in your start")
     if found and not said:
         said.append(f"{'its' if len(found) == 1 else 'their'} work was in the branch")
     return [f"Blocked by: {line.rstrip('.')}." + (f" When this brief was written, {'; '.join(said)}." if said else "")
@@ -352,13 +371,14 @@ def run(ctx, args):
                                   and ctx.vc.workflow_value(check) for name, sep, check in claims)
                 and len({c[0] for c in claims}) == len(claims),
                 "--done needs 'CLAIM: CHECK', each part filled and each claim once", fix)
-    for flag in ("goal", "stop", "owner", "why", "start", "seams"):
+    for flag in ("goal", "stop", "owner", "why", "start", "seams", "screen"):
         value = getattr(args, flag)
         rules.check("brief-line", value is None or (value.strip() and "\n" not in value),
                     f"--{flag} needs one non-empty line", fix)
-    said = [args.goal.strip(), args.stop.strip(), *(part for claim in claims for part in (claim[0], claim[2]))]
-    rules.check("placeholder", not {"GOAL", "RULE", "CLAIM", "CHECK"} & set(said),
-                "GOAL, CLAIM, CHECK and RULE stand for your own words", fix)
+    said = [args.goal.strip(), args.stop.strip(), (args.screen or "").strip(),
+            *(part for claim in claims for part in (claim[0], claim[2]))]
+    rules.check("placeholder", not {"GOAL", "RULE", "CLAIM", "CHECK", "WHAT"} & set(said),
+                ("WHAT" if args.screen == "WHAT" else "GOAL, CLAIM, CHECK and RULE") + " stand for your own words", fix)
     plan = (ctx.cwd / args.plan).resolve() if args.plan else None
     rules.check("brief-plan", (plan is not None and plan.is_file()) if args.role == "griller" else plan is None,
                 "a griller brief needs --plan FILE, the plan to grill, and no other role takes it", fix)
@@ -370,6 +390,9 @@ def run(ctx, args):
     rules.check("brief-review", args.role == "reviewer" or (args.end is None and args.of is None),
                 "--end and --of are the reviewer's", fix)
     rules.check("brief-seams", args.role == "implementer" or args.seams is None, "--seams is the implementer's", fix)
+    rules.check("brief-screen", args.role == "implementer" or args.screen is None, "--screen is the implementer's", fix)
+    rules.check("brief-request", args.role == "griller" or args.request is None, "--request is the griller's; the last "
+                "reviewer's brief names what is saved", fix)
     rules.check("brief-of", args.of is None or brief_path(record, args.of).is_file(),
                 f"flow wrote no brief {args.of}", fix)
     reserved = "\n\n".join(filter(None, [granted(ctx, record, args, rules), reserved_more(ctx, record, rules)]))
@@ -397,6 +420,7 @@ def run(ctx, args):
                 "character in its path, which no command in a brief can carry", "keep the record in another folder")
     rules.stop()
 
+    copy = flow_request.take(ctx, record, args.request, rules, fix + " --plan FILE --request FILE") if args.request else None
     owner = args.owner or f"{args.role}-{args.number}"
     goal = args.goal.strip()
     how = list(args.how)
@@ -406,18 +430,29 @@ def run(ctx, args):
         how.insert(0, f"Review `git diff {start}..{end}`.")
     if args.of:
         how.insert(1, f"Return under review: {brief_path(record, args.of)}")
-    selected = procedures(ctx, record, args.role)
+    if args.role == "griller":
+        how += flow_request.griller_how(record)
+    if args.role == "reviewer" and flow_request.last_review(ctx, record, args.of):
+        how += flow_request.reviewer_how(record, spec.decided(record, "spec"))
+    screen = (args.screen or "").strip()
+    if args.role == "implementer" and not screen:
+        screen = flow_screen.inherited(record, args.number, ticket)
+    selected = procedures(ctx, record, args.role, screen)
     proof = ()
     if args.role == "implementer":
         how.append(seams_line(ctx, record, args.seams))
     if ticket:
         how += corrects_how(record, earlier, holds, others) + ticket_how(
             ctx, record, args.number, ticket, start, ctx.ancestor(ctx.worktree(), start, "HEAD"))
+        how += [WAITS] * waits_for_human(ctx, record, ticket)
         proof = briefs.PROOF + (briefs.REVIEWED if flow_tickets.builder(record) == "implement" else ())
     elif args.role == "implementer" and any(p.endswith("/code-review/SKILL.md") for p in selected):
         how.append("Run code-review's two fresh sub-agents on your diff, write their findings and your ruling on "
                    "each to a file beside this brief and name it under Evidence; if you cannot start sub-agents, "
                    "say so there.")
+    if screen:
+        how += flow_screen.how(record, screen)
+        proof += () if flow_screen.judged(record) else briefs.JUDGED
     template = skill / "roles" / args.role / "brief-template.md"
     ring = channel and briefs.ring((skill / "references" / "ring.md").read_text(encoding="utf-8"),
                                    channel.group(1) == "hc",
@@ -431,7 +466,7 @@ def run(ctx, args):
         "procedures": selected, "worker": args.of,
         "proof": proof,
         "self_check": ctx.validator_command(f"receipt {shlex.quote(str(path))} --matt"),
-        "workflow": workflow_lines(ctx, record, args.role, owner, goal, start),
+        "workflow": workflow_lines(ctx, record, args.role, owner, goal, start, screen),
         "check": ctx.validator_command(f"brief {shlex.quote(str(path))} --matt"),
         "read": ctx.validator_command("read BODY")})
 
@@ -450,10 +485,16 @@ def run(ctx, args):
     record.log(event="brief", id=args.number, role=args.role, owner=owner, plan=str(plan) if plan else None, of=args.of,
                agreed=[len(agreed.splitlines()), ctx.vc.lines_digest(agreed.splitlines())],
                **({"ticket": ticket["ticket"], "digest": ticket["digest"], "start": start} if ticket else {}),
-               at=records.log_stamp(records.now()))
+               **({"screen": screen} if screen else {}), at=records.log_stamp(records.now()))
+    flow_request.keep(copy)
     record.write()
+    if args.role == "griller" and not record.logged("request"):
+        again = [free_id(record, args.number) if word == args.number else word for word in args.argv]
+        print(f"No request is saved, so this griller gets the plan alone. To add it: {ctx.prog} {shlex.join(again)} --request FILE")
     if args.role == "implementer" and not ticket and flow_tickets.tickets(record):
         print("This brief names no --ticket, so accepting it closes none.")
+    if waits_for_human(ctx, record, ticket):
+        print(WAITS)
     print(f"Wrote {path}. Hand it to the worker unchanged, then: "
           f"{ctx.command('accept ' + args.number)}")
     return 0

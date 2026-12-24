@@ -267,6 +267,7 @@ def collect(ctx, record, before, brief, latest, handed, rules):
     unseen = [c[:12] for c in own if c not in seen_made]
     unseen = [f"{flow_tickets.some(unseen)} not seen being made in this ticket's checkout"] if unseen else []
     kept = [keep(record, brief, p) for p in (*(target for target, _ in loaded.values()), *seen.files)]
-    return {"commit": commit, "commits": own, "changed": changed, "runs": list(digests.values()),
+    return {"quotes": implement.quotes(ctx, loaded),
+            "commit": commit, "commits": own, "changed": changed, "runs": list(digests.values()),
             "why": why[0] if why else "", "reviews": seen.rounds, "rulings": seen.rulings, "notes": seen.notes + unseen,
             "files": [[str(p), records.sha256_file(p)] for p in (brief, *kept)]}
