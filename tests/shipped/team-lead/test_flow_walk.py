@@ -79,6 +79,10 @@ class Walker:
                 return
             test.assertNotEqual(result.returncode, 0, f"{label}: accepted\n{result.stdout}")
             test.assertIn(case.says, result.stderr, label)
+            if after and after != before and argv[:2] == ["done", "review"]:
+                # Findings handed to a refused close stay received; nothing else may change.
+                kept, _, last = after.rstrip(b"\n").rpartition(b"\n")
+                after = kept + b"\n" if last.startswith(b'- {"event": "findings"') else after
             test.assertEqual(before, after, f"{label}: a refusal changed the record")
             for line in result.stderr.splitlines():
                 test.assertIn(" | fix: ", line, label)

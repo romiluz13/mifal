@@ -200,14 +200,14 @@ def dropped(ctx, record, repo, head):
 
 
 def receive(ctx, record, path, rules):
-    """Judge a findings file against the tree it speaks of and log it as a round; None when refused."""
+    """Judge a findings file against the tree it speaks of and log it as a round."""
     fix = ctx.command("done review --findings FILE")
     target = (ctx.cwd / path).resolve()
     repo = flow_place.place(ctx, record)
     head = ctx.head(repo)
     if not rules.check("findings-file", target.is_file() and "|" not in str(target),
                        f"{records.tilde(target)} is not a findings file ({FORMAT})", fix):
-        return None
+        return
     said = parse(target.read_text(encoding="utf-8"))
     reviewed, reviewer, found = said["reviewed"], said["reviewer"], said["findings"]
     lacks = fault(said)
@@ -234,17 +234,35 @@ def receive(ctx, record, path, rules):
     rules.check("findings-fresh", opened is not None and target.stat().st_mtime > opened.timestamp() - 1,
                 "the findings file is older than the review step", "review again, then " + fix)
     if rules.lines:
-        return None
+        return
     # Flow pins its own copy: the next round may reuse the name, and a worktree may go.
     kept, n = record.path.parent / "review-1.md", 1
     while kept.exists() and kept.read_bytes() != target.read_bytes():
         n += 1
         kept = record.path.parent / f"review-{n}.md"
     kept.write_bytes(target.read_bytes())
-    entry = {"event": "findings", "file": str(kept), "sha256": records.sha256_file(kept), "reviewed": commit,
-             "reviewer": reviewer, "spec": said["spec"], "findings": found, "scopes": said["scopes"], "content": seen}
-    record.log(**entry)
-    return entry
+    record.log(event="findings", file=str(kept), sha256=records.sha256_file(kept), reviewed=commit, reviewer=reviewer,
+               spec=said["spec"], findings=found, scopes=said["scopes"], content=seen)
+
+
+def keep(ctx, record, path, rules):
+    """Receive a findings file and write the record, so no later refusal or file can lose what it holds."""
+    receive(ctx, record, path, rules)
+    rules.stop()
+    errors = record.gate()
+    if errors:
+        raise records.Refused(record.refusals(errors))
+    record.write()
+
+
+def take(ctx, record, args, rules):
+    """`done --findings FILE` receives as `findings FILE` does, before anything can refuse the close. The file
+    received last, given again with the command flow printed, is the same round."""
+    if args.findings is None:
+        return
+    target, seen = (ctx.cwd / args.findings).resolve(), rounds(record)
+    if not (seen and target.is_file() and records.sha256_file(target) == seen[-1]["sha256"]):
+        keep(ctx, record, args.findings, rules)
 
 
 def path_is_solo(record):
@@ -387,8 +405,6 @@ def check_run(ctx, record, target, repo, head, rules, fix):
 def collect(ctx, record, args, rules):
     repo = flow_place.place(ctx, record)
     head = ctx.head(repo)
-    received = receive(ctx, record, args.findings, rules) if args.findings else None
-    rules.stop()
     why = args.no_rereview
     rules.check("review-why", why is None or records.filled(why), "--no-rereview needs your reason",
                 ctx.command("done review --no-rereview \"WHY\" --check FILE"))

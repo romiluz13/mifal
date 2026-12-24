@@ -239,6 +239,33 @@ class Axes(Closing):
         self.assertIn("- S1 rejected: calc.py:2 | possible Mysterious Name: 'a', 'b' | a reader cannot tell what is "
                       "added; ruling: the names are the file's own", self.ok(self.finish(env)))
 
+    def test_a_finding_handed_to_done_stays_until_it_is_ruled(self):
+        for extra in ([], ["--no-rereview", "WHY"]):
+            with self.subTest(extra=extra):
+                env = self.built()
+                first = self.findings(env, SMELL)
+                self.assertIn("S1 has no ruling" if not extra else "needs your reason",
+                              env.flow("done", "review", "--findings", first, *extra).stderr)
+                self.assertIn("rule S1 VERDICT", self.ok(env.flow()))
+                clean = self.findings(env, name="clean.md")
+                self.assertIn("S1 has no ruling", env.flow("done", "review", "--findings", clean).stderr)
+                self.ok(env.flow("rule", "S1", "later", "next ticket"))
+                self.ok(env.flow("done", "review"))
+                self.assertIn("- S1 later, not fixed", self.ok(self.finish(env)))
+
+    def test_the_same_findings_file_given_again_is_one_round(self):
+        env = self.built()
+        first = self.findings(env, SMELL)
+        self.assertEqual(env.flow("done", "review", "--findings", first).returncode, 1)
+        env.write("calc.py", "def add(first, second):\n    return first + second\n")
+        env.commit("name them")
+        self.ok(env.flow("rule", "S1", "upheld", "true", "--fix", env.git("rev-parse", "HEAD")))
+        again = self.findings(env, name="again.md")
+        self.assertIn("--check", env.flow("done", "review", "--findings", again).stderr)
+        self.ok(env.flow("done", "review", "--findings", again, "--check", env.check_run("after")))
+        report = self.ok(env.flow("done", "retro", "--smooth", "d", "--met", "sum: seen"))
+        self.assertEqual(report.count("Review: "), 2, report)
+
     def test_one_id_serves_one_finding_over_both_axes(self):
         env = self.built()
         refused = env.flow("findings", self.findings(env, SMELL, spec=[MISSING.replace("P1", "S1")]))
