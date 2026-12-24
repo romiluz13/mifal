@@ -27,9 +27,10 @@ def lies_now(record, path):
     """Where `path` is: a file of the record's folder moved with it when the record closed, and the plan that names it
     did not change."""
     folder, kept = record.path.parent.parent, record.path.with_suffix("")
-    if path.exists() or record.path.parent.name != "done" or folder not in path.parents:
+    if path.exists() or record.path.parent.name != "done":
         return path
-    return kept / path.relative_to(folder)
+    path = Path(os.path.normpath(path))
+    return kept / path.relative_to(folder) if folder in path.parents else path
 
 
 def interview_lines(record):
@@ -54,8 +55,7 @@ def interview(record, step, entry):
         if human:
             return [f"Interview{at} held before this record, as the accepted plan says: {records.tilde(path)} "
                     f"({'; '.join(human)})" + f"; another agent grilled it too: {by}" * bool(by)]
-        return [f"No human was interviewed{at}: another agent grilled the accepted plan {records.tilde(path)}; its brief "
-                f"and return: {by}"]
+        return [f"Another agent grilled the accepted plan {records.tilde(path)}{at}; its brief and return: {by}"]
     said, _, where = re.sub(r"^(human|n/a: stated):", "", entry["covers"]).strip().rpartition(" | ")
     opening = f"Interview closed{at} on these words of the human, as the agent recorded them" \
         if form == "quote" else f"No interview{at}: the request stated the behaviour"

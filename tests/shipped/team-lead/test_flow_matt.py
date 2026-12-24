@@ -1,5 +1,6 @@
 """Matt's interview, two review axes and retrospective stay whole on the build route."""
 import json
+import os
 import re
 import unittest
 
@@ -115,8 +116,8 @@ class Interview(Closing):
         self.assertIn("Human-grilled: grill-me s1 | https://example.invalid/s1", report)
 
     def test_a_build_on_a_plan_an_agent_grilled_says_so_and_names_that_brief_where_it_is(self):
-        for beside in (False, True):
-            with self.subTest(beside=beside):
+        for beside, dotted in ((False, False), (True, False), (False, True)):
+            with self.subTest(beside=beside, dotted=dotted):
                 env = self.grilling("grilling", "domain-modeling")
                 plan, folder = env.plan(), env.record.parent
                 if beside:
@@ -127,14 +128,16 @@ class Interview(Closing):
                                 .replace("<what design-digest prints>", env.design_digest(plan).replace("sha256:", ""))
                                 .replace("<empty, when no question is left>", "empty"))
                 self.ok(env.flow("accept", "1"))
-                plan.write_text("".join(f"Griller: sha256:{sha(task)} | {'tasks/1.md' if beside else task}\n"
+                named = "tasks/1.md" if beside else os.path.relpath(task, plan.parent) if dotted else task
+                self.assertEqual(str(named).startswith(".."), dotted)
+                plan.write_text("".join(f"Griller: sha256:{sha(task)} | {named}\n"
                                         if line.startswith("Human-grilled:") else line
                                         for line in plan.read_text().splitlines(True)))
                 self.ok(env.flow("done", "grilling", "--plan", str(plan)))
                 report = self.closed(env)
                 done = self.done_record(env).with_suffix("")
                 self.assertTrue((done / "tasks" / "1.md").is_file())
-                self.assertIn(f"\nNo human was interviewed: another agent grilled the accepted plan "
+                self.assertIn(f"\nAnother agent grilled the accepted plan "
                               f"{done / 'plan.md' if beside else plan}; its brief and return: {done / 'tasks' / '1.md'}\n",
                               report)
                 self.assertNotIn(str(task), report)
