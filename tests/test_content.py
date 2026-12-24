@@ -395,7 +395,9 @@ class SoloEntry(unittest.TestCase):
         "Briefs, rings and the record all use names, so give every team pane a short, stable one (`herdr agent "
         "rename <pane> <name>`), note it in `agreement.md`, and name your own pane, `$HERDR_PANE_ID`, so workers "
         "can reach you.",
-        "Use a free shell pane of the team, or end the agent whose ticket was accepted. Otherwise make one: "
+        "Use a free shell pane of the team, or end the agent whose ticket was accepted: `herdr agent send-keys "
+        "<name> ctrl+c`, again until `herdr pane read <id>` shows the shell. It still stands in the last ticket's "
+        "worktree, so first run `herdr pane run <id> \"cd <worktree>\"`. Otherwise make one: "
         "`herdr pane split --current --direction right --cwd <worktree> --no-focus` (`down` when yours is "
         "narrow).",
         "`herdr agent start <name> --kind <kind> --pane <id> -- <agent args>` returns when the agent is ready; "
@@ -543,6 +545,9 @@ class SoloEntry(unittest.TestCase):
                  " under `## Reserved` in `state.md` covers that class of action. A question about the task "
                  "within your authority is yours to answer; the others are the human's."),
                 (MOMENTS_MD,
+                 "For a Claude Code worker, sub-agents included, also run `validate_contracts.py loads-proof "
+                 "<brief> --log <its session log>`. A read declaration is not proof of application"),
+                (MOMENTS_MD,
                  "Escalate with the command, the pane, scope, reversibility and your recommendation; hold that"
                  " teammate and keep the rest working.")):
             with self.subTest(file=rel, rule=rule[:50]):
@@ -558,7 +563,7 @@ class SoloEntry(unittest.TestCase):
                 ("skills/engineering-workflow/SKILL.md", "When only the human can take a step, do what you may and write "
                                                          "one `wizard` for the rest, unasked; the human runs it."),
                 (MOMENTS_MD, "S" + shape), (TEAM_LEAD + "roles/implementer/brief-template.md", "After you fix a cause, s" + shape),
-                (SKILL_MD, "name the source. Log an assumption under `## Waiting on you`.")):
+                (SKILL_MD, "name the source. An answer without one is an assumption: log it under `## Waiting on you`.")):
             with self.subTest(file=rel, rule=rule[:50]):
                 self.assertIn(rule, flat(rel))
 
@@ -567,7 +572,8 @@ class SoloEntry(unittest.TestCase):
         self.assertIn("- `## Reserved`: what the human reserves beyond the entry's list, and quoted `Granted:` lines.", memory)
         self.assertNotRegex(memory, r"reserved vs|[Rr]eserved for the human vs|recorded in `agreement\.md`")
         good = REPO / TEAM_LEAD / "scripts/fixtures/record/good"
-        self.assertIn("\n## Reserved\n", (good / "state.md").read_text(encoding="utf-8"))
+        reserved = (good / "state.md").read_text(encoding="utf-8").split("\n## Reserved\n")[1].split("\n## ")[0]
+        self.assertEqual(reserved.split("\n"), ["", "- Changing a member's model.", ""])
         self.assertNotRegex((good / "agreement.md").read_text(encoding="utf-8"), r"(?i)reserved")
 
     def test_which_herdr_is_checked_in_order_and_desktop_reads_its_own_page(self):

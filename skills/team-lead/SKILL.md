@@ -46,7 +46,7 @@ when a teammate wrote the bug. If a teammate did something excellent, that's the
 The entry's "You are the driver" has the rule and the one list of what stays human.
 
 - **Answer the interview from sources** (the request, the repository, the glossary, ADRs, the agreement) and name the
-  source. Log an assumption under `## Waiting on you`.
+  source. An answer without one is an assumption: log it under `## Waiting on you`.
 - **Scope is the human's; the design decisions are yours,** and an agent other than you grills them.
 - An action that cannot be undone, or a gate at its cap, waits under `## Waiting on you` while other work continues.
 

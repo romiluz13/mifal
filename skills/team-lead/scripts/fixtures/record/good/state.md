@@ -9,8 +9,6 @@ suite passes 50 consecutive CI runs on `main`.
 
 - Changing a member's model.
 
-Authorized without asking: test runs, branch commits, doc edits (agreement.md v3).
-
 ## Roster
 
 - kai — pane 2, claude, session s-104, role: test engineering — owns task 7

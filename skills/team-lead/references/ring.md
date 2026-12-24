@@ -16,4 +16,4 @@ If the wait times out or the guard refuses, leave the lead's input alone and do 
 
 ## Herdr Desktop
 
-`$lead` is the lead's terminal address; `$HC_TERMINAL_ID` in your own shell is yours and would ring yourself. Look first, `hc read --lines 0 $lead`; when no question or draft is open there, `hc send $lead "DONE $task $return"`.
+`$lead` is the lead's terminal address; `$HC_TERMINAL_ID` in your own shell is yours and would ring yourself. Look first, `hc read --lines 0 $lead`; when no question or draft is open there, `hc send $lead "DONE $task $return"`. Otherwise leave the lead's input alone and look again every 2 minutes for up to 30 minutes, then note it in the return and stop: the file is enough.

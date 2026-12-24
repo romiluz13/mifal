@@ -369,7 +369,9 @@ class DoorbellTeachingTests(unittest.TestCase):
                               "empty. After `send_uncertain`, never send it again. Never send to a busy lead."),
                 ("Herdr Desktop", "`$HC_TERMINAL_ID` in your own shell is yours and would ring yourself. Look first, "
                                   "`hc read --lines 0 boss`; when no question or draft is open there, `hc send boss "
-                                  "\"DONE 7 /team/tasks/7.md\"`.")):
+                                  "\"DONE 7 /team/tasks/7.md\"`."),
+                ("Herdr Desktop", "Otherwise leave the lead's input alone and look again every 2 minutes for up to 30 "
+                                  "minutes, then note it in the return and stop: the file is enough.")):
             with self.subTest(part=part, rule=rule[:50]):
                 self.assertIn(rule, filled[part])
 

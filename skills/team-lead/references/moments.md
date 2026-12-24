@@ -51,10 +51,9 @@ against the spec, walk the journey. A reviewer agent is a second brake, not your
 
 1. **Check the receipt:** `flow accept ID` refuses an unfilled form, a claim that is not `passed` or a changed brief. In
    a record kept by hand, run gate `entry` (the ticket is part of Implement) and `receipt <brief> --matt`.
-2. **Check the reads.** For a Claude Code worker with its own session log, also run
-   `validate_contracts.py loads-proof <brief> --log <its session log>`; a sub-agent has none, so its `Loaded:` lines are
-   its word. A read declaration is not proof of application: compare the behavior with the procedures the brief named and
-   ask for a missing check.
+2. **Check the reads.** For a Claude Code worker, sub-agents included, also run
+   `validate_contracts.py loads-proof <brief> --log <its session log>`. A read declaration is not proof of application:
+   compare the behavior with the procedures the brief named and ask for a missing check.
 3. **Check the evidence.** Separate findings, hypotheses and observed results. Reuse passed checks while their inputs
    hold. A claim citing a `run:` record is historical: in the checkout you accept,
    `validate_contracts.py run --check <record>` printing `ok: candidate matches run record <record>` is the evidence that
