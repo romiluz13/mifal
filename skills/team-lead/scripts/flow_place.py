@@ -87,6 +87,8 @@ def branch_files(ctx, record, repo, reviewed, fix):
         return ctx.tool.git(repo, "rev-list", *args).decode().split("\n")[:-1]
 
     checked = record.evidence()["implement"]["covers"].split()[-1]
+    if not ctx.ancestor(repo, checked, fix):  # Squashed, amended or rebased: Git cannot tell whose commit is whose.
+        return differing(ctx, record, repo, reviewed, fix)
     starts = [c for c in dict.fromkeys((checked, reviewed)) if ctx.holds(repo, c)]
     after = {c for start in starts for c in commits("--ancestry-path", f"{start}..{fix}")}
 

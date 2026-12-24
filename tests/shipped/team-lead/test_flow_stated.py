@@ -67,6 +67,19 @@ class Moves(Work):
         self.ok(env.flow("done", "review", "--findings", self.findings(env, reviewer="reviewer-1"), *self.named))
         return env, work
 
+    def test_w5_a_fix_branch_that_moves_the_work_after_it_was_rewritten(self):
+        env = self.started()
+        self.implemented(env, {"sub.py": "x = 1\n"})
+        self.ok(self.review(env, F1))
+        env.git("commit", "-q", "--amend", "-m", "the work, reworded")
+        env.git("checkout", "-q", "-b", "fix-f1")
+        env.git("mv", "sub.py", "moved.py")
+        env.commit("fix F1")
+        env.git("checkout", "-q", "-")
+        env.git("merge", "-q", "--no-ff", "--no-edit", "fix-f1")
+        self.ok(env.flow("rule", "F1", "upheld", "real", "--fix", env.git("rev-parse", "HEAD")))
+        self.closed(env)
+
     def test_u1_a_fix_that_moves_the_work_goes_on(self):
         env = self.started()
         self.implemented(env, {"sub.py": "x = 1\n"})
@@ -454,6 +467,15 @@ class Rulings(Work):
         env.write("more.txt", "the second part\n")
         env.commit("fix F1, second part")
         self.assertEqual(self.before(env), ["own.txt"])
+
+    def test_w5_a_fix_branch_after_the_work_was_rewritten(self):
+        env = self.found()
+        env.git("commit", "-q", "--amend", "-m", "the work, reworded")
+        env.git("merge", "-q", "--no-edit", "master")
+        self.on_a_branch(env)
+        env.git("merge", "-q", "--no-ff", "--no-edit", "fix-f1")
+        # Git no longer tells the two tickets apart; the fix's own file is the one that must not go missing.
+        self.assertEqual(self.before(env), ["other.txt, own.txt"])
 
     def test_w5_unmerged_work_is_missed_although_another_ticket_is_there(self):
         env = self.found()
