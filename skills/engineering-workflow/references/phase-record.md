@@ -509,10 +509,14 @@ The log must have received the brief (a prompt naming its file before the
 first start Check), and each selected body must be loaded completely there
 after the last compaction before that Check and no later than it: a Skill call,
 a Read of every line, `validate_contracts.py read`, or shell output holding the
-whole body. A `Loaded:` time before that load is refused. Locate the log
-yourself from the worker's pane or session id; a worker that can write files
-could write a log too, so this raises the cost of a false claim rather than
-authenticating one. Other harnesses have no adapter yet.
+whole body. A `Loaded:` time before that load is refused. A sub-agent has a
+log of its own, `subagents/agent-<id>.jsonl` in the folder named after the
+session that launched it: pass that one, since the session's own log leaves
+sub-agents out. A message that gives a sub-agent its next task counts as a
+prompt there. Locate the log yourself from the worker's pane, session id or
+agent id; a worker that can write files could write a log too, so this raises
+the cost of a false claim rather than authenticating one. Other harnesses have
+no adapter yet.
 
 Before review dispatch, add `Snapshot: <absolute review JSON path>` from
 `~/.agents/mifal/tools/review-snapshot.py --repo <repo> --base <fixed point>`

@@ -2450,6 +2450,71 @@ def execute_run(args):
             temporary.unlink()
 
 
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+UNITTEST_RE = re.compile(r"^Ran (\d+) tests? in [\d.]+s\n\n(\w.*)$", re.M)
+PYTEST_RE = re.compile(r"^(?:=+ )?((?:\d+ [a-z ]+, )*\d+ [a-z ]+) in [\d.]+s(?: \([\d:]+\))?(?: =+)?$", re.M)
+JEST_RE = re.compile(r"^Tests: +((?:\d+ [a-z ]+, )*)\d+ total$", re.M)
+VITEST_RE = re.compile(r"^ *Tests +(\d+ [a-z ]+(?: \| \d+ [a-z ]+)*) \(\d+\)$", re.M)
+NO_TEST_FILE_RE = re.compile(r"^No test(?: file)?s found, exiting with code 0$", re.M)  # jest, vitest
+NODE_RE = re.compile(r"^(?:\u2139|#) tests (\d+)\n(?:(?:\u2139|#) (?:suites|pass|fail|cancelled) \d+\n)+"
+                     r"(?:\u2139|#) skipped (\d+)$", re.M)
+CARGO_RE = re.compile(r"^test result: \w+\. (\d+) passed; (\d+) failed; \d+ ignored; (\d+) measured;", re.M)
+GO_RE = re.compile(r"^ok\s+\S+\s+(?:\(cached\)|[\d.]+s)", re.M)  # the same line for a pass and for a skip
+
+
+def unittest_ran(output):
+    """For each unittest summary in `output`, whether a test ran. `Ran 1 test`, `OK (skipped=1)` is printed both for
+    one skipped test and for a skipped class beside a test that passed, so the marks above it decide; with -q there
+    are none, and the run counts as one that ran."""
+    ran, start = [], 0
+    for summary in UNITTEST_RE.finditer(output):
+        lines = [line for line in output[start:summary.start()].splitlines() if line.strip("- ")]
+        start = summary.end()
+        found = re.search(r"\bskipped=(\d+)", summary[2])
+        skipped = int(found[1]) if found else 0
+        named = [line for line in lines if re.search(r"(?:^| \.\.\. )skipped (['\"]).*\1$", line)]
+        only_skips = bool(lines) and (lines[-1] == "s" * skipped or len(named) == skipped) and not any(
+            re.match(r"[sxu]*\.", line) or re.search(r"(?:^|\s)(?:ok|expected failure)$", line) for line in lines)
+        ran.append(int(summary[1]) > 0 and not (summary[2].startswith("OK") and skipped >= int(summary[1])
+                                                and only_skips))
+    return ran
+
+
+def tests_ran(output):
+    """For each test summary in `output` of a runner known here, whether a test ran, or may have."""
+    def results(counts):
+        return {word.strip() for word in re.findall(r"\d+ ([a-z ]+)", counts)}
+
+    ran = unittest_ran(output)
+    for counts in PYTEST_RE.findall(output):
+        ran.append("skipped" not in results(counts) or
+                   not results(counts) <= {"skipped", "deselected", "warning", "warnings"})
+    ran += [not results(counts) <= {"skipped", "todo"} for counts in JEST_RE.findall(output) + VITEST_RE.findall(output)]
+    ran += [tests != skipped for tests, skipped in NODE_RE.findall(output)]
+    ran += [any(int(count) for count in counts) for counts in CARGO_RE.findall(output)]
+    ran += [False for _ in NO_TEST_FILE_RE.findall(output)] + [True for _ in GO_RE.findall(output)]
+    return ran
+
+
+def every_test_skipped(record):
+    """"every test was skipped" when the saved output of a passed run (a `complete_run_record`) says that no test ran,
+    or "". Only a summary known here counts, so another runner's output, or a saved stream that is gone or changed,
+    says nothing."""
+    if record["outcome"] != "passed":
+        return ""
+    ran = []
+    for stream in (record["stdout"], record["stderr"]):
+        try:
+            with regular_stream(Path(stream["path"])) as source:
+                data = source.read()
+        except OSError:
+            return ""
+        if hashlib.sha256(data).hexdigest() != stream["sha256"]:
+            return ""
+        ran += tests_ran(ANSI_RE.sub("", data.decode("utf-8", errors="replace").replace("\r\n", "\n")))
+    return "every test was skipped" if ran and not any(ran) else ""
+
+
 CLAIM_RE = re.compile(r"^-\s*(?P<claim>[^:]+?):\s*(?P<status>passed|failed|untested)\b")
 RUN_CITATION_RE = re.compile(
     r"\s*\|\s*run:(?P<path>\S+)\s+head:(?P<head>[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"
