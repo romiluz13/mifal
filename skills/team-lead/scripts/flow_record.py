@@ -33,6 +33,8 @@ GRILLING_SKILLS = {"grill-with-docs", "grill-me", "grilling", "domain-modeling"}
 UX = "ux-acceptance"
 # What a record owes from its start when the line says 'applies:', and the DDD body the gate asks for in each step's phase.
 APPLIES_AT_START = {"UX": (UX,), "DDD": ("ddd", "ddd-scope")}
+# What the record says of each when `start` was told nothing: no agent's words, so the report does not repeat them.
+UNSAID = {"DDD": "n/a: not selected at start", "UX": "n/a: no user-facing change stated at start"}
 STEP_DDD = {"to-spec": "ddd-ground", "to-tickets": "ddd-ground", "implement": "ddd-ground", "review": "ddd-verify",
             "retro": "ddd-verify"}
 

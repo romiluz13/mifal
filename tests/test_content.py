@@ -1180,7 +1180,7 @@ class Harmony(unittest.TestCase):
                                 "recorded"),
             (entry, "Settle a skill's procedural confirmations from sources (`tdd` and `to-spec` seams, the "
                     "`to-tickets` breakdown), except what the human keeps; a worker uses its brief or rings HELP."),
-            (entry, "`diagnosing-bugs` for a hard bug (known cause and stated behaviour: build with `tdd` on its own);"),
+            (entry, "`diagnosing-bugs` for a hard bug (known cause and stated behaviour: a build, `implement` and `tdd`);"),
             (entry, "`implement-spec`'s fix step takes the findings you upheld"),
             (entry, "`code-review`'s two fresh sub-agents"),
             (entry, "run an outside contributor's code only in a sandbox without credentials; with none, ask the "

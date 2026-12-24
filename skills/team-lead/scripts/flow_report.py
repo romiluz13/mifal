@@ -167,8 +167,23 @@ def step_lines(record):
     return lines
 
 
+def left_out(record):
+    """What the agent left out on its own word and no other line tells: the test, the spec and tickets, and the checks
+    that `start` asks about."""
+    lines = [f"No test was seen failing and then passing, because the agent says no behaviour changed: {entry['why']}"
+             for entry in record.evidence().values() if entry["kind"] == implement.NAME and entry.get("why")]
+    one = re.match(r"multi-session:\s*no;\s*reason:\s*(.*?)(?:\s+at:\S+)?$", record.value("Route decision"), re.I)
+    if one:
+        lines.append(f"No spec and no tickets, as the agent judged: {one.group(1)}")
+    for key, what in (("DDD", "The check against documentation (DDD)"), ("UX", "UX acceptance")):
+        value = record.value(key)
+        if re.match("n/a:", value, re.I) and value != records.UNSAID[key]:
+            lines.append(f"{what} was not selected at start, as the agent judged: {value.partition(':')[2].strip()}")
+    return lines
+
+
 def ending(record):
-    lines = interview_lines(record) + flow_words.lines(record)
+    lines = left_out(record) + interview_lines(record) + flow_words.lines(record)
     for note in [n for e in record.evidence().values() for n in e.get("notes", [])]:
         lines.append(note[0].upper() + note[1:])
     lines += flow_tickets.earlier_lines(record)
