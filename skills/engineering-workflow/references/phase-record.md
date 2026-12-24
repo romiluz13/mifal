@@ -117,6 +117,7 @@ List only the current phase's bodies, one `Procedure` per path (`Procedures`, co
   read before the work.
 - A worker puts its `Loaded` lines in its own return's Evidence. **Yours, as a lead:** name your record as `State:` in
   every brief.
+- The executor loads its own procedure; a lead does not read every worker's references.
 - To reload a body (after a compaction or a changed hash), add a new `Loaded:` line beside the original; the original
   stays. After a compaction a worker reloads what its brief lists, a lead or solo agent what the entry says, and Ask Matt
   while a routing decision is ahead.

@@ -87,7 +87,8 @@ acceptance, and the worker owns applying the procedure within its brief.
 
 The [receipt contract](contracts/receipt.md) is its one form, below the brief in the task file, and proves delivery; a
 transport's return code never does. The lead's wait therefore checks the receipt as well as the signal. Persist a return
-that exists only in a session before compaction, when writes are permitted.
+that exists only in a session before compaction, when writes are permitted. A harness's own task tool may hold the return:
+name its identity and where it can be read.
 
 "I am not sure" and an honest `untested` are good reports: name them when they help, and never penalize them.
 <!-- scar: 2026-10-16 — management research #14: an agent that green-washes status is a team where nobody speaks up -->
@@ -152,7 +153,8 @@ condition. Descendants count against the same team limits; delegation
 doesn't reset the allowance. If cost can't be measured, say so and bound
 calls, time, or rounds. Verify the harness's real capacity and your authority
 before spawning; otherwise use an existing worker or a serial plan. Change
-models only with authority.
+models only with authority. Children coordinate further workers only within
+their explicit envelope.
 
 A parent gives children the same project boundary, pointers, ownership, and
 evidence contract, and checks their returns. Before yielding, it reports

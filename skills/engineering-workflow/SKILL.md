@@ -12,7 +12,7 @@ This is Mifal's execution contract for Matt Pocock's methodology, not an upstrea
 Matt's flow assumes a human who starts each skill, answers, decides and reads. In Mifal the session that takes the request does that (with a team, the lead). Settle a skill's procedural confirmations from sources (`tdd` and `to-spec` seams, the `to-tickets` breakdown), except what the human keeps; a worker uses its brief or rings HELP. Solo, the human answers the interview when they can.
 
 - Settle what the request, the repository and the agreement settle, and say which. Yours without asking: reading, branches and worktrees, tests and builds, a sub-agent for a read, a fresh check or a scoped task, and edits in scope.
-- Go to the human for a change of scope, a blocker you cannot clear, an irreversible choice or a reserved action. A human can answer when they are in this session and have not said they are away; when that is unknown, ask once and continue. With no one to answer, take the reversible option, record the assumption and its cost if wrong, and continue. An irreversible choice waits.
+- Go to the human for a change of scope, a blocker you cannot clear, an irreversible choice or a reserved action. A human can answer when they are in this session and have not said they are away; when that is unknown, ask once and continue. With no one to answer, take the reversible option, record the assumption and its cost if wrong. An irreversible choice waits.
 - The human keeps: push, publish, deploy, release and merge into the default branch; messages or posts to anyone outside the team; installs; destructive operations, spending and access; commits other than local ones on the task's own branch, integration merges and the throwaway branches Matt's skills name (on the default branch, create the task branch first); choosing the tracker (unanswered: local Markdown, posting nothing), rejecting or closing someone's request, and a wayfinder destination; a cut of a workflow step; and a durable change to rules, memory or skills the task did not ask for, which you propose with evidence.
 - Three tries at one gate without progress end the loop: record the blocker and move to other unblocked work, or stop.
 - Finish with one decision-ready brief: what was built, the evidence, each decision you took for the human, and what only they can do. A human reads the pull request before it merges.
@@ -30,7 +30,7 @@ One agent is the default. For a team request, or parallel writers on independent
 
 ## Working with flow
 
-`flow` alone shows the step, its skills, the evidence owed and the next command. It closes a step only on evidence it can check, and a refusal names its repair. It cannot prove that you read or thought, so these stay yours:
+`flow` alone shows the step, its skills, the evidence owed and the next command. It closes a step only on evidence it can check. It cannot prove you read or thought, so these stay yours:
 
 - Load a step's skills before its work. Scale depth, never the steps.
 - Only the human cuts a step that Ask Matt's branches keep, at any time and in their own words; silence is not a cut. `flow cut` records it. Ask Matt's branch is not a cut: `flow branch` records it before you act on it.
@@ -45,7 +45,7 @@ When flow does not run, or the open record is an older one without `Flow: 1`, sa
 
 ## What each route proves
 
-- **Research:** answered questions, dated primary sources, contradictions and uncertainty; every material conclusion checked. It writes only its note.
+- **Research:** answered questions, dated primary sources, contradictions and uncertainty; every material conclusion checked. It writes only its note; an explanation writes nothing.
 - **Plan:** acceptance criteria, affected seams, dependencies, approach, check commands, no blocking decision open.
 - **Build:** success stated before edits, behavioural slices.
 - **Debug:** the original failure observed and a tested root cause. An existing failing test counts for `tdd`; a missing reproduction stays explicit; diagnosis-only work says no fix was made.
