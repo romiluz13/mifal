@@ -7,6 +7,10 @@ import unittest
 from pathlib import Path
 
 from flow_env import READ_ENTRY, Env, sha
+from paths import SCRIPTS
+
+sys.path.insert(0, str(SCRIPTS))
+from flow_kinds import review  # noqa: E402
 
 ROLES = ("implementer", "reviewer", "griller", "researcher")
 START = ["start", "build", "--goal", "add returns the sum", "--done", "sum: python3 test_calc.py"]
@@ -100,6 +104,14 @@ class Briefs(unittest.TestCase):
                 self.ok(self.env.flow("accept", str(number)))
                 self.assertIn('"event": "accept"', self.env.text())
                 self.ok(self.env.gate())
+
+    def test_a_reviewer_is_asked_for_every_line_its_findings_file_owes(self):
+        text = " ".join(self.brief("reviewer").read_text().split())
+        for line in ("Reviewed: ", "Reviewer: ", "Spec: ", "## Standards", "## Spec", "- F1 | where, or missing | trigger, "
+                     "rule, smell or spec line | consequence"):
+            with self.subTest(line=line):
+                self.assertIn(f"'{line}", review.FORMAT)
+                self.assertIn(f"`{line}", text)
 
     def test_a_reviewer_is_asked_for_finding_ids_and_a_griller_for_its_binding_lines(self):
         self.assertRegex(self.brief("reviewer").read_text(), r"\bF1\b.*\bF2\b")
