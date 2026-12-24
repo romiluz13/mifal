@@ -270,7 +270,10 @@ class Review(Routes):
         self.ok(env, "done", "inspect", "--source", "calc.py")
         self.have(env, "code-review")
         self.ok(env, "done", "review", "--findings", self.findings(env))
+        env.repo = env.repo.rename(env.tmp / "renamed")
+        self.assertNotIn("uncommitted", self.ok(env))
         report = self.finish(env)
+        self.assertIn("there when the review began", report)
         self.assertIn("draft.txt, request.md", report)
         self.assertIn("the person edits", (env.repo / "request.md").read_text())
 

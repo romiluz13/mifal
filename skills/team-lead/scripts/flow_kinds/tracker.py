@@ -32,8 +32,6 @@ def add_arguments(parser):
     parser.add_argument("--tracker", action="append", help="triage, wayfinder: the issue as a web address, #N or a "
                                                            "file that exists; again for each one")
     parser.add_argument("--note", help="triage, wayfinder: what it says, in one line")
-    parser.add_argument("--away", help="triage recommend: why nobody could give direction; the issue then stays "
-                                       "needs-triage")
     parser.add_argument("--state", help="triage outcome: " + ", ".join(STATES))
     parser.add_argument("--type", help="wayfinder resolve: the ticket's type, " + ", ".join(TYPES))
 

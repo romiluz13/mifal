@@ -20,6 +20,7 @@ def add_arguments(parser):
     parser.add_argument("--plan", help="grilling: an accepted plan with its Griller: or Human-grilled: line")
     parser.add_argument("--quote", help="grilling: the human's own words accepting the design")
     parser.add_argument("--self-settled", help="grilling, solo only: a file of decisions, each with its cost")
+    parser.add_argument("--away", help="triage recommend: why nobody could answer; the issue then stays needs-triage")
     parser.add_argument("--stated", help="grilling, small build: the request's words stating the behaviour")
     parser.add_argument("--no-grill", help="triage: why the issue needs no interview")
     parser.add_argument("--source", help="where --quote or --stated was said: a file, or the place in words")

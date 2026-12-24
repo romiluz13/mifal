@@ -52,7 +52,7 @@ def met_value(ctx, value, owed, found, rules, fix):
 
 def met(ctx, record, repo, head, values, rules, fix):
     """{claim: (evidence text, stated)}: a passing run at the final commit, or the agent's own words; and
-    {claim: the loose files that lay there before flow judged the checkout}."""
+    {claim: the loose files that lay there when the judging moved to the checkout}."""
     owed, found, lying = claims(record), {}, {}
     for value in values or []:
         name, evidence, target = met_value(ctx, value, owed, found, rules, fix)

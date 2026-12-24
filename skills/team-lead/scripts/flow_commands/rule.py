@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 
 import flow_document
 import flow_place
@@ -62,15 +63,19 @@ def run(ctx, args):
         since = f"{seen['reviewed']}..HEAD" if ctx.holds(repo, seen["reviewed"]) else "HEAD"
         later = fix is not None and fix != seen["reviewed"] and fix in ctx.tool.git(
             repo, "rev-list", since).decode().split()
+        name_it = ctx.command(f"rule {args.finding} upheld \"WHY\" --fix COMMIT")
+        if fix is not None and not ctx.ancestor(repo, fix, "HEAD"):
+            name_it = (f"bring it in: git -C {shlex.quote(str(repo))} merge {fix[:12]}, then {name_it}; or stand in "
+                       f"the checkout that holds it, then {ctx.command('done --here')}")
         rules.check("rule-commit", later, f"'{args.fix[:20]}' is no commit made after the reviewed one, "
-                    "in this branch", ctx.command(f"rule {args.finding} upheld \"WHY\" --fix COMMIT"))
+                    "in this branch", name_it)
         rules.stop()
         hit = touched(ctx, repo, finding, seen["reviewed"], fix)
         if ctx.holds(repo, seen["reviewed"]):
             was = flow_place.blobs(ctx, record, repo, record.work()["trees"][0])
-            changed = {n: was.get(n, "") for n in flow_place.differing(ctx, record, repo, seen["reviewed"], fix)}
-    record.log(event="ruling", id=args.finding, verdict=args.verdict, why=args.why.strip(), fix=fix, touches=hit, changed=changed,
-               at=records.log_stamp(records.now()))
+            changed = {n: was.get(n, "") for n in flow_place.branch_files(ctx, record, repo, seen["reviewed"], fix)}
+    record.log(event="ruling", id=args.finding, verdict=args.verdict, why=args.why.strip(), fix=fix, touches=hit,
+               changed=changed, at=records.log_stamp(records.now()))
     errors = record.gate()
     if errors:
         raise records.Refused(record.refusals(errors))

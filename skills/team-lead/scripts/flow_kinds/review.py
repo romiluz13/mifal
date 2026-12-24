@@ -424,7 +424,7 @@ def collect(ctx, record, args, rules):
                 again + ", then " + ctx.command("done review --findings FILE --check FILE" if args.findings
                                                else "done review --check FILE"))
     rules.stop()
-    files, runs = [[e["file"], e["sha256"]] for e in rounds(record)], []
+    files, runs, checked = [[e["file"], e["sha256"]] for e in rounds(record)], [], head
     if args.check:
         target = (ctx.cwd / args.check).resolve()
         rules.check("review-check-used",
@@ -436,6 +436,8 @@ def collect(ctx, record, args, rules):
         digest = records.sha256_file(path)
         files.append([str(path), digest])
         runs = [digest]
+        # The caller may stand in another checkout: the same content under another commit.
+        checked = ctx.vc.complete_run_record(path)["before"]["head"]
     pin(ctx, record, repo, head)
     last = rounds(record)[-1]
     skipped, unseen = None, []
@@ -443,7 +445,8 @@ def collect(ctx, record, args, rules):
         skipped = why
         unseen = flow_place.differing(ctx, record, repo, last["reviewed"], head) if ctx.holds(repo, last["reviewed"]) \
             else ["the reviewed commit is gone"]
-    return {"kind": NAME, "content": now, "files": files, "runs": runs, "head": head, "skipped": skipped, "unseen": unseen,
+    return {"kind": NAME, "content": now, "files": files, "runs": runs, "head": head, "checked": checked,
+            "skipped": skipped, "unseen": unseen,
             "rulings": {name: taken(r) for name, r in record.rulings().items()}, "repo": str(repo),
             "check": str(files[-1][0]) if runs else "", "covers": f"commit {head}"}
 
@@ -478,5 +481,6 @@ def verify(ctx, record, entry, rules):
         loaded = implement.load(ctx, entry["check"], "check", rules, fix)
         if loaded:
             run = loaded[1]
-            rules.check("review-check-passes", run["outcome"] == "passed" and run["before"]["head"] == entry["head"],
+            rules.check("review-check-passes", run["outcome"] == "passed"
+                        and run["before"]["head"] == entry.get("checked", entry["head"]),
                         "the review's check is not a passing run of the reviewed commit", fix)

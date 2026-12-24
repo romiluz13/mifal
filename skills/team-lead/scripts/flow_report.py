@@ -158,7 +158,9 @@ def report(ctx, record):
     if record.route() == "review":
         named = sorted({*named, *record.at_start().get("untracked", {})})
     if named:
-        lines.append(f"Loose there before flow judged it, not looked at: {', '.join(named)}")
+        since = "there when the review began or the judging moved" if record.route() == "review" else \
+            "first seen when the judging moved there"
+        lines.append(f"In no commit, not looked at, {since}: {', '.join(named)}")
     reason, same = flow_place.accepted(record, repo), flow_place.as_before(ctx, record, repo, head)
     if reason:
         missing = flow_place.work_missing(ctx, record, repo, head)

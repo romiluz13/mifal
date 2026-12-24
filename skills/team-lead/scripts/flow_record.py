@@ -130,7 +130,8 @@ def _swap(text, folder, stored):
 
 
 def expanded(text, path):
-    return _swap(text, Path(path).parent, False)
+    # A caller may name the record relatively, and the stored form is relative to the record's full folder.
+    return _swap(text, Path(os.path.abspath(path)).parent, False)
 
 
 def keep(record, target, stem):
