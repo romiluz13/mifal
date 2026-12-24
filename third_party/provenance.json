@@ -56,8 +56,8 @@
         },
         "domain-modeling": {
           "upstream": "skills/engineering/domain-modeling",
-          "commit": "f72828b1963140a33111a18bb3c4c64ebac305bc",
-          "tree": "6e2e1a485c9806f700102f7da1a5b0fa8a851dda",
+          "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194",
+          "tree": "90d03a77a5adb39531a69455cbf1f9bf7ef4fcd1",
           "modified": {}
         },
         "grill-me": {
@@ -320,9 +320,9 @@
           "tree": "54313c4ae9443835ee28b7451ab51d55d8a7f22c",
           "modified": {
             "changed": [
-       "SKILL.md"
-      ],
-      "added": [
+              "SKILL.md"
+            ],
+            "added": [
               "agents/openai.yaml"
             ]
           }
@@ -442,7 +442,7 @@
       "name": "impeccable",
       "repo": "pbakaus/impeccable",
       "licence": "Apache-2.0",
-      "revision": "e5dff61ece40654c2c8e7eb0b8149eab3c3b25f7",
+      "revision": "a6ee310ec2cd7dd51334d47a111dd25fc38ecdef",
       "version": "4.13.20",
       "paths": [
         "skills/frontend-design/references/interface/design.md",
