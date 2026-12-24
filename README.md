@@ -104,15 +104,15 @@ Matt Pocock wrote these skills. He has no part in Mifal and has not endorsed it.
 
 ## What Mifal changes in Matt's flow
 
-His text ships word for word, with one setting flipped. If you would rather drive each step yourself, install [his skills](https://github.com/mattpocock/skills) and skip Mifal. The differences:
+His text ships word for word, except for one setting in 15 of the skills. If you would rather drive each step yourself, install [his skills](https://github.com/mattpocock/skills) and skip Mifal. The differences:
 
-- **The agent starts the skills.** Matt marks 15 of these 26 for you to start by hand. Mifal turns that setting off, so the agent can start them.
+- **The agent starts the skills.** Matt marks those 15 for you to start by hand. Mifal turns that setting off, so the agent can start them too.
 - **A team lead is questioned by another agent.** Matt's interview is with you. When an agent leads a team, a different agent questions its plan, and only what the lead cannot settle comes to you.
 - **A small, clear request can skip the interview.** If your request already states the behaviour, the agent may go straight to building it with `tdd`. Matt allows that for a concrete behaviour, but his usual first step is the interview.
 - **`implement-spec` fixes the findings the lead agrees with.** Matt's version fixes every finding the review raised. In Mifal the lead first rules on each one, with a reason.
 - **A bug fix gets a code review.** Matt's bug route goes from the fix to the retro. Mifal puts `code-review` between them.
 - **`teach` is not included.** It teaches a person a topic, which is not engineering work.
-- **Mifal adds its own parts.** These are the checks in `mifal flow`, written briefs and returns ("receipts"), the team lead, and DDD, which compares code with its documentation when you ask for it or the agent finds it needs it.
+- **Mifal adds its own parts.** These are the checks in `mifal flow`, written briefs and returns ("receipts"), the team lead, and DDD, which checks the work against official documentation. DDD runs when you ask for it, or when the agent meets technology it cannot vouch for.
 
 ## One agent, or a team with a lead
 
@@ -125,7 +125,8 @@ His text ships word for word, with one setting flipped. If you would rather driv
 | Checks each return against its brief, and sends the code to a reviewer | Pushing, merging, installs, spending, anything destructive |
 | Reports each decision it took for you, with the cost if it was wrong | The last look at the pull request |
 
-The full version of the right-hand column is one list in the `engineering-workflow` entry. 
+The full version of the right-hand column is one list in the `engineering-workflow` entry.
+
 <img src="docs/assets/mission-replay.gif" width="480" alt="Mission replay: the lead, a reviewer, a researcher and an outside critic built Mifal over 19 hours; the reviewer said HOLD five times, with 21 blocking findings across those rounds, all closed before the public release">
 
 Mifal 0.1 was built this way: a Claude lead, a Codex reviewer, a Claude researcher, and an outside critic for the final plan. Every mark is an event from the build record and `git log`. The reviewer said HOLD five times, with 21 blocking findings across those rounds (a few were what remained of an earlier finding), and all were closed before the public release. [The website replays it](https://romiluz13.github.io/mifal/#shift).
@@ -174,4 +175,4 @@ The installer also installs Herdr if it is missing, with Homebrew or, after aski
 - [docs/TRUST.md](docs/TRUST.md): what a program checks, what relies on the agent, every known limit
 - [MAINTAINING.md](MAINTAINING.md) and [CONTRIBUTING.md](CONTRIBUTING.md): how changes get in
 
-Mifal installs 36 skills: Matt's 26, plus Mifal's own `engineering-workflow` and `team-lead`, DDD for checking code against documentation, agent-browser, Anthropic's frontend-design, and Herdr's two. The design guidance also draws on Impeccable and LottieFiles motion-design. Each keeps its own licence: [NOTICE](NOTICE) names them, and [`third_party/provenance.json`](third_party/provenance.json) records the exact versions. Mifal itself is [MIT](LICENSE).
+Mifal installs 36 skills: Matt's 26, plus Mifal's own `engineering-workflow` and `team-lead`, DDD, agent-browser, Anthropic's frontend-design, and Herdr's two. The design guidance also draws on Impeccable and LottieFiles motion-design. Each keeps its own licence: [NOTICE](NOTICE) names them, and [`third_party/provenance.json`](third_party/provenance.json) records the exact versions. Mifal itself is [MIT](LICENSE).
