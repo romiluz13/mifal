@@ -114,5 +114,5 @@ def verify(ctx, record, entry, rules):
         path = Path(ticket["path"])
         rules.check("ticket-changed", flow_tickets.digest(ctx, path) == ticket["digest"],
                     f"ticket {name} changed since it was accepted ({records.tilde(path)}); only its boxes, Status and "
-                    "Comments may", "restore it, or record the change: "
+                    "Comments may", "restore it, or record the change (add --dropped when the human took it out): "
                     + ctx.command(f'ticket {shlex.quote(str(path))} --reason "WHY" --source WHERE'))

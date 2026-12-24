@@ -34,9 +34,9 @@ class Workers:
     def record(self):
         return self.env.repo / ".team" / "state.md" if self.named else self.env.record
 
-    def ticket_file(self, n, criterion="returns its number"):
+    def ticket_file(self, n, criterion="returns its number", after="None (can start immediately)"):
         return self.env.write(f".scratch/three/issues/{n:02d}-t{n}.md",
-                              f"# {n:02d}: Function t{n}\n\n**What to build:** t{n} returns {n}.\n\n**Blocked by:** None\n\n"
+                              f"# {n:02d}: Function t{n}\n\n**What to build:** t{n} returns {n}.\n\n**Blocked by:** {after}\n\n"
                               f"**Status:** ready-for-agent\n\n- [ ] t{n} {criterion}\n- [ ] it is tested\n")
 
     def brief_path(self, number):
@@ -129,8 +129,8 @@ READY = {}
 
 class Tickets(Workers):
     def __init__(self, test, builder="implement", count=3, upto="implement", team=False, name="repo",
-                 tracker=None, plan="Use the plus operator."):
-        key = (builder, count, upto, team, name, tracker, plan)
+                 tracker=None, plan="Use the plus operator.", after=()):
+        key = (builder, count, upto, team, name, tracker, plan, after)
         ready = READY.get(key)
         if ready and not ready[0]["env"].tmp.exists():
             self.__dict__.update(copy.deepcopy(ready[0]), test=test)
@@ -140,14 +140,14 @@ class Tickets(Workers):
         super().__init__(Env(name=name), builder)
         self.test, self.count = test, count
         test.addCleanup(self.env.close)
-        self.prepare(upto, team, tracker, plan)
+        self.prepare(upto, team, tracker, plan, dict(after))
         if key not in READY:
             kept = Path(tempfile.mkdtemp(prefix="flow-ready-"))
             atexit.register(shutil.rmtree, kept, True)
             shutil.copytree(self.env.tmp, kept / "tree", symlinks=True)
             READY[key] = (copy.deepcopy({k: v for k, v in self.__dict__.items() if k != "test"}), kept / "tree")
 
-    def prepare(self, upto, team, tracker, plan):
+    def prepare(self, upto, team, tracker, plan, after):
         env, builder, count = self.env, self.builder, self.count
         if team:
             env.write(".gitignore", "__pycache__/\n.team/\n")
@@ -159,7 +159,7 @@ class Tickets(Workers):
             env.write("docs/agents/issue-tracker.md", f"# Issue tracker: {tracker}\n")
             self.published = [f"https://example.invalid/issues/{n}" for n in range(1, count + 1)]
         self.spec = env.write(".scratch/three/spec.md", "# Spec\nThree functions.\n")
-        self.files = [self.ticket_file(n) for n in range(1, count + 1)]
+        self.files = [self.ticket_file(n, **({"after": after[n]} if n in after else {})) for n in range(1, count + 1)]
         self.index = env.repo / ".scratch" / "three" / "index.md"
         env.commit("plan")
         self.ok(*GOAL, *READ_ENTRY)
@@ -189,6 +189,12 @@ class Tickets(Workers):
 
     def flow(self, *args, cwd=None):
         return self.env.flow(*args, *self.named, cwd=cwd)
+
+    def standing(self):
+        """(what the view says of the tickets, its commands without the program's path)."""
+        lines = self.ok().splitlines()
+        said = next(line for line in lines if line.startswith("Evidence: ")).split("Tickets: ")[1]
+        return said, [re.sub(r"python3 \S+/flow\.py ", "", line) for line in lines if line.startswith(("Next: ", "or: "))]
 
     def ok(self, *args, cwd=None):
         result = self.flow(*args, cwd=cwd)

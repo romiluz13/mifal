@@ -1,7 +1,11 @@
 """A build of several tickets: the plan they come from, their briefs and returns, and what `done implement` asks."""
+import os
+import re
 import shutil
+import signal
 import subprocess
 import sys
+import time
 import unittest
 
 from flow_ticket_env import WORK, Tickets, typed
@@ -394,7 +398,7 @@ class AcceptTests(unittest.TestCase):
         self.assertIn("01 accepted (7)", build.ok())
         text = build.brief("7.2").read_text()
         self.assertIn(str(build.files[0]), text)
-        self.assertIn("01 waits for 7.2", build.ok())
+        self.assertIn("01 briefed (7.2, since ", build.ok())
         proof = build.build("7.2", 1, build.worktree("7.2"), value=11)
         repo = build.env.tmp / "wt-7.2"
         build.fill("7.2", {**proof, "Findings": build.findings("7.2", repo)})
@@ -426,7 +430,9 @@ class AcceptTests(unittest.TestCase):
                                     env=build.env.environment, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
                    for n in (7, 8, 9)]
         for process in running:
-            self.assertEqual(process.communicate()[1], b"")
+            for line in process.communicate()[1].decode().splitlines():
+                self.assertRegex(line, "^waiting up to 30 s: `flow accept [789]` ")
+            self.assertEqual(process.returncode, 0)
         self.assertEqual(sorted(e["id"] for e in build.events("accept")), ["7", "8", "9"])
 
     def test_the_whole_branch_review_is_announced_at_two_thirds(self):
@@ -456,7 +462,7 @@ class CloseTests(unittest.TestCase):
         said = build.refused("ticket 03 is open", *self.done(build))
         self.assertIn("--role implementer --ticket 03", said)
         build.brief(9, "03")
-        self.assertIn("accept 9", build.refused("ticket 03 waits for 9", *self.done(build)))
+        self.assertIn("accept 9", build.refused("ticket 03 is with 9", *self.done(build)))
         repo = build.work(9, 3, F1.replace("t1", "t3"), "Ruling: F1 | later | its own ticket")
         build.ok("accept", "9")
         view = build.ok()
@@ -622,6 +628,7 @@ class SharedWorkTests(unittest.TestCase):
         build.work("7.2", 2)
         build.ok("accept", "7.2")
         build.merge("7.2")
+        self.assertIn(f"Next: git merge {build.git('rev-parse', 'task-7')[:12]}  (ticket 01)", build.standing()[1])
         said = build.refused("ticket 01 is not in", *self.done(build))
         self.assertIn("return 7 ", said)
         self.assertIn("t1.py, test_t1.py", said)
@@ -658,6 +665,207 @@ class SharedWorkTests(unittest.TestCase):
                 own = build.git("rev-parse", "task-8")
                 self.assertEqual(build.events("accept")[-1]["commits"], [own])
                 self.assertIn(f"made {own[:12]}, files t2.py, test_t2.py", build.ok(*self.done(build)))
+
+
+class StandingTests(unittest.TestCase):
+    """The view says where each ticket stands and offers only what can be done now."""
+
+    def test_a_ticket_goes_from_open_to_merged_and_accept_waits_for_a_written_return(self):
+        for builder in ("implement", "implement-spec"):
+            with self.subTest(builder):
+                build = Tickets(self, builder, count=2)
+                self.assertEqual(build.standing()[0], "01 open; 02 open")
+                build.brief(7, "01")
+                said, steps = build.standing()
+                self.assertRegex(said, r"^01 briefed \(7, since 20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ\); 02 open$")
+                self.assertEqual(len(steps), 1)
+                self.assertRegex(steps[0], "^Next: brief 8 .*--ticket 02 ")
+                build.brief(8, "02")
+                self.assertEqual(build.standing()[1], ["Next: wait for the return of 7 and 8; `accept` checks one once it is "
+                                                       "written"])
+                build.work(8, 2)
+                said, steps = build.standing()
+                self.assertRegex(said, "^02 returned \\(8\\); 01 briefed ")
+                self.assertEqual(steps, ["Next: accept 8"])
+                build.ok("accept", "8")
+                said, steps = build.standing()
+                self.assertRegex(said, "^02 accepted \\(8\\), not merged; 01 briefed ")
+                self.assertEqual(steps, [f"Next: git merge {build.git('rev-parse', 'task-8')[:12]}  (ticket 02)"])
+                build.merge(8)
+                self.assertRegex(build.standing()[0], "^01 briefed .*; 02 accepted \\(8\\), merged$")
+                build.work(7, 1)
+                build.ok("accept", "7")
+                self.assertIn("Next: git merge ", build.standing()[1][0])
+                build.merge(7)
+                self.assertRegex(build.standing()[1][0], "^Next: done implement --check ")
+
+    def test_only_tickets_whose_blockers_are_merged_are_offered(self):
+        for builder in ("implement", "implement-spec"):
+            with self.subTest(builder):
+                build = Tickets(self, builder, after=((2, "01"), (3, "01, 02 (its number)")))
+                said, steps = build.standing()
+                self.assertEqual(said, "01 open; 02 open, blocked by 01: not accepted; 03 open, blocked by 01: not accepted, "
+                                       "02: not accepted")
+                self.assertRegex(steps[0], "^Next: brief 1 .*--ticket 01 ")
+                self.assertEqual(len(steps), 1)
+                build.brief(7, "01")
+                self.assertRegex(build.standing()[1][0], "^Next: wait for the return of 7; .* 02 and 03 are blocked until then$")
+                text = build.brief(8, "02").read_text()
+                self.assertIn("Blocked by: 01. When this brief was written, 01 was not accepted, so its work is not in your "
+                              "start.", text)
+                build.work(7, 1)
+                build.ok("accept", "7")
+                self.assertIn("03 open, blocked by 01: not merged, 02: not accepted", build.standing()[0])
+                build.merge(7)
+                self.assertIn("03 open, blocked by 02: not accepted", build.standing()[0])
+                text = build.brief("8.2").read_text()
+                self.assertIn("Blocked by: 01. When this brief was written, its work was in the branch.", text)
+
+    def test_blockers_are_read_as_matt_writes_them(self):
+        build = Tickets(self, "implement-spec")
+        issue = "# Title\n\n## What to build\n\nx\n\n## Blocked by\n\n- {}\n\n## Notes\n\n- 01\n"
+        path = build.env.repo / ".scratch/three/issues/04-t4.md"
+        said = ["--reason", "x", "--source", "y"]
+        for line, blocked in (("01", "01"), ("#2", "02"), ("Ticket 1: Function t1, and 02", "01 02"),
+                              ("Function t2", "02"), ("01-t1", "01"), ("None (can start immediately)", ""),
+                              ("the API key, see 3 pages", "")):
+            with self.subTest(line=line):
+                path.write_text(issue.format(line))
+                build.ok("ticket", str(path), *said)
+                text = next(t for t in build.standing()[0].split("; ") if t.startswith("04 "))
+                self.assertEqual(re.findall(r"(\d\d): not accepted", text), blocked.split())
+        self.assertIn("Blocked by: the API key, see 3 pages. That names no ticket of this build.",
+                      build.brief(9, "04").read_text())
+
+    def test_an_online_blocker_is_the_issue_it_was_published_as(self):
+        build = Tickets(self, "implement-spec", tracker="GitHub", after=((3, "#1"), (2, "https://example.invalid/issues/1")))
+        self.assertIn("02 open, blocked by 01: not accepted; 03 open, blocked by 01: not accepted", build.standing()[0])
+
+
+class BriefWordsTests(unittest.TestCase):
+    """What a ticket's brief tells its worker is what accept then takes."""
+
+    def test_the_findings_form_offers_no_self(self):
+        build = Tickets(self)
+        text = build.brief(7, "01").read_text()
+        self.assertIn("Reviewed: <commit>", text)
+        self.assertNotIn("Reviewer: self", text)
+        build.work(7, 1)
+        build.findings(7, build.env.tmp / "wt-7", "no finding line at all")
+        self.assertNotIn("Reviewer: self", build.refused("findings.md needs ", "accept", "7"))
+
+    def test_a_whole_spec_worker_learns_who_does_the_last_step_of_implement(self):
+        said = "The last step of `implement`, its code review, is done once for the whole spec, not by you"
+        self.assertIn(said, Tickets(self, "implement-spec").brief(7, "01").read_text())
+        self.assertNotIn(said, Tickets(self).brief(7, "01").read_text())
+
+    def test_a_seams_heading_over_a_list_counts(self):
+        for heading in ("### Seams", "### Seams under test"):
+            with self.subTest(heading):
+                build = Tickets(self, plan=f"Use the plus operator.\n\n{heading}\n\n- the command line\n\n### Other")
+                line = SeamsTests.line(self, build.brief(7, "01"))
+                self.assertIn(f"Seams: those under '{heading.lstrip('# ')}' in {build.plan}", line)
+        build = Tickets(self, plan="Use the plus operator.\n\n### Seams\n\n### Other\n\nx")
+        self.assertIn("none settled", SeamsTests.line(self, build.brief(7, "01")))
+
+    def test_the_lead_is_told_where_the_rulings_go(self):
+        build = Tickets(self)
+        build.brief(7, "01")
+        repo = build.worktree(7)
+        build.fill(7, build.build(7, 1, repo))
+        self.assertIn("with your ruling on each finding in it", build.refused("no review of its own", "accept", "7"))
+
+
+class LockTests(unittest.TestCase):
+    """One command at a time on a record, and the one that waits says for whom."""
+
+    def test_a_held_record_names_its_holder_and_the_wait_ends(self):
+        build = Tickets(self, "implement-spec", count=1)
+        build.brief(7, "01")
+        build.work(7, 1)
+        slow = build.env.tmp / "slow"
+        slow.mkdir()
+        (slow / "git").write_text(f'#!/bin/sh\ncase "$*" in *"worktree list"*) echo in > "{slow}/in"; sleep 60;; esac\n'
+                                  f'exec "{shutil.which("git")}" "$@"\n')
+        (slow / "git").chmod(0o755)
+        script = str(build.env.scripts / "flow.py")
+        holder = subprocess.Popen([sys.executable, "-B", script, "accept", "7"], cwd=build.env.repo, start_new_session=True,
+                                  env=dict(build.env.environment, PATH=f"{slow}:{build.env.environment['PATH']}"),
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        def end():
+            if holder.poll() is None:
+                os.killpg(holder.pid, signal.SIGKILL)
+                holder.wait()
+
+        self.addCleanup(end)
+        for _ in range(200):
+            if (slow / "in").exists():
+                break
+            time.sleep(0.05)
+        impatient = (f"import sys; sys.path.insert(0, {str(build.env.scripts)!r}); sys.argv = [{script!r}]; import flow; "
+                     "flow.LOCK_SECONDS = 1; sys.exit(flow.main(['show']))")
+        done = subprocess.run([sys.executable, "-B", "-c", impatient], cwd=build.env.repo, env=build.env.environment,
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1, done.stdout)
+        waiting, refused = done.stderr.splitlines()
+        for line in (waiting, refused):
+            self.assertRegex(line, rf"`flow accept 7` \(process {holder.pid}, since 20\S+Z\)")
+        self.assertIn("waiting up to 1 s", waiting)
+        self.assertRegex(refused, r"^refused: .* still holds this record \| fix: let it finish, or end it, then .*flow\.py show$")
+        end()
+        self.assertEqual(build.flow("show").stderr, "")
+
+    def test_a_folder_flow_cannot_write_gets_a_fix_that_helps(self):
+        build = Tickets(self, count=1)
+        folder = build.record.parent
+        folder.chmod(0o555)
+        self.addCleanup(folder.chmod, 0o755)
+        said = build.flow("brief", "7", "--role", "implementer", *WORK, "--ticket", "01").stderr
+        self.assertRegex(said, r"refused: .*(not writable|Permission denied).* \| fix: make \S+ writable .*, then python3 .* brief 7 ")
+
+
+class DroppedTests(unittest.TestCase):
+    """The human may take a ticket out of a build that runs."""
+
+    done = CloseTests.done
+    WHY = ("--dropped", "--reason", "we no longer want t2", "--source", "the human, in chat")
+
+    def test_a_dropped_ticket_is_owed_no_more_and_named_in_the_report(self):
+        build = Tickets(self, "implement-spec", after=((3, "02"),))
+        build.brief(8, "02")
+        build.work(8, 2)
+        build.files[1].unlink()
+        self.assertIn("--dropped", build.refused("ticket 02 changed", "brief", "7", "--role", "implementer", *WORK,
+                                                 "--ticket", "01"))
+        build.refused("needs --reason and --source", "ticket", "02", "--dropped")
+        build.refused("stand for", "ticket", "02", "--dropped", "--reason", "WHY", "--source", "WHERE")
+        build.refused("no ticket '09'", "ticket", "09", *self.WHY)
+        build.ok("ticket", "02", *self.WHY)
+        self.assertEqual(build.standing()[0], "01 open; 03 open")
+        build.refused("ticket 02 was dropped", "accept", "8")
+        build.refused("no ticket '02'", "brief", "9", "--role", "implementer", *WORK, "--ticket", "02")
+        build.env.commit("the file is gone")
+        build.ticket(7, 1)
+        build.ticket(9, 3)
+        out = build.ok(*self.done(build))
+        self.assertIn("Ticket 02 was dropped after building began: we no longer want t2 (the human, in chat)", out)
+        self.assertEqual([row[0] for row in build.events("evidence")[-1]["tickets"]], ["01", "03"])
+
+    def test_the_accepted_work_of_a_dropped_ticket_is_named(self):
+        build = Tickets(self, "implement-spec", count=2)
+        build.ticket(7, 1)
+        build.ticket(8, 2)
+        build.ok("ticket", str(build.files[1]), *self.WHY)
+        out = build.ok(*self.done(build))
+        self.assertRegex(out, "Ticket 02 was dropped .*; its accepted return 8 at [0-9a-f]{12} is still in this history")
+
+    def test_a_dropped_ticket_can_come_back_and_the_last_cannot_go(self):
+        build = Tickets(self, "implement-spec", count=2)
+        build.ok("ticket", "02", *self.WHY)
+        self.assertIn("stop", build.refused("01 is the last ticket", "ticket", "01", *self.WHY))
+        build.ok("ticket", str(build.files[1]), "--reason", "wanted after all", "--source", "the human, in chat")
+        self.assertEqual(build.standing()[0], "01 open; 02 open")
 
 
 if __name__ == "__main__":

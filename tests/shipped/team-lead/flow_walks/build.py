@@ -692,6 +692,8 @@ BRIEFING = (
          later_ticket("--reason", "WHY", "--source", "WHERE")),
     Case("ticket-same", "a later ticket that is none", "there is nothing to record",
          later_ticket("--reason", "x", "--source", "y", n=2)),
+    Case("ticket-dropped", "no such ticket dropped", "no ticket '09'",
+         lambda env: ["ticket", "09", "--dropped", "--reason", "x", "--source", "y"]),
     Case("brief-ticket", "a brief on no ticket", "no ticket '09'", lambda env: brief(1, "--ticket", "09")),
     Case("brief-ticket-role", "a ticket for a researcher", "only an implementer brief builds a ticket",
          lambda env: ["brief", "1", "--role", "researcher", *WORK, "--ticket", "01"]),
@@ -701,6 +703,8 @@ BRIEFING = (
 )
 
 RETURN = (
+    case("accept-dropped", "the return of a dropped ticket", "ticket 01 was dropped", lambda crew: (
+         returned(1)(crew), crew.env.flow("ticket", "01", "--dropped", "--reason", "x", "--source", "y"))),
     case("ticket-run", "a return with no check", "names no Check run", returned(1, drop=("Check run",))),
     case("ticket-both", "a reason and a red run", "cannot go with a Red run",
          returned(1, swap=lambda crew, repo: {"No behaviour": "docs"})),

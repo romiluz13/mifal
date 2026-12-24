@@ -8,10 +8,14 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import errno
 import fcntl
+import itertools
 import os
 import shlex
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -63,22 +67,79 @@ def with_place(ctx, lines):
     return named
 
 
+LOCK_SECONDS = 30
+
+
+def said_by(folder):
+    """The file that says which command holds `folder`. Outside it: a file there would show up in Git's lists."""
+    where = os.stat(folder)
+    return Path(tempfile.gettempdir()) / f"mifal-flow-{os.getuid()}-{where.st_dev:x}-{where.st_ino:x}"
+
+
+def holder(folder):
+    """Who holds `folder`, in words, as far as it can be told."""
+    try:
+        note = said_by(folder)
+        with open(os.open(note, os.O_RDONLY | os.O_NOFOLLOW), encoding="utf-8") as said:
+            if os.fstat(said.fileno()).st_uid != os.getuid():
+                raise ValueError
+            pid, since, words = said.read().split(" ", 2)
+        os.kill(int(pid), 0)
+        return f"`flow {words}` (process {int(pid)}, since {since})"
+    except (OSError, ValueError):
+        return "another flow command"
+
+
 @contextlib.contextmanager
-def one_at_a_time(path):
+def one_at_a_time(path, argv, again):
     """Hold the record's folder while a command reads, judges and writes, so two at once do not lose one's entry."""
     folder = path.parent if path else None
     try:
         held = os.open(folder, os.O_RDONLY) if folder and folder.is_dir() else None
     except OSError:
         held = None
+    if held is None:
+        yield
+        return
+    note = None
     try:
-        if held is not None:
-            with contextlib.suppress(OSError):
-                fcntl.flock(held, fcntl.LOCK_EX)
+        end, told = time.monotonic() + LOCK_SECONDS, False
+        while True:
+            try:
+                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                pass
+            except OSError:  # A file system with no locks: go on as before there was one.
+                break
+            if not told:
+                print(validate_contracts.shown(f"waiting up to {LOCK_SECONDS} s: {holder(folder)} holds this record"),
+                      file=sys.stderr, flush=True)
+                told = True
+            if time.monotonic() > end:
+                raise records.Refused([f"refused: {holder(folder)} still holds this record | fix: let it finish, or end "
+                                       f"it, then {again}"])
+            time.sleep(0.05)
+        with contextlib.suppress(OSError):
+            note = said_by(folder)
+            words = " ".join(itertools.takewhile(lambda word: not word.startswith("-"), argv[:2])) or "show"
+            with open(os.open(note, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600), "w",
+                      encoding="utf-8") as out:
+                out.write(f"{os.getpid()} {records.log_stamp(records.now())[:19]}Z {words}")
         yield
     finally:
-        if held is not None:
-            os.close(held)
+        if note:
+            with contextlib.suppress(OSError):
+                note.unlink()
+        os.close(held)
+
+
+def unwritable(error, again):
+    """The fix for a file flow may not write, or None for any other error."""
+    if error.errno not in (errno.EACCES, errno.EPERM, errno.EROFS) or not error.filename:
+        return None
+    folder = shlex.quote(records.tilde(Path(os.fsdecode(error.filename)).parent))
+    return f"make {folder} writable for you (or leave a read-only sandbox), then {again}"
 
 
 def main(argv, prog=None):
@@ -96,16 +157,18 @@ def main(argv, prog=None):
         module.add_arguments(child)
     args = parser.parse_args(argv)
     args.argv = argv
+    again = f"{prog} {shlex.join(argv)}".rstrip()
     ctx = records.Context(validate_contracts, prog, getattr(args, "record", None), Path.cwd())
     try:
-        with one_at_a_time(ctx.path()):
+        with one_at_a_time(ctx.path(), argv, again):
             return commands[args.command or "show"].run(ctx, args)
     except records.Refused as refused:
         for line in with_place(ctx, refused.lines):
             print(validate_contracts.shown(line), file=sys.stderr)
         return 1
     except (OSError, UnicodeError, ValueError) as error:
-        print(validate_contracts.shown(f"refused: {error} | fix: {ctx.command()}"), file=sys.stderr)
+        fix = unwritable(error, again) if isinstance(error, OSError) else None
+        print(validate_contracts.shown(f"refused: {error} | fix: {fix or ctx.command()}"), file=sys.stderr)
         return 1
 
 

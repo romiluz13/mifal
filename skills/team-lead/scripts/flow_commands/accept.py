@@ -102,6 +102,7 @@ def accept_ticket(ctx, record, args, said, path, latest, rules):
     step = record.current()[0]
     rules.check("accept-step", step == "implement", f"the current step is {step}; tickets are accepted at implement",
                 ctx.command())
+    rules.check("accept-dropped", name in flow_tickets.tickets(record), f"ticket {name} was dropped", ctx.command())
     base = number.partition(".")[0]
     later = [e["id"] for e in flow_tickets.accepts(record, name) if e["id"].partition(".")[0] == base
              and int(e["id"].partition(".")[2] or 1) > int(number.partition(".")[2] or 1)]

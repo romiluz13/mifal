@@ -6,6 +6,7 @@ import os
 import re
 import shlex
 from pathlib import Path
+from typing import NamedTuple
 
 import flow_place
 import flow_record as records
@@ -13,6 +14,18 @@ import flow_tickets
 from flow_kinds import implement, retro, review
 
 RUNS = {"check": "Check run", "red": "Red run", "green": "Green run"}
+
+
+# A ticket's reviewer is never its worker, so the form it is given does not offer `self`.
+FORM = review.FORMAT.replace("'Reviewer: self' or their name", "'Reviewer: ' and who they were")
+
+
+class Reviews(NamedTuple):
+    """What the findings files of one ticket came to."""
+    files: list
+    rounds: list
+    rulings: list
+    notes: list
 
 
 def said(latest, label):
@@ -103,7 +116,7 @@ def rulings_of(lines, rules, fix):
 
 
 def reviews(ctx, record, brief, said_before, repo, start, commit, own, values, rules, fix):
-    """Judge the ticket's findings files against its commits; returns (files, rounds, rulings, notes)."""
+    """Judge the ticket's findings files against its commits."""
     files, rounds, ruled, notes, ids = [], [], [], [], {}
     last = None
     for value in values:
@@ -112,7 +125,7 @@ def reviews(ctx, record, brief, said_before, repo, start, commit, own, values, r
         mine = [m.group(1) for m in (re.match(r"\s*(?:- )?Ruling:\s*(.+)$", line) for line in lines) if m]
         rest = [line for line in lines if not re.match(r"\s*(?:- )?Ruling:", line)]
         reviewed, reviewer, found, scope, stray = review.parse("\n".join(rest))
-        rules.check("ticket-findings", not stray and bool(found) != bool(scope), f"{target.name} needs {review.FORMAT}"
+        rules.check("ticket-findings", not stray and bool(found) != bool(scope), f"{target.name} needs {FORM}"
                     + (f"; unjudged line '{stray[0][:40]}'" if stray else ""), fix)
         rules.check("ticket-reviewer", records.filled(reviewer) and reviewer.strip().casefold()
                     not in ("self", said_before["owner"].casefold()),
@@ -123,7 +136,7 @@ def reviews(ctx, record, brief, said_before, repo, start, commit, own, values, r
         rules.check("ticket-reviewed", seen in listed(ctx, repo, f"{start}..{commit}"),
                     f"{target.name} says it reviewed {reviewed[:12] or 'no commit'}, which is no commit of this ticket", fix)
         if rules.lines:
-            return files, rounds, ruled, notes
+            return Reviews(files, rounds, ruled, notes)
         rulings = rulings_of(mine, rules, fix)
         after = listed(ctx, repo, f"{seen}..{commit}")
         for item in found:
@@ -151,7 +164,7 @@ def reviews(ctx, record, brief, said_before, repo, start, commit, own, values, r
         merges = listed(ctx, repo, "--merges", "--first-parent", f"{last}..{commit}")
         if merges:
             notes.append(f"merged after its review, not looked at there: {', '.join(c[:12] for c in merges)}")
-    return files, rounds, ruled, notes
+    return Reviews(files, rounds, ruled, notes)
 
 
 def collect(ctx, record, before, brief, latest, handed, rules):
@@ -211,7 +224,7 @@ def collect(ctx, record, before, brief, latest, handed, rules):
                 "commit or ignore it, then " + again)
     rules.stop()
 
-    files, rounds, ruled, notes = [], [], [], []
+    seen = Reviews([], [], [], [])
     if flow_tickets.builder(record) == "implement":
         values = [str((ctx.cwd / handed).resolve())] if handed else said(latest, "Findings")
         lacking = next((v for v in values if not named(ctx, v, brief).is_file()), None)
@@ -220,11 +233,11 @@ def collect(ctx, record, before, brief, latest, handed, rules):
                     "the worker runs code-review's two fresh sub-agents, or a reviewer does: "
                     + ctx.command(f'brief {flow_tickets.next_id(record)} --role reviewer --of {number} --end {commit[:12]} '
                                   '--goal GOAL --done "CLAIM: CHECK" --stop RULE')
-                    + f", then {ctx.command(f'accept {number} --findings FILE')}")
+                    + f", then, with your ruling on each finding in it, {ctx.command(f'accept {number} --findings FILE')}")
         rules.stop()
-        files, rounds, ruled, notes = reviews(ctx, record, brief, before, repo, start, commit, own, values, rules, fix)
+        seen = reviews(ctx, record, brief, before, repo, start, commit, own, values, rules, fix)
         rules.stop()
-    kept = [keep(record, brief, p) for p in (*(target for target, _ in loaded.values()), *files)]
+    kept = [keep(record, brief, p) for p in (*(target for target, _ in loaded.values()), *seen.files)]
     return {"commit": commit, "commits": own, "changed": changed, "runs": list(digests.values()),
-            "why": why[0] if why else "", "reviews": rounds, "rulings": ruled, "notes": notes,
+            "why": why[0] if why else "", "reviews": seen.rounds, "rulings": seen.rulings, "notes": seen.notes,
             "files": [[str(p), records.sha256_file(p)] for p in (brief, *kept)]}

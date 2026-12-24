@@ -7,10 +7,11 @@ from pathlib import Path
 
 import flow_briefs as briefs
 import flow_place
+import flow_proof
 import flow_record as records
 import flow_tickets
 from flow_commands import show
-from flow_kinds import review, spec
+from flow_kinds import spec
 
 NAME = "brief"
 ORDER = 5
@@ -81,8 +82,7 @@ def workflow_lines(ctx, record, role, owner, goal, start):
 def procedures(ctx, record, role):
     names = list(briefs.ROLES[role]["skills"])
     if role == "implementer":
-        builder = next((e["builder"] for e in record.events() if e.get("event") == "branch" and e.get("builder")), None)
-        if builder == "implement-spec":
+        if flow_tickets.builder(record) == "implement-spec":
             names.remove("code-review")
     if record.value("DDD").lower().startswith("applies:"):
         phase = briefs.ROLES[role]["phase"]
@@ -121,6 +121,17 @@ def ticket_of(ctx, record, args, rules, fix):
 SEAMS = re.compile(r"(?mi)^\s*(?:[-*]\s+)?(?:\*\*)?Seams?(?: under test)?:(?:\*\*)?[ \t]*(\S.*?)[ \t]*$")
 
 
+def seams_heading(text):
+    """The heading 'Seams' of `text` when something stands under it, or None."""
+    rows = text.splitlines()
+    for i, row in enumerate(rows):
+        found = re.match(r"#{2,6}\s+(Seams?(?: under test)?):?\s*$", row, re.I)
+        below = next((r for r in rows[i + 1:] if r.strip()), "#")
+        if found and not re.match(r"#{1,6}\s|#$", below):
+            return found.group(1)
+    return None
+
+
 def seams_line(ctx, record, said):
     """Which seams are settled for the tests: tdd writes no test at a seam nobody confirmed."""
     evidence = record.evidence()
@@ -128,12 +139,31 @@ def seams_line(ctx, record, said):
     texts = {path: ctx.vc.workflow_text(ctx.vc.regular_text(path)) for path in paths}
     found = said or next((m.group(1) for m in map(SEAMS.search, texts.values()) if m), None)
     if not found:
+        found = next((f"those under '{heading}' in {path}" for path, text in texts.items()
+                      for heading in [seams_heading(text)] if heading), None)
+    if not found:
         found = next((f"those in the Testing Decisions of {path}" for path, text in texts.items()
                       if (ctx.vc.find_section(ctx.vc.sections(text, 2), "Testing Decisions") or "").strip()), None)
     if found:
         return f"Seams: {found.strip().rstrip('.')}. The lead confirms any other seam before a test is written at it."
     return ("Seams: none settled in the plan. Write down the seams you will test at, ask the lead to confirm them, and "
             "wait for that answer before the first test.")
+
+
+def blocked_how(ctx, record, ticket):
+    """The ticket's own `Blocked by` line, and how those tickets stood when the brief was written."""
+    line = flow_tickets.blocked_line(ctx, ticket["path"])
+    if not line:
+        return []
+    found = flow_tickets.blockers(ctx, record, ticket["ticket"], flow_tickets.unmerged(ctx, record))
+    if not found:
+        return [f"Blocked by: {line.rstrip('.')}. That names no ticket of this build."]
+    left, its = [(name, why) for name, why in found if why], "its" if len(found) == 1 else "their"
+    if not left:
+        return [f"Blocked by: {line.rstrip('.')}. When this brief was written, {its} work was in the branch."]
+    said = " and ".join(f"{name} was {why}" for name, why in left)
+    return [f"Blocked by: {line.rstrip('.')}. When this brief was written, {said}, so "
+            f"{'its' if len(left) == 1 else 'their'} work is not in your start."]
 
 
 def corrects_how(record, earlier, holds):
@@ -162,15 +192,17 @@ def ticket_how(ctx, record, number, ticket, start):
            "command passing after it, and the repository's own check at your final commit with nothing left uncommitted. "
            "Name them on the Red run, Green run and Check run lines. When the ticket changes no behaviour, replace the "
            "first two lines with `- No behaviour: WHY`."]
+    how[1:1] = blocked_how(ctx, record, ticket)
     if flow_tickets.builder(record) == "implement":
         how.append(f"Run code-review's two fresh sub-agents on your commits and write what they found to {folder}/"
-                   f"findings.md: {review.FORMAT}. Under them add your ruling on each finding: `Ruling: F1 | upheld | WHY "
+                   f"findings.md: {flow_proof.FORM}. Under them add your ruling on each finding: `Ruling: F1 | upheld | WHY "
                    "| COMMIT` with the commit that fixes it, `Ruling: F2 | rejected | WHY` or `Ruling: F3 | later | WHY`. "
                    "Make the Check run after the last fix. If you cannot start sub-agents, say so on the Findings line; "
                    "the lead then sends a reviewer.")
     else:
         how.append("Before the Check run, merge the integration branch" + (f" ({branch})" if branch else "")
-                   + " into yours. No review is owed: the whole branch gets one.")
+                   + " into yours. The last step of `implement`, its code review, is done once for the whole spec, not "
+                   "by you.")
     return how
 
 

@@ -47,14 +47,27 @@ def names(paths):
 
 
 def tickets(record):
-    """{name: its latest accepted form}, in the order the plan lists them."""
-    found = {}
+    """{name: its latest accepted form}, in the order the plan lists them, without the dropped ones."""
+    return _plan(record)[0]
+
+
+def dropped(record):
+    """{name: the event that took it out of the build}."""
+    return _plan(record)[1]
+
+
+def _plan(record):
+    found, out = {}, {}
     for event in record.events():
         if event.get("event") == "evidence" and event.get("step") == "to-tickets":
-            found = {t["ticket"]: t for t in event.get("tickets", [])}
+            found, out = {t["ticket"]: t for t in event.get("tickets", [])}, {}
+        elif event.get("event") == "ticket" and event["how"] == "dropped":
+            found.pop(event["ticket"], None)
+            out[event["ticket"]] = event
         elif event.get("event") == "ticket":
+            out.pop(event["ticket"], None)
             found[event["ticket"]] = event
-    return found
+    return found, out
 
 
 def written_index(index):
@@ -72,7 +85,7 @@ def index_line(index, name, path, said, published=None):
 
 def builder(record):
     """`implement`, `implement-spec`, or None for a build with no tickets."""
-    return next((e["builder"] for e in reversed(record.logged("branch"))), None)
+    return next((e["builder"] for e in reversed(record.logged("branch")) if e.get("builder")), None)
 
 
 def briefs(record, name=None):
@@ -92,24 +105,107 @@ def covers(accept, ticket):
     return ticket["digest"] in (accept["digest"], accept.get("still"))
 
 
+def written(record, number):
+    """Whether the worker has filled in the return of brief `number`: its form starts with the line `Closes: ID`."""
+    said = next(e for e in reversed(record.logged("brief")) if e["id"] == number)
+    try:
+        lines = (record.path.parent / "tasks" / f"{number}.md").read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError):
+        return False
+    return any(re.match(r"Closes:\s*[^<\s]", line) for line in lines[said["agreed"][0]:])
+
+
 def standing(record):
-    """{ticket name: (state, brief id)}: open, waits, accepted, changed (since that return) or lost."""
-    known, found = tickets(record), {}
+    """{ticket name: (state, brief id)}: open, briefed, returned, accepted, changed (since that return) or lost."""
+    known = tickets(record)
     found = {name: ("open", None) for name in known}
     for event in record.events():
         name = event.get("ticket")
         if name not in known or event.get("event") not in ("brief", "accept"):
             continue
         if event["event"] == "brief":
-            found[name] = ("waits", event["id"])
+            found[name] = ("briefed", event["id"])
         else:
             state = "changed" if not covers(event, known[name]) else "lost" if lost(event) else "accepted"
             found[name] = (state, event["id"])
-    return found
+    return {name: ("returned", number) if state == "briefed" and written(record, number) else (state, number)
+            for name, (state, number) in found.items()}
 
 
 def accepted(record):
     return [name for name, (state, _) in standing(record).items() if state == "accepted"]
+
+
+def unmerged(ctx, record):
+    """{ticket with an accepted return: its first commit whose work is not at the caller's HEAD, or None}; empty
+    outside Git."""
+    import flow_place
+    repo, head = ctx.worktree(), ctx.head()
+    names = [name for name in tickets(record) if accepts(record, name)]
+    if not (repo and head and names):
+        return {}
+    now = flow_place.blobs(ctx, record, repo, head)
+    found = {name: missing(in_branch(ctx, record, repo, head, now, name)) for name in names}
+    return {name: gone[0]["commit"] if gone else None for name, gone in found.items()}
+
+
+BLOCKED = re.compile(r"\s*(?:[-*]\s+)?(?:\*\*)?Blocked by:?(?:\*\*)?:?[ \t]*(.*)$", re.I)
+
+
+def blocked_line(ctx, path):
+    """What a ticket says it is blocked by, in one line: Matt writes `**Blocked by:** 01`, or a heading over a list."""
+    try:
+        rows = [r for r in ctx.vc.scan_markdown(ctx.vc.regular_text(Path(path)))[0] if not r.fenced]
+    except (OSError, UnicodeError):
+        return ""
+    for i, row in enumerate(rows):
+        if re.match(r"#{2,6}\s+Blocked by:?\s*$", row.line, re.I):
+            below = (r.line.strip().lstrip("-*").strip() for r in rows[i + 1:next(
+                (j for j in range(i + 1, len(rows)) if re.match(r"#{1,6}\s", rows[j].line)), len(rows))])
+            said = ", ".join(line for line in below if line)
+        elif BLOCKED.match(row.line):
+            said = BLOCKED.match(row.line).group(1).strip()
+        else:
+            continue
+        return "" if re.match(r"none\b|-*$", said, re.I) else said
+    return ""
+
+
+def blockers(ctx, record, name, lacking):
+    """[(the ticket that blocks `name`, why its work is not there yet or '')], as far as the line names tickets."""
+    here, out = tickets(record), dropped(record)
+    known = {**here, **out}
+    titles = {}
+    for other, ticket in known.items():
+        try:
+            first = next((x for x in Path(ticket["path"]).read_text(encoding="utf-8").splitlines() if x.startswith("# ")), "")
+        except (OSError, UnicodeError):
+            first = ""
+        titles[other] = re.sub(r"^#\s+(?:[0-9]+[A-Za-z]?\s*[:.-]\s*)?", "", first).strip().casefold()
+
+    def names_it(item, other):
+        address = known[other].get("published")
+        if address and address in item:
+            return True
+        found = re.match(r"\[?(?:tickets?\s+|issues?\s+)?(#?)([\w-]+)", item, re.I)
+        plain = item.strip(" .").casefold()
+        if not found:
+            return False
+        if address and found.group(1):
+            return bool(re.search(rf"\b{re.escape(found.group(2))}/?$", address))
+        word = found.group(2).casefold()
+        return word in (other.casefold(), Path(known[other]["path"]).stem.casefold()) or plain == titles[other] != "" \
+            or (word.lstrip("0") == other.casefold().lstrip("0") != "")
+
+    line = re.sub(r"(?<!\])\([^)]*\)", "", blocked_line(ctx, here[name]["path"]))
+    items = [re.sub(r"^and\s+", "", x.strip()) for x in re.split(r"[,;]|\s+and\s+|\s+&\s+", line)]
+    stands, rows = standing(record), []
+    for other in known:
+        if other != name and any(item and names_it(item, other) for item in items):
+            why = "" if other in out or stands[other][0] == "accepted" and not lacking.get(other) else \
+                "not merged" if stands[other][0] == "accepted" else "not accepted"
+            rows.append((other, why))
+    return rows
 
 
 def milestone(record):
@@ -117,7 +213,7 @@ def milestone(record):
 
     `implement-spec` has one review, at its end.
     """
-    known, done, due = tickets(record), set(), False
+    known, done = tickets(record), set()
     if not known or builder(record) != "implement":
         return None
     need = -(-2 * len(known) // 3)
@@ -125,20 +221,17 @@ def milestone(record):
         name = event.get("ticket")
         if event.get("event") == "accept" and name in known and covers(event, known[name]):
             done.add(name)
-            due = due or len(done) >= need
-        elif event.get("event") == "brief" and event["role"] == "reviewer" and not event.get("of"):
-            if len(done) >= need:
-                return None
-    return (len(done), len(known)) if due else None
+        elif event.get("event") == "brief" and event["role"] == "reviewer" and not event.get("of") and len(done) >= need:
+            return None
+    return (len(done), len(known)) if len(done) >= need else None
 
 
-def milestone_lines(ctx, record):
+def milestone_lines(ctx, record, lacking):
     """(what is due, the command that briefs it), or None."""
     reached = milestone(record)
     if not reached:
         return None
-    repo = ctx.worktree()
-    out = [n for n in accepted(record) if repo and not ctx.ancestor(repo, accepts(record, n)[-1]["commit"], "HEAD")]
+    out = [n for n in accepted(record) if lacking.get(n)]
     return (f"The whole-branch review is due, {reached[0]} of {reached[1]} tickets are accepted"
             + (f"; merge {', '.join(out)} here first" if out else "") + ". ",
             "Whole-branch review: "
@@ -154,10 +247,6 @@ def next_id(record):
 def brief_command(ctx, record, name, number=None):
     return ctx.command(f'brief {number or next_id(record)} --role implementer --ticket {name} --goal GOAL '
                        '--done "CLAIM: CHECK" --stop RULE')
-
-
-SAYS = {"open": "{} open", "waits": "{} waits for {}", "accepted": "{} accepted ({})", "changed": "{} changed since {}",
-        "lost": "{}: the evidence of {} changed"}
 
 
 def corrected(ctx, record, number, name):
@@ -178,34 +267,73 @@ def way_on(ctx, record, name, state, number):
         while (record.path.parent / "tasks" / f"{base}.{n}.md").exists():
             n += 1
         return brief_command(ctx, record, name, f"{base}.{n}")
-    return brief_command(ctx, record, name) if state == "open" else ctx.command(f"accept {number}")
+    if state == "open":
+        return brief_command(ctx, record, name)
+    return ("once its worker returned: " if state == "briefed" else "") + ctx.command(f"accept {number}")
+
+
+def stands(ctx, record, lacking):
+    """[(rank, name, state, brief id, how it stands in words)], what needs the lead first."""
+    rows = []
+    for name, (state, number) in standing(record).items():
+        said, rank = f"{name} {state}" + (f" ({number})" if number else ""), 4
+        if state == "returned":
+            rank = 0
+        elif state == "lost":
+            said, rank = f"{name}: the evidence of {number} changed", 1
+        elif state == "changed":
+            said, rank = f"{name} changed since {number}", 2
+        elif state == "accepted":
+            rank = 3 if lacking.get(name) else 7
+            said += ", not merged" if rank == 3 else ", merged" if name in lacking else ""
+        elif state == "briefed":
+            since = next(e["at"][:19] + "Z" for e in reversed(briefs(record, name)) if e["id"] == number)
+            said = f"{name} briefed ({number}, since {since})"
+        else:
+            held = [f"{other}: {why}" for other, why in blockers(ctx, record, name, lacking) if why]
+            rank = 6 if held else 5
+            said += ", blocked by " + ", ".join(held) if held else ""
+        rows.append((rank, name, state, number, said))
+    return sorted(rows, key=lambda row: row[0])
 
 
 def commands(ctx, record):
-    """What implement owes in a build of tickets, and the commands that move it."""
-    stands = standing(record)
-    said = ", ".join(SAYS[state].format(name, number) for name, (state, number) in stands.items())
-    left = [(name, *stands[name]) for name in stands if stands[name][0] != "accepted"]
-    due, review = milestone_lines(ctx, record) or ("", None)
-    extra = [review] if review else []
-    if not left:
+    """What implement owes in a build of tickets, and the commands that move it: only what can be done now."""
+    lacking = unmerged(ctx, record)
+    rows = stands(ctx, record, lacking)
+    said = "; ".join(row[4] for row in rows)
+    due, review = milestone_lines(ctx, record, lacking) or ("", None)
+    lines, waiting, held = [], [], []
+    for rank, name, state, number, _ in rows:
+        if rank == 3:
+            lines.append(f"git merge {lacking[name][:12]}  (ticket {name})")
+        elif state == "briefed":
+            waiting.append(number)
+        elif rank == 6:
+            held.append(name)
+        elif state != "accepted":
+            lines.append(way_on(ctx, record, name, state, number))
+            if state == "changed":
+                lines.append(ctx.command(f'accept {number} --still "WHY"') + "  (when that return covers it as it is now)")
+    owed = "Every ticket built by its brief and accepted"
+    if all(row[2] == "accepted" for row in rows):
         from flow_kinds import implement
         owed, flags = implement.hint(ctx, record)
-        return f"{due}{owed[0].upper()}{owed[1:]}. Tickets: {said}", ["Next: " + ctx.command(f"done implement {flags}"), *extra]
-    waiting = [t for t in left if t[1] == "waits"]
-    ready = [t for t in left if t[1] != "waits"]
-    # With `implement` one ticket is built at a time; `implement-spec` builds every ready one.
-    first = [*waiting[:1], *ready[:1]] if builder(record) == "implement" else [*ready[:1], *waiting[:1]]
-    lines = [way_on(ctx, record, *t) for t in first]
-    if first[0][1] == "changed":
-        lines.insert(1, ctx.command(f'accept {first[0][2]} --still "WHY"') + "  (when that return covers it as it is now)")
-    return (f"{due}Every ticket built by its brief and accepted. Tickets: {said}",
-            ["Next: " + lines[0], *("or: " + line for line in lines[1:2]), *extra])
+        owed = owed[0].upper() + owed[1:]
+        lines.append(ctx.command(f"done implement {flags}"))
+    elif not lines and waiting:
+        lines.append(f"wait for the return of {' and '.join(waiting)}; `accept` checks one once it is written"
+                     + (f"; {' and '.join(held)} {'are' if len(held) > 1 else 'is'} blocked until then" if held else ""))
+    elif not lines:
+        lines.append(brief_command(ctx, record, held[0]) + "  (every open ticket is blocked)")
+    return (f"{due}{owed}. Tickets: {said}",
+            ["Next: " + lines[0], *("or: " + line for line in lines[1:2]), *([review] if review else [])])
 
 
 # ------------------------------------------------------------ closing implement on the merged tickets
 
-OWES = {"open": "ticket {} is open: no brief builds it", "waits": "ticket {} waits for {}",
+OWES = {"open": "ticket {} is open: no brief builds it", "briefed": "ticket {} is with {}, which has not returned",
+        "returned": "ticket {} has a return, {}, that is not accepted",
         "changed": "ticket {} changed since {} was briefed", "lost": "ticket {}: the evidence of {} changed since it "
         "was accepted"}
 
@@ -258,6 +386,11 @@ def delivered(ctx, record, repo, head, where, rules):
         latest = accepts(record, name)[-1]
         rows.append([name, latest["id"], latest["commit"]])
         notes.append(ticket_note(ticket, latest, found, where if absent else None))
+    for name, event in dropped(record).items():
+        left = {e["id"]: e for e in accepts(record, name)}.values()
+        notes.append(f"Ticket {name} was dropped after building began: {event['reason']} ({event['source']})"
+                     + "".join(f"; its accepted return {e['id']} at {e['commit'][:12]} is "
+                               + ("still" if ctx.ancestor(repo, e["commit"], head) else "not") + " in this history" for e in left))
     if builder(record) == "implement" and milestone(record):
         notes.append("the whole-branch review due at two thirds of the tickets was not briefed through flow")
     return rows, notes
