@@ -60,10 +60,13 @@
 …
 <span class="yes">Report:</span> orders over 100 get 10% off
 …
-Claim discount: passed, `python3 test_cart.py`, run record sha256:c60a4528… at 6d9e31069c80
-Review: self-review of f4e34f9cd445, 1 finding(s)
-Review: self-review of 6d9e31069c80, no findings (the diff of the rounding fix and its test)
-- F1 upheld (fix commit 6d9e31069c80; …): total(100.01); a price has two decimals
+Claim discount: passed, `python3 test_cart.py`, run record sha256:2e0c8754… at baf4170d148d
+Review: self-review of 3c282a4fa967
+Standards: no findings (cart.py and test_cart.py, 2 lines each)
+Spec (request.md): 1 finding
+- F1 upheld (fix commit baf4170d148d; …): cart.py:2 | total(100.01) | returns 90.009, not a money amount; ruling: a price has two decimals
+…
+No interview: the request stated the behaviour: "Orders over 100 get 10% off." (…)
 Retrospective: smooth, examined: both diffs and the four run records
 Flow proves files, digests and order, not that anyone read or thought, or that a fix mends its finding.</pre>
 </div>
@@ -98,7 +101,7 @@ Flow proves files, digests and order, not that anyone read or thought, or that a
 </ol>
 <p class="line-key">In green: Matt's three on-ramps. Under a station: skills the agent is offered when their moment comes. At any point, <code>wait-what</code> repeats a message that did not land.</p>
 <div class="differences">
-<div><h3>What Mifal changes</h3><p>His text ships word for word. Matt marks 15 of the 26 for you to start by hand, and Mifal lets the agent start them. A few of his steps also run differently, mostly when an agent leads a team. <a href="https://github.com/romiluz13/mifal#what-mifal-changes-in-matts-flow">Every difference is listed in the README</a>.</p></div>
+<div><h3>What Mifal changes</h3><p>His text ships word for word. Matt marks 15 of the 26 for you to start by hand, and Mifal lets the agent start them. A few of his steps also run differently, mostly when an agent leads a team or nobody is there to answer. <a href="https://github.com/romiluz13/mifal#what-mifal-changes-in-matts-flow">Every difference is listed in the README</a>.</p></div>
 <div><h3>Whose work this is</h3><p>Matt Pocock wrote these skills. He has no part in Mifal and has not endorsed it. If you want to drive each step yourself, use his skills without Mifal.</p></div>
 </div>
 </div>

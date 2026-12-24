@@ -30,7 +30,7 @@ Relying on the agent following the Guide: that it reads the engineering workflow
 Flow proves files, digests and order, not that anyone read or thought, or that a fix mends its finding. It prints that line under every report.
 
 - **It sees:** a run of your test that failed, a later run of the same command that passed, your check passing after the commit, which commit a review looked at, a ruling on each finding, and whether the delivered code is the reviewed code.
-- **It takes the agent's word for:** that a skill's text was read, the reason for a ruling, the reason a change has no behaviour to test, and the words quoted from you. A review whose file says `Reviewer: self` is reported as a self-review; any other name is reported as that file says. A claim with no run behind it is reported as stated by the agent.
+- **It takes the agent's word for:** that a skill's text was read, the reason for a ruling, the reason a change has no behaviour to test, why nobody could answer the interview, and the words quoted from you. Where the source of a quote is not a file, the report adds that flow could not check it. A review whose file says `Reviewer: self` is reported as a self-review; any other name is reported as that file says. A claim with no run behind it is reported as stated by the agent.
 - **It only covers records it made.** A record kept by hand, and every record from 0.6.0 or earlier, passes under the older rules with the note `hand-kept record: ticks are not proven`.
 - **It never clears a context.** It prints the recommended boundary between two steps, and the agent or you act on it.
 
