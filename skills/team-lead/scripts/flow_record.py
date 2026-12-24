@@ -195,11 +195,19 @@ class Context:
         names = [os.fsdecode(n) for n in listed.split(b"\0") if n]
         return {n: digest_or_none(repo / n) for n in names}
 
-    def tracker_missing(self):
-        """Whether neither the caller's checkout nor the record's says how the repository's issue tracker works."""
+    def tracker(self):
+        """The file that says how the repository's issue tracker works, in the caller's checkout or the record's."""
         path = self.path()
-        roots = {self.worktree() or self.cwd, path and path.parent.is_dir() and self.worktree(path.parent)}
-        return not any((root / TRACKER).is_file() for root in roots if root)
+        roots = (self.worktree() or self.cwd, path and path.parent.is_dir() and self.worktree(path.parent))
+        return next((root / TRACKER for root in roots if root and (root / TRACKER).is_file()), None)
+
+    def tracker_missing(self):
+        return self.tracker() is None
+
+    def tracker_is_local(self):
+        """Whether the tracker file's title names local files; a wrong guess only asks for one address more."""
+        found = self.tracker()
+        return found is None or bool(re.search(r"(?mi)^#[ \t].*\blocal\b", self.vc.regular_text(found)))
 
     def tracker_fix(self):
         return (f"run setup-matt-pocock-skills until {TRACKER} is there (with the human away, its local Markdown "

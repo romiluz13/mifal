@@ -6,6 +6,7 @@ from pathlib import Path
 
 import flow_place
 import flow_record as records
+import flow_tickets
 from flow_kinds import implement, review
 
 NAME = "retro"
@@ -27,7 +28,8 @@ def claims(record):
 def hint(ctx, record):
     wanted = " ".join(f"--met \"{n}: EVIDENCE\"" for n in claims(record))
     how = "--smooth \"SCOPE\"" if review.path_is_solo(record) else "--retro FILE"
-    return ("the retro (--retro FILE, or solo --smooth \"SCOPE\"), and for each claim a passing run record or your "
+    sources = ", its sources naming each ticket's return or session log" if flow_tickets.tickets(record) else ""
+    return (f"the retro{sources} (--retro FILE, or solo --smooth \"SCOPE\"), and for each claim a passing run record or your "
             "words (--met); with a pull request, also --pr URL", f"{how} {wanted}")
 
 
@@ -89,6 +91,13 @@ def loose_in_run(ctx, record, run):
     return {n for n in names - set(record.at_start().get("untracked", {})) if flow_place.outside(n, folder)}
 
 
+def each_ticket(ctx, record, sources, rules, fix):
+    """A build of several tickets was worked in several sessions; the retro says where it read each."""
+    for name, path in flow_tickets.unsourced(record, sources or ""):
+        rules.check("retro-ticket", False, f"the retro names no source for ticket {name}",
+                    f"read its return, {records.tilde(path)}, or its session's log, name it ('ticket {name}: ...'), then {fix}")
+
+
 def collect(ctx, record, args, rules):
     repo = flow_place.place(ctx, record)
     head = ctx.head(repo)
@@ -118,7 +127,11 @@ def collect(ctx, record, args, rules):
         rules.stop()
         rules.check("retro-fresh", target.stat().st_mtime > opened.timestamp() - 1,
                     "the retro is older than the retro step", fix)
+        each_ticket(ctx, record, ctx.vc.find_section(ctx.vc.sections(target.read_text(encoding="utf-8"), 2), "Sources"),
+                    rules, fix)
     else:
+        each_ticket(ctx, record, args.smooth, rules, fix)
+        rules.stop()
         target = record.path.parent / "retro-smooth.md"
         text = ("# Retrospective of a smooth session, as the agent declared it\n\n## Sources\n"
                 f"- {args.smooth.strip()}\n\n## Findings\n- none declared\n")

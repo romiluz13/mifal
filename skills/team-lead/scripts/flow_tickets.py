@@ -12,7 +12,7 @@ from pathlib import Path
 import flow_record as records
 
 STATUS = re.compile(r"(?:\*\*)?Status:(?:\*\*)?[ \t]*\S*[ \t]*$", re.I)
-ENTRY = re.compile(r"- (plan|spec|ticket (\S+)) (.+) sha256:([0-9a-f]{64})$")
+ENTRY = re.compile(r"- (plan|spec|ticket (\S+)) (.+) sha256:([0-9a-f]{64})(?: at (.+))?$")
 
 
 def digest(ctx, path):
@@ -58,13 +58,14 @@ def tickets(record):
 
 
 def written_index(index):
-    """What an index flow wrote lists: (kind or ticket name, path, digest) rows."""
+    """What an index flow wrote lists: (kind or ticket name, path, digest, address or None) rows."""
     rows = [ENTRY.match(line) for line in index.read_text(encoding="utf-8").splitlines()]
-    return [(m.group(2) or m.group(1), (index.parent / m.group(3)).resolve(), m.group(4)) for m in rows if m]
+    return [(m.group(2) or m.group(1), (index.parent / m.group(3)).resolve(), m.group(4), m.group(5)) for m in rows if m]
 
 
-def index_line(index, name, path, said):
-    return f"- {name} {Path(os.path.relpath(path, index.parent)).as_posix()} sha256:{said}\n"
+def index_line(index, name, path, said, published=None):
+    return (f"- {name} {Path(os.path.relpath(path, index.parent)).as_posix()} sha256:{said}"
+            + (f" at {published}" if published else "") + "\n")
 
 
 # ------------------------------------------------------------ where each ticket stands
@@ -274,3 +275,15 @@ def verify(ctx, record, entry, rules):
             rules.check("accept-changed", not gone, f"the accepted return {number} of ticket {name} changed or is gone"
                         + (f" ({records.tilde(gone)})" if gone else ""),
                         f"restore the file as it was accepted, then {ctx.command()}")
+
+
+def unsourced(record, sources):
+    """[(ticket name, its return)] of each ticket the retro's sources name neither by return nor by name."""
+    left = []
+    for name in tickets(record):
+        returns = {e["id"] for e in accepts(record, name)}
+        seen = any(re.search(rf"(?<![\w-])tasks/{re.escape(n)}\.md\b", sources) for n in returns) \
+            or re.search(rf"\bticket {re.escape(name)}(?![\w-])", sources, re.I)
+        if not seen:
+            left.append((name, record.path.parent / "tasks" / f"{accepts(record, name)[-1]['id']}.md"))
+    return left

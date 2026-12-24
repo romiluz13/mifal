@@ -6,6 +6,7 @@ import shlex
 import flow_record as records
 import flow_tickets
 from flow_commands import show
+from flow_kinds import spec
 
 NAME = "ticket"
 ORDER = 5
@@ -16,6 +17,7 @@ def add_arguments(parser):
     parser.add_argument("file")
     parser.add_argument("--reason", help="why the plan changed")
     parser.add_argument("--source", help="where that was decided")
+    parser.add_argument("--published", help="a new ticket: where it was published in the issue tracker")
 
 
 def run(ctx, args):
@@ -46,9 +48,12 @@ def run(ctx, args):
         paths = [str(target), *(t["path"] for t in known.values())]
         name = flow_tickets.names(paths)[str(target)]
         rules.check("ticket-names", name not in known, f"another ticket is named {name}", "rename the file, then " + again)
+    published = (known.get(name) or {}).get("published") if args.published is None else args.published
+    rules.check("ticket-published", (published is None and ctx.tracker_is_local()) or spec.addresses([published or ""]),
+                f"the issue tracker is not local files, so say where ticket {name} was published", again + " --published URL")
     rules.stop()
     record.log(event="ticket", ticket=name, path=str(target), digest=digest, how=how, reason=args.reason.strip(),
-               source=args.source.strip(), at=records.log_stamp(records.now()))
+               source=args.source.strip(), published=published, at=records.log_stamp(records.now()))
     new = [e for e in record.gate() if e not in held]
     if new:
         raise records.Refused(record.refusals(new))

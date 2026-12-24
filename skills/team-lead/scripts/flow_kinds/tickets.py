@@ -9,7 +9,7 @@ import flow_tickets
 from flow_kinds import spec
 
 NAME = "tickets"
-FLAGS = ("ticket",)
+FLAGS = ("ticket", "published")
 MARK = "# Tickets index (written by mifal flow)"
 ABOUT = ("Boxes, a one-word Status line and '## Comments' may change; any other change to a ticket is a changed plan.\n"
          "Tickets added or changed after building began are in the record's Flow log.\n")
@@ -31,12 +31,14 @@ def ours(index):
 
 
 def hint(ctx, record):
+    online = "" if ctx.tracker_is_local() else " --published URL"
     owed = ("the ticket files, one file per ticket (with an online tracker, save each issue's body to a file); flow "
-            "writes their index")
+            "writes their index" + (", and where each was published, one --published per --ticket in the same order"
+                                  if online else ""))
     index = index_of(ctx, record)
     if index.is_file() and ours(index):
         return owed + ". An index is there: with no --ticket its unchanged plan is reused", ""
-    return owed, "--ticket FILE --ticket FILE"
+    return owed, " ".join([f"--ticket FILE{online}"] * 2)
 
 
 def accepted_before(record):
@@ -51,7 +53,7 @@ def reuse(ctx, record, index, rules, fix):
     rows = flow_tickets.written_index(index)
     now = {what: digest for what, _, digest in accepted_before(record)}
     found = []
-    for name, path, digest in rows:
+    for name, path, digest, published in rows:
         if name in ("plan", "spec"):
             rules.check("reuse-basis", now.get(name) == digest, f"the {name} changed since these tickets were "
                         "accepted, so they may no longer fit it", f"settle the tickets anew, then {fix}")
@@ -59,7 +61,7 @@ def reuse(ctx, record, index, rules, fix):
         rules.check("reuse-ticket", flow_tickets.digest(ctx, path) == digest,
                     f"ticket {name} changed since it was accepted ({records.tilde(path)})",
                     f"restore it, or settle the tickets anew, then {fix}")
-        found.append({"ticket": name, "path": str(path), "digest": digest})
+        found.append({"ticket": name, "path": str(path), "digest": digest, "published": published})
     rules.check("tickets-some", found, "to-tickets needs at least one --ticket", fix)
     return found
 
@@ -73,6 +75,7 @@ def collect(ctx, record, args, rules):
     rules.stop()
     if not args.ticket and written:
         found = reuse(ctx, record, index, rules, fix)
+        rules.check("tickets-published", args.published is None, "a reused plan keeps the addresses in its index", fix)
         rules.stop()
     else:
         rules.check("tickets-some", bool(args.ticket), "to-tickets needs at least one --ticket", fix)
@@ -86,11 +89,19 @@ def collect(ctx, record, args, rules):
         twice = sorted({n for n in named.values() if list(named.values()).count(n) > 1})
         rules.check("ticket-names", not twice, f"two tickets are named {', '.join(twice)}", f"rename one file, then {fix}")
         rules.stop()
-        found = [{"ticket": named[p], "path": p, "digest": flow_tickets.digest(ctx, p)} for p in paths]
+        published = spec.addresses(args.published or [])
+        rules.check("tickets-published", published is not None and len(set(published)) == len(published)
+                    and len(published) in ((0, len(paths)) if ctx.tracker_is_local() else (len(paths),)),
+                    "to-tickets needs one --published for each --ticket, in the same order: where it was published",
+                    ctx.command("done to-tickets --ticket FILE --published URL --ticket FILE --published URL"))
+        rules.stop()
+        found = [{"ticket": named[p], "path": p, "digest": flow_tickets.digest(ctx, p), "published": address}
+                 for p, address in zip(paths, published or [None] * len(paths))]
         index.parent.mkdir(parents=True, exist_ok=True)
         index.write_text("".join([MARK, "\n\n", ABOUT, "\n",
                                   *(flow_tickets.index_line(index, *row) for row in accepted_before(record)),
-                                  *(flow_tickets.index_line(index, "ticket " + t["ticket"], t["path"], t["digest"])
+                                  *(flow_tickets.index_line(index, "ticket " + t["ticket"], t["path"], t["digest"],
+                                                            t["published"])
                                     for t in found)]), encoding="utf-8")
     digest = records.sha256_file(index)
     spec.pin(record, "tickets", index, digest)

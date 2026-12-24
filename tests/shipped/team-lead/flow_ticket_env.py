@@ -111,7 +111,8 @@ class Workers:
 
 
 class Tickets(Workers):
-    def __init__(self, test, builder="implement", count=3, upto="implement", team=False, name="repo"):
+    def __init__(self, test, builder="implement", count=3, upto="implement", team=False, name="repo",
+                 tracker=None, plan="Use the plus operator."):
         super().__init__(Env(name=name), builder)
         self.test, self.count = test, count
         test.addCleanup(self.env.close)
@@ -121,18 +122,22 @@ class Tickets(Workers):
             env.commit("ignore")
             self.named = ["--record", ".team/state.md"]
         self.runs = 0
+        self.published = []
+        if tracker:
+            env.write("docs/agents/issue-tracker.md", f"# Issue tracker: {tracker}\n")
+            self.published = [f"https://example.invalid/issues/{n}" for n in range(1, count + 1)]
         self.spec = env.write(".scratch/three/spec.md", "# Spec\nThree functions.\n")
         self.files = [self.ticket_file(n) for n in range(1, count + 1)]
         self.index = env.repo / ".scratch" / "three" / "index.md"
         env.commit("plan")
         self.ok(*GOAL, *READ_ENTRY)
-        self.plan = env.plan()
+        self.plan = env.plan(design=plan)
         self.ok("done", "grilling", "--plan", str(self.plan))
         self.ok("branch", "yes", "--spec", str(self.spec), "--tickets", str(self.index), "--builder", builder)
         if upto == "to-spec":
             return
         self.have("to-spec")
-        self.ok("done", "to-spec")
+        self.ok("done", "to-spec", *(["--published", "https://example.invalid/issues/100"] if tracker else []))
         self.have("to-tickets")
         if upto == "to-tickets":
             return
@@ -145,7 +150,8 @@ class Tickets(Workers):
         self.env.commit("tickets index")
 
     def closes_tickets(self):
-        return ["done", "to-tickets", *(w for f in self.files for w in ("--ticket", str(f)))]
+        return ["done", "to-tickets", *(w for f in self.files for w in ("--ticket", str(f))),
+                *(w for address in self.published for w in ("--published", address))]
 
     # ------------------------------------------------------------ flow
 

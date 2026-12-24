@@ -31,6 +31,7 @@ def add_arguments(parser):
     parser.add_argument("--start", help="the commit the worker starts at; default: the record's")
     parser.add_argument("--plan", help="griller: the plan to grill")
     parser.add_argument("--ticket", help="implementer, in a build of several tickets: the ticket's name or file")
+    parser.add_argument("--seams", help="implementer: the seams settled for its tests; default: what the plan says")
     parser.add_argument("--end", help="reviewer: the last commit to review; default: HEAD")
     parser.add_argument("--of", help="reviewer: the ID of the worker's brief whose return is under review")
 
@@ -117,12 +118,31 @@ def ticket_of(ctx, record, args, rules, fix):
     return known[name]
 
 
+SEAMS = re.compile(r"(?mi)^\s*(?:[-*]\s+)?(?:\*\*)?Seams?(?: under test)?:(?:\*\*)?[ \t]*(\S.*?)[ \t]*$")
+
+
+def seams_line(ctx, record, said):
+    """Which seams are settled for the tests: tdd writes no test at a seam nobody confirmed."""
+    evidence = record.evidence()
+    paths = [Path(evidence[step]["files"][0][0]) for step in ("grilling", "to-spec") if evidence.get(step, {}).get("files")]
+    texts = {path: ctx.vc.workflow_text(ctx.vc.regular_text(path)) for path in paths}
+    found = said or next((m.group(1) for m in map(SEAMS.search, texts.values()) if m), None)
+    if not found:
+        found = next((f"those in the Testing Decisions of {path}" for path, text in texts.items()
+                      if (ctx.vc.find_section(ctx.vc.sections(text, 2), "Testing Decisions") or "").strip()), None)
+    if found:
+        return f"Seams: {found.strip().rstrip('.')}. The lead confirms any other seam before a test is written at it."
+    return ("Seams: none settled in the plan. Write down the seams you will test at, ask the lead to confirm them, and "
+            "wait for that answer before the first test.")
+
+
 def ticket_how(ctx, record, number, ticket, start):
     """What only a ticket's worker needs: the ticket, how it is proven and, by builder, its review or its merge."""
     folder = brief_path(record, number).with_suffix("")
     run = ctx.validator_command(f"run --out {shlex.quote(str(folder / 'NAME.json'))} -- COMMAND")
     branch = flow_place.branch(ctx, ctx.worktree())
-    how = [f"Your ticket: {ticket['path']}. Read it and the spec, {spec.decided(record, 'spec')}, first: its criteria "
+    where = f" (published at {ticket['published']})" if ticket.get("published") else ""
+    how = [f"Your ticket: {ticket['path']}{where}. Read it and the spec, {spec.decided(record, 'spec')}, first: its criteria "
            "are part of what done means.",
            f"Work in your own worktree on your own branch, from {start}" + (f" ({branch})" if branch else "") + ". A new "
            "worktree that stands elsewhere and holds no work of yours may be reset to it.",
@@ -157,7 +177,7 @@ def run(ctx, args):
                                   and ctx.vc.workflow_value(check) for name, sep, check in claims)
                 and len({c[0] for c in claims}) == len(claims),
                 "--done needs 'CLAIM: CHECK', each part filled and each claim once", fix)
-    for flag in ("goal", "stop", "owner", "why", "start"):
+    for flag in ("goal", "stop", "owner", "why", "start", "seams"):
         value = getattr(args, flag)
         rules.check("brief-line", value is None or (value.strip() and "\n" not in value),
                     f"--{flag} needs one non-empty line", fix)
@@ -174,6 +194,7 @@ def run(ctx, args):
                     f"add the section to {records.tilde(plan)}, then {ctx.prog} {shlex.join(args.argv)}")
     rules.check("brief-review", args.role == "reviewer" or (args.end is None and args.of is None),
                 "--end and --of are the reviewer's", fix)
+    rules.check("brief-seams", args.role == "implementer" or args.seams is None, "--seams is the implementer's", fix)
     rules.check("brief-of", args.of is None or brief_path(record, args.of).is_file(),
                 f"flow wrote no brief {args.of}", fix)
     ticket = ticket_of(ctx, record, args, rules, fix)
@@ -208,6 +229,8 @@ def run(ctx, args):
         how.insert(1, f"Return under review: {brief_path(record, args.of)}")
     selected = procedures(ctx, record, args.role)
     proof = ()
+    if args.role == "implementer":
+        how.append(seams_line(ctx, record, args.seams))
     if ticket:
         how += ticket_how(ctx, record, args.number, ticket, start)
         proof = briefs.PROOF + (briefs.REVIEWED if flow_tickets.builder(record) == "implement" else ())

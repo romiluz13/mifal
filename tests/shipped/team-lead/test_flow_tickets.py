@@ -62,7 +62,7 @@ class PlanTests(unittest.TestCase):
         build.ok("done", "grilling", "--plan", str(build.plan))
         build.ok("branch", "yes", "--spec", str(build.spec), "--tickets", str(build.index), "--builder", "implement")
         build.have("to-spec")
-        build.ok("done", "to-spec")
+        build.ok("done", "to-spec", *(["--published", "https://example.invalid/issues/100"] if build.published else []))
         build.have("to-tickets")
 
     def test_a_later_record_reuses_an_unchanged_accepted_plan(self):
@@ -100,6 +100,78 @@ class PlanTests(unittest.TestCase):
         twin = build.env.write("other/01-more.md", "# another\n")
         build.ok(*build.closes_tickets(), "--ticket", str(twin))
         self.assertIn("- ticket 01-more ", build.index.read_text())
+
+
+class PublishedTests(unittest.TestCase):
+    """With a tracker that is not local files, the spec and each ticket close with where they were published."""
+
+    def test_an_online_tracker_needs_the_address_of_the_spec(self):
+        build = Tickets(self, upto="to-spec", tracker="GitHub")
+        build.have("to-spec")
+        self.assertIn("--published", build.ok())
+        build.refused("where the spec was published", "done", "to-spec")
+        build.refused("where the spec was published", "done", "to-spec", "--published", "URL")
+        build.ok("done", "to-spec", "--published", "https://example.invalid/issues/100")
+        self.assertEqual(build.events("evidence")[-1]["published"], ["https://example.invalid/issues/100"])
+
+    def test_an_online_tracker_needs_one_address_per_ticket(self):
+        build = Tickets(self, upto="to-tickets", tracker="GitHub")
+        whole = build.closes_tickets()
+        self.assertIn("--published", build.ok())
+        build.refused("one --published for each --ticket", *whole[:-2])
+        build.refused("one --published for each --ticket", *whole[:-1], whole[-3])
+        build.ok(*whole)
+        self.assertRegex(build.index.read_text(), r"(?m)^- ticket 02 \S+ sha256:[0-9a-f]{64} at https://example.invalid/issues/2$")
+        build.env.commit("index")
+        build.have("implement", "tdd")
+        self.assertIn("https://example.invalid/issues/2", build.brief(8, "02").read_text())
+        late = str(build.ticket_file(4))
+        said = ["--reason", "found late", "--source", "return 8"]
+        build.refused("where ticket 04 was published", "ticket", late, *said)
+        build.ok("ticket", late, *said, "--published", "https://example.invalid/issues/4")
+        build.files[0].write_text(build.files[0].read_text().replace("returns its number", "returns a word"))
+        build.ok("ticket", str(build.files[0]), *said)
+        self.assertEqual(build.events("ticket")[-1]["published"], "https://example.invalid/issues/1")
+
+    def test_a_reused_plan_keeps_its_addresses(self):
+        build = Tickets(self, upto="done", tracker="GitHub")
+        PlanTests.later(self, build)
+        build.ok("done", "to-tickets")
+        self.assertEqual([t["published"] for t in build.events("evidence")[-1]["tickets"]], build.published)
+
+    def test_local_files_need_no_address(self):
+        build = Tickets(self, upto="done")
+        self.assertNotIn(" at http", build.index.read_text())
+
+
+class SeamsTests(unittest.TestCase):
+    """An implement brief says which seams are settled, and that any other is confirmed first."""
+
+    def line(self, path):
+        return next(l for l in path.read_text().splitlines() if l.startswith("Seams: "))
+
+    def test_the_line_comes_from_the_lead_the_plan_or_the_spec(self):
+        build = Tickets(self)
+        self.assertRegex(self.line(build.brief(7, "01")), "none settled.*confirm.*before the first test")
+        self.assertIn("Seams: the t1 module. ", self.line(build.brief(8, "02", "--seams", "the t1 module")))
+        build = Tickets(self, upto="to-spec")
+        build.spec.write_text("# Spec\n\n## Testing Decisions\n\nTest each function through its module.\n")
+        build.have("to-spec")
+        build.ok("done", "to-spec")
+        build.have("to-tickets")
+        build.ok(*build.closes_tickets())
+        build.have("implement", "tdd")
+        self.assertIn(f"Testing Decisions of {build.spec}", self.line(build.brief(7, "01")))
+
+    def test_a_seams_line_in_the_accepted_plan_reaches_the_brief(self):
+        build = Tickets(self, plan="Use the plus operator.\nSeams: the command line, on a real folder")
+        self.assertIn("Seams: the command line, on a real folder", self.line(build.brief(7, "01")))
+
+    def test_only_an_implement_brief_has_the_line(self):
+        build = Tickets(self)
+        build.ok("brief", "9", "--role", "researcher", *WORK)
+        self.assertNotIn("Seams: ", build.brief_path(9).read_text())
+        build.refused("--seams is the implementer's", "brief", "10", "--role", "researcher", *WORK, "--seams", "x")
 
 
 class LaterTicketTests(unittest.TestCase):
@@ -438,6 +510,28 @@ class CloseTests(unittest.TestCase):
         build.ticket(7, 1)
         self.assertIn("step: review", build.ok(*self.done(build)))
 
+    def test_the_retro_names_each_tickets_return_or_log(self):
+        build = Tickets(self, "implement-spec")
+        for n in (1, 2, 3):
+            build.ticket(6 + n, n)
+        build.ok(*self.done(build))
+        build.have("code-review", "retro", "writing-for-agents")
+        build.ok("done", "review", "--findings", str(build.whole_review()))
+        met = ["--met", f"all: {build.integration_check()}"]
+        report = build.env.out / "retro.md"
+
+        def retro(*sources):
+            report.write_text("## Sources\n" + "\n".join(sources) + "\n## Findings\n- none\n")
+            return ["done", "retro", "--retro", str(report), *met]
+
+        self.assertIn("ticket", next(l for l in build.ok().splitlines() if l.startswith("Evidence: ")))
+        said = build.refused("names no source for ticket 02", *retro(f"- {build.brief_path(7)}", "- ticket 03: its log"))
+        self.assertNotIn("ticket 01", said)
+        self.assertIn(str(build.brief_path(8)), said)
+        build.refused("names no source for ticket 01", *retro("- the runs", "- ticket 02: a", "- ticket 03: b"))
+        build.refused("names no source for ticket 01", "done", "retro", "--smooth", "the session", *met)
+        build.ok(*retro("- tasks/7.md", "- ticket 02: the log of its session", "- ticket 03, return 9"))
+
     def test_each_builder_reaches_a_finished_record_whose_report_names_every_ticket(self):
         for builder in ("implement", "implement-spec"):
             with self.subTest(builder):
@@ -447,7 +541,7 @@ class CloseTests(unittest.TestCase):
                 build.ok(*self.done(build))
                 build.have("code-review", "retro", "writing-for-agents")
                 build.ok("done", "review", "--findings", str(build.whole_review()))
-                out = build.ok("done", "retro", "--smooth", "the three returns", "--met",
+                out = build.ok("done", "retro", "--smooth", "tasks/7.md, tasks/8.md and tasks/9.md", "--met",
                                f"all: {build.integration_check()}")
                 for n in (1, 2, 3):
                     self.assertIn(f"Ticket 0{n}: return {6 + n} at ", out)
