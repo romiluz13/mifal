@@ -38,7 +38,7 @@ Loaded: ~/.agents/skills/ask-matt/SKILL.md | <your name>: sha256:<digest> <how y
 Checklist items are the route's steps, in order, one line each, from the Required steps table at the end of
 [workflow-map.md](workflow-map.md); tick one only after checking its evidence. `Workflow` holds only `Key: value` lines
 and ends at the next `## ` heading. A lead adds `Procedure` and `Loaded` lines for `team-lead` (read before the step that
-changes code), and anyone for each specialist picked at a step's start.
+changes code (`implement`, or `fix` on debug)), and anyone for each specialist picked at a step's start.
 
 ## The gates
 
@@ -60,7 +60,8 @@ Read each command's exit status itself; a pipe hides it. A refusal holds the dis
 1. Load a step's bodies, and write their `Loaded:` lines with the time.
 2. Run the gate. On exit 0, `stamp` the step's start Check, a new one as each step begins. It writes
    `Check: start <step> | passed | <evidence> at:<UTC>`, and records what you hand it, so stamp only what you saw pass.
-   `<step>` is a name from the workflow map's Required steps.
+   `<step>` is a name from the workflow map's Required steps, or the route's phase word where it has none, so
+   `Check: start to-spec` before that producer; `start entry` is refused.
 3. Then do the step, or send its brief.
 
 A worker does the same inside its brief: it reads the bodies the brief lists, then checks the brief, and that check's

@@ -1,8 +1,8 @@
 """The one reload (ticket 08): what the entry and Team Lead teach, pinned in the files an agent reads.
 
 Prose cannot be run. These tests pin the forms an agent is taught, and where the validator has a seam they run
-the taught form through it: each taught line is filled in and handed to the public CLI, and the griller
-brief template is filled in and checked by `brief --matt`, so the teaching and the gate cannot drift apart.
+the taught form through it: each taught line is filled in and handed to the public CLI, so the teaching and
+the gate cannot drift apart.
 They do not show that an agent follows the text.
 """
 import hashlib
@@ -23,6 +23,7 @@ TEAM_LEAD = SKILLS / "team-lead" / "SKILL.md"
 COMMUNICATION = SKILLS / "team-lead" / "references" / "communication.md"
 TEAM_MEMORY = SKILLS / "team-lead" / "references" / "team-memory.md"
 HERDR = SKILLS / "team-lead" / "references" / "herdr.md"
+RECORD_CARD = SKILLS / "engineering-workflow" / "references" / "record-card.md"
 PHASE_RECORD = SKILLS / "engineering-workflow" / "references" / "phase-record.md"
 WORKFLOW_MAP = SKILLS / "engineering-workflow" / "references" / "workflow-map.md"
 OWNER_SENTENCE = "Matt owns engineering in every harness."
@@ -31,7 +32,7 @@ RETIRED_OWNER = "87ac976952264a7b"
 
 CHECK_FORM = "Check: start <step> | passed | <evidence> at:<UTC>"
 STEP_DEFINED = "`<step>` is a name from the workflow map's Required steps"
-CUT_FORM = "Cut: <steps> | <quote> | <source>"
+CUT_FORM = "Cut: <steps> | <the human's own words> | <where they said it>"
 ROUTE_FORM = "Route decision:"
 PHASES = ("scope", "research", "resolve design", "plan", "build", "review", "verify", "retro")
 
@@ -44,8 +45,17 @@ def prose(path):
 def taught(body, prefix):
     """The backticked line starting `prefix` that `body` teaches, as written."""
     found = re.search(r"`(" + re.escape(prefix) + r"[^`]+)`", prose(body))
-    assert found, f"{body.parent.name} teaches no `{prefix}...` line"
+    assert found, f"{body.name} teaches no `{prefix}...` line"
     return found.group(1)
+
+
+def taught_block(body, prefix):
+    """The line starting `prefix` in a ```text block of `body`, as written."""
+    for block in re.findall(r"(?ms)^```text\n(.*?)^```", body.read_text()):
+        for line in block.splitlines():
+            if line.startswith(prefix):
+                return line
+    raise AssertionError(f"{body.name} teaches no {prefix!r} line")
 
 
 def validator(*args):
@@ -63,17 +73,15 @@ class DefaultOwnerTests(unittest.TestCase):
 class TheGateIsLoggedTests(StepFixture):
     """The taught `Check:` line is the one the validator holds a late read against."""
 
-    def test_both_bodies_teach_the_gate_before_every_dispatch_review_and_acceptance_as_a_check_line(self):
-        for body in (ENTRY, TEAM_LEAD):
-            with self.subTest(body=body.parent.name):
-                text = prose(body)
-                self.assertIn(CHECK_FORM, text)
-                self.assertRegex(text, r"(?i)before every (build/)?dispatch")
-                self.assertIn("--gate entry|review|accept", text)
-                self.assertIn("brief <brief> --matt", text)
+    def test_the_gate_before_every_dispatch_review_and_acceptance_is_taught_with_its_check_line(self):
+        lead = prose(TEAM_LEAD)
+        self.assertIn("Gate before every dispatch, review and acceptance.", lead)
+        self.assertIn("--gate entry|review|accept", lead)
+        self.assertIn("brief <brief> --matt", lead)
+        self.assertIn(CHECK_FORM, prose(RECORD_CARD))
 
     def test_the_taught_check_line_is_one_the_gate_holds_a_late_read_against(self):
-        line = taught(ENTRY, "Check: start").replace("<step>", "implement").replace(
+        line = taught(RECORD_CARD, "Check: start").replace("<step>", "implement").replace(
             "<evidence>", "brief --matt exit 0").replace("<UTC>", "2026-10-17T10:00:00Z")
 
         def reads_stamped(when):
@@ -88,10 +96,10 @@ class TheGateIsLoggedTests(StepFixture):
 
 class StartChecksNameAStepTests(StepFixture):
     """Correction 28.2 part 2: `<step>` in `Check: start <step>` is defined where it is taught, and the validator reads it."""
-    BODIES = (ENTRY, TEAM_LEAD, PHASE_RECORD)
+    BODIES = (RECORD_CARD, PHASE_RECORD)
 
     def line(self, step):
-        return taught(ENTRY, "Check: start").replace("<step>", step).replace(
+        return taught(RECORD_CARD, "Check: start").replace("<step>", step).replace(
             "<evidence>", "gate exit 0").replace("<UTC>", "2026-10-17T10:00:00Z")
 
     def at_implement(self, line):
@@ -126,15 +134,13 @@ class StartChecksNameAStepTests(StepFixture):
         self.refused(self.at_implement(self.line("entry")), "unknown step 'entry'")
 
     def test_the_lead_logs_a_start_check_as_each_step_begins_to_spec_included(self):
-        for body in (ENTRY, TEAM_LEAD):
-            with self.subTest(body=body.parent.name):
-                text = prose(body)
-                self.assertRegex(text, r"(?i)as each step begins")
-                self.assertIn("`Check: start to-spec`", text)
+        text = prose(RECORD_CARD)
+        self.assertRegex(text, r"(?i)as each step begins")
+        self.assertIn("`Check: start to-spec`", text)
 
     def test_a_reload_is_a_second_loaded_line_beside_the_original(self):
-        for body in (ENTRY, TEAM_LEAD, PHASE_RECORD):
-            with self.subTest(body=body.parent.name):
+        for body in (PHASE_RECORD,):
+            with self.subTest(body=body.name):
                 self.assertRegex(prose(body), r"(?i)reload[^.]{0,120}(add|write)[^.]{0,40}new `Loaded:` line beside the original")
 
     def test_the_read_rule_in_the_phase_record_is_the_one_the_validator_holds(self):
@@ -151,17 +157,15 @@ class RouteDecisionIsStampedTests(StepFixture):
     """Correction 28.2 part 2 (F31-3): the taught Route decision carries the stamp the validator asks for."""
     START = "Check: start implement | passed | gate exit 0 at:2026-10-17T10:00:00Z\n"
 
-    def test_both_bodies_and_the_phase_record_teach_the_stamp(self):
-        for body in (ENTRY, TEAM_LEAD):
-            with self.subTest(body=body.parent.name):
-                self.assertRegex(prose(body), r"Route decision:? [^`]*at:<UTC>")
+    def test_the_phase_record_teaches_the_stamp(self):
         shown = [row for row in PHASE_RECORD.read_text().splitlines() if row.startswith("Route decision: multi-session")]
         self.assertEqual(len(shown), 2, shown)
         for row in shown:
             self.assertTrue(row.endswith("at:<UTC>"), row)
 
     def test_the_taught_line_filled_in_passes_and_without_its_stamp_is_refused(self):
-        line = taught(ENTRY, "Route decision: multi-session").replace("<why>", "a one-file fix").replace(
+        line = taught_block(PHASE_RECORD, "Route decision: multi-session: no").replace(
+            "<why this work needs no spec and tickets>", "a one-file fix").replace(
             "<UTC>", "2026-10-17T09:00:00Z")
         decision = line.removeprefix("Route decision: ")
         done = steps("Scope", "Grilling", "Implement", pending=("Review",))
@@ -172,43 +176,39 @@ class RouteDecisionIsStampedTests(StepFixture):
 
 class TheDriverChoosesThePathTests(unittest.TestCase):
     def test_neither_body_asks_the_human_which_steps_to_run(self):
+        self.assertIn("choose the path with its branches", prose(ENTRY))
         for body in (ENTRY, TEAM_LEAD):
             with self.subTest(body=body.parent.name):
-                text = prose(body)
-                self.assertRegex(text, r"(?i)you choose the path with Ask Matt's branches")
-                self.assertNotRegex(text, r"(?i)full workflow or (a )?cut")
+                self.assertNotRegex(prose(body), r"(?i)full workflow or (a )?cut")
 
 
 class FullWorkflowTests(StepFixture):
-    def test_both_bodies_keep_the_cut_for_the_human_and_teach_the_cut_and_branch_lines(self):
-        for body in (ENTRY, TEAM_LEAD):
-            with self.subTest(body=body.parent.name):
-                text = prose(body)
-                self.assertRegex(text, r"(?i)only the human cuts a step")
-                self.assertRegex(text, r"(?i)silence is not a cut")
-                self.assertIn(CUT_FORM, text)
-                self.assertIn(ROUTE_FORM, text)
-        self.assertRegex(prose(TEAM_LEAD), r"(?i)branch that drops a main-flow step[^.]*`Path:` line")
-        self.assertIn("the Ask Matt branch that dropped any", prose(ENTRY))
+    def test_the_entry_keeps_the_cut_for_the_human_and_the_phase_record_shows_the_line(self):
+        text = prose(ENTRY)
+        self.assertRegex(text, r"(?i)only the human cuts a step")
+        self.assertRegex(text, r"(?i)silence is not a cut")
+        self.assertIn("the Ask Matt branch that dropped any", text)
+        record = prose(PHASE_RECORD)
+        self.assertIn(CUT_FORM, record)
+        self.assertIn(ROUTE_FORM, record)
+        self.assertRegex(record, r"Ask Matt's branch is not a cut; it shows on the `Path:` line")
 
     def test_the_taught_cut_line_is_one_the_gate_accepts_for_a_missing_step(self):
         skipped = steps("Scope", "Implement")
         with tempfile.TemporaryDirectory() as folder:
             decisions = Path(folder) / "decisions.md"
             decisions.write_text('# Decisions\n\n## 2026-10-17\n\n"skip the interview, just build it"\n')
-            line = taught(ENTRY, "Cut:").replace("<steps>", "grilling").replace(
-                "<quote>", '"skip the interview, just build it"').replace("<source>", f"{decisions}#2026-10-17")
+            line = taught_block(PHASE_RECORD, "Cut: ").replace("<steps>", "grilling").replace(
+                "<the human's own words>", '"skip the interview, just build it"').replace("<where they said it>", f"{decisions}#2026-10-17")
             self.refused(self.record(skipped), "'grilling'")
             self.passes(self.record(skipped, extra=line + "\n"))
 
 
 class LocalOverrideTests(unittest.TestCase):
-    def test_both_bodies_record_the_two_local_overrides(self):
-        for body in (ENTRY, TEAM_LEAD):
-            with self.subTest(body=body.parent.name):
-                text = prose(body)
-                self.assertRegex(text, r"(?i)under Team Lead,? the grilled user is the lead")
-                self.assertRegex(text, r"(?i)distributed grilling feeds to-spec")
+    def test_the_entry_records_the_two_local_overrides(self):
+        text = prose(ENTRY)
+        self.assertRegex(text, r"(?i)under Team Lead,? the grilled user is the lead")
+        self.assertRegex(text, r"(?i)distributed grilling feeds to-spec")
 
 
 class ConsultMatrixTests(unittest.TestCase):
@@ -238,77 +238,31 @@ class ConsultMatrixTests(unittest.TestCase):
 
 
 class GrillerBriefTests(unittest.TestCase):
-    """The griller brief template, filled in, is a brief the Matt gate accepts."""
-    PLACEHOLDER = re.compile(r"<[^<>\n]+>")
-
-    def template(self):
-        text = COMMUNICATION.read_text()
-        found = re.search(r"^#+ The griller's brief\n(.*?)^```text\n(.*?)^```\n", text, re.S | re.M)
-        assert found, "communication.md has no 'The griller's brief' section with a ```text template"
-        return found.group(2)
-
-    def fill(self, template, root, plan):
-        pool = Path.home() / ".agents" / "skills"
-        digest = "sha256:" + hashlib.sha256(plan.read_bytes()).hexdigest()
-        rules = ((r"<n>", "2"), (r"<k>", "1"), (r"<cap>", "3"), (r"<griller>", "griller"),
-                 (r"<record root>", str(root)), (r"<pool>", str(pool)), (r"<plan path>", str(plan)),
-                 (r"<[^<>\n]*digest[^<>\n]*>", digest.split(":", 1)[1]),
-                 (r"<[^<>\n]*decisions under test[^<>\n]*>", "the design decisions of the fixture plan"),
-                 (r"<[^<>\n]*>", "fixture value"))
-        for pattern, value in rules:
-            template = re.sub(pattern, value, template)
-        return template
-
-    def test_the_filled_template_passes_the_matt_brief_check(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            plan = root / "plan.md"
-            plan.write_text("## Accepted scope\nA fixture.\n## Design decisions\nUse the existing interface.\n")
-            pool = Path.home() / ".agents" / "skills"
-            routed = "".join(f"Procedure: {pool}/{name}/SKILL.md\nLoaded: {pool}/{name}/SKILL.md | lead: sha256:"
-                             f"{hashlib.sha256((pool / name / 'SKILL.md').read_bytes()).hexdigest()} read\n"
-                             for name in ("engineering-workflow", "ask-matt"))
-            (root / "state.md").write_text("## Phase checklist\n- [x] Scope: asked\n- [x] Inspect: read\n"
-                                           "- [ ] Resolve: the interview runs\n\n## Workflow\nExecutor: lead\n" + routed)
-            brief = root / "task.md"
-            brief.write_text(self.fill(self.template(), root, plan))
-            result = validator("brief", str(brief), "--matt")
-            self.assertEqual(result.returncode, 0, result.stderr)
+    """The griller's protocol has one home, the role's template, which `flow brief --role griller` fills in;
+    test_flow_briefs.py runs that command and the Matt gate on its output."""
+    TEMPLATE = SKILLS / "team-lead" / "roles" / "griller" / "brief-template.md"
 
     def test_the_template_names_the_round_files_the_return_lines_and_an_empty_frontier(self):
-        template = self.template()
-        for needed in ("round-<k>.md", "answers-<k>.md", "Plan path:", "Design digest:", "Frontier: empty",
-                       "design-digest", "Never ring ROUND", "Route: plan", "Phase: resolve", "Grilling: interview:"):
-            self.assertIn(needed, template)
-        self.assertRegex(template, r"(?i)files? (are|is) authoritative")
-
-    def test_the_griller_checks_its_own_return_with_the_receipt_gate_before_it_rings_done(self):
-        bullet = next(row for row in self.template().splitlines() if "design-digest" in row)
-        self.assertRegex(bullet, r"validate_contracts\.py receipt [^`]*<n>\.md --matt")
-        self.assertLess(bullet.index("receipt"), bullet.index("ring `DONE"))
-
-    def test_the_taught_receipt_command_is_a_valid_invocation(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            plan = root / "plan.md"
-            plan.write_text("## Accepted scope\nA fixture.\n")
-            task = root / "task.md"
-            task.write_text(self.fill(self.template(), root, plan))
-            result = validator("receipt", str(task), "--matt")
-            self.assertNotIn("usage:", result.stderr)
+        text = prose(self.TEMPLATE)
+        for needed in ("round-<k>.md", "answers-<k>.md", "`Plan path:`", "`Design digest:`", "`Frontier:`", "empty frontier",
+                       "design-digest", "never ring ROUND", "Facts are yours to find"):
+            with self.subTest(needed=needed):
+                self.assertIn(needed, text)
+        self.assertRegex(text, r"(?i)files are authoritative")
+        self.assertRegex(text, r"`validate_contracts\.py receipt` \(`--matt` for Matt work\)")
 
     def test_every_ring_the_template_teaches_is_a_valid_doorbell_and_round_is_not(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            plan = root / "plan.md"
-            plan.write_text("## Accepted scope\nA fixture.\n## Design decisions\nUse the existing interface.\n")
-            rings = re.findall(r"`((?:HELP|DONE) [^`]+)`", self.fill(self.template(), root, plan))
-            self.assertEqual(sorted({ring.split()[0] for ring in rings}), ["DONE", "HELP"], rings)
-            self.assertTrue(any("grilling round 1:" in ring for ring in rings), rings)
-            for ring in rings:
-                with self.subTest(ring=ring):
-                    self.assertEqual(validator("doorbell", ring).returncode, 0, ring)
+        text = self.TEMPLATE.read_text().replace("$task", "7").replace("$return", ".team/tasks/7.md")
+        rings = [re.sub(r"<[^<>]+>", "1", ring) for ring in re.findall(r"`((?:HELP|DONE|STOPPED) [^`]+)`", text)]
+        self.assertEqual(sorted({ring.split()[0] for ring in rings}), ["DONE", "HELP", "STOPPED"], rings)
+        for ring in rings:
+            with self.subTest(ring=ring):
+                self.assertEqual(validator("doorbell", ring).returncode, 0, ring)
         self.assertEqual(validator("doorbell", "ROUND 1 2").returncode, 1)
+
+    def test_the_communication_guide_sends_the_lead_to_flow_brief_for_it(self):
+        self.assertIn("`flow brief ID --role griller --plan FILE`", prose(COMMUNICATION))
+        self.assertNotIn("```text", COMMUNICATION.read_text().split("## Acceptance evidence", 1)[0])
 
 
 class TheFirstRefusalTeachesTests(unittest.TestCase):

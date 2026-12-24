@@ -118,8 +118,7 @@ ambiguous or consequential, or agents run in parallel; [messages](references/mes
 3. **Act** on that moment: open its section in [moments](references/moments.md) when it comes.
 4. **Record** it in `state.md` in the same turn, a human's instruction and your own decision included. Later comes after
    compaction.
-5. **Wait** with a limit: every assignment has a deadline, and a bounded wait wakes you by then even if no signal
-   comes. Never poll in a bare loop.
+5. **Wait** with a limit, never on a signal alone: every assignment has a deadline, and a bounded wait wakes you by then. Never poll in a bare loop.
 
 Spend your context on judgment: open the artifact that decides the question, and take returns as claims with pointers,
 not transcripts.

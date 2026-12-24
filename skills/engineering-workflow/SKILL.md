@@ -9,7 +9,7 @@ This is Mifal's execution contract for Matt Pocock's methodology, not an upstrea
 
 ## You are the driver
 
-Matt's flow assumes a human who starts each skill, answers, decides and reads. In Mifal the session that takes the request does that (with a team, the lead). Settle a skill's procedural confirmations from sources (`tdd` and `to-spec` seams, the `to-tickets` breakdown); a worker uses its brief or rings HELP. Solo, the human answers the interview when they can.
+Matt's flow assumes a human who starts each skill, answers, decides and reads. In Mifal the session that takes the request does that (with a team, the lead). Settle a skill's procedural confirmations from sources (`tdd` and `to-spec` seams, the `to-tickets` breakdown), except what the human keeps; a worker uses its brief or rings HELP. Solo, the human answers the interview when they can.
 
 - Settle what the request, the repository and the agreement settle, and say which. Yours without asking: reading, branches and worktrees, tests and builds, a sub-agent for a read, a fresh check or a scoped task, and edits in scope.
 - Go to the human for a change of scope, a blocker you cannot clear, an irreversible choice or a reserved action. A human can answer when they are in this session and have not said they are away; when that is unknown, ask once and continue. With no one to answer, take the reversible option, record the assumption and its cost if wrong, and continue. An irreversible choice waits.
@@ -36,7 +36,7 @@ One agent is the default. For a team request, or parallel writers on independent
 - Only the human cuts a step that Ask Matt's branches keep, at any time and in their own words; silence is not a cut. `flow cut` records it. Ask Matt's branch is not a cut: `flow branch` records it before you act on it.
 - A delegate's claim or an unrelated passing command is not evidence. When evidence fails, return to diagnosis or implementation (`flow back`) and review again what changed. When it cannot be had, keep the step open and report the blocker.
 - **Brakes, in order:** the repository's deterministic checks (types, lint, tests) pass before anyone reviews built work; then the review; then your own read. A review-only request reports failing checks as findings, and runs outside code only as `triage` does. Where checks are missing, propose the repository's own check command, installing nothing unasked.
-- Check each review finding against the code before applying it, one at a time; settle an unclear one from sources, else ask.
+- Check each finding against the code before applying it, one at a time; settle an unclear one from sources, else ask the lead or the human.
 - Run the retro on every build and fix, from the session's record and not your memory.
 - Flow prints each boundary's default; override it when the work says so (`ask-matt/PHASE-BOUNDARIES.md` when the choice is unclear). Keep grilling, `to-spec` and `to-tickets` in one unbroken context window; nearing ~150k, compact at a phase boundary. You cannot clear your own window: use a sub-agent or an allowed new session, else ask the human, and never claim you cleared.
 - **After a compaction,** run `flow` and show the lines of step 3 again. Reload this skill, the bodies of the open step and every skill still in use (a lead also `team-lead`; Ask Matt when a routing decision is still ahead), then resume at the first open step.

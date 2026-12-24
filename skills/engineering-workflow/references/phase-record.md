@@ -54,8 +54,8 @@ checked, say that file validation was not run.
 | `Grilling: accepted: sha256:<digest> \| <plan or ticket>` | before implementation, and on a plan from `review` |
 | `Grilling: n/a: stated: <the request's words> \| <where>` | a small build whose request states the behaviour; needs `Route decision: multi-session: no`; a source file must hold the words and cannot be the record |
 
-A debug record owes no line. A plan record owes one from `resolve` on. A worker brief copies the parent's line, its path
-made absolute, instead of repeating the interview.
+A debug record owes no line. A plan record owes one from `resolve` on. A worker brief copies the parent's `Grilling:`
+line with its path made absolute instead of repeating the interview.
 
 The accepted artifact holds one `## Accepted scope` that describes the work in its own words, with
 `Accepted: <the human's approval or ticket id> | <source>`, and one nonempty `## Design decisions`. The human's quote
@@ -133,7 +133,7 @@ names; any other read was reached mid-step and is never late.
 | grilling, grill-with-docs and domain-modeling | `grilling` (grill-me also `resolve`) |
 | to-spec; to-tickets | the step of that name |
 | implement and tdd, ddd-scope, ddd-ground | `implement` (`tdd` on debug: `fix`) |
-| team-lead | the same step as tdd |
+| team-lead | the same step as tdd; a route with no such step leaves the `team-lead` read unverified |
 | code-review; retro and writing-for-agents | `review`; `retro` |
 | ask-matt, engineering-workflow | the earliest start Check of any step |
 
@@ -167,9 +167,10 @@ retrospective, or the pinned spec or tickets. A parent's cut covers the worker; 
 nothing. **Yours:** your reviewer reads the source, since the check cannot prove who said it. Ask Matt's branch is not a
 cut; it shows on the `Path:` line.
 
-Ticket-level reviews sit inside Implement: a review of one ticket's diff, its re-reviews, their acceptances and the
-two-thirds review all say `Check: start implement`. `Check: start review` opens the whole-branch review of the integrated
-work, so a ticket review logged that way makes your later code-review read late.
+Ticket-level reviews sit inside Implement. A review of one ticket's diff, its re-reviews and their acceptances are part of
+building that ticket, so the Checks that open them say `Check: start implement`. The two-thirds review says the same.
+`Check: start review` opens the Review step, which begins with the whole-branch review of the integrated work. A ticket
+review logged that way makes your later code-review read late.
 
 ## The workflow map
 

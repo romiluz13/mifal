@@ -133,14 +133,14 @@ class Loading(unittest.TestCase):
         self.assertNotIn("read `~/.agents/skills/engineering-workflow/SKILL.md` completely", text)
 
     def test_the_guide_keeps_secrets_out_of_the_transcript(self):
-        self.assertIn("Keep secrets out of the transcript", (REPO / "guide/AGENTS.md").read_text(encoding="utf-8"))
+        self.assertRegex(flat("guide/AGENTS.md"), r"Refer to `\.env\*`[^.]*by path; never print their contents or commit them")
 
     def test_the_engineering_workflow_loads_ask_matt_and_team_lead_natively_first(self):
         text = (REPO / "skills/engineering-workflow/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("Load the `ask-matt` skill completely, as step 4 loads a skill", text)
-        self.assertIn("load the `team-lead` skill completely the same way", text)
+        self.assertIn("Load the `ask-matt` skill completely", text)
+        self.assertIn("load the `team-lead` skill completely before coordinating", text)
         self.assertIn("Prefer the native skill tool", text)
-        self.assertIn("load `ddd` and the relevant phase procedure as step 4 loads a skill", text)
+        self.assertIn("load `ddd` with `ddd-scope` in research", text)
         self.assertIn("Load `setup-matt-pocock-skills` when a step reads or writes the tracker", text)
 
     def test_the_ddd_phase_skills_load_ddd_natively_first(self):
@@ -187,31 +187,25 @@ class SoloEntry(unittest.TestCase):
     def workflow(self):
         return (REPO / "skills/engineering-workflow/SKILL.md").read_text(encoding="utf-8")
 
-    def test_the_guide_asks_for_the_entry_line_and_the_path_line_before_the_first_edit_and_no_question(self):
-        text = " ".join(self.guide().split())
-        self.assertIn("before the first edit or dispatch", text)
-        self.assertIn("Owner: Matt | Route: ROUTE | Phase: PHASE | Next gate: EVIDENCE", text)
-        self.assertIn("one `Path:` line", text)
-        self.assertIn("The path is yours to choose", text)
-        self.assertIn("A briefed worker loads the procedures its brief lists instead", text)
+    def test_the_entry_shows_its_line_and_the_path_before_starting_and_asks_no_question(self):
+        text = " ".join(self.workflow().split())
+        self.assertRegex(text, r"Show `Owner: Matt \| Route: <route> \| Phase: <phase> \| Next gate: <evidence>` and a "
+                               r"`Path:` line: [^.]*\. Then start\.")
         self.assertNotIn(self.RETIRED_QUESTION, text)
+        guide = " ".join(self.guide().split())
+        self.assertIn("Before acting on a research, planning, build, debug or review request, load the "
+                      "`engineering-workflow` skill completely and follow it", guide)
+        self.assertIn("A briefed worker follows its brief and loads the procedures its brief lists instead", guide)
+        self.assertNotIn(self.RETIRED_QUESTION, guide)
 
-    def test_the_guide_puts_the_agent_in_the_humans_seat_and_says_when_the_human_is_asked(self):
-        text = " ".join(self.guide().split())
-        self.assertIn("You sit in the human's seat of Matt's flow", text)
-        self.assertIn("a reserved or irreversible action", text)
-        self.assertIn("have not said they are away", text)
-        self.assertIn("when you cannot tell, ask once", text)
-        self.assertIn("take the reversible option, record the assumption", text)
-        self.assertIn("a design choice that is hard to reverse to a second agent or the human", text)
-        self.assertIn("A briefed worker follows its brief", text)
-
-    def test_the_guide_keeps_the_cut_for_the_human(self):
-        text = " ".join(self.guide().split())
-        self.assertIn("Only the human cuts a step", text)
-        self.assertIn("is not a cut", text)
-        self.assertIn("`Cut: <steps> | <quote> | <source>`", text)
-        self.assertNotIn("Cut: none", text)
+    def test_the_entry_says_when_the_human_is_asked_and_the_guide_keeps_the_design_choice(self):
+        text = " ".join(self.workflow().split())
+        for needle in ("In Mifal the session that takes the request does that", "a reserved action",
+                       "have not said they are away", "when that is unknown, ask once and continue",
+                       "take the reversible option, record the assumption"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+        self.assertIn("take a hard-to-reverse design choice to a second agent or the human", " ".join(self.guide().split()))
 
     def test_the_guide_says_loading_is_not_doing_and_loads_one_skill_per_call(self):
         text = " ".join(self.guide().split())
@@ -228,44 +222,42 @@ class SoloEntry(unittest.TestCase):
         for claim in ("guarantee", "enforce", "makes sure"):
             self.assertNotIn(claim, text)
 
-    def test_the_debug_row_loads_tdd_for_every_behavioural_fix(self):
-        row = next(l for l in self.workflow().splitlines() if l.startswith("| Debug |"))
-        self.assertIn("tdd", row)
-        self.assertIn("code-review", row)
-        self.assertIn("existing failing test", row)
-        self.assertIn("diagnosis-only", row)
-
-    def test_the_solo_form_carries_the_path_the_decision_list_the_review_and_the_retro_on_every_build(self):
-        text = " ".join(self.workflow().split())
-        self.assertIn("**Solo form.**", text)
-        form = text.split("**Solo form.**", 1)[1].split("- Complete a phase only when", 1)[0]
-        for needle in ("`Path:` line", "no further stops", "written list of your design decisions", "hard to reverse",
-                       "a public interface, data or a schema, removed behaviour, security, a new dependency",
-                       "states the behaviour concretely", "review-snapshot.py", "self-review", "independent review",
-                       "the session's record", "`retro`", "`writing-for-agents`", "before the final answer",
-                       "Retro* runs on every build and fix", "`grill-with-docs`"):
+    def test_the_debug_line_keeps_its_evidence_and_its_exception(self):
+        row = next(l for l in self.workflow().splitlines() if l.startswith("- **Debug:**"))
+        for needle in ("original failure observed", "tested root cause", "existing failing test counts for `tdd`",
+                       "missing reproduction stays explicit", "diagnosis-only"):
             with self.subTest(needle=needle):
-                self.assertIn(needle, form)
-        self.assertNotIn(self.RETIRED_QUESTION, form)
+                self.assertIn(needle, row)
+
+    def test_the_entry_carries_the_decision_list_the_review_and_the_retro_on_every_build(self):
+        text = " ".join(self.workflow().split())
+        for needle in ("write your design decisions, each with its source or reason and its cost if wrong",
+                       "hard to reverse",
+                       "a public interface, data or a schema, removed behaviour, security, a new dependency",
+                       "states the behaviour concretely", "review-snapshot.py", "self-review",
+                       "independent review means a reviewer outside the session",
+                       "Run the retro on every build and fix, from the session's record", "`grill-with-docs`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
 
     def test_the_driver_section_names_what_stays_human_and_caps_a_loop_of_attempts(self):
         text = " ".join(self.workflow().split())
         self.assertIn("## You are the driver", text)
-        section = text.split("## You are the driver", 1)[1].split("## Required entry", 1)[0]
+        section = text.split("## You are the driver", 1)[1].split("## Start", 1)[0]
         for needle in ("push, publish, deploy, release and merge", "outside the team", "installs",
                        "destructive operations, spending and access", "commits other than local ones on the task's own branch",
                        "a cut of a workflow step", "have not said they are away", "An irreversible choice waits",
-                       "three tries without progress", "decision-ready brief",
+                       "Three tries at one gate without progress end the loop", "decision-ready brief",
                        "A human reads the pull request before it merges"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, section)
 
     def test_the_ordered_phases_paragraph_lets_the_driver_choose_the_path_and_keeps_the_cut_human(self):
         text = " ".join(self.workflow().split())
-        self.assertIn("You choose the path with Ask Matt's branches, show it and start", text)
+        self.assertIn("choose the path with its branches", text)
         self.assertNotIn("sampled retro", text)
         self.assertNotIn("Retro: skipped", text)
-        self.assertIn("Only the human cuts a step", text)
+        self.assertIn("Only the human cuts a step that Ask Matt's branches keep", text)
         self.assertIn("silence is not a cut", text)
 
     def test_what_stays_human_is_one_list_and_the_other_files_point_at_it(self):
@@ -305,23 +297,22 @@ class SoloEntry(unittest.TestCase):
 
     def test_the_entry_gives_matts_on_ramps_the_boundary_decision_and_the_brakes_a_place(self):
         text = " ".join(self.workflow().split())
-        for needle in ("`triage`", "`wayfinder`", "`handoff`", "continue, clear, handoff, subagent, compact",
-                       "Brakes first", "types, lint, tests", "One agent is the default",
+        for needle in ("`triage`", "`wayfinder`", "`ask-matt/PHASE-BOUNDARIES.md` when the choice is unclear",
+                       "**Brakes, in order:**", "types, lint, tests", "One agent is the default",
                        "its human-in-the-loop tickets stay the human's",
-                       "Yours without asking: reading, creating branches and worktrees, tests and builds, a sub-agent for a read, a fresh check or a scoped task",
-                       "parallel writers when the request or the agreement says so"):
+                       "Yours without asking: reading, branches and worktrees, tests and builds, a sub-agent for a read, a fresh check or a scoped task",
+                       "parallel writers on independent slices when the request or the agreement says so"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
 
     def test_the_entry_names_matts_three_on_ramps_and_his_context_and_reading_rules(self):
         text = " ".join(self.workflow().split())
-        ramps = text.split("Ask Matt's three on-ramps", 1)[-1].split("At each phase transition", 1)[0]
+        ramps = text.split("Its three on-ramps", 1)[1].split("3. Show `Owner", 1)[0]
         for needle in ("`triage`", "`diagnosing-bugs`", "`wayfinder`",
-                       "no good seam", "`improve-codebase-architecture`",
                        "`implement` only if the effort proved small"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, ramps)
-        for needle in ("one unbroken context window", "150k", "Read a skill's SKILL.md before saying what it does"):
+        for needle in ("one unbroken context window", "150k", "Read a SKILL.md before saying what it does"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
 
@@ -355,32 +346,30 @@ class EntryBudget(unittest.TestCase):
         return sum(len((REPO / rel).read_bytes()) for rel in rels)
 
     def test_each_entry_body_stays_within_its_cap(self):
-        for rel, cap in ((self.ENTRY, 16000), (self.CARD, 6000), (self.TEAM_LEAD, 26576)):
+        for rel, cap in ((self.ENTRY, 11000), (self.CARD, 6000), (self.TEAM_LEAD, 11000)):
             with self.subTest(file=rel):
                 self.assertLessEqual(self.size(rel), cap)
 
-    def test_the_entry_sends_a_solo_agent_to_no_record_reference(self):
+    def test_the_record_references_are_for_a_hand_kept_record_and_a_refusal(self):
         text = " ".join((REPO / self.ENTRY).read_text(encoding="utf-8").split())
-        self.assertIn("reads no record reference", text)
-        self.assertNotRegex(text, r"Read \[phase record and checks\]")
-        self.assertIn("[record card](references/record-card.md)", text)
+        self.assertIn("[record card](references/record-card.md) (only for a record kept by hand)", text)
+        self.assertIn("[phase record](references/phase-record.md) when a refusal is unclear", text)
         head = " ".join((REPO / self.PHASE_RECORD).read_text(encoding="utf-8").split())[:400]
         self.assertIn("Reference", head)
         self.assertNotIn("Read at Matt entry", head)
+        self.assertIn("Use this card only when flow does not run",
+                      " ".join((REPO / self.CARD).read_text(encoding="utf-8").split()))
 
-    def test_team_lead_points_at_the_card_and_not_at_the_phase_record(self):
-        text = " ".join((REPO / self.TEAM_LEAD).read_text(encoding="utf-8").split())
-        self.assertIn("record-card.md", text)
-        self.assertNotIn("phase-record.md", text)
+    def test_team_lead_sends_nobody_to_the_phase_record(self):
+        self.assertNotIn("phase-record.md", (REPO / self.TEAM_LEAD).read_text(encoding="utf-8"))
 
-    def test_a_reload_after_compaction_reads_the_same_in_the_three_places_that_teach_it(self):
-        for rel in (self.ENTRY, self.TEAM_LEAD, self.PHASE_RECORD):
-            text = " ".join((REPO / rel).read_text(encoding="utf-8").split())
-            with self.subTest(file=rel):
-                self.assertRegex(text, r"(?i)Ask Matt (too )?(when|while) a routing decision is (still )?ahead")
-        record = " ".join((REPO / self.PHASE_RECORD).read_text(encoding="utf-8").split())
+    def test_the_reload_rule_is_in_the_entry_and_team_lead_points_at_it(self):
+        entry, lead, record = (" ".join((REPO / rel).read_text(encoding="utf-8").split())
+                               for rel in (self.ENTRY, self.TEAM_LEAD, self.PHASE_RECORD))
+        self.assertRegex(entry, r"After a compaction,\*\*[^.]*\. Reload this skill, the bodies of the open step and every "
+                                r"skill still in use \(a lead also `team-lead`; Ask Matt when a routing decision is still ahead\)")
+        self.assertRegex(lead, r"After a compaction, reload team-lead\*\*[^.]*follow the entry's reload rule")
         self.assertIn("a worker reloads what its brief lists", record)
-        self.assertNotRegex(record, r"a lead also reloads `team-lead`, and Ask Matt")
 
     def test_the_solo_and_lead_reading_is_smaller_than_at_9a064f2(self):
         solo = self.size(self.ENTRY, self.ASK_MATT)
@@ -426,24 +415,17 @@ class AgentNeutralText(unittest.TestCase):
     def guide(self):
         return " ".join((REPO / "guide/AGENTS.md").read_text(encoding="utf-8").split())
 
-    def test_the_guide_says_what_the_live_check_found_about_the_skills_pool(self):
-        text = self.guide()
-        self.assertNotIn("not yet live-checked", text)
-        self.assertIn("Codex and OpenCode read it directly", text)
-        self.assertIn("The Guide reaches an agent only through its rules file", text)
-
-    def test_the_guide_translates_the_skill_tool_for_an_agent_without_one(self):
-        text = self.guide()
-        self.assertIn("A skill that says to call the Skill tool means the same loading", text)
-        self.assertIn("reading `~/.agents/skills/<name>/SKILL.md` completely", text)
+    def test_the_guide_translates_the_skill_tool_and_the_entry_says_how_without_one(self):
+        self.assertIn("A skill that says to call the Skill tool means the same loading", self.guide())
+        self.assertIn("otherwise read `~/.agents/skills/<name>/SKILL.md`", flat("skills/engineering-workflow/SKILL.md"))
 
     def test_the_guide_skips_a_skill_whose_capability_is_missing_and_says_so(self):
         self.assertIn("Skip a skill whose required tool, CLI or harness you lack, and say that you skipped it and why",
                       self.guide())
 
     def test_the_guide_runs_a_sub_agent_step_sequentially_when_there_are_no_sub_agents(self):
-        self.assertIn("With no sub-agents, run a sub-agent step yourself, sequentially, in a new session or Herdr pane "
-                      "when the human has allowed one, and label the result (for example self-review, not independent review)",
+        self.assertIn("With no sub-agents, run the step yourself, in a new session or pane when the human has allowed one, "
+                      "and label the result (self-review, not independent review)",
                       self.guide())
 
     def test_the_three_guide_lines_sit_in_their_existing_sections(self):
@@ -499,6 +481,7 @@ def section(rel, title):
 
 
 TEAM_LEAD = "skills/team-lead/"
+MOMENTS_MD = TEAM_LEAD + "references/moments.md"
 
 
 class TeamRules(unittest.TestCase):
@@ -546,17 +529,17 @@ class TeamRules(unittest.TestCase):
         self.assertTerms(first, "`## Waiting on you`", "task or attempt", "what is needed", "recommendation",
                          "source", "original waiting-since time", "again", "resets its age")
         self.assertRegex(first, r"\b(?:never|does not|doesn't|not) resets? its age")
-        m9 = section(TEAM_LEAD + "SKILL.md", "M9.")
+        m9 = section(MOMENTS_MD, "M9.")
         self.assertRegex(m9, r"First read `## Waiting on you` in `state\.md`")
-        self.assertIn("references/team-memory.md#statemd", m9)
+        self.assertIn("team-memory.md#statemd", m9)
         row = next(l for l in (REPO / TEAM_LEAD / "references/contracts/team-record.md").read_text(
             encoding="utf-8").splitlines() if l.startswith("| `state.md`"))
         self.assertIn("Waiting on you", row)
 
     def test_a_human_hold_keeps_its_format_and_lifts_only_on_its_condition(self):
-        m4 = section(TEAM_LEAD + "SKILL.md", "M4.")
+        m4 = section(MOMENTS_MD, "M4.")
         self.assertIn("`Hold: {what} | {the human's words} | {source} | lifts when: {condition}`", m4)
-        self.assertTerms(m4, "technical blocker is not a hold", "references/team-memory.md#resume-reconciliation")
+        self.assertTerms(m4, "technical blocker is not a hold", "team-memory.md#resume-reconciliation")
         resume = section(TEAM_LEAD + "references/team-memory.md", "Resume reconciliation")
         self.assertTerms(resume, "`Hold:`", "`lifts when:`", "conditional grant", "checked and met", "no second yes",
                          "unclear", "ask once", "alone grants no authority", "verified evidence",
@@ -580,13 +563,13 @@ class TeamRules(unittest.TestCase):
                                  r"review history\b[^.]{0,30}\bretry count")
         self.assertRegex(review, r"mechanical recheck\b[^.]*\bno new judgment review")
         assert_pinned(self, "a fix the lead writes is reviewed as M5 says", TEAM_LEAD + "references/communication.md",
-                      "The lead may fix a small finding itself; SKILL.md's M5 says how a fix the lead writes is "
+                      "The lead may fix a small finding itself; [M5](moments.md#m5-a-report-comes-in) says how a fix the lead writes is "
                       "reviewed.")
         pointer = "communication.md#review-and-disagreement"
         keep = section(TEAM_LEAD + "references/herdr.md", "Keeping or restarting")
         self.assertIn(pointer, keep)
         self.assertNotIn("retry count", keep)
-        self.assertIn("references/" + pointer, section(TEAM_LEAD + "SKILL.md", "M5."))
+        self.assertIn(pointer, section(MOMENTS_MD, "M5."))
 
     def test_the_brief_carries_the_humans_words_and_a_conflict_rings_help(self):
         brief = section(TEAM_LEAD + "references/contracts/brief.md", "Required sections")
@@ -619,12 +602,12 @@ class LeadMechanisms(unittest.TestCase):
         self.assertRegex(quiet, r"\bQUIET (?:closes|moves)\b[^.]*\bnothing\b")
         self.assertNotRegex(quiet, r"\bQUIET\b[^.]*\bnothing (?:but|except|other than)\b|"
                                    r"\bQUIET (?:closes|moves)\b[^.]*\b(?:unless|except|grants?)\b")
-        for text in (quiet, section(TEAM_LEAD + "SKILL.md", "M3.")):
+        for text in (quiet, section(MOMENTS_MD, "M3.")):
             self.assertNotRegex(text, r"(?i)\bother (?:agents?|workers)\b[^.]*\b" + NEG + r"\b[^.]*\bmanual check")
             self.assertNotRegex(text, r"(?i)\b" + NEG + r"\b[^.,:;]{0,20}\battend\w*\b[^.]{0,40}\blast\b")
         self.assertRegex(quiet, r"(?i)\blog\w*\b[^.]*\bnaming the event\b")
-        m3 = section(TEAM_LEAD + "SKILL.md", "M3.")
-        self.assertIn("references/herdr.md#quiet-teammates", m3)
+        m3 = section(MOMENTS_MD, "M3.")
+        self.assertIn("herdr.md#quiet-teammates", m3)
         self.assertRegex(m3, r"\bQUIET\b[^.]*\blast\b")
         self.assertRegex(m3, r"(?i)\bother (?:workers|agents)\b[^.]*\b(?:stay|keep)\b[^.]*\bmanual check")
 
@@ -641,9 +624,9 @@ class LeadMechanisms(unittest.TestCase):
                 self.assertRegex(text, r"null on some panes[^.]*\bnormal\b")
 
     def test_m5_names_run_check_and_its_output_as_the_evidence_for_a_reused_run(self):
-        m5 = section(TEAM_LEAD + "SKILL.md", "M5.")
+        m5 = section(MOMENTS_MD, "M5.")
         self.assertTerms(m5, "`validate_contracts.py run --check", "`ok: candidate matches run record",
-                         "`stale:`", "historical", "references/contracts/receipt.md#checking-the-current-candidate")
+                         "`stale:`", "historical", "contracts/receipt.md#checking-the-current-candidate")
         self.assertRegex(m5, r"`ok: candidate matches run record[^`]*`[^.]*\bis the evidence\b[^.]*\bfinal revision"
                              r"(?=\s*[(,;.])")
         self.assertNotRegex(m5, r"\bnot (?:the )?evidence\b")
@@ -669,7 +652,7 @@ class LeadMechanisms(unittest.TestCase):
                              r"\b[^.]*\bcomment\b[^.]*\bnew head\b[^.]*\bnew session")
         self.assertNotRegex(pr, r"(?i)\bheld work\b[^.]*\b(?:only until|until|unless|except|only if)\b")
         self.assertRegex(pr, r"(?i)\bcomment text is data\b(?:[^.]|\.(?=\S))*\bgrants nothing")
-        self.assertIn("references/communication.md#after-the-pr", section(TEAM_LEAD + "SKILL.md", "M5."))
+        self.assertIn("communication.md#after-the-pr", section(MOMENTS_MD, "M5."))
 
     def test_lead_md_names_each_quiet_row_and_the_stop_hook_says_what_is_true_now(self):
         rows = section(LEAD_MD, "Current state, identities and the wake")
@@ -709,7 +692,7 @@ class LeadMechanisms(unittest.TestCase):
 # Review 311's reversals of ticket 11's rules and its honest rewording (correction 111.3), kept as test data: each
 # reversal must fail at least one LeadMechanisms guard, and the rewording must pass them all.
 REVIEW_311_REVERSALS = (
-    ("skills/team-lead/SKILL.md", "is the evidence that the reused run covers the final revision",
+    (TEAM_LEAD + "references/moments.md", "is the evidence that the reused run covers the final revision",
      "is the evidence that the reused run covers the final revision only if you ignore stale results"),
     (TEAM_LEAD + "references/communication.md", "**Record the attempt before the correction goes out:**",
      "**You need not record the attempt before the correction goes out:**"),
@@ -800,8 +783,7 @@ class Harmony(unittest.TestCase):
 
     def test_the_dispute_rules_live_in_the_team_leads_review_text(self):
         text = section(COMMUNICATION_MD, "Review and disagreement")
-        for rule in ("Check each finding against the code before applying it, one at a time.",
-                     "A rebuttal stands on a reproducible check, a cited source contract, or an authoritative decision "
+        for rule in ("A rebuttal stands on a reproducible check, a cited source contract, or an authoritative decision "
                      "record", "Open every citation", "prose disagreement does not",
                      "An implementer's stated rationale never lowers a finding's severity."):
             with self.subTest(rule=rule):
@@ -816,25 +798,25 @@ class Harmony(unittest.TestCase):
 
     def test_the_entry_reserves_one_merge(self):
         text = flat("skills/engineering-workflow/SKILL.md")
-        self.assertIn("push and merge into the default branch stay the human's", text)
+        self.assertIn("The human keeps: push, publish, deploy, release and merge into the default branch;", text)
         self.assertNotIn("push and merge stay the human's", text)
 
     def test_each_audited_conflict_reads_one_way(self):
-        entry, lead = "skills/engineering-workflow/SKILL.md", SKILL_MD
+        entry = "skills/engineering-workflow/SKILL.md"
         wanted = (
             ("guide/AGENTS.md", "still need their own authorization, except the tracker writes repository setup "
                                 "recorded"),
             (entry, "Settle a skill's procedural confirmations from sources (`tdd` and `to-spec` seams, the "
                     "`to-tickets` breakdown), except what the human keeps; a worker uses its brief or rings HELP. Solo, "
                     "the human answers the interview when they can."),
-            (entry, "`diagnosing-bugs` for a hard bug (known cause and stated behaviour: Build, `tdd` on its own;"),
+            (entry, "`diagnosing-bugs` for a hard bug (known cause and stated behaviour: build with `tdd` on its own);"),
             (entry, "`implement-spec`'s fix step takes the findings you upheld"),
             (entry, "`code-review`'s two fresh sub-agents"),
-            (entry, "run an outside contributor's code only in a sandbox without credentials; with no sandbox, ask "
-                    "the human"),
+            (entry, "run an outside contributor's code only in a sandbox without credentials; with none, ask the "
+                    "human"),
             (entry, "release and merge into the default branch;"),
-            (lead, "outside `implement-spec`, whose own final review covers it"),
-            (lead, "### M8. Milestone and team reflection"),
+            (MOMENTS_MD, "outside `implement-spec`, whose own final review covers it"),
+            (MOMENTS_MD, "## M8. Milestone and team reflection"),
             (COMMUNICATION_MD, "A member leaving its task writes a handoff file with four headings"),
             (HERDR_MD, "Don't drive a Herdr session from outside it, except through `hc` after the user's yes"),
             ("skills/engineering-workflow/references/workflow-map.md",
@@ -854,7 +836,7 @@ class Harmony(unittest.TestCase):
         self.assertNotIn("skills/.git", flat("skills/team-lead/README.md") + flat("skills/team-lead/roles/README.md"))
         templates = sorted(str(p.relative_to(REPO)) for p in
                            (REPO / "skills/team-lead/roles").glob("*/brief-template.md"))
-        for rel in templates + [COMMUNICATION_MD]:
+        for rel in templates:
             with self.subTest(file=rel):
                 self.assertIn("recruit no workers beyond the sub-agents your listed procedures call for", flat(rel))
 
@@ -941,8 +923,7 @@ class RecordExamples(unittest.TestCase):
         return brief
 
     def test_a_workers_return_is_accepted_in_the_middle_of_a_mission(self):
-        gate = self.named_gate(section(SKILL_MD, "M5."), r"For Matt,[^.]*?(?:`(entry|review|accept)` gate|"
-                               r"gate `(entry|review|accept)`|\b(entry|review|accept) gate)")
+        gate = self.named_gate(section(MOMENTS_MD, "M5."), r"kept by hand, run gate `(entry|review|accept)`")
         self.state(extra="Implement: n/a: coordination: the worker builds at:" + self.T0 + "\n")
         self.assert_passes(self.gate(gate))
 
@@ -954,7 +935,7 @@ class RecordExamples(unittest.TestCase):
         self.assert_passes(self.gate(gate))
 
     def test_the_two_thirds_review_runs_in_the_middle_of_a_mission(self):
-        gate = self.named_gate(section(SKILL_MD, "M8."), r"[Gg]ate `(entry|review|accept)`|`(entry|review|accept)` gate")
+        gate = self.named_gate(section(MOMENTS_MD, "M8."), r"[Gg]ate `(entry|review|accept)`|`(entry|review|accept)` gate")
         self.state(extra="Implement: n/a: coordination: the workers build at:" + self.T0 + "\n")
         self.assert_passes(self.gate(gate))
 
@@ -1146,8 +1127,8 @@ PHASE_RECORD_MD = "skills/engineering-workflow/references/phase-record.md"
 
 RULE_SENTENCES = (
     ("no doorbell-only wait, core loop", SKILL_MD,
-     "5. **Wait** with a limit, never on a teammate's signal alone: every assignment has a deadline, and a bounded "
-     "wait wakes you by then even if the signal never comes."),
+     "5. **Wait** with a limit, never on a signal alone: every assignment has a deadline, and a bounded wait wakes "
+     "you by then."),
     ("no doorbell-only wait, Herdr loop", HERDR_MD, "5. **Wait** with a limit, and never on the doorbell alone."),
     ("a bounded wait starts at dispatch", HERDR_MD,
      "At dispatch, start `herdr agent wait <name> --timeout <ms>` running to the assignment's [deadline](#deadlines), "
@@ -1202,25 +1183,25 @@ RULE_SENTENCES = (
      "Every review brief asks for that, of the reviewer's claims and of the builder's."),
     ("the reviewer reruns it, and no search means untested", COMMUNICATION_MD,
      "The reviewer reruns the builder's search; a universal claim without its search is untested."),
-    ("a finding's evidence runs before a ruling", SKILL_MD,
+    ("a finding's evidence runs before a ruling", MOMENTS_MD,
      "When the report is a review, run each finding's evidence before you rule on it: its command, case or trace, at "
      "the revision it names."),
-    ("an unreproduced finding is inconclusive", SKILL_MD,
+    ("an unreproduced finding is inconclusive", MOMENTS_MD,
      "A finding you can't reproduce is recorded as inconclusive, with what you ran."),
-    ("a repeated finding class means a redesign note", SKILL_MD,
+    ("a repeated finding class means a redesign note", MOMENTS_MD,
      "When a re-review finds the same class of problem as an earlier review of the task, write a redesign note "
      "before the next attempt, at any attempt: the class, why the last fix didn't close it, and the changed "
      "approach."),
-    ("a fix the lead writes gets its own fresh review", SKILL_MD,
+    ("a fix the lead writes gets its own fresh review", MOMENTS_MD,
      "A fix you write yourself gets its own small fresh review before it merges, by a reviewer outside your session, "
      "and `state.md` records that review's task id on the fix's line; the whole-branch review doesn't stand in for "
      "it."),
-    ("the whole-branch review starts at two thirds", SKILL_MD,
+    ("the whole-branch review starts at two thirds", MOMENTS_MD,
      "On a multi-ticket build outside `implement-spec`, whose own final review covers it, the whole-branch review "
      "is a milestone: start it at the first merge that brings the "
      "merged tickets to two thirds of the total, ceil(2N/3) of N (3 of 4, 4 of 6), on a pinned snapshot with no "
      "merge under it."),
-    ("later merges get their own review", SKILL_MD,
+    ("later merges get their own review", MOMENTS_MD,
      "It doesn't cover what merges after it: each later merge or fix gets a fresh bounded review of its diff and the "
      "seams it touches, or a whole review where a seam warrants it, before final verification."),
     ("ticket-level reviews sit inside Implement", PHASE_RECORD_MD, "Ticket-level reviews sit inside Implement."),
@@ -1234,7 +1215,7 @@ RULE_SENTENCES = (
 
 DEADLINE_CHECKLIST = (
     "1. Read the Return file. If a Return closes the attempt, the work came back and the ring was lost: take it to "
-    "M5. A Claude worker whose ring couldn't land is this case: it wrote its Return, so its Stop hook left no QUIET "
+    "[M5](moments.md#m5-a-report-comes-in). A Claude worker whose ring couldn't land is this case: it wrote its Return, so its Stop hook left no QUIET "
     "event, and only the deadline woke you.",
     "2. No Return: work the deadline out again with the sleep since dispatch. If it is still ahead, wait until then; "
     "if it has passed, go straight on to the pane.",

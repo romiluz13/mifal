@@ -49,7 +49,7 @@ Apply the brakes in the entry's order, then your own read. Review as the human w
 against the spec, walk the journey. A reviewer agent is a second brake, not your stand-in.
 
 1. **Check the receipt:** `flow accept ID` refuses an unfilled form, a claim that is not `passed` or a changed brief. In
-   a record kept by hand, run gate `entry` and `receipt <brief> --matt`.
+   a record kept by hand, run gate `entry` (the ticket is part of Implement) and `receipt <brief> --matt`.
 2. **Check the reads.** For a Claude Code worker with its own session log, also run
    `validate_contracts.py loads-proof <brief> --log <its session log>`; a sub-agent has none, so its `Loaded:` lines are
    its word. A read declaration is not proof of application: compare the behavior with the procedures the brief named and
@@ -66,8 +66,8 @@ against the spec, walk the journey. A reviewer agent is a second brake, not your
    ([integration](communication.md#parallel-agents-in-one-repository)); once it is a pull request, read its CI failures
    and review comments [after the PR](communication.md#after-the-pr).
 
-When the report is a review, run each finding's evidence before you rule on it (`flow rule`): its command, case or trace,
-at the revision it names. A finding you can't reproduce is recorded as inconclusive, with what you ran. When a re-review
+When the report is a review, run each finding's evidence before you rule on it: its command, case or trace,
+at the revision it names. `flow rule` records the ruling. A finding you can't reproduce is recorded as inconclusive, with what you ran. When a re-review
 finds the same class of problem as an earlier review of the task, write a redesign note before the next attempt, at any
 attempt: the class, why the last fix didn't close it, and the changed approach. A fix you write yourself gets its own
 small fresh review before it merges, by a reviewer outside your session, and `state.md` records that review's task id on
@@ -121,7 +121,7 @@ little to teach. Keep at most two changes, each with an owner and a check on the
 
 On a multi-ticket build outside `implement-spec`, whose own final review covers it, the whole-branch review is a
 milestone: start it at the first merge that brings the merged tickets to two thirds of the total, ceil(2N/3) of N (3 of
-4, 4 of 6), on a pinned snapshot with no merge under it. `flow accept` announces it. It sits inside Implement, before the
+4, 4 of 6), on a pinned snapshot with no merge under it. `flow accept` announces it; in a record kept by hand, gate `entry`. It sits inside Implement, before the
 Review step, not instead. It doesn't cover what merges after it: each later merge or fix gets a fresh bounded review of
 its diff and the seams it touches, or a whole review where a seam warrants it, before final verification.
 

@@ -137,18 +137,21 @@ class ReservedSectionTests(unittest.TestCase):
 class WorkerRulesTests(unittest.TestCase):
     """The worker rules that lived only in the entry reach the worker in every brief template, since a worker under a
     routed parent State no longer loads the entry."""
-    COMMUNICATION = ROLES.parent / "references" / "communication.md"
     RULES = ("follow this brief's phase; do not restart the parent workflow; recruit no workers beyond the sub-agents your listed procedures call for",
              "A read made after the work began cannot establish that a procedure was followed",
              "After a compaction, load them again",
              "A `Loaded:` line records the sha256 of the body you read")
 
     def templates(self):
-        found = {role: (ROLES / role / "brief-template.md").read_text() for role in SHIPPED}
-        griller = re.search(r"^#+ The griller's brief\n.*?^```text\n(.*?)^```\n", self.COMMUNICATION.read_text(), re.S | re.M)
-        self.assertIsNotNone(griller, "communication.md has no griller brief template")
-        found["griller"] = griller.group(1)
-        return found
+        return {role: (ROLES / role / "brief-template.md").read_text() for role in SHIPPED}
+
+    def test_no_role_file_names_the_cap(self):
+        """Team Lead's hard line holds the one default cap; a brief's own stop rule may be tighter."""
+        for role in SHIPPED:
+            for path in sorted((ROLES / role).iterdir()):
+                with self.subTest(file=str(path.relative_to(ROLES))):
+                    self.assertNotRegex(path.read_text(), r"(?i)\b(two|three|four|2|3|4) (more )?(failed |search )*"
+                                                          r"(rounds?|approach(es)?|strateg(y|ies)|attempts|tries)\b")
 
     def test_every_brief_template_carries_the_three_worker_rules(self):
         for name, text in self.templates().items():
