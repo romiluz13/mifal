@@ -9,7 +9,7 @@ The step tracker
 - `mifal flow` records a build and refuses to close a step without its evidence: the interview or what stands in for it; a failing run, a passing run and your own check; a findings file with every finding ruled; a retrospective.
 - It runs every route: build, with or without a spec and tickets, debug, research, plan, review, triage and wayfinder. The entry skill sends agents to it before the first edit.
 - `mifal flow back` returns to an earlier step and says what has to be done again, `mifal flow route` changes the route with the reason, and `mifal flow cut` drops a step. `cut` asks for your words and where you said them, checks them when that is a file, and prints them in the report.
-- The interview closes on your recorded words, on an accepted plan or, for a small build, on a request that already states the behaviour. An agent that answers for you must say why nobody else can.
+- The interview closes on your recorded words, on an accepted plan or, for a small build, on a request that already states the behaviour. An agent working alone while you are away may settle the decisions itself, and must say why nobody could answer. A team lead can close it on a plan that another agent grilled.
 - The review keeps Standards and Spec findings apart. The final report counts each, lists the retrospective's candidates, marks claims without a run record, and says what flow cannot prove.
 - The report lists each commit since the start beside the ranges put before a reviewer, and names the commits in none of them. It cannot say what a reviewer read.
 - Your request can be saved with the record in your own words (`--request`), and the reviewer of the plan and of the work is given it. With a spec, the agent is told to list there what only you can set up.
@@ -29,7 +29,6 @@ Records
 
 - A bug fix no longer owes a grilled plan.
 - A claim line may repeat its Done-means words before the status, as in `- tests: the suite passes: passed`.
-- A required skill recorded as read only after its step started is refused.
 
 Setup and installer
 
@@ -55,15 +54,16 @@ Skills and files
 
 What was tested
 
-- GitHub's macOS and Linux machines run the test suite, which covers the installer, update and uninstall.
+- For this release, GitHub's macOS and Linux machines run the whole test suite, which covers the installer, update and uninstall.
 - Real agents ran four builds on Linux, in a prepared home, on commits before the release. Each agent got a person's request and was told where Mifal's rules are. In all four, the work passed a test the agent never saw.
-- A feature, with Claude Code: the agent did not point out a gap between the person's notes and the request.
-- A bug fix, with Claude Code: the review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.
-- A team build of three tickets, with Claude Code: it took 27 minutes and 11 helpers, among them a griller and a judge who saw the screen in pictures. The review's findings were fixed. The hidden test first asked for an order the request never gave, and was corrected. The run exposed two bugs in Mifal, both fixed in this version.
+- A feature, with Claude Code sub-agents: the agent did not point out a gap between the person's notes and the request.
+- A bug fix, with Claude Code sub-agents: the review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.
+- A team build of three tickets, with Claude Code sub-agents: it took 27 minutes and 11 helpers, among them a griller and a judge who saw the screen in pictures. Its lead pointed out what the person's notes left out, which the feature run had not. The upheld findings of the first review were fixed, and two were rejected with a reason. The second look's one finding was left and is named in the report. The hidden test first asked for an order the request never gave, and was corrected. The run exposed two bugs in Mifal, both fixed in this version.
 - A typo fix, with Codex: the agent called `mifal flow` 13 times, where the target was four.
 
 What was not tested
 
+- Matt's interview with a person: in all four builds the person was away.
 - A real agent on a Mac.
 - Droid, Pi and OpenCode, beyond their installed files and commands.
 - Whether Claude Code or Codex loads the installed rules by itself: in the four builds, the prompt named them.

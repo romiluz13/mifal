@@ -47,15 +47,16 @@ The lead is an agent too, so Mifal trusts it no further than its evidence. The G
 
 ## What is not proven yet
 
-The installer, update, uninstall, doctor and validator are covered by tests, and the test suite runs on GitHub's macOS and Linux machines. Real agents ran four builds on Linux, in a prepared home, on commits before the release. Each got a person's request and was told where Mifal's rules are. Each result passed a test the agent never saw. The maintainer keeps the records, not this repository:
+The installer, update, uninstall, doctor and validator are covered by tests, and for this release GitHub's macOS and Linux machines run the whole test suite. Real agents ran four builds on Linux, in a prepared home, on commits before the release. Each got a person's request and was told where Mifal's rules are. Each result passed a test the agent never saw. The maintainer keeps the records, not this repository:
 
-- **A feature, with a Claude Code sub-agent.** The agent did not point out a gap between the person's notes and the request.
-- **A bug fix, with a Claude Code sub-agent.** The review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.
-- **Three tickets built by a team of Claude Code sub-agents.** It took 27 minutes and 11 helpers, among them a griller and one judge who saw the screen in pictures. The review's findings were fixed. The run exposed two bugs in Mifal, both fixed in this version. The hidden test first asked for name before count in a row, which the request never said, and was corrected.
+- **A feature, with Claude Code sub-agents.** The agent did not point out a gap between the person's notes and the request.
+- **A bug fix, with Claude Code sub-agents.** The review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.
+- **Three tickets built by a team of Claude Code sub-agents.** Its lead pointed out what the person's notes left out, which the feature run had not. The build took 27 minutes and 11 helpers, among them a griller and one judge who saw the screen in pictures. The upheld findings of the first review were fixed, and two were rejected with a reason. The second look's one finding was left and is named in the report. The run exposed two bugs in Mifal, both fixed in this version. The hidden test first asked for name before count in a row, which the request never said, and was corrected.
 - **A typo fix, with Codex 0.180.0.** The agent called `mifal flow` 13 times, where the target was four.
 
 Four builds are not a measure of reliability. These parts of 0.7.0 were not tried with a real agent, or are limits of the design:
 
+- **Matt's interview with a person did not run.** In all four builds the person was away.
 - **No agent ran on a Mac.** For Droid, Pi and OpenCode, only the installed files and commands were checked.
 - **Loading the rules is unproven.** The prompt named the installed rules, so the builds do not show that Claude Code or Codex loads them by itself.
 - **Five routes are untried:** research, plan, review, triage and wayfinder. So is the review due at two thirds of the tickets: the team used `implement-spec`, which reviews once at the end.

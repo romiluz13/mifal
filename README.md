@@ -168,16 +168,16 @@ The installer also installs Herdr if it is missing, with Homebrew or, after aski
 
 **Alpha**, version 0.7.0. Tests on GitHub's macOS and Linux machines cover the installer and the checks. Real agents also ran four builds on Linux before the release. Each got a person's request and was told where Mifal's rules are, and each result passed a test the agent never saw:
 
-- **A feature, with Claude Code.** The agent did not point out a gap between the person's notes and the request.
-- **A bug fix, with Claude Code.** The review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.
-- **Three tickets built by a team, with Claude Code.** It took 27 minutes and 11 helpers, and exposed two bugs in Mifal, both fixed in this version. The hidden test was corrected once, because it asked for something the request never said.
+- **A feature, with Claude Code sub-agents.** The agent did not point out a gap between the person's notes and the request.
+- **A bug fix, with Claude Code sub-agents.** The review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.
+- **Three tickets built by a team, with Claude Code sub-agents.** Its lead pointed out what the person's notes left out, which the feature run had not. The build took 27 minutes and 11 helpers, and exposed two bugs in Mifal, both fixed in this version. The hidden test was corrected once, because it asked for something the request never said.
 - **A typo fix, with Codex.** The agent called `mifal flow` 13 times, where the target was four.
 
 What remains open:
 
 - **Nothing forces an agent to follow it.** Mifal gives the agent its rules and a program that refuses. An agent that never runs the program is not stopped, so look for the report.
 - **Evidence is not understanding.** `mifal flow` checks files, commits and order. It cannot tell whether a review was careful.
-- **Much is untried with a real agent.** That covers Macs, Herdr, the routes other than build and debug, and whether an agent loads Mifal's rules by itself. For Droid, Pi and OpenCode, only the installed files and commands were checked.
+- **Much is untried with a real agent.** That covers Matt's interview, because the person was away in all four builds. It also covers Macs, Herdr, the routes other than build and debug, and whether an agent loads Mifal's rules by itself. For Droid, Pi and OpenCode, only the installed files and commands were checked.
 - **The older live check was mixed.** On 0.2.4, on one Mac, all five agents finished a small brief, but Pi and OpenCode started editing before they should, and some sessions never received Mifal's rules.
 - **There is no sandbox.** Agents run with the permissions you give them. The automatic lead loop for Herdr is experimental and tested only with fake agents.
 
