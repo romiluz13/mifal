@@ -126,7 +126,7 @@ DONE 7.2 .team/tasks/7.md
   wait, leave the file — it stands alone.
 - **Use the guarded send in a herdr TUI pane.** (Desktop: `hc read --lines 0 <lead>`, then `hc send` the same line.) After the bounded idle/done wait, ring
   with `python3 ~/.agents/mifal/tools/herdr_adapter/guard_send.py <lead> "DONE <id> <path>"`.
-  [Herdr dispatch](../herdr.md#dispatch) defines its captured profiles, known
+  [What the guarded send can see](../herdr-watch.md#what-the-guarded-send-can-see) lists its captured profiles, known
   patterns and the check-to-send race. Only `unsupported_profile` permits the
   named manual check/read/send path, by a lead, agent or human. Every other
   refusal stays held; an uncertain submission is reconciled before retrying.

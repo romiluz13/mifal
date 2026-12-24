@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import shlex
 
+import flow_document
 import flow_place
 import flow_record as records
 from flow_commands import show
@@ -53,9 +54,16 @@ def run(ctx, args):
     rules.check("rule-fix", args.fix is None or args.verdict == "upheld", "only an upheld finding has a fix", again)
     rules.stop()
     finding, seen = known[args.finding]
-    repo = flow_place.place(ctx, record)
+    found_in = "a document" if review.on_document(seen) else "code"
+    rules.check("rule-fix", args.fix is None or review.fits(record, seen), f"{args.finding} was found in {found_in}, "
+                "which this route does not deliver, so no fix can be named here",
+                ctx.command(f"rule {args.finding} upheld \"WHY\"") + ", and the report says it is not fixed")
+    rules.stop()
     fix, hit, changed = None, None, {}
-    if args.fix is not None:
+    if args.fix is not None and not record.work():
+        fix = flow_document.fixed(ctx, record, finding, seen, args.fix, rules)
+    elif args.fix is not None:
+        repo = flow_place.place(ctx, record)
         fix = ctx.commit(repo, args.fix)
         since = f"{seen['reviewed']}..HEAD" if ctx.holds(repo, seen["reviewed"]) else "HEAD"
         later = fix is not None and fix != seen["reviewed"] and fix in ctx.tool.git(
@@ -69,7 +77,7 @@ def run(ctx, args):
         rules.stop()
         hit = touched(ctx, repo, finding, seen["reviewed"], fix)
         if ctx.holds(repo, seen["reviewed"]):
-            was = flow_place.blobs(ctx, record, repo, record.evidence()["implement"]["trees"][0])
+            was = flow_place.blobs(ctx, record, repo, record.work()["trees"][0])
             changed = {n: was.get(n, "") for n in flow_place.branch_files(ctx, record, repo, seen["reviewed"], fix)}
     record.log(event="ruling", id=args.finding, verdict=args.verdict, why=args.why.strip(), fix=fix, touches=hit,
                changed=changed, at=records.log_stamp(records.now()))

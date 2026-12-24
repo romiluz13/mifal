@@ -4,34 +4,45 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shlex
 from pathlib import Path
 
 import flow_record as records
 
 NAME = "implement"
 FLAGS = ("red", "green", "check", "no_behaviour", "delivered")
+IF_NOTHING_RAN = "If nothing ran there, run it so that something does."
 
 
 def add_arguments(parser):
-    parser.add_argument("--red", help="implement: the run record of a test failing before the change")
-    parser.add_argument("--green", help="implement: the run record of the same command passing after it")
-    parser.add_argument("--check", help="implement: the run record of the repository's check after the commit")
+    parser.add_argument("--red", help="implement, debug: the run record of a test failing before the change")
+    parser.add_argument("--green", help="implement, debug: the run record of the same command passing after it")
+    parser.add_argument("--check", help="implement, diagnose: the run record of the repository's check after the commit")
     parser.add_argument("--no-behaviour", help="implement: why there is no behaviour (docs, config, renames)")
     parser.add_argument("--delivered", help="implement, several tickets: where the work of a ticket is that this branch "
                                             "holds under other names")
 
 
+def free(record, name):
+    """`name` for one of the record's runs, numbered when a step was already closed on the file of that name."""
+    held, n = {digest for entry in record.logged("evidence") for _, digest in entry.get("files", [])}, 1
+    folder = record.runs()
+    while records.digest_or_none(folder / f"{name}{n if n > 1 else ''}.json") in held:
+        n += 1
+    return f"{name}{n if n > 1 else ''}.json"
+
+
 def run_hint(ctx, record, name):
-    """The command that makes a run record beside the record, short when typed at the worktree's root."""
-    out = record.path.parent / f"{name}.json"
+    """The command that makes a run record of this record's, short when typed at the worktree's root."""
+    out = record.runs() / free(record, name)
     return ctx.validator_command(f"run --out {ctx.typed(out)} -- COMMAND")
 
 
 def hint(ctx, record):
     if record.branch() == "yes":
-        return (f"the repository's check on the merged tickets: {run_hint(ctx, record, 'NAME')}",
-                f"--check {ctx.typed(record.path.parent / 'check.json')}")
-    flags = " ".join(f"--{n} {ctx.typed(record.path.parent / (n + '.json'))}" for n in ("red", "green", "check"))
+        return (f"the repository's check on the merged tickets: {run_hint(ctx, record, 'check')}",
+                f"--check {ctx.typed(record.runs() / free(record, 'check'))}")
+    flags = " ".join(f"--{n} {ctx.typed(record.runs() / free(record, n))}" for n in ("red", "green", "check"))
     return (f"a failing then a passing run of one command (record each, a new file every time: "
             f"{run_hint(ctx, record, 'NAME')}), then the repository's check after the commit", flags)
 
@@ -54,16 +65,27 @@ def load(ctx, path, label, rules, fix):
     return target, found
 
 
+def quotes(ctx, loaded):
+    """What the passing runs among `loaded` printed when every test summary known in it reports no test that ran."""
+    said = {name: ctx.vc.quiet_summaries(run) for name, (_, run) in loaded.items()}
+    return [f"The {name} run, `{command_line(loaded[name][1])}`: {quote}" for name, quote in said.items() if quote]
+
+
+def command_line(run):
+    return " ".join(shlex.join(run["argv"]).split())
+
+
 def judge(ctx, record, loaded, repo, rules, trees, since=None, again=None):
     """What holds at `done` and still holds at every later gate; a ticket's runs are newer than `since`, its brief."""
+    import flow_place
     again = again or run_hint(ctx, record, "NEW-NAME")
-    opened = since or record.opened("implement")
+    step = record.work_step()
+    opened = since or record.opened(step)
     for name, (_, run) in loaded.items():
         rules.check("run-here", Path(run["repo"]).resolve() == repo,
                     f"--{name} ran in another repository ({run['repo']})", again)
         rules.check("run-fresh", opened is not None and records.log_time(run["startedAt"]) > opened,
-                    f"--{name} ran before " + ("this brief was written" if since else "the implement step opened"),
-                    again)
+                    f"--{name} ran before " + ("this brief was written" if since else f"the {step} step opened"), again)
     if "red" in loaded:
         red, green = loaded["red"][1], loaded["green"][1]
         rules.check("red-fails", red["outcome"] == "failed", f"--red {red['outcome']}; it must fail", again)
@@ -72,7 +94,8 @@ def judge(ctx, record, loaded, repo, rules, trees, since=None, again=None):
                     "--red and --green are different commands", again)
         rules.check("red-first", records.log_time(red["endedAt"]) <= records.log_time(green["startedAt"]),
                     "--green ran before --red ended", again)
-        rules.check("red-other-content", red["before"]["snapshotSha256"] != green["before"]["snapshotSha256"],
+        rules.check("red-other-content", flow_place.seen(ctx, record, repo, red["before"])
+                    != flow_place.seen(ctx, record, repo, green["before"]),
                     "--red and --green ran on the same content, so the change did not make it pass", again)
     check = loaded["check"][1]
     rules.check("check-passes", check["outcome"] == "passed", f"--check {check['outcome']}; it must pass", again)
@@ -96,7 +119,7 @@ def trees_of(ctx, record, repo, commit):
     was committed after the start.
     """
     start, began = record.value("Start"), record.at_start()
-    head = record.opened_from("implement").get("head")
+    head = record.opened_from(record.work_step()).get("head")
     base = start if not start.startswith("sha256:") else head
     try:
         empty = ctx.tool.git(repo, "hash-object", "-t", "tree", os.devnull).decode().strip()
@@ -116,7 +139,7 @@ def trees_of(ctx, record, repo, commit):
 
 def same_repository(ctx, record, repo, rules, fix, later=False):
     """A worktree may move or go and a folder may be renamed, but code from another repository is not this task's."""
-    seen = record.opened_from("implement")
+    seen = record.opened_from(record.work_step())
     expected = record.at_start().get("common") or seen.get("common")
     if not expected or (later and ctx.worktree(repo) != repo):
         return
@@ -181,6 +204,12 @@ def close(ctx, record, wanted, why, rules, again, delivered=None):
     import flow_place
     loaded = {name: load(ctx, path, name, rules, again) for name, path in wanted}
     rules.stop()
+    return prove(ctx, record, loaded, why, rules, again, delivered)
+
+
+def prove(ctx, record, loaded, why, rules, again, delivered=None):
+    """The evidence of a step that commits code, from its loaded runs; `why` says there is no red and green."""
+    import flow_place
     repo = Path(loaded["check"][1]["repo"]).resolve()
     same_repository(ctx, record, repo, rules, "work in the repository the record started in or a worktree of it, "
                                              "then " + again)
@@ -195,7 +224,7 @@ def close(ctx, record, wanted, why, rules, again, delivered=None):
     trees = trees_of(ctx, record, repo, loaded["check"][1]["before"]["head"])
     judge(ctx, record, loaded, repo, rules, trees)
     clean = ctx.tool.snapshot(repo, head, ["."])
-    folder = flow_place.record_folder(ctx, record)
+    folder = flow_place.record_folder(ctx, record, repo)
     dirty = [n for n in {*clean["workingTreePaths"], *clean["indexPaths"]} if flow_place.outside(n, folder)]
     rules.check("check-clean", not dirty,
                 "tracked files hold uncommitted changes", "commit them, then " + again)
@@ -212,8 +241,8 @@ def close(ctx, record, wanted, why, rules, again, delivered=None):
     rules.check("check-head", check["before"]["head"] == head and check["after"]["head"] == head,
                 "--check ran on an older commit", again)
     current = ctx.vc.run_identity(ctx.tool, repo, [Path(p) for p in check["scope"]["paths"]])
-    rules.check("check-current", current["snapshotSha256"] == check["after"]["snapshotSha256"]
-                == check["before"]["snapshotSha256"], "the content changed during or after --check", again)
+    held, after, began = (flow_place.seen(ctx, record, repo, state) for state in (current, check["after"], check["before"]))
+    rules.check("check-current", held == after == began, "the content changed during or after --check", again)
     rules.stop()
     notes = [f"untracked since start and in no commit: {', '.join(left)}"] if left else []
     built = {}
@@ -231,24 +260,29 @@ def close(ctx, record, wanted, why, rules, again, delivered=None):
     return {"kind": NAME, "branch": flow_place.branch(ctx, repo), "own": ctx.worktree(record.path.parent) == repo,
             "checkout": flow_place.checkout(ctx, repo),
             "content": flow_place.content(ctx, record, repo, head),
-            "changed": flow_place.changes(ctx, record, repo, trees[0], head), "trees": trees, "notes": notes, "files": [[str(t), digests[n]] for n, (t, _) in loaded.items()],
+            "changed": flow_place.changes(ctx, record, repo, trees[0], head), "trees": trees, "notes": notes,
+            "quotes": quotes(ctx, loaded), "files": [[str(t), digests[n]] for n, (t, _) in loaded.items()],
             "names": list(loaded), "runs": list(digests.values()), "why": why, "repo": str(repo),
             "covers": f"commit {head}", **built}
 
 
 def verify(ctx, record, entry, rules):
-    fix = "restore the run records, or " + ctx.command()
-    if record.branch() == "yes":
+    tickets = record.branch() == "yes"
+    if tickets:
         import flow_tickets
         flow_tickets.verify(ctx, record, entry, rules)
-    expected = ["check"] if entry.get("why") or record.branch() == "yes" else ["check", "green", "red"]
+    verify_runs(ctx, record, entry, rules, ["check"] if entry.get("why") or tickets else ["check", "green", "red"])
+
+
+def verify_runs(ctx, record, entry, rules, expected):
+    fix = "restore the run records, or " + ctx.command()
     paths = dict(zip(entry.get("names", []), (p for p, _ in entry.get("files", []))))
     if not rules.check("impl-shape", sorted(paths) == expected and len(entry.get("runs", [])) == len(expected),
-                       "the implement evidence lacks its run records", fix):
+                       f"the {entry['kind']} evidence lacks its run records", fix):
         return
     rules.check("impl-runs", entry["runs"] == [digest for _, digest in entry["files"]]
                 and len(set(entry["runs"])) == len(expected),
-                "the implement evidence does not list its run records' digests", fix)
+                f"the {entry['kind']} evidence does not list its run records' digests", fix)
     loaded = {name: load(ctx, target, name, rules, fix) for name, target in paths.items()}
     if all(loaded.values()):
         repo = Path(entry["repo"]).resolve()

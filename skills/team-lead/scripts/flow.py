@@ -47,7 +47,8 @@ def with_place(ctx, lines):
     """From review on, a refusal names what was judged, and offers the caller's checkout when that holds more."""
     try:
         record = ctx.record() if ctx.path() else None
-        if record is None or record.closed() or record.current()[0] not in ("review", "retro"):
+        if record is None or record.closed() or not record.work() or not (
+                record.current()[0] == "review" or record.past_review(record.current()[0])):
             return lines
         import flow_place
         flow_place.settle(ctx, record)

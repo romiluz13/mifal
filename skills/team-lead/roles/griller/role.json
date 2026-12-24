@@ -12,5 +12,5 @@
     "references/contracts/doorbell.md",
     "GLOSSARY.md"
   ],
-  "stopRuleDefault": "Stop after three rounds, or when a round raises nothing new, and write up what is open."
+  "stopRuleDefault": "Stop when a round raises nothing new, and write up what is open."
 }

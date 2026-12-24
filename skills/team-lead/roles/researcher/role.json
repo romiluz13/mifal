@@ -12,5 +12,5 @@
     "references/contracts/receipt.md",
     "GLOSSARY.md"
   ],
-  "stopRuleDefault": "Stop after two failed search strategies and write up what was learned, including dead ends — a bounded no-result is a good receipt."
+  "stopRuleDefault": "Stop when repeated search strategies make no progress, and write up what was learned, including dead ends — a bounded no-result is a good receipt."
 }

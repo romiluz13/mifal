@@ -55,6 +55,9 @@ def lives(record):
         if kind == "evidence" and event.get("step") == "to-tickets":
             found = [{"ticket": t, "events": [], "dropped": None} for t in event.get("tickets", [])]
             continue
+        if kind == "reopened" and event.get("step") == "to-tickets":
+            found = []
+            continue
         life = next((x for x in reversed(found) if x["ticket"]["ticket"] == name), None) if name else None
         if kind == "ticket" and event["how"] == "dropped":
             if life:
@@ -100,7 +103,12 @@ def index_line(index, name, path, said, published=None):
 
 def builder(record):
     """`implement`, `implement-spec`, or None for a build with no tickets."""
-    return next((e["builder"] for e in reversed(record.logged("branch")) if e.get("builder")), None)
+    return record.builder() if tickets(record) else None
+
+
+def to_implement(ctx, record):
+    """The command that leads to implement, where tickets are built: back to it once it closed."""
+    return ctx.command('back implement --reason "WHY"' if "implement" in record.evidence() else "")
 
 
 def briefs(record, name):
@@ -150,11 +158,12 @@ def accepted(record):
     return [name for name, (state, _) in standing(record).items() if state == "accepted"]
 
 
-def unmerged(ctx, record):
-    """{ticket with an accepted return: its first `Landed` whose work is not at the caller's HEAD, or None}; empty
-    outside Git."""
+def unmerged(ctx, record, repo=None, head=None):
+    """{ticket with an accepted return: its first `Landed` whose work is not at `head`, or None}; by default at the
+    caller's HEAD, and empty outside Git."""
     import flow_place
-    repo, head = ctx.worktree(), ctx.head()
+    repo = repo or ctx.worktree()
+    head = head or ctx.head()
     known = {name: accepts(record, name) for name in tickets(record)}
     if not (repo and head and any(known.values())):
         return {}
@@ -199,18 +208,21 @@ def blocked_line(ctx, path):
     return ""
 
 
+def title(ticket):
+    """The heading of a ticket's file without its number, or ''."""
+    try:
+        first = next((x for x in Path(ticket["path"]).read_text(encoding="utf-8").splitlines() if x.startswith("# ")), "")
+    except (OSError, UnicodeError):
+        return ""
+    return re.sub(r"^#\s+(?:[0-9]+[A-Za-z]?\s*[:.-]\s*)?", "", first).strip().casefold()
+
+
 def blockers(ctx, record, name, lacking):
     """(what the ticket says it is blocked by, '' for nothing; [(a ticket that blocks it, how that stands, whether that
     holds it up)]; whether the line was read whole)."""
     here = tickets(record)
     known = {**{x["ticket"]["ticket"]: x["ticket"] for x in dropped(record)}, **here}
-    titles = {}
-    for other, ticket in known.items():
-        try:
-            first = next((x for x in Path(ticket["path"]).read_text(encoding="utf-8").splitlines() if x.startswith("# ")), "")
-        except (OSError, UnicodeError):
-            first = ""
-        titles[other] = re.sub(r"^#\s+(?:[0-9]+[A-Za-z]?\s*[:.-]\s*)?", "", first).strip().casefold()
+    titles = {other: title(ticket) for other, ticket in known.items()}
 
     def reads(item):
         """(the ticket an item names or None, whether it says nothing else)."""
@@ -258,12 +270,13 @@ def milestone(record):
     `implement-spec` has one review, at its end.
     """
     known, done = tickets(record), set()
+    mine = [e for life in lives(record) if not life["dropped"] for e in life["events"]]
     if not known or builder(record) != "implement":
         return None
     need = -(-2 * len(known) // 3)
     for event in record.events():
         name = event.get("ticket")
-        if event.get("event") == "accept" and name in known and covers(event, known[name]):
+        if event.get("event") == "accept" and event in mine and covers(event, known[name]):
             done.add(name)
         elif event.get("event") == "brief" and event["role"] == "reviewer" and not event.get("of") and len(done) >= need:
             return None
@@ -467,6 +480,73 @@ def missing(rows):
     return next((row for row in rows if not row.inside and (row.same or not row.at)), None)
 
 
+def accepted_ever(record):
+    """{(plan, ticket name): its accepted returns} over every route of the record, without the plans `back` ended."""
+    kept, now, plan = {}, {}, 0
+    for event in record.events():
+        kind = event.get("event")
+        if kind == "accept" and event.get("ticket"):
+            now.setdefault((plan, event["ticket"]), []).append(event)
+        elif kind == "route":
+            kept, now = {**kept, **now}, {}
+        elif kind == "back" and "to-tickets" in event.get("undone", ()):
+            now = {}
+        elif kind == "evidence" and event.get("step") == "to-tickets":
+            plan += 1
+    return {**kept, **now}
+
+
+def put(record, accept):
+    """[(the commit the range began at, the round)] of an accepted return's own reviews."""
+    began = next(e["start"] for e in reversed(record.logged("brief")) if e["id"] == accept["id"])
+    found, last = [], None
+    for seen in accept["reviews"]:
+        began = last if last not in (None, seen["reviewed"]) else began
+        found.append((began, seen))
+        last = seen["reviewed"]
+    return found
+
+
+def reviews(record):
+    """[(ticket, the commit its range began at, the round)] of every accepted return."""
+    return [(name, *row) for (_, name), events in accepted_ever(record).items() for event in events for row in put(record, event)]
+
+
+def told_reviews(record, accept):
+    """The words of the report on an accepted return's own reviews."""
+    from flow_kinds import review
+    rulings = {ruling["id"]: ruling for ruling in accept["rulings"]}
+
+    def ruled(finding):
+        ruling = rulings[finding["id"]]
+        return (f"{ruling['id']} {ruling['verdict']}" + (f" (fix commit {ruling['fix'][:12]})" if ruling["fix"] else "")
+                + f": {finding['where']} | {finding['trigger']} | {finding['consequence']}; ruling: {ruling['why']}")
+
+    return [line for base, seen in put(record, accept)
+            for line in review.told(record, seen, f"{base[:12]}..{seen['reviewed'][:12]}", ruled)]
+
+
+def earlier_lines(record):
+    """The accepted returns with reviews that no closed step tells of, as after a change of route."""
+    told = {(name, number) for name, number, _ in (record.evidence().get(record.work_step()) or {}).get("tickets", [])}
+    return [f"Ticket {name}: return {event['id']} at {event['commit'][:12]}; " + "; ".join(told_reviews(record, event))
+            for (_, name), events in accepted_ever(record).items() for event in events
+            if event["reviews"] and (name, event["id"]) not in told]
+
+
+def brought(ctx, record, repo, head):
+    """({commit of `head`: tickets whose work it brought under another name}, the commits of the returns in `head`)."""
+    import flow_place
+    now, brings, own = flow_place.blobs(ctx, record, repo, head), {}, set()
+    for (_, name), events in accepted_ever(record).items():
+        rows = in_branch(ctx, repo, head, now, events)
+        for at in {row.at for row in rows if row.at and not row.inside}:
+            brings.setdefault(at, []).append(name)
+        if missing(rows) is None:
+            own.update(c for e in events for c in e["commits"])
+    return brings, own
+
+
 def unplaced(row):
     """In words, what `missing` said of a ticket."""
     return "merged" if not row else "not merged" if row.same else "flow could not tell whether it is merged" \
@@ -534,22 +614,13 @@ def delivered(ctx, record, repo, head, where, rules):
 
 def ticket_note(record, ticket, latest, found, where):
     """One line on a ticket for the report: what flow saw of it, and what it only was told."""
-    from flow_kinds import review
-    rulings = {ruling["id"]: ruling for ruling in latest["rulings"]}
-
-    def ruled(finding):
-        ruling = rulings[finding["id"]]
-        return (f"{ruling['id']} {ruling['verdict']}" + (f" (fix commit {ruling['fix'][:12]})" if ruling["fix"] else "")
-                + f": {finding['where']} | {finding['trigger']} | {finding['consequence']}; ruling: {ruling['why']}")
-
     before = [n for row in found for n in row.same]
     said = [f"these files read here as before it: {some(before)}"] if before else []
     if where:
         said.append(f"as said with --delivered: {where}")
     said += [f"return {latest['id']} at {latest['commit'][:12]}",
              f"commits {some(c[:12] for c in latest['commits'])}, files {some(latest['changed'])}"]
-    for seen in latest["reviews"]:
-        said += review.told(record, seen, seen["reviewed"][:12], ruled)
+    said += told_reviews(record, latest)
     if not latest["reviews"]:
         said.append("no review of its own")
     if latest["why"]:
@@ -565,8 +636,8 @@ def ticket_note(record, ticket, latest, found, where):
     name = ticket["ticket"]
     if ticket.get("how"):
         name += f" was {ticket['how']} after building began: {ticket['reason']} ({ticket['source']})"
-        return f"Ticket {name}. Its work: " + "; ".join(said + latest["notes"])
-    return f"Ticket {name}: " + "; ".join(said + latest["notes"])
+        return f"Ticket {name}. Its work: " + "; ".join(said + latest["notes"] + latest.get("quotes", []))
+    return f"Ticket {name}: " + "; ".join(said + latest["notes"] + latest.get("quotes", []))
 
 
 def verify(ctx, record, entry, rules):

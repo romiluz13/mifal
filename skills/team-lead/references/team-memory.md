@@ -23,10 +23,10 @@ records and states their persistence limit instead of creating team files.
 
 ```text
 .team/
-  state.md             waiting on you, mission, roster, active work, progress log, first resume action
+  state.md             waiting on you, mission, reserved, roster, active work, progress log, first resume action
   agreement.md         how this team works: channel, latitude words, this project's
                        brief additions and return deviations, definition of done,
-                       reserved vs authorized — versioned by team reflections, with scars
+                       what is authorized without asking — versioned by team reflections, with scars
   decisions.md         decision · why · evidence · who challenged it · what would reopen it
   lessons.md           "When <trigger>, do <rule>" + the scar it came from
   people/<member>.md   capacity ledger + strengths + one development target + one role line
@@ -59,8 +59,8 @@ Keep it scannable:
   single word "nothing". Seeing an item again never resets its age or starts
   another escalation.
 - Mission and the finish condition (stated so it can pass or fail).
-- The authority boundary — reserved for the human vs pre-authorized — as
-  recorded in `agreement.md`.
+- `## Reserved`: what the human reserves beyond the entry's list; a grant goes with its brief, not here. `flow brief`
+  copies every section headed Reserved. What is authorized without asking is in `agreement.md`.
 - Roster: member, pane, agent kind, session id, role, current ownership.
 - Active work: outcome, owner, latitude, dispatch time and deadline, return path.
 - Progress log: append-only one-liners with evidence, pruned at milestones.
@@ -76,9 +76,9 @@ propose changes; coordinate writes so nobody overwrites current state.
 vocabulary itself is fixed across projects by the
 [doorbell contract](contracts/doorbell.md); the agreement names this
 project's channel), the latitude words, this project's additions to the
-brief and return contract (the full templates live in
-[communication](communication.md)), the definition of done, and what's
-reserved for the human versus authorized without asking. It also names the team record's root (absolute path):
+brief and return contract (`flow brief` writes the full form), the definition of done, and what is
+authorized without asking. What the human reserves beyond the entry's list is not kept here: it goes under
+`## Reserved` in `state.md`, where `flow brief` reads it. It also names the team record's root (absolute path):
 record-internal paths resolve against that root, never the reader's
 worktree, while code paths resolve in the worktree the brief names. Team reflections
 propose changes to the **process** fields; apply them only within explicit

@@ -19,20 +19,37 @@ CHECKLIST = "Phase checklist"
 REQUIRED_AT_START = ("engineering-workflow", "ask-matt")
 # NAMES stays a placeholder: a printed command must never claim a read.
 START_EXAMPLE = 'start build --goal GOAL --done "CLAIM: CHECK" --read NAMES'
-# Steps whose skill publishes to the issue tracker, and the file its setup writes.
-TRACKER_STEPS = ("to-spec", "to-tickets")
+
+
+def start_example(route="build", flags=""):
+    return START_EXAMPLE.replace("build", route, 1).replace(" --read", f"{flags} --read")
+
+
+# Steps that publish to the issue tracker, and the file its setup writes.
+TRACKER_STEPS = ("to-spec", "to-tickets", "outcome", "map", "tickets", "record")
 TRACKER = "docs/agents/issue-tracker.md"
 GRILLING_SKILLS = {"grill-with-docs", "grill-me", "grilling", "domain-modeling"}
+# The one body an agent reads by name that is no SKILL.md.
+UX = "ux-acceptance"
+# What a record owes from its start when the line says 'applies:', and the DDD body the gate asks for in each step's phase.
+APPLIES_AT_START = {"UX": (UX,), "DDD": ("ddd", "ddd-scope")}
+STEP_DDD = {"to-spec": "ddd-ground", "to-tickets": "ddd-ground", "implement": "ddd-ground", "review": "ddd-verify",
+            "retro": "ddd-verify"}
 
 
 # A word flow prints where the caller's own words belong; typed as printed it is not evidence.
-PLACEHOLDERS = {"WHY", "FILE", "PATH", "WORDS", "WHERE", "SCOPE", "URL", "COMMIT", "VERDICT", "CLAIM", "EVIDENCE",
-                "CHECK", "GOAL", "NAME", "WHO", "WHERE THE WORK IS"}
+PLACEHOLDERS = {"WHY", "WHAT", "ISSUE", "STATE", "TYPE", "YES-OR-NO", "FILE", "PATH", "WORDS", "WHERE", "SCOPE",
+                "URL", "COMMIT", "VERDICT", "CLAIM", "EVIDENCE", "CHECK", "GOAL", "NAME", "WHO", "WHERE THE WORK IS"}
 
 
 def filled(text):
     """Whether `text` is the caller's own: not blank and not a printed placeholder."""
     return bool(text and text.strip()) and text.strip() not in PLACEHOLDERS
+
+
+CUT_NOTE = "cut by the human"
+# What closes scope where the goal and the claims are the scope.
+GOAL_EVIDENCE = {"kind": "start", "covers": "goal and done means"}
 
 
 def rows(lines, noun):
@@ -119,6 +136,8 @@ def tilde(path):
 
 # How a path inside the record's own folder is written, so a renamed project keeps its evidence.
 HERE = "././"
+# The step whose evidence is the committed code, on the routes that make some.
+WORK_STEPS = {"build": "implement", "debug": "diagnose"}
 # The folders flow and a team lead keep records in; what lies beside one is its project.
 RECORD_FOLDERS = (".mifal", ".team")
 
@@ -148,11 +167,28 @@ def expanded(text, path):
     return _swap(text, Path(os.path.abspath(path)).parent, False)
 
 
+def placeless(value, path, folder):
+    """`value` as JSON with no trace of where the record lies: `path` is the record's, `folder` the one `value` names."""
+    folder = folder.parent if folder.name == "done" else folder
+    text = "- " + json.dumps(value, sort_keys=True)
+    return _swap(text.replace(json.dumps(f"/done/{path.stem}/")[1:-1], "/"), folder, True)
+
+
+def keep(record, target, stem):
+    """Flow's own copy of `target` beside the record, so that later edits of the file change no closed step."""
+    kept, n = record.path.parent / f"{stem}-1{target.suffix}", 1
+    while kept.exists() and kept.read_bytes() != target.read_bytes():
+        n += 1
+        kept = record.path.parent / f"{stem}-{n}{target.suffix}"
+    kept.write_bytes(target.read_bytes())
+    return kept
+
+
 class Context:
     def __init__(self, vc, prog, named, cwd):
         self.vc, self.prog, self.cwd = vc, prog, Path(cwd).resolve()
         self.named = Path(named).expanduser() if named else None
-        self._tool = None
+        self._tool = self._table = None
 
     @property
     def tool(self):
@@ -285,20 +321,47 @@ class Context:
         return f"python3 {shlex.quote(str(script))} {rest}"
 
     def skill_path(self, name):
-        return Path.home() / ".agents" / "skills" / name / "SKILL.md"
+        pool = Path.home() / ".agents" / "skills"
+        return pool / "team-lead" / "references" / f"{UX}.md" if name == UX else pool / name / "SKILL.md"
 
     def table(self):
+        if self._table is not None:
+            return self._table
         map_path = Path.home() / ".agents" / "skills"
         map_path = map_path.joinpath(*self.vc.WORKFLOW_MAP)
         table, errors = self.vc.read_steps(self.vc.workflow_text(self.vc.regular_text(map_path)))
         if errors:
             raise Refused([f"refused: the workflow map {errors[0]} | fix: mifal doctor"])
+        self._table = table
         return table
 
 
 class Record:
     def __init__(self, ctx, path, text):
         self.ctx, self.path, self.text = ctx, path, text
+
+    def runs(self, number=None):
+        """The folder of this record's run records, or of ticket brief `number`'s: beside the record, or, where Git
+        would see them there, `runs/` with an ignore rule of its own, because `run` refuses an output Git sees."""
+        folder = self.path.resolve().parent
+        beside = folder / "tasks" / number if number else folder
+        root = self.ctx.worktree(folder)
+        if root is None:
+            return beside
+        ignored = self.ctx.vc.run_ignore_checker(self.ctx.tool, root)
+
+        def unseen(place):
+            return all(ignored(str(place / f"NAME.json{kind}")) for kind in ("", ".stdout", ".stderr"))
+        if unseen(beside):
+            return beside
+        made = folder / "runs"
+        if not unseen(made) and not self.ctx.tool.names(root, "ls-files", "-z", "--", str(made)):
+            made.mkdir(exist_ok=True)
+            with (made / ".gitignore").open("a", encoding="utf-8") as rule:
+                rule.write("\n*\n" if rule.tell() else "*\n")
+        if number and unseen(made):
+            (made / number).mkdir(exist_ok=True)
+        return made / number if number else made
 
     # ------------------------------------------------------------ sections
 
@@ -355,6 +418,13 @@ class Record:
             body.append(f"{key}: {value}")
         self._replace_section("Workflow", body)
 
+    def unset(self, key):
+        """Take out every `key:` line; returns them."""
+        body = self._trimmed("Workflow")
+        gone = [line for line in body if re.match(rf"^\s*(?:- )?{re.escape(key)}:", line, re.I)]
+        self._replace_section("Workflow", [line for line in body if line not in gone])
+        return gone
+
     def add(self, key, value):
         self._replace_section("Workflow", self._trimmed("Workflow") + [f"{key}: {value}"])
 
@@ -380,6 +450,10 @@ class Record:
     def logged(self, event):
         return [e for e in self.events() if e.get("event") == event]
 
+    def builder(self):
+        """Who builds a multi-session build, as the branch in force says."""
+        return next((e["builder"] for e in reversed(self.logged("branch")) if e.get("builder")), "implement")
+
     def rulings(self):
         """{finding id: its latest ruling}."""
         return {e["id"]: e for e in self.logged("ruling")}
@@ -401,6 +475,28 @@ class Record:
                 found.pop(e["step"], None)
         return found
 
+    def work(self):
+        """The entry that says where the code under judgement is: the build's or the fix's evidence, or what flow
+        looked at when a review route began or the human cut the step that makes the code. None when there is none."""
+        step = self.work_step()
+        entry = self.evidence().get(step)
+        if entry:
+            return entry if entry.get("trees") else None
+        if self.route() == "review" or (step and self.is_cut(step)):
+            return next(iter(reversed(self.logged("work"))), None)
+        return None
+
+    def work_step(self):
+        return WORK_STEPS.get(self.route())
+
+    def is_cut(self, step):
+        return self.ctx.vc.step_key(step) in self.cuts()
+
+    def past_review(self, step):
+        """Whether `step` comes after the route's review, the report included."""
+        names = [row.step for row in self.steps()] + ["report"]
+        return "review" in names and step in names and names.index(step) > names.index("review")
+
     def used_runs(self):
         """Every run record any step was ever closed on, or a ticket accepted on."""
         return {d for e in self.logged("evidence") + self.logged("accept") for d in e.get("runs", [])}
@@ -409,8 +505,9 @@ class Record:
         times = [log_time(e["at"]) for e in self.events() if e.get("event") == "opened" and e.get("step") == step]
         return times[0] if times else None
 
-    def reopen(self, step):
-        self.log(event="reopened", step=step, at=log_stamp(now()))
+    def reopen(self, step, history=False):
+        """Take the close of `step` back; with `history`, nothing it was closed on counts again."""
+        self.log(event="reopened", step=step, at=log_stamp(now()), **({"history": True} if history else {}))
         body = self._trimmed(CHECKLIST)
         key = self.ctx.vc.step_key(step)
         body = [re.sub(r"\[[xX]\]", "[ ]", line) if self.ctx.vc.step_key(line.partition("]")[2]) == key else line
@@ -431,8 +528,22 @@ class Record:
                 (re.match(r"^\s*- \[([ xX])\]\s+(.+)$", line) for line in self.section(CHECKLIST)) if m]
 
     def set_checklist(self, names, done):
-        self._replace_section(CHECKLIST, [f"- [{'x' if n.lower() in done else ' '}] {n[0].upper() + n[1:]}"
-                                          for n in names])
+        self._replace_section(CHECKLIST, [
+            f"- [ ] {n[0].upper() + n[1:]}: {CUT_NOTE}" if n != "report" and n not in done and self.is_cut(n)
+            else f"- [{'x' if n.lower() in done else ' '}] {n[0].upper() + n[1:]}" for n in names])
+
+    def tick_cuts(self):
+        """Tick each cut step the record is past; one still ahead would read as a later step done first."""
+        if not self.values("Cut"):
+            return
+        names, now_ = [row.step for row in self.steps()], self.current()[0]
+        if now_ == "branch":
+            now_ = next(n for n in names if n not in ("scope", "grilling"))
+        ahead = {self.ctx.vc.step_key(n) for n in (names[names.index(now_):] if now_ in names else [])}
+        body = [line.replace("- [ ]", "- [x]", 1) if line.endswith(f": {CUT_NOTE}")
+                and self.ctx.vc.step_key(line[6:-len(CUT_NOTE) - 2]) not in ahead else line
+                for line in self._trimmed(CHECKLIST)]
+        self._replace_section(CHECKLIST, body)
 
     def tick(self, step):
         body = self._trimmed(CHECKLIST)
@@ -444,6 +555,10 @@ class Record:
         self._replace_section(CHECKLIST, body)
 
     # ------------------------------------------------------------ what the record says
+
+    def applies(self, key):
+        """Whether the record's `DDD` or `UX` line says 'applies:'."""
+        return self.value(key).lower().startswith("applies:")
 
     def is_flow(self):
         return self.value("Flow") == "1"
@@ -462,13 +577,26 @@ class Record:
         """The table rows of this route and branch; before the branch is recorded, only the shared ones."""
         table = self.ctx.table()
         if self.route() != "build":
-            return table.get((self.route(), None), [])
+            rows = table.get((self.route(), self.value("Mode") or None), [])
+            if self.value("Retro").startswith("n/a: diagnosis-only:"):
+                return rows[:[row.step for row in rows].index("diagnose") + 1]
+            return rows
         branch = self.branch()
         rows = table.get(("build", branch or "yes"), [])
         if branch:
             return rows
         shared = {row.step for row in table.get(("build", "no"), [])}
         return [row for row in rows if row.step in shared]
+
+    def step_names(self):
+        """The checklist of this route and branch, the report last."""
+        if self.route() == "build" and not self.branch():
+            return ["scope", "grilling", "implement", "review", "retro", "report"]
+        return [row.step for row in self.steps()] + ["report"]
+
+    def goal_is_scope(self):
+        """Whether `start` closes scope; a triage or wayfinder scope still owes its body and its issue."""
+        return self.steps()[0].evidence == "file"
 
     def cuts(self):
         keys = {self.ctx.vc.step_key(r.step) for rows in self.ctx.table().values() for r in rows}
@@ -496,25 +624,43 @@ class Record:
             path = self.ctx.vc.workflow_path(target.strip(), self.path)
             proof = re.search(r"sha256:([0-9a-f]{64})", evidence)
             if proof and path.is_file() and sha256_file(path.resolve()) == proof.group(1):
-                found.add(path.parent.name)
+                found.add(path.parent.name if path.name == "SKILL.md" else path.stem)
         return found
 
     def needed_reads(self, row):
-        """The bodies `done` on this step needs: the row's, one of an alternative, none for grilling."""
-        if row is None:
+        """The bodies `done` on this step needs: the row's and DDD's."""
+        return [*self.own_reads(row), *self.ddd_reads(row)] if row else []
+
+    def ddd_reads(self, row):
+        """What the gate asks for in the step's phase, and in the report's at the last step, which has no reads."""
+        if not self.applies("DDD"):
             return []
+        if self.route() == "build":
+            return [STEP_DDD[row.step]] if row.step in STEP_DDD else []
+        phases = [re.match("[a-z]+", row.step).group(), *["report"] * (row.step == self.steps()[-1].step)]
+        names = [self.ctx.vc.DDD_PHASE_SKILL.get(phase) for phase in phases]
+        return [n for n in dict.fromkeys(names) if n and n not in APPLIES_AT_START["DDD"]]
+
+    def own_reads(self, row):
+        """The row's bodies, one of an alternative, none for grilling."""
         names = [name for name, _, only in row.skills
                  if only is None and name not in GRILLING_SKILLS]
         if "implement-spec" in names:
-            builder = next((e["builder"] for e in self.events() if e.get("event") == "branch" and e.get("builder")),
-                           "implement")
-            names = [n for n in names if n not in ("implement", "implement-spec") or n == builder]
+            names = [n for n in names if n not in ("implement", "implement-spec") or n == self.builder()]
             names = list(dict.fromkeys(["implement", *names]))
         return names
 
     def missing_reads(self, row):
         have = self.read_names()
         return [n for n in self.needed_reads(row) if n not in have]
+
+    def unread(self, name):
+        """Forget the read of `name`: its lines would claim a step the record has gone back before."""
+        body = self.ctx.skill_path(name)
+        self._replace_section("Workflow", [
+            line for line in self._trimmed("Workflow")
+            if not (m := re.match(r"^\s*(?:- )?(?:Procedure|Loaded):\s*([^|]+)", line, re.I))
+            or self.ctx.vc.workflow_path(m.group(1).strip(), self.path) != body])
 
     def record_read(self, name, pointer, when):
         body = self.ctx.skill_path(name)
@@ -535,14 +681,35 @@ class Record:
         if not self.started(step):
             self.add("Check", f"start {step} | passed | {how} at:{stamp(when)}")
 
+    def unstart(self, step):
+        """Take out the start Check of a step that starts again."""
+        body = self._trimmed("Workflow")
+        self._replace_section("Workflow", [line for line in body if not re.match(
+            rf"^\s*(?:- )?Check:\s*start {re.escape(step)}\s*\|", line, re.I)])
+
+    def uncut(self, step):
+        """Take `step` out of the Cut lines; the log keeps the human's words."""
+        body = []
+        for line in self._trimmed("Workflow"):
+            m = re.match(r"^(\s*(?:- )?Cut:\s*)(.*?)( \| .*)$", line, re.I)
+            if m:
+                names = [n.strip() for n in m.group(2).split(",")]
+                left = [n for n in names if self.ctx.vc.step_key(n) != self.ctx.vc.step_key(step)]
+                if not left:
+                    continue
+                line = m.group(1) + ", ".join(left) + m.group(3)
+            body.append(line)
+        self._replace_section("Workflow", body)
+
     def settle(self, when):
         """Set Phase and Next gate for the current step, and stamp its start once its bodies are all read.
 
         A step with no body to read, or with grilling bodies, starts when it is closed: a start Check written
         earlier would turn a read made during the step into a late one.
         """
+        self.tick_cuts()
         step, row = self.current()
-        ready = row is not None and self.needed_reads(row) and not self.missing_reads(row)
+        ready = row is not None and self.own_reads(row) and not self.missing_reads(row)
         phase = {"scope": "scope", "grilling": "context grilling", "branch": "context branch",
                  "to-spec": "plan to-spec", "to-tickets": "plan to-tickets"}.get(step)
         if step == "implement":
@@ -553,6 +720,16 @@ class Record:
             phase = "retro" if ready else "review done, retro next"
         elif phase is None:
             phase = step
+        if self.route() != "build":
+            # The gates ask a phase for its bodies, and a plan at resolve for its interview's: neither is owed yet.
+            phase = step
+            if row is not None and step != "scope" and self.missing_reads(row):
+                phase = f"scope; {step} next, its bodies unread"
+            elif self.route() == "plan" and row is not None and row.evidence == "grilling":
+                phase = f"context {step}"
+        elif phase.startswith("plan ") and self.applies("DDD") and STEP_DDD.get(step) in self.missing_reads(row):
+            # The gate wants ddd-ground read in any 'plan' phase.
+            phase = f"context next {step}"
         self.set("Phase", phase)
         self.set("Next gate", f"evidence for {step}" if step != "report" else "report")
         if ready:
@@ -563,7 +740,7 @@ class Record:
         when = now()
         step = self.current()[0]
         seen = {}
-        if step == "implement":
+        if step == self.work_step():
             root = self.ctx.worktree()
             if root:
                 seen = {"head": self.ctx.head(root), "common": self.ctx.common_dir(root)}
@@ -599,8 +776,8 @@ class Record:
         fix = fix or f"repair {tilde(self.path)}, then {self.ctx.command()}"
         lines = []
         for error in errors:
-            stale = re.match(r"Loaded body changed: .*/([^/]+)/SKILL\.md", error)
-            repair = self.ctx.command(f"load {stale.group(1)}") if stale else fix
+            stale = re.match(rf"Loaded body changed: .*/(?:([^/]+)/SKILL|({UX}))\.md", error)
+            repair = self.ctx.command(f"load {stale.group(1) or stale.group(2)}") if stale else fix
             lines.append(error if error.startswith("refused: ") else f"refused: {error} | fix: {repair}")
         return lines
 

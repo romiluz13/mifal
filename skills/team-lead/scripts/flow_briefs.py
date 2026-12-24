@@ -21,13 +21,15 @@ BLANK = {
     "green": "<run record of the same command passing after it>",
     "check": "<run record of the repository's check at the final commit>",
     "findings": "<findings file, each finding ruled>",
+    "judge": "<who judged the screen, accept or fix, the pictures and what stays open; or none: and why>",
     "plan": "<the plan you grilled>",
     "design": "<what design-digest prints>",
     "frontier": "<empty, when no question is left>",
 }
+LATITUDES = ("look", "propose", "do-tell", "own")
 # phase is also the word a start Check names for the role, except the griller, whose bodies belong to grilling.
 ROLES = {
-    "implementer": {"route": "build", "phase": "implement", "step": "implement", "latitude": "own",
+    "implementer": {"route": "build", "phase": "implement", "step": "implement", "latitude": "do-tell",
                     "kind": "implement", "skills": ("implement", "tdd", "code-review"),
                     "gate": "every Done means claim has passing evidence at your final commit"},
     "reviewer": {"route": "review", "phase": "review", "step": "review", "latitude": "look", "kind": "review",
@@ -43,6 +45,7 @@ BINDING = (f"Plan path: {BLANK['plan']}", f"Design digest: sha256:{BLANK['design
 
 PROOF = (f"- Red run: {BLANK['red']}", f"- Green run: {BLANK['green']}", f"- Check run: {BLANK['check']}")
 REVIEWED = (f"- Findings: {BLANK['findings']}",)
+JUDGED = (f"- Judge: {BLANK['judge']}",)
 
 
 def unfilled(portion):
@@ -74,6 +77,13 @@ def template_sections(template, values):
     return {part.split("\n", 1)[0]: part.split("\n", 1)[1].strip() for part in text.split("\n## ")[1:]}
 
 
+def ring(page, desktop, values):
+    """The ring's lines from its one page: every ring's, then the part of the lead's channel."""
+    parts = {name: body.strip() for name, body in re.findall(r"(?ms)^## (.+?)\n(.*?)(?=^## |\Z)", page)}
+    return string.Template("\n\n".join((parts["Every ring"], parts["Herdr Desktop" if desktop else "herdr TUI"]))
+                           ).safe_substitute(values)
+
+
 def render(template, spec):
     """The whole brief; `spec` holds what the lead said and what the record says."""
     number = spec["number"]
@@ -84,7 +94,7 @@ def render(template, spec):
     parts = template_sections(template, {"task": number, "return": path, "stop_rule": stop,
                                          "owner": spec["owner"]})
     front = [f"task: {base}", *([f"attempt: {number}"] if number != base else []), f"owner: {spec['owner']}",
-             f"latitude: {role['latitude']}", f"kind: {role['kind']}", f"return: {path}"]
+             f"latitude: {spec['latitude'] or role['latitude']}", f"kind: {role['kind']}", f"return: {path}"]
     procedures = spec["procedures"]
     out = ["---", *front, "---", f"# Task {number} — {spec['title']}", "",
            f"Read these completely before anything else: {', '.join(procedures)}. Then run `{spec['check']}`. "
@@ -97,14 +107,16 @@ def render(template, spec):
     if spec["how"]:
         how += "\n\n" + "\n".join(spec["how"])
     out += ["", "## How you work", how,
-            "", "## Reserved", spec["reserved"] or parts["Reserved"],
+            "", "## Reserved", "\n\n".join(filter(None, [parts["Reserved"], spec["reserved"]])),
             "", "## Workflow", *[f"{key}: {value}" for key, value in spec["workflow"]],
             *[f"Procedure: {p}" for p in procedures],
             "", "## Stop rule", parts["Stop rule"]]
     if not spec["worker"]:
         parts["First reply"] = parts["First reply"].split("\n\nAlso say")[0]
-    for heading in ("First reply", "Return"):
-        out += ["", f"## {heading}", parts[heading]]
+    out += ["", "## First reply", parts["First reply"]]
+    if spec["ring"]:
+        out += ["", "## How to ring", spec["ring"]]
+    out += ["", "## Return", parts["Return"]]
     out += ["", receipt_part(number, [name for name, _ in spec["claims"]], procedures, spec["owner"], role["step"],
                              spec["self_check"], BINDING if spec["role"] == "griller" else (), spec["proof"])]
     return "\n".join(out)

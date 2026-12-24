@@ -64,7 +64,8 @@ class PlanTests(unittest.TestCase):
         build.ok("stop", "--reason", "another day")
         build.ok("start", "build", "--goal", "again", "--done", "all: run it", "--read", "engineering-workflow,ask-matt")
         build.ok("done", "grilling", "--plan", str(build.plan))
-        build.ok("branch", "yes", "--spec", str(build.spec), "--tickets", str(build.index), "--builder", "implement")
+        build.ok("branch", "yes", "--spec", str(build.spec), "--tickets", str(build.index), "--builder", "implement",
+                 "--request", "none: the plan is reused")
         build.have("to-spec")
         build.ok("done", "to-spec", *(["--published", "https://example.invalid/issues/100"] if build.published else []))
         build.have("to-tickets")
@@ -1133,6 +1134,67 @@ class DroppedTests(unittest.TestCase):
         self.assertIn("stop", build.refused("01 is the last ticket", "ticket", "01", *self.WHY))
         build.ok("ticket", str(build.files[1]), "--reason", "wanted after all", "--source", "the human, in chat")
         self.assertEqual(build.standing()[0], "01 open; 02 open")
+
+
+class BackTests(unittest.TestCase):
+    """What going back does to the tickets, and the way on once implement has closed."""
+
+    WHY = ("--reason", "one more look")
+
+    def test_back_to_the_tickets_opens_them_all(self):
+        build = Tickets(self, "implement-spec", count=2)
+        build.ticket(7, 1)
+        self.assertIn("01 accepted", build.standing()[0])
+        build.ok("back", "to-tickets", *self.WHY)
+        build.ok(*build.closes_tickets())
+        self.assertEqual(build.standing()[0], "01 open; 02 open")
+
+    def test_back_to_implement_keeps_the_accepted_returns(self):
+        build = Tickets(self, "implement-spec", count=2)
+        build.ticket(7, 1)
+        build.ticket(8, 2)
+        build.ok("done", "implement", "--check", build.integration_check())
+        build.ok("back", "implement", *self.WHY)
+        self.assertEqual(build.standing()[0].count("accepted"), 2)
+        build.ok("done", "implement", "--check", build.integration_check())
+        self.assertIn("step: review", build.ok())
+
+    def test_a_branch_taken_back_takes_its_tickets_along(self):
+        build = Tickets(self, count=2)
+        build.ticket(7, 1)
+        build.ticket(8, 2)
+        build.ok("back", "branch", *self.WHY)
+        build.ok("branch", "no", "--reason", "small after all")
+        self.assertNotIn("whole-branch review is due", build.ok())
+        build.refused("the current step is implement", "ticket", "01", "--dropped", "--reason", "x", "--source", "y")
+
+    def test_the_due_review_counts_the_accepts_of_the_plan_in_force(self):
+        build = Tickets(self)
+        build.ticket(7, 1)
+        build.ticket(8, 2)
+        self.assertIn("whole-branch review is due", build.ok())
+        build.ok("back", "to-tickets", *self.WHY)
+        build.ok(*build.closes_tickets())
+        self.assertNotIn("whole-branch review is due", build.ok())
+        build.commit_index()
+        for number, n in ((9, 1), (10, 2)):
+            self.assertNotIn("whole-branch review is due", build.ok())
+            build.brief(number, f"0{n}")
+            build.work(number, n, value=n * 10)
+            build.ok("accept", str(number))
+            build.merge(number)
+        self.assertIn("2 of 3 tickets are accepted", build.ok())
+
+    def test_what_belongs_to_implement_sends_back_to_it_once_it_closed(self):
+        build = Tickets(self, "implement-spec", count=2)
+        build.ticket(7, 1)
+        build.ticket(8, 2)
+        build.ok("done", "implement", "--check", build.integration_check())
+        way = 'back implement --reason "WHY"'
+        for argv in (["ticket", "02", "--dropped", "--reason", "not wanted", "--source", "the human"],
+                     ["brief", "9", "--role", "implementer", *WORK, "--ticket", "02"], ["accept", "8"]):
+            with self.subTest(argv[0]):
+                self.assertIn(way, build.refused("the current step is review", *argv))
 
 
 if __name__ == "__main__":

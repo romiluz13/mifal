@@ -129,6 +129,9 @@ The JSON schema is version 1:
 - `startedAt` and `endedAt`: UTC timestamps.
 - `exitStatus` and `signal`: one integer and one null. `outcome` is `passed`
   for exit 0, `failed` for a nonzero exit, or `crashed` for a signal.
+  It is the exit status alone: many runners exit 0 when every test was skipped,
+  some also when none matched, so read the saved output before you call such a
+  run green.
 - `execution: "producer"`, always. This release has no immutable evidence
   identifying a local producer, so `producer` is always `"unknown"`.
   Environment variables and flags cannot upgrade it to a lead or reviewer.

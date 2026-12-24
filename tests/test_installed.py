@@ -31,7 +31,7 @@ class InstalledValidator(Sandbox):
         self.assertIn("Ran 1 test", result.stderr)
 
     def test_a_matt_brief_from_the_installed_template_passes(self):
-        self.shipped_test("test_workflow_teaching.GrillerBriefTests.test_the_filled_template_passes_the_matt_brief_check")
+        self.shipped_test("test_flow_briefs.Briefs.test_a_brief_with_only_goal_done_means_and_stop_rule_passes_for_each_role")
 
     def test_a_matt_receipt_passes_and_one_without_its_record_is_refused(self):
         self.shipped_test("test_workflow_contracts.WorkflowTests.test_receipt_checks_the_matt_brief_as_well_as_the_return")

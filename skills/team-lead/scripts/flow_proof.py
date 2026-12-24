@@ -174,7 +174,7 @@ def reviews(ctx, record, brief, said_before, repo, start, commit, own, values, r
                     "ruling names it as a fix", "have it looked at, add a second 'Findings:' line, then " + fix)
         merges = listed(ctx, repo, "--merges", "--first-parent", f"{last}..{commit}")
         if merges:
-            notes.append(f"merged after its review, not looked at there: {', '.join(c[:12] for c in merges)}")
+            notes.append(f"merged after its review: {', '.join(c[:12] for c in merges)}")
     return Reviews(files, rounds, ruled, notes)
 
 
@@ -197,7 +197,7 @@ def collect(ctx, record, before, brief, latest, handed, rules):
     name, number = before["ticket"], before["id"]
     accept = ctx.command(f"accept {number}")
     fix = f"the worker corrects the return in {records.tilde(brief)}, then {accept}"
-    out = brief.with_suffix("") / "NEW-NAME.json"
+    out = record.runs(number) / "NEW-NAME.json"
     again = f"the worker runs it again ({ctx.validator_command(f'run --out {shlex.quote(str(out))} -- COMMAND')}), then {accept}"
     repo = ctx.worktree()
     rules.check("needs-git", repo is not None, "a ticket is accepted from a checkout of its repository", accept)
@@ -242,8 +242,9 @@ def collect(ctx, record, before, brief, latest, handed, rules):
                  + ", then " + again))
     implement.judge(ctx, record, loaded, Path(check["repo"]).resolve(), rules, [start, commit],
                     since=records.log_time(before["at"]), again=again)
+    ran = Path(check["repo"]).resolve()
     rules.check("check-current", check["after"]["head"] == commit
-                and check["before"]["snapshotSha256"] == check["after"]["snapshotSha256"],
+                and flow_place.seen(ctx, record, ran, check["before"]) == flow_place.seen(ctx, record, ran, check["after"]),
                 "the content changed during the Check run", again)
     loose = sorted(retro.loose_in_run(ctx, record, check))
     rules.check("ticket-loose", not loose, f"the Check run saw {', '.join(loose[:3])} in no commit",
@@ -266,6 +267,7 @@ def collect(ctx, record, before, brief, latest, handed, rules):
     unseen = [c[:12] for c in own if c not in seen_made]
     unseen = [f"{flow_tickets.some(unseen)} not seen being made in this ticket's checkout"] if unseen else []
     kept = [keep(record, brief, p) for p in (*(target for target, _ in loaded.values()), *seen.files)]
-    return {"commit": commit, "commits": own, "changed": changed, "runs": list(digests.values()),
+    return {"quotes": implement.quotes(ctx, loaded),
+            "commit": commit, "commits": own, "changed": changed, "runs": list(digests.values()),
             "why": why[0] if why else "", "reviews": seen.rounds, "rulings": seen.rulings, "notes": seen.notes + unseen,
             "files": [[str(p), records.sha256_file(p)] for p in (brief, *kept)]}

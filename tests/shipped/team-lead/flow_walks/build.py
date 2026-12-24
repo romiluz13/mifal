@@ -45,8 +45,8 @@ START = (
          lambda env: start(env), lambda env: __import__("shutil").rmtree(env.repo / ".git")),
     Case("foreign-file", "a record file flow did not write", "flow did not write it",
          lambda env: start(env), lambda env: env.write(".mifal/flow.md", "# mine\n")),
-    Case("route", "a route flow does not run", "runs build, not 'debug'",
-         lambda env: ["start", "debug", *GOAL, *READ_ENTRY]),
+    Case("route", "a route Ask Matt has not", "the route is one of",
+         lambda env: ["start", "ship", *GOAL, *READ_ENTRY]),
     Case("goal", "empty goal", "--goal needs one non-empty line",
          lambda env: ["start", "build", "--goal", " ", "--done", "a: b", *READ_ENTRY]),
     Case("done-means", "a claim with no check", "needs 'CLAIM: CHECK'",
@@ -141,6 +141,12 @@ GRILLING = (
 
 # ------------------------------------------------------------ branch
 
+
+
+def yes(*flags):
+    return lambda env: ["branch", "yes", "--spec", "s.md", "--tickets", "t.md", "--builder", "implement", *flags]
+
+
 BRANCH = (
     Case("branch-first", "done before the branch is recorded", "record Ask Matt's branch", d()),
     Case("branch-answer", "neither yes nor no", "the answer is yes or no", lambda env: ["branch", "maybe"]),
@@ -155,6 +161,14 @@ BRANCH = (
          lambda env: ["branch", "yes"]),
     Case("branch-builder", "yes without a builder", "yes needs --builder",
          lambda env: ["branch", "yes", "--spec", "s.md", "--tickets", "t.md"]),
+    Case("branch-request", "yes without the human's request", "no request is saved", yes()),
+    Case("placeholder", "the printed reason for no request", "WHY stands for your reason", yes("--request", "none: WHY")),
+    Case("request-none", "no request beside a file", "cannot go with a file",
+         yes("--request", "none: a call", "--request", "request.md")),
+    Case("request-message", "a request that is not there", "is not a file with the human's message",
+         yes("--request", "gone.md")),
+    Case("request-file", "a second file that is not there", "is no file or folder",
+         yes("--request", "request.md", "--request", "gone.md")),
 )
 
 
@@ -699,6 +713,8 @@ BRIEFING = (
          later_ticket("--reason", "x", "--source", "y"), online),
     Case("brief-seams", "seams for a researcher", "--seams is the implementer's",
          lambda env: ["brief", "1", "--role", "researcher", *WORK, "--seams", "x"]),
+    Case("brief-request", "the request for a researcher", "--request is the griller's",
+         lambda env: ["brief", "1", "--role", "researcher", *WORK, "--request", "message.md"]),
     Case("placeholder", "a later ticket with the printed words", "WHY and WHERE stand for",
          later_ticket("--reason", "WHY", "--source", "WHERE")),
     Case("ticket-same", "a later ticket that is none", "there is nothing to record",
@@ -826,7 +842,8 @@ def multi(builder, grilled=(), spec=(), listed=(), *cases):
     return (
         Stage("grilling", (), lambda env: ["done", "grilling", "--plan", str(env.plan())], grilled),
         Stage("branch", (), lambda env: ["branch", "yes", "--spec", str(env.out / "spec.md"), "--tickets",
-                                         str(env.out / "tickets.md"), "--builder", builder]),
+                                         str(env.out / "tickets.md"), "--builder", builder,
+                                         "--request", "none: a fixture"]),
         Stage("to-spec", ("to-spec",), lambda env: ["done", "to-spec", "--spec", spec_file(env)], spec),
         Stage("to-tickets", ("to-tickets",), planned, listed),
         *ticket_stages(builder, *cases))

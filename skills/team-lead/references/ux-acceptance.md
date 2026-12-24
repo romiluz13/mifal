@@ -97,6 +97,14 @@ and alignment; state and content coverage; and distinctiveness from generic
 templates. It returns accept or fix with its three largest gaps. A
 similarity percentage is an estimate unless a command measured it.
 
+With a team, `flow brief --screen "WHAT"` marks the brief that finishes a
+screen, and adds this page and `frontend-design` to it. The return of the
+first accepted one says who judged it, in one line under Evidence:
+`- Judge: NAME | accept | PICTURES`,
+`- Judge: NAME | fix | PICTURES | WHAT STAYS OPEN`, or `- Judge: none: WHY`.
+NAME is not the builder; PICTURES are files, a comma between two. `flow brief`
+alone asks for this line, so without a brief, record the verdict yourself.
+
 **Fresh-review rounds**, for the visual judge and the motion reviewer: at
 most two, the review and then a verdict on the fixes, in which the same
 reviewer (or a fresh one given the prior findings and new evidence) scores

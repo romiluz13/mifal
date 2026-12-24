@@ -22,10 +22,9 @@ Briefs that touch CI must name the CI job id in Pointers.
 Every done-means claim checked at the named revision; untested claims named
 with their reason, never assumed.
 
-## Reserved vs authorized
+## Authorized without asking
 
-Reserved for the human: publishing, model changes, destructive actions.
-Authorized without asking: test runs, branch commits, doc edits.
+Test runs, branch commits, doc edits.
 
 <!-- scar, v3: after the double-dispatch of task 5, a timeout never counts
      as non-delivery — wait for the receipt or inspect the member -->

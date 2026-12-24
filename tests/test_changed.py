@@ -206,7 +206,8 @@ class DocsConsumers(unittest.TestCase):
     NAMES_ONLY = {("README.md", "tests/test_update.py"): "copies a disposable clone's README into a commit",
                   ("MAINTAINING.md", "maint/upstream.py"): "prints the file's name",
                   ("MAINTAINING.md", ".github/workflows/upstream.yml"): "prints the file's name",
-                  ("docs/INSTALL.md", "tests/test_homes.py"): "a docstring"}
+                  ("docs/INSTALL.md", "tests/test_homes.py"): "a docstring",
+                  ("README.md", "tests/shipped/team-lead/test_reading_budget.py"): "names READMEs inside team-lead"}
 
     def code(self):
         files = subprocess.run(["git", "-C", str(REPO), "ls-files", "--cached", "--others", "--exclude-standard",
