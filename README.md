@@ -4,7 +4,7 @@
 
 The method is Matt's: interview, spec, tickets, build, review, retro. Mifal installs his skills into the agents you already use, and adds three things:
 
-- **It runs by itself.** You ask for a feature or a fix, and your agent starts each of Matt's steps without you typing its name. Matt's interview still asks you.
+- **It is built to run by itself.** You ask for a feature or a fix, and Mifal tells your agent to start each of Matt's steps, so you don't have to type a skill's name. Matt's interview still asks you.
 - **Every step of a build or a fix owes evidence.** A small program, `mifal flow`, refuses to close a step until its evidence is there, such as a test that failed first and passes now.
 - **You stay at the gate.** You get the change on a branch, with a report of what was proven and what was not. Your agent is told to leave merging, releasing and anything that cannot be undone to you. Only that instruction and your repository's own protection hold it.
 
@@ -111,11 +111,12 @@ Matt Pocock wrote these skills. He has no part in Mifal and has not endorsed it.
 
 ## What Mifal changes in Matt's flow
 
-His text ships word for word, except for one setting in 15 of the skills. If you would rather drive each step yourself, install [his skills](https://github.com/mattpocock/skills) and skip Mifal. The differences:
+His text ships word for word, except for one setting in 15 of the skills. If you would rather drive each step yourself, install [his skills](https://github.com/mattpocock/skills) and skip Mifal. The main differences:
 
 - **The agent starts the skills.** Matt marks those 15 for you to start by hand. Mifal turns that setting off, so the agent can start them too.
 - **A team lead is questioned by another agent.** Matt's interview is with you. When an agent leads a team, a different agent questions its plan, and only what the lead cannot settle comes to you.
 - **A small, clear request can skip the interview.** If your request already states the behaviour, the agent may go straight to building it with `tdd`. Matt allows that for a concrete behaviour, but his usual first step is the interview.
+- **The agent settles the test seams and the ticket breakdown.** Matt's `tdd`, `to-spec` and `to-tickets` ask you to confirm where the tests go and how the work is split, but in Mifal the agent decides both from your request and the repository, even when you are there.
 - **With nobody there, an agent can settle its own decisions.** Matt's interview puts each decision to you and waits. An agent working alone may write its decisions down instead, each with what it would cost to undo, but it must say why nobody could answer. `mifal flow` refuses a decision marked as hard to undo, and the report says there was no interview.
 - **`implement-spec` fixes the findings the lead agrees with.** Matt's version fixes every finding the review raised. In Mifal the lead first rules on each one, with a reason.
 - **A bug fix gets a code review.** Matt's bug route goes from the fix to the retro. Mifal puts `code-review` between them.
@@ -139,7 +140,7 @@ The full version of the right-hand column is one list in the `engineering-workfl
 
 Mifal 0.1 was built this way: a Claude lead, a Codex reviewer, a Claude researcher, and an outside critic for the final plan. Every mark is an event from the build record and `git log`. The reviewer said HOLD five times, with 21 blocking findings across those rounds (a few were what remained of an earlier finding), and all were closed before the public release. [The website replays it](https://romiluz13.github.io/mifal/#shift).
 
-**What runs without you:** once you ask, the agent starts each step itself. It interviews you if you are there. If you are away, it takes the choice that can be undone and writes it down.
+**What runs without you:** once you ask, the agent is told to start each step itself. It should interview you if you are there. If you are away, it should take the choice that can be undone and write it down.
 
 **What does not:** nothing starts until you open an agent and ask, and your agent is told to leave a choice that cannot be undone to you. If you set up an issue tracker, Matt's skills do post specs, tickets and comments there. *Mifal* is Hebrew for factory, but it is a factory on your own machine with you at the gate: no schedule or ticket starts it, and it has no step that merges into your default branch or deploys.
 
