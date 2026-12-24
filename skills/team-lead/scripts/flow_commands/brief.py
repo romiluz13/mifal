@@ -152,18 +152,19 @@ def seams_line(ctx, record, said):
 
 def blocked_how(ctx, record, ticket):
     """The ticket's own `Blocked by` line, and how those tickets stood when the brief was written."""
-    line = flow_tickets.blocked_line(ctx, ticket["path"])
+    line, found, whole = flow_tickets.blockers(ctx, record, ticket["ticket"], flow_tickets.unmerged(ctx, record))
     if not line:
         return []
-    found, whole = flow_tickets.blockers(ctx, record, ticket["ticket"], flow_tickets.unmerged(ctx, record))
     said = [f"{name} was {how}" for name, how, _ in found if how.startswith("dropped")]
     left = [name for name, how, holds in found if holds and how.startswith("not ")]
-    unsure = [name for name, how, holds in found if holds and name not in left]
     if left:
         said.append(" and ".join(f"{name} was {how}" for name, how, _ in found if name in left)
                     + f", so {'its' if len(left) == 1 else 'their'} work is not in your start")
-    if unsure:
-        said.append(f"flow could not tell whether the work of {' and '.join(unsure)} was in the branch")
+    for start, words in (("flow did", "flow did not find the work of {} whole in the branch"),
+                         ("flow could", "flow could not tell whether the work of {} was in the branch")):
+        unsure = [name for name, how, _ in found if how.startswith(start)]
+        if unsure:
+            said.append(words.format(" and ".join(unsure)) + ": look for it in your start")
     if found and not said:
         said.append(f"{'its' if len(found) == 1 else 'their'} work was in the branch")
     return [f"Blocked by: {line.rstrip('.')}." + (f" When this brief was written, {'; '.join(said)}." if said else "")
