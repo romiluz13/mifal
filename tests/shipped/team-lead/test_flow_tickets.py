@@ -595,11 +595,11 @@ class SharedWorkTests(unittest.TestCase):
                 build.merge(9)
                 self.assertFalse((build.env.repo / "t1.py").exists())
                 said = build.refused("ticket 01 is not in", *self.done(build))
-                self.assertIn("t1.py, test_t1.py read as before", said)
+                self.assertIn("these files read as before it: t1.py, test_t1.py |", said)
                 self.assertIn(f"git merge {build.git('rev-parse', 'task-7')[:12]}", said)
                 self.assertNotIn("ticket 02", said)
                 out = build.ok(*self.done(build, "--delivered", "its line is in app.py"))
-                self.assertIn("Ticket 01: t1.py, test_t1.py read here as before it; as said with --delivered: its line "
+                self.assertIn("Ticket 01: these files read here as before it: t1.py, test_t1.py; as said with --delivered: its line "
                               "is in app.py; return 7 at ", out)
 
     def test_a_correction_starts_from_the_return_it_corrects(self):
@@ -612,6 +612,7 @@ class SharedWorkTests(unittest.TestCase):
         self.assertIn(f"Start: {first}", text)
         self.assertIn(f"This corrects return 7 ({build.brief_path(7)}), accepted at {first}", text)
         self.assertIn("not in the branch", text)
+        self.assertNotIn(f"{first} (", text)
         build.merge(7)
         build.env.write("NOTES.md", "a note\n")
         build.env.commit("note")
@@ -634,6 +635,20 @@ class SharedWorkTests(unittest.TestCase):
         self.assertIn("t1.py, test_t1.py", said)
         build.merge(7)
         build.ok(*self.done(build))
+
+    def test_a_check_made_in_a_scratch_checkout_says_where_to_make_it(self):
+        build = Tickets(self, "implement-spec", count=1)
+        build.brief(7, "01")
+        repo = build.worktree(7)
+        (repo / "GUIDE.md").write_text("a guide\n")
+        build.git("add", "-A", repo=repo)
+        build.git("commit", "-qm", "guide", repo=repo)
+        scratch = build.env.tmp / "scratch"
+        build.git("worktree", "add", "-q", "--detach", str(scratch), "task-7")
+        build.fill(7, {"No behaviour": "a guide", "Check run": build.check(7, scratch, "scratch")})
+        self.assertIn("make the Check run in the checkout that made it", build.refused("made elsewhere", "accept", "7"))
+        build.fill(7, {"No behaviour": "a guide", "Check run": build.check(7, repo)})
+        build.ok("accept", "7")
 
     def test_a_commit_made_in_another_checkout_is_not_the_tickets(self):
         for builder in ("implement", "implement-spec"):

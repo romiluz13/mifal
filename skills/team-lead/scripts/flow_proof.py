@@ -64,8 +64,8 @@ def listed(ctx, repo, *args):
 MADE = re.compile(r"(commit|cherry-pick|revert|am)\b|[^:]*\((pick|squash|fixup|reword|edit|continue)\)")
 
 
-def made_elsewhere(ctx, repo, worker):
-    """The commits that another checkout of this repository made and the worker's own did not.
+def made_elsewhere(ctx, repo, workers):
+    """The commits that another checkout of this repository made and the worker's own checkouts did not.
 
     Each checkout keeps its own log, so a commit a worker only fast-forwarded to is known by who made it.
     """
@@ -83,7 +83,7 @@ def made_elsewhere(ctx, repo, worker):
         except (OSError, ValueError):
             continue
         made = {row[:40].strip() for row in rows.splitlines() if MADE.match(row.partition(" ")[2])}
-        (own if path.resolve() == worker else theirs).update(made)
+        (own if path.resolve() in workers else theirs).update(made)
     return theirs - own
 
 
@@ -205,7 +205,7 @@ def collect(ctx, record, before, brief, latest, handed, rules):
     rules.check("ticket-held", ctx.holds(repo, commit) and ctx.holds(repo, start), f"{records.tilde(repo)} does not hold "
                 f"the ticket's commit {commit[:12]}", f"git fetch {check['repo']} {commit}, then {accept}")
     rules.stop()
-    elsewhere = made_elsewhere(ctx, repo, Path(check["repo"]).resolve())
+    elsewhere = made_elsewhere(ctx, repo, {Path(run["repo"]).resolve() for _, run in loaded.values()})
     own = own_commits(ctx, record, repo, name, start, commit, elsewhere)
     borrowed = [c[:12] for c in listed(ctx, repo, "--first-parent", f"{start}..{commit}") if c in elsewhere]
     names = touched(ctx, repo, own)
@@ -213,7 +213,8 @@ def collect(ctx, record, before, brief, latest, handed, rules):
     changed = {n: was.get(n, "") for n in sorted(names) if was.get(n) != now.get(n)}
     rules.check("ticket-work", changed, f"nothing is committed for ticket {name} since {start[:12]}, where its brief "
                 "started" + (f" ({flow_tickets.some(borrowed)} made elsewhere)" if borrowed else ""),
-                "commit the work, then " + again)
+                ("commit the work" + (", or make the Check run in the checkout that made it" if borrowed else "")
+                 + ", then " + again))
     implement.judge(ctx, record, loaded, Path(check["repo"]).resolve(), rules, [start, commit],
                     since=records.log_time(before["at"]), again=again)
     rules.check("check-current", check["after"]["head"] == commit

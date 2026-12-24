@@ -379,8 +379,8 @@ def delivered(ctx, record, repo, head, where, rules):
         absent = missing(found)
         event, same = absent or (None, [])
         rules.check("ticket-delivered", not absent or where, f"ticket {name} is not in {records.tilde(repo)} at "
-                    f"{head[:12]}: the commit of return {event and event['id']} is not in this history and {some(same)} "
-                    "read as before it", f"git merge {event and event['commit'][:12]}, then the check again (only if its "
+                    f"{head[:12]}: the commit of return {event and event['id']} is not in this history and these "
+                    f"files read as before it: {some(same)}", f"git merge {event and event['commit'][:12]}, then the check again (only if its "
                     "work is here under other names: "
                     + ctx.command('done implement --check CHECK --delivered "WHERE THE WORK IS"') + ")")
         latest = accepts(record, name)[-1]
@@ -399,7 +399,7 @@ def delivered(ctx, record, repo, head, where, rules):
 def ticket_note(ticket, latest, found, where):
     """One line on a ticket for the report: what flow saw of it, and what it only was told."""
     before = [n for _, _, same in found for n in same]
-    said = [f"{some(before)} read here as before it"] if before else []
+    said = [f"these files read here as before it: {some(before)}"] if before else []
     if where:
         said.append(f"as said with --delivered: {where}")
     said += [f"return {latest['id']} at {latest['commit'][:12]}",

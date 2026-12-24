@@ -178,7 +178,7 @@ def corrects_how(record, earlier, holds):
             "not in the branch. You start from it: keep that work under yours.")]
 
 
-def ticket_how(ctx, record, number, ticket, start):
+def ticket_how(ctx, record, number, ticket, start, holds):
     """What only a ticket's worker needs: the ticket, how it is proven and, by builder, its review or its merge."""
     folder = brief_path(record, number).with_suffix("")
     run = ctx.validator_command(f"run --out {shlex.quote(str(folder / 'NAME.json'))} -- COMMAND")
@@ -186,7 +186,7 @@ def ticket_how(ctx, record, number, ticket, start):
     where = f" (published at {ticket['published']})" if ticket.get("published") else ""
     how = [f"Your ticket: {ticket['path']}{where}. Read it and the spec, {spec.decided(record, 'spec')}, first: its criteria "
            "are part of what done means.",
-           f"Work in your own worktree on your own branch, from {start}" + (f" ({branch})" if branch else "") + ". A new "
+           f"Work in your own worktree on your own branch, from {start}" + (f" ({branch})" if branch and holds else "") + ". A new "
            "worktree that stands elsewhere and holds no work of yours may be reset to it.",
            f"Record three runs with `{run}`, a new NAME each: the ticket's test failing before the change, the same "
            "command passing after it, and the repository's own check at your final commit with nothing left uncommitted. "
@@ -277,7 +277,8 @@ def run(ctx, args):
     if args.role == "implementer":
         how.append(seams_line(ctx, record, args.seams))
     if ticket:
-        how += corrects_how(record, earlier, holds) + ticket_how(ctx, record, args.number, ticket, start)
+        how += corrects_how(record, earlier, holds) + ticket_how(
+            ctx, record, args.number, ticket, start, ctx.ancestor(ctx.worktree(), start, "HEAD"))
         proof = briefs.PROOF + (briefs.REVIEWED if flow_tickets.builder(record) == "implement" else ())
     elif args.role == "implementer" and any(p.endswith("/code-review/SKILL.md") for p in selected):
         how.append("Run code-review's two fresh sub-agents on your diff, write their findings and your ruling on "
