@@ -390,9 +390,14 @@ def commands(ctx, record):
     owed = "Every ticket built by its brief and accepted"
     if all(row[2] == "accepted" for row in rows):
         from flow_kinds import implement
-        owed, flags = implement.hint(ctx, record)
+        files, lacking = implement.due(ctx, record)
+        owed = implement.owes(record)
         owed = owed[0].upper() + owed[1:]
-        lines.append(ctx.command(f"done implement {flags}"))
+        close = ctx.command(f"done implement {implement.flags_of(files)}")
+        if not lines:
+            return f"{due}{owed}. Tickets: {said}", [*implement.in_turn(lacking, close),
+                                                     *([review] if review else [])]
+        lines.append(close)
     elif not lines and not unsure and waiting:
         lines.append(f"wait for the return of {both(waiting)}; `accept` checks one once it is written"
                      + (f"; {both(held)} {'are' if len(held) > 1 else 'is'} blocked until then" if held else ""))

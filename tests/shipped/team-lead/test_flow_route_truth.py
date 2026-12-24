@@ -1,5 +1,7 @@
 """What a record off the build route may claim: what it saw, never more; and that no way flow
 prints leads an honest agent into a false edit."""
+import os
+import re
 import subprocess
 import sys
 import unittest
@@ -242,6 +244,78 @@ class GivenAgain(Truth):
         self.built(build)
         out = self.ok(build, "back", "implement", "--reason", "more")
         self.assertIn("--red .mifal/red2.json --green .mifal/green2.json --check .mifal/check2.json", out)
+
+
+class NextRun(Truth):
+    """The next command names the newest run that would close the step, or the command that records one before it."""
+
+    def ways(self, env):
+        """The commands of the view, without the programs' paths."""
+        return [re.sub(r"python3 \S+/(flow|validate_contracts)\.py ", "", line) for line in self.ok(env).splitlines()
+                if line.startswith(("Next: ", "then: ", "or: ", "or, "))]
+
+    def run_first(self, name, then):
+        return [f"Next: run --out .mifal/{name}.json -- COMMAND", "then: " + then]
+
+    def test_implement_asks_for_each_run_in_turn_and_names_those_that_hold(self):
+        env = self.env()
+        self.start(env, "build", "--single", "one line", "--stated", SAID, "--source", str(env.repo / "chat.md"))
+        self.have(env, "implement", "tdd")
+        close = "done implement --red .mifal/red.json --green .mifal/green.json --check .mifal/{}.json"
+        self.assertEqual(self.ways(env), self.run_first("red", close.format("check")))
+        env.check_run("red")
+        env.fix_code()
+        self.assertEqual(self.ways(env), self.run_first("green", close.format("check")))
+        env.check_run("green")
+        env.commit("fix")
+        self.assertEqual(self.ways(env), self.run_first("check", close.format("check")))
+        env.check_run("check")
+        self.assertEqual(self.ways(env), ["Next: " + close.format("check")])
+        env.write("more.py", "x = 1\n")
+        env.commit("more")
+        self.assertEqual(self.ways(env), self.run_first("check2", close.format("check2")))
+        env.check_run("check2")
+        self.assertEqual(self.ways(env), ["Next: " + close.format("check2")])
+        self.ok(env, *close.format("check2").split())
+
+    def test_review_names_the_check_that_was_recorded(self):
+        env = self.env()
+        self.built(env)
+        self.have(env, "code-review")
+        self.ok(env, "findings", self.findings(env, "- S1 | calc.py:1 | short names | slow reading"))
+        env.write("calc.py", "def add(first, second):\n    return first + second\n")
+        env.commit("name them")
+        self.ok(env, "rule", "S1", "upheld", "true", "--fix", self.short(env))
+        alone = "done review --no-rereview \"WHY\" --check .mifal/{}.json"
+        self.assertEqual(self.ways(env), ["Next: findings FILE", "or, without a second look: run --out .mifal/after.json "
+                                          "-- COMMAND", "then: " + alone.format("after")])
+        env.check_run("after")
+        self.assertEqual(self.ways(env), ["Next: findings FILE", "or, without a second look: " + alone.format("after")])
+        self.ok(env, "findings", self.findings(env, name="again.md"))
+        self.assertEqual(self.ways(env), ["Next: done review --check .mifal/after.json"])
+        env.run("after2", sys.executable, "-c", "raise SystemExit(1)")
+        self.assertEqual(self.ways(env), ["Next: done review --check .mifal/after.json"])
+        env.write("more.py", "x = 1\n")
+        env.commit("more")
+        self.ok(env, "findings", self.findings(env, name="third.md"))
+        self.assertEqual(self.ways(env), self.run_first("after3", "done review --check .mifal/after3.json"))
+        env.check_run("after3")
+        self.ok(env, "done", "review", "--check", ".mifal/after3.json")
+
+    def test_regression_names_the_runs_that_were_recorded(self):
+        env = self.env()
+        self.fixed(env)
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+        close = "done regression --green .mifal/green2.json --loop .mifal/loop2.json"
+        self.assertEqual(self.ways(env), self.run_first("green2", close))
+        _, loop, _, green = self.again(env)
+        self.assertEqual(self.ways(env), ["Next: " + close])
+        os.remove(loop)
+        self.assertEqual(self.ways(env), self.run_first("loop2", close))
+        env.run("loop2", sys.executable, "-c", "pass")
+        self.assertEqual(self.ways(env), self.run_first("loop3", close.replace("loop2", "loop3")))
+        env.run("loop3", *BUG)
+        self.ok(env, *close.replace("loop2", "loop3").split())
 
 
 class Reviewed(Truth):

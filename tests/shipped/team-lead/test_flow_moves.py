@@ -217,11 +217,22 @@ class Build:
             if "commit or ignore" in view:
                 self.commit("leftover")
                 continue
+            if " run --out " in line:
+                self.record_run(line, view)
+                continue
             result = self.type(line)
             if "Finished; the record is" in result.stdout:
                 return True
             refused = self.answer(result, refused)
         self.test.fail("no way on:\n" + self.story())
+
+    def record_run(self, line, view):
+        """The run a view asks for before the command that uses it; at implement, the whole round of the work."""
+        if "| step: implement" in view:
+            self.flow("done", "implement", *self.implement(), *self.named(), ok=True)
+        else:
+            words = shlex.split(line)
+            self.run(str((self.work / words[words.index("--out") + 1]).resolve()))
 
     def answer(self, result, before):
         """Do what a refusal printed; the walk fails when that refuses again for the same reason."""
@@ -267,8 +278,6 @@ class Build:
                 argv[i] = "the diff and the run records"
             elif word == "sum: EVIDENCE":
                 argv[i] = f"sum: {self.run(self.path('claim'))}"
-            elif argv[i - 1] == "--check":
-                self.run(str((self.work / word).resolve()))
         return self.flow(*argv)
 
     def retro(self):

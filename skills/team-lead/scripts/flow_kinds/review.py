@@ -74,14 +74,6 @@ def since(record):
     return max([*earlier, *filter(None, [record.opened("review")])], default=None)
 
 
-def unused(record, name):
-    """A name among the record's runs that nothing holds yet."""
-    n, folder = 1, record.runs()
-    while (folder / f"{name}{n if n > 1 else ''}.json").exists():
-        n += 1
-    return f"{name}{n if n > 1 else ''}"
-
-
 def stale(ctx, record):
     """Why the delivered content is not the reviewed one: ('loose', files), ('differs', what), or None."""
     if not record.work():
@@ -474,18 +466,20 @@ def commands(ctx, record):
     if loose:
         return f"commit or ignore first: nobody can review the uncommitted {', '.join(loose[:5])}", \
             ["Next: " + ctx.command()]
-    name = unused(record, "after")
-    after = ctx.typed(record.runs() / f"{name}.json")
     now = flow_place.content(ctx, record, repo, head)
-    check = "" if now == record.work()["content"] else f" --check {after}"
+    files, lacking = implement.next_runs(ctx, record, {
+        "after": lambda loaded, rules, found: check_run(ctx, record, loaded[0], repo, head, rules, "")})
+    check = f" --check {files['after']}"
+    if now == record.work()["content"]:
+        check = lacking = ""
     if not looked(record):
         if flow_request.files(record):
             owed += ". An ask of the request that is missing or changed is a Spec finding, in the human's words"
         if record.route() == "debug" and path_is_solo(record):
             owed += SAME_CAUSE
         if check:
-            owed += f". The code changed {since_when(record)}: {implement.run_hint(ctx, record, name)}"
-        return owed, ["Next: " + ctx.command("done review --findings FILE" + check),
+            owed += f". The code changed {since_when(record)}, so the review closes on a check of it too"
+        return owed, [*implement.in_turn(lacking, ctx.command("done review --findings FILE" + check)),
                       "or, to rule findings: " + ctx.command("findings FILE")]
     unruled = finding_commands(ctx, record, seen)
     if unruled:
@@ -494,15 +488,16 @@ def commands(ctx, record):
         return (f"the commit that fixes {found}; {why}",
                 ["Next: " + ctx.command(f"rule {found} upheld \"WHY\" --fix COMMIT")])
     if found_content(ctx, record, repo, seen[-1]) == now:
-        return (f"the check at {head[:12]}: {implement.run_hint(ctx, record, name)}" if check else
-                "nothing more: close the review"), ["Next: " + ctx.command("done review" + check)]
+        return (f"the check at {head[:12]}" if check else "nothing more: close the review"), \
+            implement.in_turn(lacking, ctx.command("done review" + check))
     owed = (f"a look at the fixes (a findings file on the diff since {seen[-1]['reviewed'][:12]}) and the check at "
-            f"the new commit: {implement.run_hint(ctx, record, name)}")
+            "the new commit")
     if path_is_solo(record):
         owed += SAME_CAUSE.replace("file where", "file or the --no-rereview reason where")
     lines = ["Next: " + ctx.command("findings FILE")]
     if path_is_solo(record):
-        lines.append("or, without a second look: " + ctx.command(f"done review --no-rereview \"WHY\" --check {after}"))
+        lines += implement.in_turn(lacking, ctx.command('done review --no-rereview "WHY"' + check),
+                                   "or, without a second look: ")
     return owed, lines
 
 
@@ -571,7 +566,7 @@ def collect(ctx, record, args, rules):
                 "commit it, then " + ctx.command("findings FILE"))
     now = flow_place.content(ctx, record, repo, head)
     need = now != record.work()["content"]
-    again = implement.run_hint(ctx, record, unused(record, "after"))
+    again = implement.run_hint(ctx, record, implement.unused(record, "after"))
     rules.check("review-check", bool(args.check) or not need,
                 f"the code changed {since_when(record)}, so review needs --check at this commit",
                 again + ", then " + ctx.command("done review --findings FILE --check FILE" if args.findings

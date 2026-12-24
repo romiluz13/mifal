@@ -889,7 +889,10 @@ class StandingTests(unittest.TestCase):
                 build.ok("accept", "7")
                 self.assertIn("Next: git merge ", build.standing()[1][0])
                 build.merge(7)
-                self.assertRegex(build.standing()[1][0], "^Next: done implement --check ")
+                self.assertRegex(build.ok(), r"(?m)^Next: .* run --out .mifal/check.json -- COMMAND\nthen: .* done implement "
+                                             r"--check .mifal/check.json$")
+                build.integration_run(build.record.parent / "check.json")
+                self.assertEqual(build.standing()[1][0], "Next: done implement --check .mifal/check.json")
 
     def test_only_tickets_whose_blockers_are_merged_are_offered(self):
         for builder in ("implement", "implement-spec"):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import shlex
 from pathlib import Path
 
@@ -32,27 +33,93 @@ def free(record, name):
     return f"{name}{n if n > 1 else ''}.json"
 
 
+def unused(record, name):
+    """`name` for a run still to be made, numbered past every file that stands there or that a step was closed on."""
+    n = 1
+    while (record.runs() / f"{name}{n if n > 1 else ''}.json").exists():
+        n += 1
+    return f"{name}{n if n > 1 else ''}"
+
+
+def next_runs(ctx, record, judges):
+    """({name: the file its flag takes}, the command that records the first one lacking or ''). A file is the newest of
+    the record's runs called `name`, `name2` and so on that no step was closed on and that `judges[name](path, rules,
+    those found before it)` finds nothing against; without one, a new file."""
+    held = {digest for entry in record.logged("evidence") for _, digest in entry.get("files", [])} | record.used_runs()
+    found, files, lacking = {}, {}, ""
+    for name, judge_run in judges.items():
+        fitting = []
+        for path in record.runs().glob(f"{name}*.json"):
+            if not re.fullmatch(r"\d*", path.stem[len(name):]) or records.digest_or_none(path) in held:
+                continue
+            rules = records.Rules()
+            loaded = load(ctx, path, name, rules, "")
+            try:
+                if loaded and not rules.lines:
+                    judge_run(loaded, rules, found)
+            except records.Refused:
+                continue
+            if not rules.lines:
+                fitting.append((records.log_time(loaded[1]["startedAt"]), path.name, loaded))
+        if fitting:
+            found[name] = max(fitting)[2]
+            files[name] = ctx.typed(record.runs() / max(fitting)[1])
+        else:
+            files[name] = ctx.typed(record.runs() / f"{unused(record, name)}.json")
+            lacking = lacking or run_hint(ctx, record, unused(record, name))
+    return files, lacking
+
+
+def in_turn(lacking, use, word="Next: "):
+    """The lines for a command that uses runs: what records the one lacking stands before it."""
+    return [word + lacking, "then: " + use] if lacking else [word + use]
+
+
 def run_hint(ctx, record, name):
     """The command that makes a run record of this record's, short when typed at the worktree's root."""
     out = record.runs() / free(record, name)
     return ctx.validator_command(f"run --out {ctx.typed(out)} -- COMMAND")
 
 
+def due(ctx, record):
+    """The runs implement takes now, as next_runs gives them."""
+    repo = ctx.worktree()
+
+    def one(name):
+        def judge_run(loaded, rules, found):
+            runs = {**{n: found[n] for n in ("red",) if name == "green" and n in found}, name: loaded}
+            trees = None
+            if name == "check":
+                trees = trees_of(ctx, record, repo, loaded[1]["before"]["head"])
+            judge(ctx, record, runs, repo, rules, trees)
+            rules.stop()
+            if name == "check":
+                whole(ctx, record, repo, ctx.head(repo), loaded[1], rules, "")
+        return judge_run
+    return next_runs(ctx, record, {n: one(n) for n in
+                                   (("check",) if record.branch() == "yes" else ("red", "green", "check"))})
+
+
 def hint(ctx, record):
-    if record.branch() == "yes":
-        return (f"the repository's check on the merged tickets: {run_hint(ctx, record, 'check')}",
-                f"--check {ctx.typed(record.runs() / free(record, 'check'))}")
-    flags = " ".join(f"--{n} {ctx.typed(record.runs() / free(record, n))}" for n in ("red", "green", "check"))
-    return (f"a failing then a passing run of one command (record each, a new file every time: "
-            f"{run_hint(ctx, record, 'NAME')}), then the repository's check after the commit", flags)
+    return owes(record), flags_of(due(ctx, record)[0])
+
+
+def flags_of(files):
+    return " ".join(f"--{name} {path}" for name, path in files.items())
+
+
+def owes(record):
+    return "the repository's check on the merged tickets" if record.branch() == "yes" else \
+        ("a failing then a passing run of one command, each recorded in a new file (red, green), then the "
+         "repository's check after the commit (check)")
 
 
 def commands(ctx, record):
     if record.branch() == "yes":
         import flow_tickets
         return flow_tickets.commands(ctx, record)
-    owed, flags = hint(ctx, record)
-    return owed, ["Next: " + ctx.command(f"done implement {flags}")]
+    files, lacking = due(ctx, record)
+    return owes(record), in_turn(lacking, ctx.command(f"done implement {flags_of(files)}"))
 
 
 def load(ctx, path, label, rules, fix):
@@ -76,7 +143,8 @@ def command_line(run):
 
 
 def judge(ctx, record, loaded, repo, rules, trees, since=None, again=None):
-    """What holds at `done` and still holds at every later gate; a ticket's runs are newer than `since`, its brief."""
+    """What holds at `done` of the runs `loaded`, and still holds at every later gate; a ticket's runs are newer than
+    `since`, its brief."""
     import flow_place
     again = again or run_hint(ctx, record, "NEW-NAME")
     step = record.work_step()
@@ -86,10 +154,12 @@ def judge(ctx, record, loaded, repo, rules, trees, since=None, again=None):
                     f"--{name} ran in another repository ({run['repo']})", again)
         rules.check("run-fresh", opened is not None and records.log_time(run["startedAt"]) > opened,
                     f"--{name} ran before " + ("this brief was written" if since else f"the {step} step opened"), again)
-    if "red" in loaded:
-        red, green = loaded["red"][1], loaded["green"][1]
+    red, green, check = (loaded[n][1] if n in loaded else None for n in ("red", "green", "check"))
+    if red:
         rules.check("red-fails", red["outcome"] == "failed", f"--red {red['outcome']}; it must fail", again)
+    if green:
         rules.check("green-passes", green["outcome"] == "passed", f"--green {green['outcome']}; it must pass", again)
+    if red and green:
         rules.check("same-command", red["argv"] == green["argv"] and red["cwd"] == green["cwd"],
                     "--red and --green are different commands", again)
         rules.check("red-first", records.log_time(red["endedAt"]) <= records.log_time(green["startedAt"]),
@@ -97,10 +167,10 @@ def judge(ctx, record, loaded, repo, rules, trees, since=None, again=None):
         rules.check("red-other-content", flow_place.seen(ctx, record, repo, red["before"])
                     != flow_place.seen(ctx, record, repo, green["before"]),
                     "--red and --green ran on the same content, so the change did not make it pass", again)
-    check = loaded["check"][1]
-    rules.check("check-passes", check["outcome"] == "passed", f"--check {check['outcome']}; it must pass", again)
-    rules.check("check-committed", bool(trees) and trees[0] != trees[1],
-                "nothing is committed since the record started", "commit the work, then " + again)
+    if check:
+        rules.check("check-passes", check["outcome"] == "passed", f"--check {check['outcome']}; it must pass", again)
+        rules.check("check-committed", bool(trees) and trees[0] != trees[1],
+                    "nothing is committed since the record started", "commit the work, then " + again)
 
 
 def committed_sha256(ctx, repo, commit):
@@ -223,26 +293,7 @@ def prove(ctx, record, loaded, why, rules, again, delivered=None):
                 "one run record is named twice; red, green and check are separate runs", again)
     trees = trees_of(ctx, record, repo, loaded["check"][1]["before"]["head"])
     judge(ctx, record, loaded, repo, rules, trees)
-    clean = ctx.tool.snapshot(repo, head, ["."])
-    folder = flow_place.record_folder(ctx, record, repo)
-    dirty = [n for n in {*clean["workingTreePaths"], *clean["indexPaths"]} if flow_place.outside(n, folder)]
-    rules.check("check-clean", not dirty,
-                "tracked files hold uncommitted changes", "commit them, then " + again)
-    before, now = record.at_start().get("untracked", {}), ctx.untracked(repo)
-    new = sorted(n for n in set(now) - set(before) if flow_place.outside(n, folder))
-    rules.check("check-untracked", not new, f"new files are in no commit: {', '.join(new[:3])}",
-                "commit or ignore them, then " + again)
-    left = sorted(set(now) & set(before))
-    changed = [n for n in left if before[n] is not None and now[n] != before[n]]
-    rules.check("untracked-changed", not changed,
-                f"changed since start and in no commit: {', '.join(changed[:3])}",
-                "commit or ignore them, then " + again)
-    check = loaded["check"][1]
-    rules.check("check-head", check["before"]["head"] == head and check["after"]["head"] == head,
-                "--check ran on an older commit", again)
-    current = ctx.vc.run_identity(ctx.tool, repo, [Path(p) for p in check["scope"]["paths"]])
-    held, after, began = (flow_place.seen(ctx, record, repo, state) for state in (current, check["after"], check["before"]))
-    rules.check("check-current", held == after == began, "the content changed during or after --check", again)
+    left = whole(ctx, record, repo, head, loaded["check"][1], rules, again)
     rules.stop()
     notes = [f"untracked since start and in no commit: {', '.join(left)}"] if left else []
     built = {}
@@ -264,6 +315,32 @@ def prove(ctx, record, loaded, why, rules, again, delivered=None):
             "quotes": quotes(ctx, loaded), "files": [[str(t), digests[n]] for n, (t, _) in loaded.items()],
             "names": list(loaded), "runs": list(digests.values()), "why": why, "repo": str(repo),
             "covers": f"commit {head}", **built}
+
+
+def whole(ctx, record, repo, head, check, rules, again):
+    """The check saw all of what `repo` holds now, and nothing of it is uncommitted; returns the untracked files that
+    were there at start."""
+    import flow_place
+    clean = ctx.tool.snapshot(repo, head, ["."])
+    folder = flow_place.record_folder(ctx, record, repo)
+    dirty = [n for n in {*clean["workingTreePaths"], *clean["indexPaths"]} if flow_place.outside(n, folder)]
+    rules.check("check-clean", not dirty,
+                "tracked files hold uncommitted changes", "commit them, then " + again)
+    before, now = record.at_start().get("untracked", {}), ctx.untracked(repo)
+    new = sorted(n for n in set(now) - set(before) if flow_place.outside(n, folder))
+    rules.check("check-untracked", not new, f"new files are in no commit: {', '.join(new[:3])}",
+                "commit or ignore them, then " + again)
+    left = sorted(set(now) & set(before))
+    changed = [n for n in left if before[n] is not None and now[n] != before[n]]
+    rules.check("untracked-changed", not changed,
+                f"changed since start and in no commit: {', '.join(changed[:3])}",
+                "commit or ignore them, then " + again)
+    rules.check("check-head", check["before"]["head"] == head and check["after"]["head"] == head,
+                "--check ran on an older commit", again)
+    current = ctx.vc.run_identity(ctx.tool, repo, [Path(p) for p in check["scope"]["paths"]])
+    held, after, began = (flow_place.seen(ctx, record, repo, state) for state in (current, check["after"], check["before"]))
+    rules.check("check-current", held == after == began, "the content changed during or after --check", again)
+    return left
 
 
 def verify(ctx, record, entry, rules):

@@ -29,13 +29,44 @@ def owed(ctx, record, rules):
 
 
 def hint(ctx, record):
-    runs, n = owed(ctx, record, records.Rules()), 2
-    while any((record.runs() / f"{name}{n}.json").exists() for name in runs):
-        n += 1
-    what = " and ".join({"loop": "the bug's command (loop)", "green": "the regression test (green)"}[k] for k in runs)
+    return owes(record, due(ctx, record)[0])
+
+
+def owes(record, files):
+    what = " and ".join({"loop": "the bug's command (loop)", "green": "the regression test (green)"}[k] for k in files)
     at = "the reviewed content" if "review" in record.evidence() else "the content as committed, its review cut"
-    return (f"{what} passing at {at}, each run again: {implement.run_hint(ctx, record, f'NAME{n}')}",
-            " ".join(f"--{name} {ctx.typed(record.runs() / f'{name}{n}.json')}" for name in runs))
+    return f"{what} passing at {at}, each run again", implement.flags_of(files)
+
+
+def commands(ctx, record):
+    files, lacking = due(ctx, record)
+    said, flags = owes(record, files)
+    return said, implement.in_turn(lacking, ctx.command(f"done regression {flags}"))
+
+
+def due(ctx, record):
+    """The runs regression takes now, as implement.next_runs gives them."""
+    repo = flow_place.place(ctx, record)
+
+    def one(name, before):
+        return lambda loaded, rules, found: passing(ctx, record, name, str(loaded[0]), before, repo, rules, "")
+    return implement.next_runs(ctx, record, {n: one(n, run) for n, run in owed(ctx, record, records.Rules()).items()})
+
+
+def passing(ctx, record, name, path, before, repo, rules, again):
+    """The run at `path`, judged: `before` is the run whose command it repeats."""
+    held, head = "reviewed" if "review" in record.evidence() else "delivered", ctx.head(repo)
+    target, digest, run = reproduce.fresh(ctx, record, name, path, rules, again)
+    rules.check("regression-same", before is None or reproduce.command(run) == reproduce.command(before),
+                f"--{name} is another command than `{' '.join((before or run)['argv'])[:120]}`", again)
+    rules.check("regression-passes", run["outcome"] == "passed", f"--{name} {run['outcome']}; it must pass", again)
+    rules.check("regression-content", run["before"]["head"] == run["after"]["head"]
+                and flow_place.content(ctx, record, repo, run["before"]["head"])
+                == flow_place.content(ctx, record, repo, head), f"--{name} did not run on the {held} content", again)
+    loose = retro.loose_in_run(ctx, record, run) - flow_place.exempt(record, repo)
+    rules.check("regression-loose", not loose, f"--{name} ran with {', '.join(sorted(loose)[:3])} in no commit",
+                "commit or ignore it, then " + again)
+    return target, digest, run
 
 
 def collect(ctx, record, args, rules):
@@ -49,19 +80,8 @@ def collect(ctx, record, args, rules):
     rules.stop()
     repo = flow_place.place(ctx, record)
     head, files, quotes = ctx.head(repo), [], []
-    held = "reviewed" if "review" in record.evidence() else "delivered"
     for name, before in wanted.items():
-        target, digest, run = reproduce.fresh(ctx, record, name, getattr(args, name), rules, again)
-        rules.check("regression-same", before is None or reproduce.command(run) == reproduce.command(before),
-                    f"--{name} is another command than `{' '.join((before or run)['argv'])[:120]}`", again)
-        rules.check("regression-passes", run["outcome"] == "passed", f"--{name} {run['outcome']}; it must pass", again)
-        rules.check("regression-content", run["before"]["head"] == run["after"]["head"]
-                    and flow_place.content(ctx, record, repo, run["before"]["head"])
-                    == flow_place.content(ctx, record, repo, head), f"--{name} did not run on the {held} content",
-                    again)
-        loose = retro.loose_in_run(ctx, record, run) - flow_place.exempt(record, repo)
-        rules.check("regression-loose", not loose, f"--{name} ran with {', '.join(sorted(loose)[:3])} in no commit",
-                    "commit or ignore it, then " + again)
+        target, digest, run = passing(ctx, record, name, getattr(args, name), before, repo, rules, again)
         files.append([target, digest])
         quotes += implement.quotes(ctx, {f"regression {name}": (target, run)})
     rules.stop()
