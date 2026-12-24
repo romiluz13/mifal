@@ -170,5 +170,107 @@ class Debug(Routes):
         self.assertEqual(self.step(env), "retro")
 
 
+class Review(Routes):
+    """A review with no build before it."""
+
+    def changed(self, env):
+        env.git("checkout", "-qb", "feature")
+        env.fix_code()
+        env.commit("a feature")
+        env.git("branch", "-f", "base", "HEAD~1")
+
+    def inspected(self, env):
+        self.changed(env)
+        self.start(env, "review", "--base", "base")
+        self.ok(env, "done", "inspect", "--file", self.note(env, "inspect.md", "one file, no spec\n"))
+        self.have(env, "code-review")
+
+    def finish(self, env):
+        self.ok(env, "done", "substantiate", "--source", "calc.py:2")
+        self.ok(env, "done", "verify", "--run", env.run("again", sys.executable, "-B", "test_calc.py"))
+        return self.ok(env, "done", "report", "--met", f"sum: {env.run('claim', sys.executable, '-B', 'test_calc.py')}")
+
+    def test_from_start_to_finished_with_a_finding_reported_and_not_fixed(self):
+        env = self.env()
+        self.inspected(env)
+        self.assertIn("Judged: ", self.ok(env))
+        self.ok(env, "findings", self.findings(env, "- F1 | calc.py:2 | a string | it joins"))
+        self.no(env, "F1 has no ruling", "done", "review")
+        self.ok(env, "rule", "F1", "upheld", "seen")
+        self.ok(env, "done", "review")
+        report = self.finish(env)
+        self.assertIn("F1 upheld, reported and not fixed here", report)
+        self.assertIn("Reviewed against ", report)
+        self.finished(env, report)
+
+    def test_a_fix_made_here_is_looked_at_again(self):
+        env = self.env()
+        self.inspected(env)
+        self.ok(env, "findings", self.findings(env, "- F1 | calc.py:2 | a string | it joins"))
+        env.write("calc.py", "def add(a, b):\n    return b + a\n")
+        env.commit("fix F1")
+        self.ok(env, "rule", "F1", "upheld", "seen", "--fix", "HEAD")
+        self.no(env, "ones nobody reviewed", "done", "review")
+        self.ok(env, "findings", self.findings(env, name="again.md"))
+        self.ok(env, "done", "review", "--check", env.run("after", sys.executable, "-B", "test_calc.py"))
+        self.assertIn("F1 upheld (fix commit", self.finish(env))
+
+    def test_a_commit_after_the_review_is_looked_at(self):
+        env = self.env()
+        self.inspected(env)
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+        env.write("more.py", "x = 1\n")
+        env.commit("more")
+        self.no(env, "more.py", "done", "substantiate", "--source", "calc.py:2")
+
+    def test_the_persons_own_loose_files_hold_nothing_and_are_named(self):
+        env = self.env()
+        self.changed(env)
+        env.write("request.md", "the person edits this\n")
+        env.write("draft.txt", "the person's\n")
+        self.start(env, "review", "--base", "base")
+        self.ok(env, "done", "inspect", "--source", "calc.py")
+        self.have(env, "code-review")
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+        report = self.finish(env)
+        self.assertIn("draft.txt, request.md", report)
+        self.assertIn("the person edits", (env.repo / "request.md").read_text())
+
+    def test_a_review_needs_something_to_measure_against(self):
+        env = self.env()
+        go = ["start", "review", "--goal", "g", "--done", "a: b", "--read", "engineering-workflow,ask-matt"]
+        self.no(env, "--base", *go)
+        self.no(env, "is no commit", *go, "--base", "nowhere")
+        self.no(env, "nothing to review", *go, "--base", "HEAD")
+        env.fix_code()
+        refused = self.no(env, "nothing to review", *go, "--base", "HEAD")
+        copy = refused.split("the uncommitted changes: ")[1].split(", and start there")[0]
+        self.assertIn("git stash create", copy)
+        import subprocess
+        subprocess.run(copy, shell=True, cwd=env.repo, check=True, capture_output=True, env=env.environment)
+        self.ok(env, *go, "--base", "HEAD~1", cwd=env.tmp / "repo-review")
+        self.assertIn("a + b", (env.repo / "calc.py").read_text())
+
+    def test_a_reviewed_worktree_that_is_merged_and_removed_is_found_again(self):
+        env = self.env()
+        self.changed(env)
+        main, work = env.repo, env.tmp / "wt"
+        env.git("checkout", "-q", "-")
+        env.git("worktree", "add", "-q", str(work), "feature")
+        (main / ".team").mkdir()
+        env.write(".git/info/exclude", ".team/\n")
+        named = ("--record", str(main / ".team" / "review.md"))
+        self.ok(env, "start", "review", "--base", "base", "--goal", "g", "--done", "a: b", "--read",
+                "engineering-workflow,ask-matt,code-review", *named, cwd=work)
+        self.ok(env, "done", "inspect", "--source", "calc.py", *named, cwd=work)
+        self.ok(env, "done", "review", "--findings", self.findings(env, reviewed=env.git("rev-parse", "feature")),
+                *named, cwd=work)
+        env.git("merge", "-q", "feature")
+        env.git("worktree", "remove", "--force", str(work))
+        self.ok(env, "done", "substantiate", "--source", "calc.py:2", *named)
+        self.ok(env, "done", "verify", "--source", "calc.py:1", *named)
+        self.assertIn("Reviewed against", self.ok(env, "done", "report", "--met", "a: seen", *named))
+
+
 if __name__ == "__main__":
     unittest.main()
