@@ -170,7 +170,11 @@ def collect(ctx, record, args, rules):
     record.add("Check", f"retro | passed | {pin} at:{stamp}")
     for name, (text, stated) in evidence.items():
         record.add("Check", f"{name} | passed | {'stated by the agent: ' * stated}{text} at:{stamp}")
+    # Taken now: closing moves the saved output away from the path its run record holds.
+    runs = {name: text.rpartition(" | ")[2] for name, (text, stated) in evidence.items() if not stated}
+    quotes = {name: ctx.vc.quiet_summaries(ctx.vc.complete_run_record(Path(path))) for name, path in runs.items()}
     return {"kind": NAME, "files": [[str(target), records.sha256_file(target)]], "smooth": args.smooth,
+            "quotes": {name: quote for name, quote in quotes.items() if quote},
             "candidates": found, "examined": examined, "met": {n: list(v) for n, v in evidence.items()},
             "lying": lying, "pr": args.pr, "head": head, "repo": str(repo), "covers": f"commit {head}"}
 

@@ -95,7 +95,7 @@ class Workers:
                       lambda m: f"{m[1]}sha256:{sha(m[2])} read in full at:2026-01-01T00:00:00Z", form)
         form = re.sub(r"(?m)^- Check: start (\S+) \|.*$",
                       r"- Check: start \1 | passed | the brief check at:2026-01-01T00:01:00Z", form)
-        form = re.sub(r"(?m)^- (Red run|Green run|Check run|Findings|No behaviour): .*\n", "", form)
+        form = re.sub(r"(?m)^- (Red run|Green run|Check run|Findings|No behaviour|Judge): .*\n", "", form)
         form = form.rstrip("\n") + "\n" + "".join(f"- {k}: {v}\n" for k, v in proof.items())
         path.write_text(head + FORM + form, encoding="utf-8")
         return path

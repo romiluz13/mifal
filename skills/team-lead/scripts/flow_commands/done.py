@@ -6,6 +6,7 @@ import flow_place
 import flow_record as records
 import flow_report
 from flow_commands import show
+from flow_kinds import implement
 
 NAME = "done"
 ORDER = 2
@@ -86,6 +87,8 @@ def run(ctx, args):
     print(f"Closed {step}. Boundary: {boundary}.")
     for note in entry.get("notes", []):
         print(note)
+    for quote in entry.get("quotes", []):
+        print(f"{quote}. {implement.IF_NOTHING_RAN}")
     print(show.view(ctx, record))
     return 0
 

@@ -210,8 +210,8 @@ class Walk(unittest.TestCase):
         self.assertEqual([e["none"] for e in build.events("request")], ["the ticket tests need none"])
 
     def test_a_ticket_blocked_by_the_human_prints_the_wizard_line_to_the_worker_and_the_lead(self):
-        build = Tickets(self, count=2, after=((1, "the human's API key"),))
-        for name, number, wanted in (("01", "1", True), ("02", "2", False)):
+        build = Tickets(self, count=3, after=((1, "the human's API key"), (2, "the user model, human-readable")))
+        for name, number, wanted in (("01", "1", True), ("02", "2", False), ("03", "3", False)):
             said = build.ok("brief", number, "--role", "implementer", "--ticket", name, *WORK)
             for text in (said, build.brief_path(number).read_text()):
                 self.assertEqual("one `wizard`" in text, wanted, text)

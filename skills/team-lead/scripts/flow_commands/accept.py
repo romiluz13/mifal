@@ -7,8 +7,10 @@ from pathlib import Path
 import flow_briefs as briefs
 import flow_proof
 import flow_record as records
+import flow_screen
 import flow_tickets
 from flow_commands import brief, show
+from flow_kinds import implement
 
 NAME = "accept"
 ORDER = 6
@@ -84,13 +86,18 @@ def run(ctx, args):
                 "--findings and --still belong to a ticket's brief", ctx.command(f"accept {args.number}"))
     rules.stop()
     read_notes = list(vc.READ_NOTES)
+    judge, pictures = flow_screen.judge(ctx, record, said, path, latest, rules)
+    rules.stop()
     proof = accept_ticket(ctx, record, args, said, path, latest, rules) if ticket else {
         "files": [[str(path), records.sha256_file(path)]]}
-    record.log(event="accept", id=args.number, **proof, at=records.log_stamp(records.now()))
+    proof["files"] += pictures
+    record.log(event="accept", id=args.number, **proof, **judge, at=records.log_stamp(records.now()))
     record.write()
     print(f"Accepted {args.number}: the receipt checks out and {len(names)} claim(s) are reported passed.")
     for note in read_notes:
         print(f"note: {note}")
+    for quote in proof.get("quotes", []):
+        print(f"{quote}. {implement.IF_NOTHING_RAN}")
     if ticket:
         print_ticket(ctx, record, args.number, ticket)
     return 0

@@ -4,13 +4,13 @@ from __future__ import annotations
 import json
 import os
 import re
-import shlex
 from pathlib import Path
 
 import flow_place
 import flow_record as records
 import flow_request
-from flow_kinds import review
+import flow_screen
+from flow_kinds import implement, review
 
 
 def decisions(record):
@@ -99,8 +99,7 @@ def listed(names):
 
 
 def command_of(ctx, path):
-    words = shlex.join(ctx.vc.complete_run_record(Path(path))["argv"])
-    return " ".join(words.split())
+    return implement.command_line(ctx.vc.complete_run_record(Path(path)))
 
 
 def report(ctx, record):
@@ -129,6 +128,7 @@ def report(ctx, record):
     skipped = flow_place.left_out(ctx, record, repo, head)
     if skipped:
         lines.append(f"In the record's folder, delivered and not compared with the review: {listed(skipped)}")
+    quoted = retro.get("quotes", {})
     for name, (text, stated) in retro["met"].items():
         if stated:
             lines.append(f"Claim {name}: stated by the agent, no run record: {text}")
@@ -136,11 +136,14 @@ def report(ctx, record):
             proof, _, path = text.rpartition(" | ")
             beside = retro.get("lying", {}).get(name)
             lines.append(f"Claim {name}: passed, `{command_of(ctx, path)}`, {proof}"
-                         + (f"; ran with {listed(beside)} in no commit" if beside else ""))
+                         + (f"; ran with {listed(beside)} in no commit" if beside else "")
+                         + (f"; {quoted[name]}" if name in quoted else ""))
     lines += review_lines(ctx, record, repo, head)
     lines += interview_lines(record)
     for note in [n for e in evidence.values() for n in e.get("notes", [])]:
         lines.append(note[0].upper() + note[1:])
+    lines += [quote for e in (evidence["implement"], evidence["review"]) for quote in e.get("quotes", [])]
+    lines += flow_screen.report_lines(record)
     checked = evidence["implement"]["covers"].split()[-1]
     if not ctx.ancestor(repo, checked, head):
         lines.append(f"The commit implement checked, {checked[:12]}, is not in the delivered history.")

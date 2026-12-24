@@ -141,6 +141,12 @@ GRILLING = (
 
 # ------------------------------------------------------------ branch
 
+
+
+def yes(*flags):
+    return lambda env: ["branch", "yes", "--spec", "s.md", "--tickets", "t.md", "--builder", "implement", *flags]
+
+
 BRANCH = (
     Case("branch-first", "done before the branch is recorded", "record Ask Matt's branch", d()),
     Case("branch-answer", "neither yes nor no", "the answer is yes or no", lambda env: ["branch", "maybe"]),
@@ -155,6 +161,14 @@ BRANCH = (
          lambda env: ["branch", "yes"]),
     Case("branch-builder", "yes without a builder", "yes needs --builder",
          lambda env: ["branch", "yes", "--spec", "s.md", "--tickets", "t.md"]),
+    Case("branch-request", "yes without the human's request", "no request is saved", yes()),
+    Case("placeholder", "the printed reason for no request", "WHY stands for your reason", yes("--request", "none: WHY")),
+    Case("request-none", "no request beside a file", "cannot go with a file",
+         yes("--request", "none: a call", "--request", "request.md")),
+    Case("request-message", "a request that is not there", "is not a file with the human's message",
+         yes("--request", "gone.md")),
+    Case("request-file", "a second file that is not there", "is no file or folder",
+         yes("--request", "request.md", "--request", "gone.md")),
 )
 
 

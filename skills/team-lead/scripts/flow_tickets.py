@@ -433,8 +433,8 @@ def ticket_note(record, ticket, latest, found, where):
     name = ticket["ticket"]
     if ticket.get("how"):
         name += f" was {ticket['how']} after building began: {ticket['reason']} ({ticket['source']})"
-        return f"Ticket {name}. Its work: " + "; ".join(said + latest["notes"])
-    return f"Ticket {name}: " + "; ".join(said + latest["notes"])
+        return f"Ticket {name}. Its work: " + "; ".join(said + latest["notes"] + latest.get("quotes", []))
+    return f"Ticket {name}: " + "; ".join(said + latest["notes"] + latest.get("quotes", []))
 
 
 def verify(ctx, record, entry, rules):

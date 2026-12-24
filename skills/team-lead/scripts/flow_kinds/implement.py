@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shlex
 from pathlib import Path
 
 import flow_record as records
 
 NAME = "implement"
 FLAGS = ("red", "green", "check", "no_behaviour", "delivered")
+IF_NOTHING_RAN = "If nothing ran there, run it so that something does."
 
 
 def add_arguments(parser):
@@ -52,6 +54,16 @@ def load(ctx, path, label, rules, fix):
         rules.check("run-readable", False, f"--{label} {records.tilde(target)} is not a complete run record ({e})", fix)
         return None
     return target, found
+
+
+def quotes(ctx, loaded):
+    """What the passing runs among `loaded` printed when every test summary known in it reports no test that ran."""
+    said = {name: ctx.vc.quiet_summaries(run) for name, (_, run) in loaded.items()}
+    return [f"The {name} run, `{command_line(loaded[name][1])}`: {quote}" for name, quote in said.items() if quote]
+
+
+def command_line(run):
+    return " ".join(shlex.join(run["argv"]).split())
 
 
 def judge(ctx, record, loaded, repo, rules, trees, since=None, again=None):
@@ -231,7 +243,8 @@ def close(ctx, record, wanted, why, rules, again, delivered=None):
     return {"kind": NAME, "branch": flow_place.branch(ctx, repo), "own": ctx.worktree(record.path.parent) == repo,
             "checkout": flow_place.checkout(ctx, repo),
             "content": flow_place.content(ctx, record, repo, head),
-            "changed": flow_place.changes(ctx, record, repo, trees[0], head), "trees": trees, "notes": notes, "files": [[str(t), digests[n]] for n, (t, _) in loaded.items()],
+            "changed": flow_place.changes(ctx, record, repo, trees[0], head), "trees": trees, "notes": notes,
+            "quotes": quotes(ctx, loaded), "files": [[str(t), digests[n]] for n, (t, _) in loaded.items()],
             "names": list(loaded), "runs": list(digests.values()), "why": why, "repo": str(repo),
             "covers": f"commit {head}", **built}
 
