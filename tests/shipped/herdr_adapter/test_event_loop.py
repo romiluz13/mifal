@@ -544,29 +544,25 @@ class EventLoopTest(unittest.TestCase):
         self.assertEqual(result["result"]["picture"]["members"][0]["state_change_seq"], 2)
 
     def test_exit_flush_timeout_preserves_picture_and_returns_bounded_error(self):
-        def subscribed(connection, request, number):
-            # Updates keep arriving past the deadline, so the debounce never goes quiet (0.2 s) and its 1 s cap
-            # is never reached: the pending update can only leave through the exit flush, however late the
-            # subscription is.
-            for i in range(40):
-                self.peer.later(0.04 + i * 0.05, lambda: self.peer.send(connection, {
-                    "event": "pane.updated", "data": {"pane_id": "scratch:p1", "workspace_id": "scratch"},
-                }))
+        # The bootstrap read fails and the retry is a minute away, so what it left pending can only leave through
+        # the exit flush. No gap between two events decides which read stalls, so late threads change nothing.
+        self.peer.snapshot_errors = {2}
         def snapshot(number):
             if number == 3:  # the exit flush
                 self.peer.status("blocked", 2)
-                time.sleep(5)
-        self.peer.on_subscribe = subscribed
+                self.peer.stop.wait(30)
         self.peer.on_snapshot = snapshot
-        code, result, logs = self.watch(duration_seconds=1.0, floor_seconds=5,
-                                        include_updates=True, request_timeout_seconds=0.1)
+        code, result, logs = self.watch(duration_seconds=3.0, floor_seconds=60, retry_seconds=60,
+                                        silence_periods=600, request_timeout_seconds=2.0)
         self.assertEqual(code, 0, result)
+        self.assertEqual([r["reason"] for r in logs if r["kind"] == "snapshot_start"],
+                         ["subscription_refresh", "bootstrap", "exit"])
+        # Duration 3 s + request timeout 2 s; waiting out the 30 s stall would not fit.
+        self.assertLess(logs[-1]["elapsed_seconds"], 20)
         self.assertEqual(result["result"]["picture"]["members"][0]["state_change_seq"], 1)
         self.assertEqual(result["result"]["snapshot_error"], "transport_error")
         self.assertTrue(any(r["kind"] == "snapshot_error" and r["reason"] == "exit" for r in logs))
         self.assertEqual(self.peer.snapshots, 3)
-        # Duration 1.0 + request timeout 0.1 + generous slack; waiting out the 5 s stall would not fit.
-        self.assertLess(logs[-1]["elapsed_seconds"], 2.1)
 
     def test_events_lost_in_batch_with_valid_frames_replaces_cache_on_bootstrap(self):
         def subscribed(connection, request, number):
