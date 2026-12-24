@@ -36,8 +36,8 @@ A read made after the work began cannot establish that a procedure was followed,
 brief names before its work. After a compaction, load them again. A `Loaded:` line records the sha256 of the body you read (`validate_contracts.py
 read <path>` prints it).
 Give each finding an id (F1, F2, ...), unique across the file, and keep the id on every later round. The findings
-file has the lines `Reviewed: FULL COMMIT` and `Reviewer: YOUR NAME` and a `Spec: PATH` line (or `Spec: none: WHY`), then
-`## Standards` and `## Spec`, never merged or reranked. Each finding is one line, `- F1 | where, or missing | trigger, rule,
+file has the lines `Reviewed: FULL COMMIT` (of a document, `Reviewed: sha256:DIGEST` of what you read) and
+`Reviewer: YOUR NAME` and a `Spec: PATH` line (or `Spec: none: WHY`), then `## Standards` and `## Spec`, never merged or reranked. Each finding is one line, `- F1 | where, or missing | trigger, rule,
 smell or spec line | consequence`; a section without findings says `none: WHAT WAS EXAMINED`. A Standards finding names the rule or smell it breaks, a Spec
 finding the spec line it misses.
 

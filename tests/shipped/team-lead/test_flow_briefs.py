@@ -112,6 +112,7 @@ class Briefs(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertIn(f"'{line}", review.FORMAT)
                 self.assertIn(f"`{line}", text)
+        self.assertIn("of a document, `Reviewed: sha256:DIGEST`", text)
 
     def test_a_reviewer_is_asked_for_finding_ids_and_a_griller_for_its_binding_lines(self):
         self.assertRegex(self.brief("reviewer").read_text(), r"\bF1\b.*\bF2\b")
