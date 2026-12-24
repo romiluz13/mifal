@@ -9,7 +9,7 @@
 The step tracker
 
 - `mifal flow` records a build and refuses to close a step without its evidence: the interview or what stands in for it; a failing run, a passing run and your own check; a findings file with every finding ruled; a retrospective.
-- It runs every route: build, with or without a spec and tickets, debug, research, plan, review, triage and wayfinder. The installed Guide and entry skill send agents to it before the first edit.
+- It runs every route: build, with or without a spec and tickets, debug, research, plan, review, triage and wayfinder. The entry skill sends agents to it before the first edit.
 - `mifal flow back` returns to an earlier step and says what has to be done again, `mifal flow route` changes the route with the reason, and `mifal flow cut` drops a step only with your own words and where you said them.
 - Its interview closes on your recorded words or an accepted plan; an agent answering for you must say why nobody can, or the request must already state the behaviour.
 - Its review takes Standards and Spec findings apart. The final report counts each, lists the retrospective's candidates, marks claims without a run record, and says what flow cannot prove.
@@ -25,7 +25,7 @@ The step tracker
 The instructions
 
 - The Guide, the entry skill and the team lead's skill are rewritten around `mifal flow`, with one home for each rule. A lead's instructions before its first dispatch are 39,025 bytes, against 103,825 in 0.6.0 with the references it needed for a first brief. What flow prints comes on top; a test holds both together under 41,000. Herdr's reference is not in these numbers.
-- With Herdr as the channel, the lead reads one part of its reference before the first dispatch and the rest when its moment comes.
+- With Herdr as the channel, the lead reads what the first dispatch needs, and opens the rest of its reference when the moment comes.
 
 Records
 
