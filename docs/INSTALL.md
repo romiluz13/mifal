@@ -217,7 +217,7 @@ Your own text and skills stay through all three steps. In a rules file, Mifal's 
 - If `~/.claude/CLAUDE.md` exists and `~/.config/opencode/AGENTS.md` does not, it skips OpenCode, which then reads the `CLAUDE.md`.
 - Otherwise it writes its block into `~/.config/opencode/AGENTS.md`, which OpenCode reads first.
 
-**Uninstall first.** An older clone does not go over a newer install:
+**Uninstall first.** Do not run an older clone's installer over a newer install:
 
 - `./install.sh` from a clone of 0.3.0 or later refuses, changes nothing and names both versions, even while an interrupted install is pending. Use `mifal update`, install from a newer clone, or run `mifal uninstall` first if you want the older version.
 - A clone of 0.2.3 or earlier has no such check and installs its older version over the newer one. Use `mifal update` instead.
