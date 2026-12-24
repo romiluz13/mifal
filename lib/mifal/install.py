@@ -181,14 +181,20 @@ def source_info(source: Path) -> dict:
     return {"path": str(source), "revision": _git_out(source, "rev-parse", "HEAD"), "upstream": upstream, "url": url}
 
 
+def is_cache(path: Path) -> bool:
+    """A file Python or the Finder writes by itself: a .pyc in a __pycache__ folder, or .DS_Store."""
+    return ((path.name == ".DS_Store" or path.suffix == ".pyc" and path.parent.name == "__pycache__")
+            and path.is_file() and not path.is_symlink())
+
+
 def _only_leftovers(h: Home) -> bool:
-    """Whether the engine folder holds nothing of anyone's: what a run stopped part-way leaves there, which is empty
-    folders and the temporary file of a Manifest it was saving."""
+    """Whether the engine folder holds nothing of anyone's: what a run stopped part-way or an earlier uninstall leaves
+    there, which is empty folders, caches and the temporary file of a Manifest it was saving."""
     path = h.engine
 
     def stray(root, name):
-        return (Path(root) == path and mf.is_temp_of(name, h.manifest)
-                and not os.path.islink(os.path.join(root, name)))
+        file = Path(root, name)
+        return is_cache(file) or Path(root) == path and mf.is_temp_of(name, h.manifest) and not file.is_symlink()
     return path.is_dir() and not path.is_symlink() and all(
         all(stray(root, f) for f in files) and not any(os.path.islink(os.path.join(root, d)) for d in dirs)
         for root, dirs, files in os.walk(path))
@@ -848,6 +854,13 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     if writes or blocks or any(s.op["op"] == "copy" for s in moves):
         need(h.engine / TXN, h.engine / TXN, transient)
 
+    # With no Manifest the engine folder passed _only_leftovers, so its folders are an earlier Mifal's: record them.
+    left = set()
+    if old is None:
+        left = {Path(root) for root, _, _ in os.walk(h.engine)
+                if not {"__pycache__", TXN}.intersection(Path(root).parts)}
+        recorded |= left
+
     removed, rmdirs = set(), []
     for path, entry in sorted(owned.items(), key=lambda kv: _depth(kv[0]), reverse=True):
         if path in files or path == h.link or path in skill_links or path in recorded:
@@ -888,7 +901,7 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
         elif state(path) != ("dir",):
             conflict(path, "is not a folder")
             inner.append(Step({"op": "mkdir", "path": str(path)}, f"create {show(path)}"))
-        if path in recorded and (vanishes(path) or not os.path.lexists(path) or path in owned):
+        if path in recorded and (vanishes(path) or not os.path.lexists(path) or path in owned or path in left):
             entries.append({"kind": "dir", "path": str(path)})
 
     first = [s for s in outer if _inside(h.engine, Path(s.op["path"]))]

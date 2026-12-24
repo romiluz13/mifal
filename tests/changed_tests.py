@@ -67,7 +67,7 @@ def group(path, repo):
         return SYMLINK
     if path in DOCS or path.startswith(DOCS_FOLDERS):
         return DOCS_ONLY
-    if path.startswith("tests/") and path != "tests/run.sh":
+    if path.startswith("tests/") and path not in ("tests/run.sh", "tests/run_files.py"):
         if not os.path.lexists(os.path.join(str(repo), path)):
             return DELETED_TEST
         return SHIPPED_CODE if path.startswith("tests/shipped/") else TESTS

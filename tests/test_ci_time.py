@@ -7,7 +7,7 @@ from pathlib import Path
 from support import PYTHON, REPO
 
 SCRIPT = REPO / "maint" / "ci-time.py"
-TIMED = {".github/workflows/test.yml": ("mifal", "shipped"), ".github/workflows/release.yml": ("release",)}
+TIMED = {".github/workflows/test.yml": ("mifal", "shipped"), ".github/workflows/release.yml": ("mac", "linux")}
 FIXTURE = """name: t
 jobs:
   first:

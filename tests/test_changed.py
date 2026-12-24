@@ -153,6 +153,7 @@ class Selection(unittest.TestCase):
 
     def test_the_runner_itself_runs_everything(self):
         self.assertEverything(self.select("tests/run.sh"))
+        self.assertEverything(self.select("tests/run_files.py"))
 
     def test_validator_and_tools_changes_reach_their_consumers(self):
         for path in ("skills/team-lead/scripts/validate_contracts.py", "tools/review-snapshot.py",
@@ -339,7 +340,7 @@ class Project(Disposable):
         self.log = self.root / "ran.log"
         git(["git", "init", "-q", self.repo])
         (self.repo / "tests").mkdir()
-        for name in ("run.sh", "changed_tests.py"):
+        for name in ("run.sh", "changed_tests.py", "run_files.py"):
             shutil.copy2(REPO / "tests" / name, self.repo / "tests" / name)
         for name in ("tests/test_readme.py", "tests/test_content.py", "tests/test_other.py",
                      *(root + "/test_" + root.replace("/", "_").replace("-", "_") + ".py" for root in SHIPPED)):
@@ -615,6 +616,97 @@ class RunBoth(Project):
                "MIFAL_SYSTEM_PYTHON": str(self.root / "system-python"), **extra}
         return subprocess.run(["/bin/bash", str(self.repo / "tests" / "run.sh")], stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True, env=env, timeout=300)
+
+
+class RunParts(Project):
+    """MIFAL_PART=K/N runs one part of the test files, MIFAL_JOBS of them side by side; nothing goes missing."""
+
+    def setUp(self):
+        super().setUp()
+        for root in ("tests", *SHIPPED):
+            for i in range(3):
+                self.fake_test(f"{root}/test_more_{i}.py")
+        # A version manager's shim answers only to the name python3.
+        (self.root / "system").mkdir()
+        os.symlink(PYTHON, self.root / "system" / "python3")
+
+    def part(self, value, jobs="3"):
+        env = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.root), "LANG": "en_US.UTF-8",
+               "MIFAL_SYSTEM_PYTHON": str(self.root / "system" / "python3"), "MIFAL_PART": value, "MIFAL_JOBS": jobs}
+        return subprocess.run(["/bin/bash", str(self.repo / "tests" / "run.sh")], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, env=env, timeout=300)
+
+    def files(self):
+        return sorted(str(p.relative_to(self.repo)) for p in (self.repo / "tests").rglob("test_*.py"))
+
+    def test_the_parts_together_run_every_file_once_under_each_python(self):
+        for count in (1, 2, 3):
+            with self.subTest(parts=count):
+                self.log.unlink(missing_ok=True)
+                for k in range(1, count + 1):
+                    result = self.part(f"{k}/{count}")
+                    self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertEqual(self.ran(), sorted(self.files() * 2))
+
+    def red(self, rel, text):
+        """Every part count: the run that gets rel is red, and says which file."""
+        self.write(rel, text)
+        results = [self.part(f"{k}/2") for k in (1, 2)]
+        self.assertIn(1, [r.returncode for r in results], results[0].stdout + results[1].stdout)
+        return "".join(r.stdout for r in results)
+
+    def test_a_failing_crashing_or_empty_file_is_red(self):
+        case = "import os\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_it(self):\n        "
+        for name, text in (("fails", case + "self.fail('no')\n"), ("exits 0 midway", case + "os._exit(0)\n"),
+                           ("is killed", case + "os.kill(os.getpid(), 9)\n"), ("does not import", "import no_such\n"),
+                           ("holds no test", "import unittest\n")):
+            for rel in ("tests/test_more_1.py", "tests/shipped/team-lead/test_more_2.py"):
+                with self.subTest(name, rel=rel):
+                    self.assertIn(rel, self.red(rel, text))
+                    self.fake_test(rel)
+
+    def test_a_suite_without_files_is_red(self):
+        for path in (self.repo / "tests/shipped/tools").glob("*.py"):
+            path.unlink()
+        result = self.part("1/1")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("tests/shipped/tools has no test file", result.stdout)
+
+    def test_a_test_file_outside_every_suite_is_red(self):
+        self.fake_test("tests/shipped/new-suite/test_new.py")
+        result = self.part("1/1")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("tests/shipped/new-suite/test_new.py is in no suite", result.stdout)
+
+    def test_a_file_that_vanishes_before_its_turn_is_red(self):
+        gone = self.repo / "tests/shipped/herdr_adapter/test_more_0.py"
+        self.write("tests/test_more_0.py", "import os\nimport unittest\n\n\nclass T(unittest.TestCase):\n"
+                   f"    def test_it(self):\n        os.unlink({str(gone)!r})\n")
+        result = self.part("1/1", jobs="1")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("herdr_adapter/test_more_0.py", result.stdout)
+
+    def test_the_longest_file_starts_first_although_it_is_small(self):
+        self.fake_test("tests/shipped/team-lead/test_flow_walk.py")
+        result = self.part("1/1", jobs="1")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.log.read_text().splitlines()[:2], ["tests/shipped/team-lead/test_flow_walk.py"] * 2)
+
+    def test_a_part_that_cannot_exist_is_refused(self):
+        for value in ("0/2", "3/2", "2", "1/0", "a/b"):
+            with self.subTest(value=value):
+                self.assertEqual(self.part(value).returncode, 2)
+        self.assertEqual(self.ran(), [])
+
+    def test_a_run_that_a_test_starts_is_not_in_parts(self):
+        said = self.root / "nested.log"
+        self.write("tests/test_other.py",
+                   "import os\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_it(self):\n"
+                   f"        with open({str(said)!r}, 'a') as f:\n"
+                   "            f.write(str({'MIFAL_PART', 'MIFAL_JOBS'} & set(os.environ)) + '\\n')\n")
+        result = self.part("1/1")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(said.read_text(), "set()\nset()\n")
 
 
 if __name__ == "__main__":

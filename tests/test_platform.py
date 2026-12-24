@@ -1,7 +1,9 @@
 """Mifal supports macOS and Linux: the installer refuses other systems, and its advice fits the one it runs on."""
 
 import re
+import subprocess
 import sys
+import textwrap
 import unittest
 
 from support import REPO, Sandbox
@@ -85,8 +87,12 @@ class HerdrAdvice(Sandbox):
 class Workflows(unittest.TestCase):
     """Both systems run the suite on pull requests, and the names main's ruleset requires stay with one job each."""
 
+    def job(self, workflow, job):
+        text = (REPO / ".github/workflows" / workflow).read_text()
+        return re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  \S|\Z)", text).group(1)
+
     def test_the_suite_runs_on_both_systems_on_pull_requests(self):
-        for workflow, job in (("test.yml", "mifal"), ("release.yml", "release")):
+        for workflow, job in (("test.yml", "mifal"),):
             with self.subTest(workflow=workflow):
                 text = (REPO / ".github/workflows" / workflow).read_text()
                 self.assertRegex(text, r"(?m)^  pull_request:")
@@ -95,6 +101,46 @@ class Workflows(unittest.TestCase):
                 self.assertIn("runs-on: ${{ matrix.os }}", block)
                 self.assertIn(f"name: ${{{{ matrix.os == 'macos-latest' && '{job}' || '{job} (Linux)' }}}}", block)
                 self.assertIn("tests/run.sh", block)
+
+    def test_the_release_checks_keep_their_required_names(self):
+        self.assertRegex((REPO / ".github/workflows/release.yml").read_text(), r"(?m)^  pull_request:")
+        names = re.findall(r"(?m)^    name: (.*)$", (REPO / ".github/workflows/release.yml").read_text())
+        self.assertEqual([n for n in names if n in ("release", "release (Linux)")], ["release (Linux)", "release"])
+        linux = self.job("release.yml", "linux")
+        self.assertIn("runs-on: ubuntu-24.04", linux)
+        self.assertIn("run: /bin/bash tests/run.sh\n", linux)
+        self.assertNotRegex(linux, r"(?m)^    (if|needs):")  # a skipped required check counts as passed
+
+    def test_the_mac_parts_are_all_there_and_the_upgrade_is_rehearsed_in_one(self):
+        mac = self.job("release.yml", "mac")
+        self.assertIn("runs-on: macos-latest", mac)
+        parts = [int(n) for n in re.search(r"part: \[([\d, ]+)\]", mac).group(1).split(",")]
+        self.assertEqual(parts, list(range(1, len(parts) + 1)))
+        self.assertIn("MIFAL_PART: ${{ matrix.part }}/${{ strategy.job-total }}\n", mac)
+        self.assertIn("run: /bin/bash tests/run.sh\n", mac)
+        self.assertIn("if: needs.need.outputs.run == 'true'", mac)
+        # The shorter part: the files of part 2 took 14% less here than those of part 1.
+        self.assertIn("if: matrix.part == 2\n", mac)
+        self.assertIn("maint/rehearse-upgrade.sh", mac)
+
+    def test_the_mac_check_passes_only_when_every_part_that_had_to_run_passed(self):
+        gate = self.job("release.yml", "release")
+        self.assertIn("if: always()", gate)
+        self.assertIn("needs: [need, mac]", gate)
+        for line in ("NEED: ${{ needs.need.result }}", "RUN: ${{ needs.need.outputs.run }}",
+                     "PARTS: ${{ needs.mac.result }}"):
+            self.assertIn(line, gate)
+        script = textwrap.dedent(gate.split("run: |\n")[1])
+        results = ("success", "failure", "cancelled", "skipped", "")
+        passed = []
+        for need in results:
+            for run in ("true", "false", ""):
+                for parts in results:
+                    done = subprocess.run(["/bin/bash", "-eo", "pipefail", "-c", script], capture_output=True,
+                                          env={"PATH": "/usr/bin:/bin", "NEED": need, "RUN": run, "PARTS": parts})
+                    if done.returncode == 0:
+                        passed.append((need, run, parts))
+        self.assertEqual(passed, [("success", "true", "success"), ("success", "false", "skipped")])
 
 
 if __name__ == "__main__":

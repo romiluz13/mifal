@@ -10,13 +10,70 @@ permissions:
   contents: read
 
 jobs:
-  release:
-    name: ${{ matrix.os == 'macos-latest' && 'release' || 'release (Linux)' }}
+  need:
+    name: release checks, do they apply
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.need.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Do these release checks apply?
+        id: need
+        run: |
+          # A pull request that leaves VERSION alone passes at once, so this check can be required on main.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && ! git diff --name-only HEAD^1 HEAD | grep -qx VERSION; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: The tag equals VERSION and sits on main
+        if: github.ref_type == 'tag'
+        run: |
+          [ "$GITHUB_REF_NAME" = "v$(cat VERSION)" ] || { echo "tag $GITHUB_REF_NAME does not match VERSION $(cat VERSION)"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "tag $GITHUB_REF_NAME is not on main"; exit 1; }
+
+  # The Mac's suites take too long for one computer, so two share the test files; the job named release, below,
+  # says whether they passed.
+  mac:
+    name: release on macOS, part ${{ matrix.part }} of ${{ strategy.job-total }}
+    needs: need
+    if: needs.need.outputs.run == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
+        part: [1, 2]
+    runs-on: macos-latest
+    timeout-minutes: 150
+    steps:
+      - name: Note when the job started
+        continue-on-error: true
+        run: echo "MIFAL_JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: This part of every suite, under both Pythons
+        env:
+          MIFAL_RELEASE_REHEARSAL: "1"
+          MIFAL_PART: ${{ matrix.part }}/${{ strategy.job-total }}
+          MIFAL_JOBS: "3"
+        run: /bin/bash tests/run.sh
+      - name: Upgrade rehearsal from the previous release
+        if: matrix.part == 2
+        run: |
+          git checkout -q -B main HEAD
+          previous="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' | sort -V | grep -v -- '-' | grep -vx "v$(cat VERSION)" | tail -1)"
+          [ -n "$previous" ] || { echo "no earlier release to rehearse from"; exit 0; }
+          /bin/bash maint/rehearse-upgrade.sh "$GITHUB_WORKSPACE" "$previous"
+      - name: Elapsed time against the job's timeout-minutes
+        if: always()
+        continue-on-error: true
+        run: python3 maint/ci-time.py .github/workflows/release.yml "$GITHUB_JOB" "${MIFAL_JOB_START:-}" "$(date +%s)"
+
+  linux:
+    name: release (Linux)
+    runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
       - name: Note when the job started
@@ -29,12 +86,10 @@ jobs:
       # ubuntu-24.04 is named because setup-python has no Python 3.9 for ubuntu-latest (26.04).
       - uses: actions/setup-python@v5
         id: oldest
-        if: runner.os == 'Linux'
         with:
           python-version: "3.9"
           update-environment: false
       - uses: actions/setup-python@v5
-        if: runner.os == 'Linux'
         with:
           python-version: "3.x"
       - name: Do these release checks apply?
@@ -69,3 +124,20 @@ jobs:
         if: always()
         continue-on-error: true
         run: python3 maint/ci-time.py .github/workflows/release.yml "$GITHUB_JOB" "${MIFAL_JOB_START:-}" "$(date +%s)"
+
+  # main's ruleset requires this name. A skipped job would count as passed, so this one always runs.
+  release:
+    name: release
+    needs: [need, mac]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every Mac part that had to run passed
+        env:
+          NEED: ${{ needs.need.result }}
+          RUN: ${{ needs.need.outputs.run }}
+          PARTS: ${{ needs.mac.result }}
+        run: |
+          echo "need=$NEED run=$RUN parts=$PARTS"
+          [ "$NEED" = success ]
+          if [ "$RUN" = false ]; then [ "$PARTS" = skipped ]; else [ "$RUN" = true ] && [ "$PARTS" = success ]; fi
