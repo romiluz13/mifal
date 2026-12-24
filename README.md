@@ -31,15 +31,15 @@ $ mifal flow done retro --smooth "both diffs and the four run records" --met "di
 …
 Report: orders over 100 get 10% off
 …
-Claim discount: passed, `python3 test_cart.py`, run record sha256:2e0c8754… at baf4170d148d
-Review: self-review of 3c282a4fa967
+Claim discount: passed, `python3 test_cart.py`, run record sha256:856f4227… at e5e979464e51
+Review: self-review of e059f8cfd317..f454ae21d3b6, the whole
 Standards: no findings (cart.py and test_cart.py, 2 lines each)
 Spec (request.md): 1 finding
-- F1 upheld (fix commit baf4170d148d; …): cart.py:2 | total(100.01) | returns 90.009, not a money amount; ruling: a price has two decimals
+- F1 upheld (fix commit e5e979464e51; …): cart.py:2 | total(100.01) | returns 90.009, not a money amount; ruling: a price has two decimals
 …
 No interview: the request stated the behaviour: "Orders over 100 get 10% off." (…)
 Retrospective: smooth, examined: both diffs and the four run records
-Flow proves files, digests and order, not that anyone read or thought, or that a fix mends its finding.
+Flow proves files, digests and order, not that anyone read or thought, or that a fix mends its finding; a range says what was put before a reviewer, not what they read.
 ```
 
 This is real output from a throwaway repository, shortened where you see `…`. A script typed the commands, so it shows what the program refuses, not how an agent behaves.
