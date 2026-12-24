@@ -171,10 +171,10 @@ class FixLineTests(FlowCase):
 
     def test_a_refusal_found_by_the_gate_uses_the_callers_form(self):
         env = self.env()
-        self.ok(env.flow(*START, *READ_ENTRY))
+        self.ok(env.flow(*START, *READ_ENTRY, "--read", "grilling"))
         decisions = env.out / "decisions.md"
         decisions.write_text("- a | source: x | cost: y | reversible: yes\n")
-        self.ok(env.flow("done", "grilling", "--self-settled", str(decisions)))
+        self.ok(env.flow("done", "grilling", "--self-settled", str(decisions), "--away", "nobody is here"))
         decisions.write_text("changed\n")
         refused = env.flow()
         self.assertNotIn("mifal flow", refused.stdout + refused.stderr)
@@ -210,8 +210,8 @@ class FrontTests(FlowCase):
     def test_mifal_flow_is_the_same_program_and_prints_its_own_form(self):
         env = self.env()
         out = self.ok(self.mifal(env, "flow", *START, *READ_ENTRY))
-        self.assertIn("Next: mifal flow done grilling", out)
-        self.assertIn("Next: mifal flow done grilling", self.ok(self.mifal(env, "flow")))
+        self.assertIn("Next: mifal flow load grilling", out)
+        self.assertIn("Next: mifal flow load grilling", self.ok(self.mifal(env, "flow")))
         refused = self.mifal(env, "flow", "done", "implement")
         self.assertEqual(refused.returncode, 1)
         self.assertIn("| fix: mifal flow", refused.stderr)

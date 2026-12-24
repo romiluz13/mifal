@@ -20,12 +20,17 @@ def run(ctx, args):
     rules.check("skill-known", "/" not in args.skill and body.is_file(), f"no skill '{args.skill}' in ~/.agents/skills",
                 "ls ~/.agents/skills")
     rules.stop()
+    path = ctx.path()
+    record = ctx.record() if path else None
+    open_record = record is not None and record.is_flow() and not record.closed()
+    rules.check("tracker", not open_record or args.skill not in records.TRACKER_STEPS or not ctx.tracker_missing(),
+                f"{args.skill} publishes to the issue tracker and {records.TRACKER} does not say which",
+                ctx.tracker_fix())
+    rules.stop()
     if not args.have:
         data = body.read_bytes()
         data.decode("utf-8")
         ctx.vc.write_body(body.resolve(), data)
-    path = ctx.path()
-    record = ctx.record() if path else None
     if record is None or not record.is_flow():
         print(f"Not recorded: no open record. Pass --read {args.skill} to start.")
         return 0

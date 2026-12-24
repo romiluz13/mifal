@@ -17,6 +17,10 @@ BLANK = {
     "verdict": "<passed or failed>",
     "ran": "<what you ran before the work>",
     "seen": "<what you inspected or produced, as paths>",
+    "red": "<run record of the test failing before the change>",
+    "green": "<run record of the same command passing after it>",
+    "check": "<run record of the repository's check at the final commit>",
+    "findings": "<findings file, each finding ruled>",
     "plan": "<the plan you grilled>",
     "design": "<what design-digest prints>",
     "frontier": "<empty, when no question is left>",
@@ -37,12 +41,16 @@ BINDING = (f"Plan path: {BLANK['plan']}", f"Design digest: sha256:{BLANK['design
            f"Frontier: {BLANK['frontier']}")
 
 
+PROOF = (f"- Red run: {BLANK['red']}", f"- Green run: {BLANK['green']}", f"- Check run: {BLANK['check']}")
+REVIEWED = (f"- Findings: {BLANK['findings']}",)
+
+
 def unfilled(portion):
     """The form's blanks still in a return."""
     return [blank for blank in BLANK.values() if blank in portion]
 
 
-def receipt_part(closes, claims, procedures, owner, step=None, check=None, result=()):
+def receipt_part(closes, claims, procedures, owner, step=None, check=None, result=(), proof=()):
     """The receipt the worker fills: nothing in it says a body was read, a check ran or a claim holds."""
     loaded = [f"- Loaded: {p} | {owner}: sha256:{BLANK['digest']} {BLANK['how']} at:{BLANK['when']}"
               for p in procedures]
@@ -55,7 +63,7 @@ def receipt_part(closes, claims, procedures, owner, step=None, check=None, resul
         f"Closes: <write {closes} here>", "",
         "### Result", BLANK["result"], *result, "",
         "### Claims", *[f"- {name}: untested" for name in claims], "",
-        "### Evidence", *loaded, *started, BLANK["seen"]]) + "\n"
+        "### Evidence", *loaded, *started, *proof, BLANK["seen"]]) + "\n"
 
 
 def template_sections(template, values):
@@ -98,5 +106,5 @@ def render(template, spec):
     for heading in ("First reply", "Return"):
         out += ["", f"## {heading}", parts[heading]]
     out += ["", receipt_part(number, [name for name, _ in spec["claims"]], procedures, spec["owner"], role["step"],
-                             spec["self_check"], BINDING if spec["role"] == "griller" else ())]
+                             spec["self_check"], BINDING if spec["role"] == "griller" else (), spec["proof"])]
     return "\n".join(out)

@@ -19,17 +19,46 @@ CHECKLIST = "Phase checklist"
 REQUIRED_AT_START = ("engineering-workflow", "ask-matt")
 # NAMES stays a placeholder: a printed command must never claim a read.
 START_EXAMPLE = 'start build --goal GOAL --done "CLAIM: CHECK" --read NAMES'
+# Steps whose skill publishes to the issue tracker, and the file its setup writes.
+TRACKER_STEPS = ("to-spec", "to-tickets")
+TRACKER = "docs/agents/issue-tracker.md"
 GRILLING_SKILLS = {"grill-with-docs", "grill-me", "grilling", "domain-modeling"}
 
 
 # A word flow prints where the caller's own words belong; typed as printed it is not evidence.
-PLACEHOLDERS = {"WHY", "FILE", "WORDS", "WHERE", "SCOPE", "URL", "COMMIT", "VERDICT", "CLAIM", "EVIDENCE",
+PLACEHOLDERS = {"WHY", "FILE", "PATH", "WORDS", "WHERE", "SCOPE", "URL", "COMMIT", "VERDICT", "CLAIM", "EVIDENCE",
                 "CHECK", "GOAL", "NAME", "WHO", "WHERE THE WORK IS"}
 
 
 def filled(text):
     """Whether `text` is the caller's own: not blank and not a printed placeholder."""
     return bool(text and text.strip()) and text.strip() not in PLACEHOLDERS
+
+
+def rows(lines, noun):
+    """The '- ID | a | b | c' rows of one section, what its last 'none:' line examined ('' without one), and what
+    keeps the section from being either rows or one 'none:' line, '' when nothing does."""
+    found, examined, faults = [], "", []
+    for line in lines:
+        parts = [p.strip() for p in line[2:].split("|")]
+        row = line.startswith("- ") and len(parts) == 4 and all(parts) and " " not in parts[0]
+        none = line.casefold().startswith("none:") and filled(line[5:])
+        words = parts if row else [line[5:].strip()] if none else []
+        printed = next((w for w in words if re.fullmatch(r"<[^<>]+>", w)), "")
+        if not words:
+            faults.append(f"holds the unjudged line '{line[:40]}'")
+        elif printed:
+            faults.append(f"holds '{printed}', which stands for your own words")
+        elif none and examined:
+            faults.append("holds two 'none:' lines")
+        if row:
+            found.append(parts)
+        elif none:
+            examined = words[0]
+    if bool(found) == bool(examined):
+        faults.append(f"holds both a {noun} and a 'none:' line" if found else
+                      f"holds neither a {noun} nor a 'none:' line")
+    return found, examined, faults[0] if faults else ""
 
 
 class Refused(Exception):
@@ -193,6 +222,24 @@ class Context:
         names = [os.fsdecode(n) for n in listed.split(b"\0") if n]
         return {n: digest_or_none(repo / n) for n in names}
 
+    def tracker(self):
+        """The file that says how the repository's issue tracker works, in the caller's checkout or the record's."""
+        path = self.path()
+        roots = (self.worktree() or self.cwd, path and path.parent.is_dir() and self.worktree(path.parent))
+        return next((root / TRACKER for root in roots if root and (root / TRACKER).is_file()), None)
+
+    def tracker_missing(self):
+        return self.tracker() is None
+
+    def tracker_is_local(self):
+        """Whether the tracker file's title names local files; a wrong guess only asks for one address more."""
+        found = self.tracker()
+        return found is None or bool(re.search(r"(?mi)^#[ \t].*\blocal\b", self.vc.regular_text(found)))
+
+    def tracker_fix(self):
+        return (f"run setup-matt-pocock-skills until {TRACKER} is there (with the human away, its local Markdown "
+                f"tracker); its body: {self.command('load setup-matt-pocock-skills')}")
+
     def default_record(self):
         root = self.worktree()
         return root / ".mifal" / "flow.md" if root else None
@@ -355,8 +402,8 @@ class Record:
         return found
 
     def used_runs(self):
-        """Every run record any step was ever closed on."""
-        return {d for e in self.logged("evidence") for d in e.get("runs", [])}
+        """Every run record any step was ever closed on, or a ticket accepted on."""
+        return {d for e in self.logged("evidence") + self.logged("accept") for d in e.get("runs", [])}
 
     def first_opened(self, step):
         times = [log_time(e["at"]) for e in self.events() if e.get("event") == "opened" and e.get("step") == step]
@@ -472,7 +519,10 @@ class Record:
     def record_read(self, name, pointer, when):
         body = self.ctx.skill_path(name)
         shown = tilde(body)
-        if shown not in self.values("Procedure"):
+        # A body only offered beside the steps is reached mid-step; a Procedure line would call its read late.
+        rows = [row for rows in self.ctx.table().values() for row in rows]
+        offered = {skill for row in rows for _, skill in row.offers} - {n for row in self.steps() for n, _, _ in row.skills}
+        if name not in offered and shown not in self.values("Procedure"):
             self.add("Procedure", shown)
         self.add("Loaded", f"{shown} | {self.value('Executor')}: sha256:{sha256_file(body.resolve())} "
                            f"{pointer} at:{stamp(when)}")

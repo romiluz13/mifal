@@ -446,7 +446,10 @@ def _glob(value, pattern, dot=False):
             parts.append(part)
     targets = re.split(separator, value)
 
-    @lru_cache(maxsize=None)
+    # Only `**` can reach a state twice, so what already failed is all there is to remember; a cache object built
+    # for every call cost more than the matching.
+    failed = set()
+
     def matches(p, v):
         if p == len(parts):
             return v == len(targets)
@@ -454,8 +457,13 @@ def _glob(value, pattern, dot=False):
             if not dot and p == len(parts) - 1:
                 return (p == 0 or v < len(targets)) and all(
                     not target.startswith('.') for target in targets[v:])
-            return matches(p + 1, v) or v < len(targets) and (
+            if (p, v) in failed:
+                return False
+            found = matches(p + 1, v) or v < len(targets) and (
                 dot or not targets[v].startswith('.')) and matches(p, v + 1)
+            if not found:
+                failed.add((p, v))
+            return found
         return v < len(targets) and (dot or not targets[v].startswith('.') or parts[p].startswith('.')) and \
             _segment(parts[p])(targets[v]) is not None and matches(p + 1, v + 1)
 
@@ -482,14 +490,22 @@ def _pi_pattern(pattern, home):
     return pattern.replace('\\', '/')
 
 
+@lru_cache(maxsize=None)
+def _pi_paths(document, base):
+    """A skill's paths as Pi patterns see them, and the same with its names, worked out once for all patterns."""
+    paths = tuple(value.replace('\\', '/') for value in (
+        os.path.relpath(document, base), str(document), os.path.relpath(document.parent, base), str(document.parent)))
+    return paths, paths + tuple(name.replace('\\', '/') for name in (document.name, document.parent.name))
+
+
 def _pi_matches(document, pattern, base, home, exact=False):
     if exact and pattern.startswith(('./', '.\\')):
         pattern = pattern[2:]
     pattern = _pi_pattern(pattern, home)
-    paths = [os.path.relpath(document, base), str(document), os.path.relpath(document.parent, base), str(document.parent)]
+    paths, with_names = _pi_paths(document, base)
     if exact:
-        return pattern in [value.replace('\\', '/') for value in paths]
-    return any(_glob(value.replace('\\', '/'), pattern) for value in paths + [document.name, document.parent.name])
+        return pattern in paths
+    return any(_glob(value, pattern) for value in with_names)
 
 
 def _ignored(document, folder, text):
