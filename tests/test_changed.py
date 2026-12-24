@@ -686,6 +686,12 @@ class RunParts(Project):
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("herdr_adapter/test_more_0.py", result.stdout)
 
+    def test_the_longest_file_starts_first_although_it_is_small(self):
+        self.fake_test("tests/shipped/team-lead/test_flow_walk.py")
+        result = self.part("1/1", jobs="1")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.log.read_text().splitlines()[:2], ["tests/shipped/team-lead/test_flow_walk.py"] * 2)
+
     def test_a_part_that_cannot_exist_is_refused(self):
         for value in ("0/2", "3/2", "2", "1/0", "a/b"):
             with self.subTest(value=value):

@@ -16,6 +16,8 @@ from pathlib import Path
 
 SUITES = ("tests", "tests/shipped/team-lead", "tests/shipped/stewardship", "tests/shipped/tools",
           "tests/shipped/herdr_adapter")
+# Small files that run for longer than any other: started last, one would run on alone.
+SLOW = ("tests/shipped/team-lead/test_flow_walk.py",)
 
 
 def split(value):
@@ -37,7 +39,8 @@ def test_files(repo):
     for path in (repo / "tests").rglob("test_*.py"):
         if path not in files:
             sys.exit(f"tests/run.sh: {path.relative_to(repo).as_posix()} is in no suite, so no part would run it")
-    return sorted(files, key=lambda p: (-p.stat().st_size, p.relative_to(repo).as_posix()))
+    return sorted(files, key=lambda p: (p.relative_to(repo).as_posix() not in SLOW, -p.stat().st_size,
+                                        p.relative_to(repo).as_posix()))
 
 
 def shares(files, count):
