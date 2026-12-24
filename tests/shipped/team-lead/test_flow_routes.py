@@ -191,6 +191,7 @@ class DebugByTheBook(Routes):
         self.ok(env, "done", "diagnose", "--diagnosis-only", "the owner fixes it")
         report = self.ok(env, "done", "report", "--met", WORDS)
         self.assertIn("assert add(0, 1)", report)
+        self.assertNotIn("Show the human", report)
         self.assertLess(report.index("1. add returns a constant"), report.index("3. the arguments are swapped"))
 
     def test_a_tagged_probe_left_in_the_fix_is_refused(self):

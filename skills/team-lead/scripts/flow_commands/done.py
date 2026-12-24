@@ -11,10 +11,9 @@ from flow_kinds import review
 NAME = "done"
 ORDER = 2
 HELP = "close the current step on its evidence"
-OPTIONS = ("Ask Matt asks, and the first yes wins: does the next step need this session: continue; is this context "
-           "disposable: clear; does the work travel to a new harness, a new directory or a colleague, or fork a side "
-           "task: handoff; can it run with nobody steering: subagent; else compact. To record another choice, give "
-           "`done` --boundary and --reason")
+OPTIONS = ("Ask Matt's five, first yes wins: the next step needs this session: continue; its context is disposable: "
+           "clear; the work travels, or a side task forks off: handoff; it can run unattended: subagent; else: compact. "
+           "To record another: --boundary OPTION --reason \"WHY\" with `done`")
 BOUNDARIES = ("continue", "clear", "handoff", "subagent", "compact")
 
 
@@ -88,7 +87,7 @@ def run(ctx, args):
     if moved:
         print(moved)
     print(f"Closed {step}. Boundary: {boundary}" + (f", the default. {OPTIONS}." if args.boundary is None else "."))
-    for note in entry.get("notes", []):
+    for note in [*entry.get("notes", []), *entry.get("tell", [])]:
         print(note)
     print(show.view(ctx, record))
     return 0

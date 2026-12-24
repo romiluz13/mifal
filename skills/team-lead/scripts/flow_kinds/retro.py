@@ -2,7 +2,6 @@
 the evidence for each Done means claim and the pull request, if the work goes up as one."""
 from __future__ import annotations
 
-from pathlib import Path
 
 import flow_place
 import flow_record as records

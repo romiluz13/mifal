@@ -88,7 +88,7 @@ Starts and parts that Ask Matt does not name. Nothing here claims an Ask Matt br
 
 ## Required steps
 
-The one list of every route's steps, in order, with build split by Ask Matt's multi-session branch and wayfinder by its two modes. The gates read only this table. A gated route is research, plan, build, debug or review; the triage and wayfinder rows are the steps their skills take. It restates the engineering entry and Ask Matt; it decides no branch, and when this table and Ask Matt disagree, Ask Matt is right. A row anchored `factory:` is Mifal's own step, which no skill of Matt's states.
+The one list of every route's steps, in order, with build split by Ask Matt's multi-session branch and wayfinder by its two modes. The gates read only this table. Every route here runs through `mifal flow`; a record written by hand, without its `Flow: 1` line, takes research, plan, build, debug or review. It restates the engineering entry and Ask Matt; it decides no branch, and when this table and Ask Matt disagree, Ask Matt is right. A row anchored `factory:` is Mifal's own step, which no skill of Matt's states.
 
 A step is a checklist item whose label, or whose words before the first colon, are the step's name (case, punctuation and a leading "to" do not matter: `- [x] To-spec: done` counts; `- [x] To-spec skipped` does not). A step before one that is already done, or before the review or accept gate, must show as done on the Phase checklist, or a `Cut:` line must quote the human who cut it. A step still ahead of the record is pending, never a skip. The branch is the record's `Route decision`; it is read from the parent `State:` when the record has none.
 

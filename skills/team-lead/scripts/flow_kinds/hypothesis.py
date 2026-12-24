@@ -84,7 +84,7 @@ def collect(ctx, record, args, rules):
     said = f"hard to reverse, settled by {'a grilled plan' if chosen == ['plan'] else 'the human'}" if hard else \
         "easy to reverse, as the agent judged"
     return {**entry, "kind": NAME, "minimised": command, "ranked": guesses,
-            "notes": ["Show the human the ranked list now; they may rank it again at once. Go on if nobody answers."],
+            "tell": ["Show the human the ranked list now; they may rank it again at once. Go on if nobody answers."],
             "hard": hard, "grilled": grilled, "covers": f"{entry['covers']}; the fix is {said}"}
 
 
