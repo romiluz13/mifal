@@ -14,6 +14,11 @@ CLEAN = "none: the whole diff"
 FORM = "\n## Return — your receipt\n"
 
 
+def findings_text(commit, reviewer, *lines):
+    """The one place these tests write the form of a findings file (`flow_kinds/review.py` reads it)."""
+    return "\n".join([f"Reviewed: {commit}", f"Reviewer: {reviewer}", *(lines or [CLEAN])]) + "\n"
+
+
 class Workers:
     """The people around the record: they write tickets, build them in worktrees and fill in their returns."""
 
@@ -64,8 +69,7 @@ class Workers:
 
     def findings(self, number, repo, *lines, reviewer="fresh sub-agents", commit=None, name="findings.md"):
         path = self.brief_path(number).with_suffix("") / name
-        path.write_text("\n".join([f"Reviewed: {commit or self.git('rev-parse', 'HEAD', repo=repo)}",
-                                   f"Reviewer: {reviewer}", *(lines or [CLEAN])]) + "\n")
+        path.write_text(findings_text(commit or self.git("rev-parse", "HEAD", repo=repo), reviewer, *lines))
         return path
 
     def fill(self, number, proof, status="passed"):
@@ -99,7 +103,7 @@ class Workers:
 
     def whole_review(self):
         path = self.env.out / "whole.md"
-        path.write_text(f"Reviewed: {self.git('rev-parse', 'HEAD')}\nReviewer: another agent\n{CLEAN}\n")
+        path.write_text(findings_text(self.git("rev-parse", "HEAD"), "another agent"))
         return path
 
     def integration_run(self, path):

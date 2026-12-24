@@ -1,5 +1,6 @@
 """The build route: one session (stated request), and multi-session with a spec and tickets."""
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -200,6 +201,8 @@ TICKETS = (
          lambda env: ["done", "to-tickets", *three(env)], no_tracker),
     Case("tickets-published", "an online tracker and no addresses", "one --published for each --ticket",
          lambda env: ["done", "to-tickets", *three(env)], online),
+    Case("brief-ticket-step", "a ticket's brief before there are tickets", "tickets are built at implement",
+         lambda env: brief(1, "--ticket", "01")),
     Case("ticket-names", "two files of one name", "two tickets are named 01-t1",
          lambda env: ["done", "to-tickets", *three(env), "--ticket", str(env.write("other/01-t1.md", "x\n"))]),
     Case("ticket-step", "a later ticket before building began", "the current step is to-tickets",
@@ -341,6 +344,8 @@ def used_already(env):
 
 
 IMPLEMENT = (
+    Case("delivered-tickets", "a ticket's flag on one build", "is for a build of several tickets",
+         implement(lambda env: ["--delivered", "x"])),
     Case("impl-behaviour", "empty evidence", "needs --red and --green", implement(lambda env: [])),
     Case("impl-behaviour", "an empty reason", "needs --red and --green",
          implement(lambda env: ["--no-behaviour", " "])),
@@ -655,6 +660,11 @@ def nothing_done(crew, repo):
     return {"No behaviour": "docs", "Check run": crew.check(1, repo, "check-2")}
 
 
+def older(crew):
+    returned(1)(crew)
+    os.utime(crew.brief_path(1).with_suffix("") / "findings.md", (1, 1))
+
+
 def later_ticket(*said, n=4):
     return lambda env: ["ticket", str(Workers(env).ticket_file(n) if n > 3 else env.repo / f".scratch/three/issues/0{n}-t{n}.md"),
                         *said]
@@ -704,6 +714,9 @@ RETURN = (
     case("ticket-reviewer", "reviewed by who built it", "by fresh agents", returned(1, reviewer="implementer-1")),
     case("ticket-reviewed", "a review of the commit before the work", "which is no commit of this ticket",
          returned(1, commit=base)),
+    case("ticket-finding-id", "two findings of one name", "two findings are named F1",
+         returned(1, F1, F1, "Ruling: F1 | later | x")),
+    case("ticket-review-fresh", "a review from before the brief", "is older than the brief", older),
     case("ticket-ruled", "a finding with no ruling", "F1 has no ruling", returned(1, F1)),
     case("ruling-verdict", "no such verdict", "F1: the verdict is", returned(1, F1, "Ruling: F1 | maybe | x")),
     case("ruling-form", "a printed reason", "needs 'Ruling: ID", returned(1, F1, "Ruling: F1 | later | WHY")),

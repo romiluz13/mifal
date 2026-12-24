@@ -374,6 +374,20 @@ class AcceptTests(unittest.TestCase):
         build.git("worktree", "remove", "--force", str(repo))
         self.assertIn("01 accepted (7)", build.ok())
 
+    def test_a_ticket_built_in_a_clone_is_fetched_before_it_is_accepted(self):
+        build = Tickets(self, "implement-spec")
+        build.brief(7, "01")
+        clone = build.env.tmp / "clone"
+        build.git("clone", "-q", str(build.env.repo), str(clone))
+        for key, value in (("user.name", "t"), ("user.email", "t@example.invalid")):
+            build.git("config", key, value, repo=clone)
+        build.work(7, 1, repo=clone)
+        said = build.refused("does not hold the ticket's commit", "accept", "7")
+        fetch = said.split(" | fix: ")[1].split(", then ")[0]
+        self.assertTrue(fetch.startswith("git fetch "), fetch)
+        build.git(*fetch.split()[1:])
+        build.ok("accept", "7")
+
     def test_a_correction_after_the_return_takes_its_place(self):
         build = Tickets(self)
         repo, _ = build.ticket(7, 1)
