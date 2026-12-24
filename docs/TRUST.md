@@ -100,7 +100,9 @@ Pi uses each discovery folder's own pattern base: the shared Pool uses ~/.agents
 
 The coverage line names a supported schema and source version. Doctor starts no agent to establish compatibility and never proves that a skill loads.
 
-Not read: Claude's permission rules in settings.json, and its project, local, managed, flag and synced layers; Droid's org-remote, runtime, folder, project and dynamic settings and frontmatter. OpenCode's ordinary global config in ~/.config/opencode (or the XDG global directory) still applies under OPENCODE_CONFIG_DIR and is not read by this audit. Other agents' project/session layers, OpenCode's legacy TOML migration, agent/managed permissions and other global Homes remain uninspected. “No exclusion found” describes the inspected files; effective session scope remains unknown.
+Claude's permission rules in settings.json are not read. Its project, local, managed, flag and synced layers are not read. Droid's org-remote, runtime, folder, project and dynamic settings and frontmatter are not read.
+
+OpenCode's ordinary global config in ~/.config/opencode (or the XDG global directory) still applies under OPENCODE_CONFIG_DIR and is not read by this audit. Other agents' project/session layers, OpenCode's legacy TOML migration, agent/managed permissions and other global Homes remain uninspected. “No exclusion found” describes the inspected files; effective session scope remains unknown.
 
 When an unreadable Codex config.toml also delivers the Guide, doctor reports FAIL because the Guide is not delivered, with its read/type fix once. An intact linked config-delivered key passes its integrity check. Malformed or edited owned Guide blocks still fail.
 
