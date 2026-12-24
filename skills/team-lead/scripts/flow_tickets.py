@@ -417,13 +417,11 @@ def both(names):
 
 class Landed(NamedTuple):
     """An accepted return and the branch: `at` is a commit of the branch that holds its work, '' when none does and
-    None when Git cannot tell; `changed` says the head no longer holds that work whole; `same` are its files that read at
-    the head as before it."""
+    None when Git cannot tell; `same` are its files that read at the head as before it."""
     event: dict
     inside: bool
     same: list
     at: str | None
-    changed: bool = False
 
 
 def in_branch(ctx, repo, head, now, events):
@@ -438,14 +436,13 @@ def in_branch(ctx, repo, head, now, events):
         later |= set(event["changed"])
         inside = ctx.ancestor(repo, event["commit"], head)
         on = next((r for r in rows if ctx.ancestor(repo, event["commit"], r.event["commit"])), None)
-        at = (head, False) if inside else ("", False) if same else on[3:] if on else arrived(ctx, repo, head, event)
-        rows.insert(0, Landed(event, inside, same, *at))
+        at = head if inside else "" if same else on.at if on else arrived(ctx, repo, head, event)
+        rows.insert(0, Landed(event, inside, same, at))
     return rows
 
 
 def arrived(ctx, repo, head, event):
-    """(the first commit of the branch, since the return left it, that merging the return would not change, '' or None;
-    whether that is no longer so at `head`).
+    """The first commit of the branch, since the return left it, that merging the return would not change; '' or None.
 
     Asked along the branch and not only at `head`, where a line of a squash that was edited since reads as missing.
     """
@@ -456,14 +453,13 @@ def arrived(ctx, repo, head, event):
         said = ctx.tool.git(repo, "merge-tree", "--write-tree", "--stdin", "--no-messages", "--name-only",
                             data="".join(f"{c} {event['commit']}\n" for c, _ in trees).encode()).split(b"\0")
     except (OSError, ValueError):
-        return None, False
+        return None
     # Each merge is a status, a tree and the files in conflict, ended by an empty field.
-    first, whole = "", False
     for commit, tree in trees:
-        whole = said[0] == b"1" and said[1].decode() == tree
-        first = first or (commit if whole else "")
+        if said[0] == b"1" and said[1].decode() == tree:
+            return commit
         said = said[said.index(b"", 2) + 1:]
-    return first, bool(first) and not whole
+    return ""
 
 
 def missing(rows):
@@ -563,7 +559,7 @@ def ticket_note(record, ticket, latest, found, where):
     for row in found:
         if not row.inside and not row.same:
             said.append(("its commit" if row.event["id"] == latest["id"] else f"the commit of return {row.event['id']}")
-                        + " is not in this history" + (f"; {row.at[:12]} holds its work" + ", changed here since" * row.changed if row.at else ""))
+                        + " is not in this history" + (f"; {row.at[:12]} brought its work" if row.at else ""))
         elif not row.inside and row.event["id"] != latest["id"]:
             said.append(f"the commit of return {row.event['id']} is not in this history")
     name = ticket["ticket"]

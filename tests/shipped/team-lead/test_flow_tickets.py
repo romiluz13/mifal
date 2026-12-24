@@ -516,7 +516,7 @@ class CloseTests(unittest.TestCase):
         build.git("merge", "-q", "--squash", "task-7")
         build.git("commit", "-qm", "squash t1")
         out = build.ok(*self.done(build))
-        self.assertRegex(out, "Ticket 01: .*its commit is not in this history; [0-9a-f]{12} holds its work")
+        self.assertRegex(out, "Ticket 01: .*its commit is not in this history; [0-9a-f]{12} brought its work")
         other = Tickets(self, "implement-spec", count=1)
         other.ticket(7, 1, merge=False)
         other.env.write("one.py", "def t1():\n    return 1\n")
@@ -678,17 +678,27 @@ class SharedWorkTests(unittest.TestCase):
                                                   (build.env.repo / "test_app.py").read_text()))
             build.env.commit("edited")
         self.assertIn("01 accepted (7), merged", build.standing()[0])
-        self.assertRegex(build.ok(*self.done(build)), f"Ticket 01: .*its commit is not in this history; {squash[:12]} holds its work, "
-                                                      "changed here since")
+        self.assertRegex(build.ok(*self.done(build)), f"Ticket 01: .*its commit is not in this history; {squash[:12]} brought its work")
 
-    def test_a_squash_that_stands_untouched_is_not_called_changed(self):
-        build = self.all_shared()
-        build.git("merge", "-q", "--squash", "task-7")
-        build.git("commit", "-qm", "squash")
-        build.merge(8)
+    def test_squashed_work_that_a_later_ticket_adds_to_is_not_called_changed(self):
+        build = Tickets(self, "implement-spec", count=2)
+        build.env.write("app.py", "import sys\n")
+        build.env.commit("app")
+        squashed = []
+        for n in (1, 2):
+            build.brief(6 + n, f"0{n}")
+            repo = build.worktree(6 + n)
+            with (repo / "app.py").open("a") as app:
+                app.write(f"\n\ndef f{n}():\n    return {n}\n")
+            build.work(6 + n, n, repo=repo)
+            build.ok("accept", str(6 + n))
+            build.git("merge", "-q", "--squash", f"task-{6 + n}")
+            build.git("commit", "-qm", f"squash {n}")
+            squashed.append(build.git("rev-parse", "HEAD")[:12])
         out = build.ok(*self.done(build))
-        self.assertIn("holds its work", out)
-        self.assertNotIn("changed here since", out)
+        for n, commit in enumerate(squashed, 1):
+            line = next(x for x in out.splitlines() if x.startswith(f"Ticket 0{n}: "))
+            self.assertTrue(line.endswith(f"; its commit is not in this history; {commit} brought its work"), line)
 
     def test_a_correction_squashed_with_the_return_it_corrects_is_merged(self):
         build = Tickets(self, "implement-spec", count=1)
