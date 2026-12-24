@@ -114,6 +114,32 @@ class Interview(Closing):
         self.assertNotIn("No interview", report)
         self.assertIn("Human-grilled: grill-me s1 | https://example.invalid/s1", report)
 
+    def test_a_build_on_a_plan_an_agent_grilled_says_so_and_names_that_brief_where_it_is(self):
+        for beside in (False, True):
+            with self.subTest(beside=beside):
+                env = self.grilling("grilling", "domain-modeling")
+                plan, folder = env.plan(), env.record.parent
+                if beside:
+                    plan = plan.rename(folder / "plan.md")
+                self.ok(env.flow("brief", "1", "--role", "griller", "--plan", str(plan), *WORK))
+                task = Workers(env).fill(1, {})
+                task.write_text(task.read_text().replace("<the plan you grilled>", str(plan))
+                                .replace("<what design-digest prints>", env.design_digest(plan).replace("sha256:", ""))
+                                .replace("<empty, when no question is left>", "empty"))
+                self.ok(env.flow("accept", "1"))
+                plan.write_text("".join(f"Griller: sha256:{sha(task)} | {'tasks/1.md' if beside else task}\n"
+                                        if line.startswith("Human-grilled:") else line
+                                        for line in plan.read_text().splitlines(True)))
+                self.ok(env.flow("done", "grilling", "--plan", str(plan)))
+                report = self.closed(env)
+                done = self.done_record(env).with_suffix("")
+                self.assertTrue((done / "tasks" / "1.md").is_file())
+                self.assertIn(f"\nNo human was interviewed: another agent grilled the accepted plan "
+                              f"{done / 'plan.md' if beside else plan}; its brief and return: {done / 'tasks' / '1.md'}\n",
+                              report)
+                self.assertNotIn(str(task), report)
+                self.assertNotIn("No interview", report)
+
     def test_the_stated_form_is_offered_only_while_it_can_close_grilling(self):
         env = self.grilling("grilling")
         self.assertNotIn("--stated", env.flow("done", "grilling").stderr)
