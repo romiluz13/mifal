@@ -322,8 +322,8 @@ def commands(ctx, record):
         owed = owed[0].upper() + owed[1:]
         lines.append(ctx.command(f"done implement {flags}"))
     elif not lines and waiting:
-        lines.append(f"wait for the return of {' and '.join(waiting)}; `accept` checks one once it is written"
-                     + (f"; {' and '.join(held)} {'are' if len(held) > 1 else 'is'} blocked until then" if held else ""))
+        lines.append(f"wait for the return of {both(waiting)}; `accept` checks one once it is written"
+                     + (f"; {both(held)} {'are' if len(held) > 1 else 'is'} blocked until then" if held else ""))
     elif not lines:
         lines.append(brief_command(ctx, record, held[0]) + "  (every open ticket is blocked)")
     return (f"{due}{owed}. Tickets: {said}",
@@ -349,6 +349,10 @@ def some(names):
     """A few of `names`, and how many more there are."""
     names = list(names)
     return ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+
+
+def both(names):
+    return " and ".join(names) if len(names) < 3 else some(names)
 
 
 def in_branch(ctx, record, repo, head, now, name):

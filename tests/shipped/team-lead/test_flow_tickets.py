@@ -736,6 +736,11 @@ class StandingTests(unittest.TestCase):
                 text = build.brief("8.2").read_text()
                 self.assertIn("Blocked by: 01. When this brief was written, its work was in the branch.", text)
 
+    def test_the_wait_line_stays_short_in_a_long_chain(self):
+        build = Tickets(self, "implement-spec", count=9, after=tuple((n, f"0{n - 1}") for n in range(2, 10)))
+        build.brief(20, "01")
+        self.assertRegex(build.standing()[1][0], "; 02, 03, 04, 05, 06 and 3 more are blocked until then$")
+
     def test_blockers_are_read_as_matt_writes_them(self):
         build = Tickets(self, "implement-spec")
         issue = "# Title\n\n## What to build\n\nx\n\n## Blocked by\n\n- {}\n\n## Notes\n\n- 01\n"
