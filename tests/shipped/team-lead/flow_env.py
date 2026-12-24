@@ -31,6 +31,7 @@ class Env:
             self.write("calc.py", "def add(a, b):\n    return 0\n")
             self.write("test_calc.py", "from calc import add\nassert add(1, 2) == 3\n")
             self.write(".gitignore", "__pycache__/\n")
+            self.write("docs/agents/issue-tracker.md", "# Issue tracker: Local Markdown\n")
             self.git("add", "-A")
             self.git("commit", "-qm", "start")
 
@@ -136,6 +137,13 @@ class Env:
         path.write_text(body + "Human-grilled: grill-me s1 | https://example.invalid/s1 | "
                         f"{self.design_digest(path)}\n", encoding="utf-8")
         return path
+
+
+def review_text(commit, *standards, spec=(), reviewer="self", source="request.md"):
+    """A findings file: the lines under each axis, or the 'none:' line of an axis that found nothing."""
+    return "\n".join([f"Reviewed: {commit}", *([f"Reviewer: {reviewer}"] if reviewer else []), f"Spec: {source}",
+                      "## Standards", *(standards or ["none: the diff of calc.py"]),
+                      "## Spec", *(spec or ["none: the request against the diff"])]) + "\n"
 
 
 def sha(path):

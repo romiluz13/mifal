@@ -3,17 +3,22 @@ one, and then either a look at the fixes with a passing check, or the solo state
 from __future__ import annotations
 
 import json
+import os
+import re
+import shlex
 from pathlib import Path
 
 import flow_place
 import flow_record as records
-from flow_kinds import implement
+from flow_kinds import implement, spec
 
 NAME = "review"
 FLAGS = ("findings", "no_rereview", "check")
 VERDICTS = ("upheld", "rejected", "later")
-FORMAT = ("'Reviewed: <commit>', 'Reviewer: self' or their name, then a '- F1 | where | trigger | consequence' line "
-          "each, or one 'none: <what was examined>' line")
+AXES = ("Standards", "Spec")
+FORMAT = ("'Reviewed: <commit>', 'Reviewer: self' or their name, 'Spec: PATH' or 'Spec: none: WHY', then "
+          "'## Standards' and '## Spec', each with a '- F1 | where, or missing | trigger, rule, smell or spec line | "
+          "consequence' line per finding, or one 'none: <what was examined>'")
 
 
 def add_arguments(parser):
@@ -79,26 +84,81 @@ def is_self(record, reviewer):
     return reviewer.strip().casefold() in ("self", record.value("Executor").casefold())
 
 
-def parse(text):
-    """(commit, reviewer, findings, scope, stray lines) of a findings file."""
-    heads, found, scope, stray = {}, [], "", []
+def parse(text, axes=AXES):
+    """What a findings file says: reviewed, reviewer, spec, findings, scopes ({axis: what a 'none:' line examined})
+    and faults ({axis: why the lines it holds are no review}). A line under no axis of `axes` has the axis ''."""
+    heads, held, axis = {}, {}, ""
     for line in (line.strip() for line in text.splitlines()):
+        if line.startswith("## "):
+            axis = next((a for a in axes if re.match(rf"{a}(\W|$)", line[3:].strip(), re.I)), "")
         if not line or line.startswith("#"):
             continue
         key, sep, value = line.partition(":")
-        if sep and key in ("Reviewed", "Reviewer") and key not in heads:
+        if sep and key in ("Reviewed", "Reviewer", "Spec") and key not in heads:
             heads[key] = value.strip()
-        elif sep and key.casefold() == "none" and records.filled(value):
-            scope = value.strip()
-        elif line.startswith("- "):
-            parts = [p.strip() for p in line[2:].split("|")]
-            if len(parts) == 4 and all(parts) and " " not in parts[0]:
-                found.append(dict(zip(("id", "where", "trigger", "consequence"), parts)))
-            else:
-                stray.append(line)
         else:
-            stray.append(line)
-    return heads.get("Reviewed", ""), heads.get("Reviewer", ""), found, scope, stray
+            held.setdefault(axis, []).append(line)
+    found, scopes, faults = [], {}, {}
+    for axis, lines in held.items():
+        listed, examined, faults[axis] = records.rows(lines, "finding")
+        found += [{**dict(zip(("id", "where", "trigger", "consequence"), row)), **({"axis": axis} if axis else {})}
+                  for row in listed]
+        if examined:
+            scopes[axis] = examined
+    return {"reviewed": heads.get("Reviewed", ""), "reviewer": heads.get("Reviewer", ""), "spec": heads.get("Spec", ""),
+            "findings": found, "scopes": scopes, "faults": faults}
+
+
+def no_spec(spec):
+    """Why there is no spec, '' when words like 'none' or 'no spec' do not say, or None when `spec` names one."""
+    said = re.match(r"(?:none|no spec(?:ification)?)(?![-/\w]|\.\w)\s*(:?)(.*)", spec.strip(), re.I)
+    return (said.group(2).strip() if said.group(1) else "") if said else None
+
+
+def fault(said):
+    """The first thing that keeps a parsed findings file from being a review on both axes, or ''."""
+    why = no_spec(said["spec"])
+    if not records.filled(said["spec"]):
+        return "it has no 'Spec:' line with what the change was held to"
+    if why is not None and not records.filled(why):
+        return f"'Spec: {said['spec']}' does not say why there is no spec; write 'Spec: none: WHY'"
+    if "" in said["faults"]:
+        loose = next((f["id"] for f in said["findings"] if "axis" not in f), f"'none: {said['scopes'].get('')}'")
+        return f"it {said['faults']['']}" if said["faults"][""] else \
+            f"{loose} is under neither '## Standards' nor '## Spec'"
+    if why is not None and any(f["axis"] == "Spec" for f in said["findings"]):
+        return "it names no spec, so '## Spec' can hold no finding"
+    for axis in AXES:
+        empty = "" if axis == "Spec" and why is not None else records.rows([], "finding")[2]
+        if said["faults"].get(axis, empty):
+            return f"'## {axis}' {said['faults'].get(axis, empty)}"
+    return ""
+
+
+def told(record, seen, name, line):
+    """The report's lines on one round: each axis with its own count and `line(finding)` for each; never one list."""
+    def count(found):
+        return f"{len(found)} finding{'s' * (len(found) != 1)}"
+
+    who = "self-review" if is_self(record, seen["reviewer"]) else \
+        f"review by {seen['reviewer']}, as its findings file says"
+    head = f"Review: {who} of {name}"
+    if "spec" not in seen:
+        # Received before the axes were asked for.
+        what = f"no findings ({seen['scope']})" if seen["scope"] else count(seen["findings"])
+        return [f"{head}, {what}, in one list and not by axis", *map(line, seen["findings"])]
+    lines = [head]
+    for axis in AXES:
+        found, label = [f for f in seen["findings"] if f["axis"] == axis], axis
+        if axis == "Spec":
+            why = no_spec(seen["spec"])
+            if why is not None:
+                lines.append(f"Spec: not reviewed, the findings file says there is no spec: {why}")
+                continue
+            label = f"Spec ({seen['spec']}" + (f"; the record pins {seen['pinned']})" if seen.get("pinned") else ")")
+        lines.append(f"{label}: " + (count(found) if found else f"no findings ({seen['scopes'][axis]})"))
+        lines += map(line, found)
+    return lines
 
 
 def missing_work(ctx, record, repo, head, rules):
@@ -142,24 +202,33 @@ def dropped(ctx, record, repo, head):
 
 
 def receive(ctx, record, path, rules):
-    """Judge a findings file against the tree it speaks of and log it as a round; None when refused."""
+    """Judge a findings file against the commit it speaks of and log it as a round; returns what to tell, or ''."""
     fix = ctx.command("done review --findings FILE")
     target = (ctx.cwd / path).resolve()
     repo = flow_place.place(ctx, record)
     head = ctx.head(repo)
     if not rules.check("findings-file", target.is_file() and "|" not in str(target),
                        f"{records.tilde(target)} is not a findings file ({FORMAT})", fix):
-        return None
-    reviewed, reviewer, found, scope, stray = parse(target.read_text(encoding="utf-8"))
-    rules.check("findings-format", not stray and bool(found) != bool(scope),
-                f"the findings file needs {FORMAT}" + (f"; unjudged line '{stray[0][:40]}'" if stray else ""), fix)
+        return ""
+    said = parse(target.read_text(encoding="utf-8"))
+    reviewed, reviewer, found = said["reviewed"], said["reviewer"], said["findings"]
+    lacks = fault(said)
+    rules.check("findings-format", not lacks, f"{lacks}; the findings file needs {FORMAT}", fix)
+    pinned = spec.decided(record, "spec")
+    rules.check("findings-spec", no_spec(said["spec"]) is None or not pinned,
+                f"the record pins a spec, so '## Spec' is owed; write 'Spec: {pinned}'", fix)
     rules.check("findings-reviewer", records.filled(reviewer), "the findings file needs a 'Reviewer:' line", fix)
     rules.check("findings-team", path_is_solo(record) or not is_self(record, reviewer),
                 "in a team the reviewer is not the Executor", fix)
     commit = ctx.commit(repo, reviewed)
-    seen = flow_place.content(ctx, record, repo, head)
-    rules.check("findings-commit", flow_place.content(ctx, record, repo, commit) == seen,
-                f"the file says it reviewed {reviewed[:12] or 'no commit'}, and the tree is at {(head or '')[:12]}", fix)
+    seen = flow_place.content(ctx, record, repo, commit)
+    current = seen == flow_place.content(ctx, record, repo, head)
+    # A fix made before the file was handed over is no reason to lose the finding: the close asks for a look at it.
+    rules.check("findings-commit", current or commit and ctx.ancestor(repo, commit, head),
+                f"the file says it reviewed {reviewed[:12] or 'no commit'}, and the tree is at {(head or '')[:12]}",
+                f"stand on it: git -C {shlex.quote(str(repo))} switch --detach {commit[:12]}, then "
+                f"{ctx.command('findings FILE')}, then come back: git -C {shlex.quote(str(repo))} switch -"
+                if commit else fix)
     missing_work(ctx, record, repo, head, rules)
     loose, _ = flow_place.loose(ctx, record, repo, head)
     rules.check("findings-clean", not loose, f"the findings did not see the uncommitted work in {', '.join(loose[:3])}",
@@ -172,17 +241,43 @@ def receive(ctx, record, path, rules):
     rules.check("findings-fresh", opened is not None and target.stat().st_mtime > opened.timestamp() - 1,
                 "the findings file is older than the review step", "review again, then " + fix)
     if rules.lines:
-        return None
+        return ""
     # Flow pins its own copy: the next round may reuse the name, and a worktree may go.
     kept, n = record.path.parent / "review-1.md", 1
     while kept.exists() and kept.read_bytes() != target.read_bytes():
         n += 1
         kept = record.path.parent / f"review-{n}.md"
     kept.write_bytes(target.read_bytes())
-    entry = {"event": "findings", "file": str(kept), "sha256": records.sha256_file(kept), "reviewed": commit,
-             "reviewer": reviewer, "findings": found, "scope": scope, "content": seen}
-    record.log(**entry)
-    return entry
+    named = os.path.realpath(ctx.cwd / os.path.expanduser(said["spec"]))
+    beside = pinned if pinned and named != os.path.realpath(pinned) else ""
+    record.log(event="findings", file=str(kept), sha256=records.sha256_file(kept), reviewed=commit, reviewer=reviewer,
+               spec=said["spec"], findings=found, scopes=said["scopes"], content=seen,
+               **({"pinned": beside} if beside else {}))
+    return "" if current else f"Received: the file reviewed {commit[:12]}; the tree moved on to {head[:12]}."
+
+
+def keep(ctx, record, path, rules):
+    """Receive a findings file and write the record, so no later refusal or file can lose what it holds."""
+    moved_on = receive(ctx, record, path, rules)
+    rules.stop()
+    errors = record.gate()
+    if errors:
+        raise records.Refused(record.refusals(errors))
+    record.write()
+    if moved_on:
+        print(moved_on)
+
+
+def take(ctx, record, args, rules):
+    """`done --findings FILE` receives as `findings FILE` does, before anything can refuse the close. The file
+    received last, given again with the command flow printed, is the same round. Returns whether it wrote."""
+    if args.findings is None:
+        return False
+    target, seen = (ctx.cwd / args.findings).resolve(), rounds(record)
+    if seen and target.is_file() and records.sha256_file(target) == seen[-1]["sha256"]:
+        return False
+    keep(ctx, record, args.findings, rules)
+    return True
 
 
 def path_is_solo(record):
@@ -325,8 +420,6 @@ def check_run(ctx, record, target, repo, head, rules, fix):
 def collect(ctx, record, args, rules):
     repo = flow_place.place(ctx, record)
     head = ctx.head(repo)
-    received = receive(ctx, record, args.findings, rules) if args.findings else None
-    rules.stop()
     why = args.no_rereview
     rules.check("review-why", why is None or records.filled(why), "--no-rereview needs your reason",
                 ctx.command("done review --no-rereview \"WHY\" --check FILE"))
@@ -344,7 +437,7 @@ def collect(ctx, record, args, rules):
                 again + ", then " + ctx.command("done review --findings FILE --check FILE" if args.findings
                                                else "done review --check FILE"))
     rules.stop()
-    files, runs = [[e["file"], e["sha256"]] for e in rounds(record)], []
+    files, runs, checked = [[e["file"], e["sha256"]] for e in rounds(record)], [], head
     if args.check:
         target = (ctx.cwd / args.check).resolve()
         rules.check("review-check-used",
@@ -356,6 +449,8 @@ def collect(ctx, record, args, rules):
         digest = records.sha256_file(path)
         files.append([str(path), digest])
         runs = [digest]
+        # The caller may stand in another checkout: the same content under another commit.
+        checked = ctx.vc.complete_run_record(path)["before"]["head"]
     pin(ctx, record, repo, head)
     last = rounds(record)[-1]
     skipped, unseen = None, []
@@ -363,7 +458,8 @@ def collect(ctx, record, args, rules):
         skipped = why
         unseen = flow_place.differing(ctx, record, repo, last["reviewed"], head) if ctx.holds(repo, last["reviewed"]) \
             else ["the reviewed commit is gone"]
-    return {"kind": NAME, "content": now, "files": files, "runs": runs, "head": head, "skipped": skipped, "unseen": unseen,
+    return {"kind": NAME, "content": now, "files": files, "runs": runs, "head": head, "checked": checked,
+            "skipped": skipped, "unseen": unseen,
             "rulings": {name: taken(r) for name, r in record.rulings().items()}, "repo": str(repo),
             "check": str(files[-1][0]) if runs else "", "covers": f"commit {head}"}
 
@@ -381,11 +477,13 @@ def verify(ctx, record, entry, rules):
     fix = "restore the findings and run records, or " + ctx.command()
     for seen in rounds(record):
         try:
-            reviewed, reviewer, found, scope, stray = parse(Path(seen["file"]).read_text(encoding="utf-8"))
+            # A round without a spec was received when a heading said nothing.
+            said = parse(Path(seen["file"]).read_text(encoding="utf-8"), AXES if "spec" in seen else ())
         except (OSError, UnicodeError):
             continue
-        same = (found, reviewer, scope) == (seen["findings"], seen["reviewer"], seen["scope"])
-        rules.check("review-log", same and not stray and seen["reviewed"].startswith(reviewed),
+        logged = {"spec": "", "scopes": {"": seen["scope"]} if seen.get("scope") else {}, **seen}
+        same = all(said[key] == logged[key] for key in ("findings", "reviewer", "spec", "scopes"))
+        rules.check("review-log", same and seen["reviewed"].startswith(said["reviewed"]),
                     "the log does not say what the findings file says", fix)
     if not rules.check("review-shape", entry["files"][:len(rounds(record))]
                        == [[e["file"], e["sha256"]] for e in rounds(record)],
@@ -398,5 +496,6 @@ def verify(ctx, record, entry, rules):
         loaded = implement.load(ctx, entry["check"], "check", rules, fix)
         if loaded:
             run = loaded[1]
-            rules.check("review-check-passes", run["outcome"] == "passed" and run["before"]["head"] == entry["head"],
+            rules.check("review-check-passes", run["outcome"] == "passed"
+                        and run["before"]["head"] == entry.get("checked", entry["head"]),
                         "the review's check is not a passing run of the reviewed commit", fix)

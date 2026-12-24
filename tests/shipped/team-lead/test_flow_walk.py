@@ -79,6 +79,10 @@ class Walker:
                 return
             test.assertNotEqual(result.returncode, 0, f"{label}: accepted\n{result.stdout}")
             test.assertIn(case.says, result.stderr, label)
+            if after and after != before and argv[:2] == ["done", "review"]:
+                # Findings handed to a refused close stay received; nothing else may change.
+                kept, _, last = after.rstrip(b"\n").rpartition(b"\n")
+                after = kept + b"\n" if last.startswith(b'- {"event": "findings"') else after
             test.assertEqual(before, after, f"{label}: a refusal changed the record")
             for line in result.stderr.splitlines():
                 test.assertIn(" | fix: ", line, label)
@@ -136,6 +140,7 @@ class Walker:
         self.command(start(env), f"{name} start")
         if name.endswith(":stated"):
             self.test.assertIn("step: implement", env.flow().stdout)
+        seen = set()
         for stage in stages:
             label = f"{name} {stage.step}"
             view = env.flow()
@@ -145,10 +150,12 @@ class Walker:
             for body in stage.read if stage.good or stage.cases else ():
                 self.attempt(Case("step-reads", f"{body} not read", f"needs the read of {body}",
                                   lambda e: ["done", stage.step]), f"{label}: {body} not read")
-            for body in stage.read:
+            for body in (*stage.have, *stage.read):
                 self.command(["load", body, "--have"], label)
             self.follow(label, ["done", stage.step])
-            for case in (*generic(stage, env), *stage.cases):
+            owed = generic(stage, env) if stage.step not in seen else ()
+            seen.add(stage.step)
+            for case in (*owed, *stage.cases):
                 self.attempt(case, f"{label}: {case.label}")
             if stage.good:
                 self.command(stage.good(env), label)
@@ -180,13 +187,15 @@ class WalkTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         scripts = Path(temp.name) / "scripts"
         shutil.copytree(SCRIPTS, scripts, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(SCRIPTS.parent / "roles", Path(temp.name) / "roles")
         record = scripts / "flow_record.py"
         source = record.read_text(encoding="utf-8")
         mark = "    def check(self, rid, ok, fault, fix):\n"
         self.assertIn(mark, source)
         record.write_text(source.replace(mark, mark + "        if rid == os.environ.get('FLOW_SKIP'):\n"
                                                       "            return True\n"), encoding="utf-8")
-        for name, path in walks():
+        held = (w for w in walks() if w[1][1] or any(stage.cases for stage in w[1][2]))
+        for name, path in held:
             with self.subTest(name):
                 Walker(self, scripts, skip=True).walk(name, path)
 

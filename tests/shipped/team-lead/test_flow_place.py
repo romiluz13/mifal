@@ -48,6 +48,17 @@ class Kept(Placed):
         report = self.ok(self.retro(env, env.check_run("final")))
         self.assertIn(f"Delivered: {self.main}", report)
 
+    def test_a_refused_done_that_moves_the_judged_checkout_says_so_once(self):
+        for found, closes in ((F1, False), ("none: the diff", True)):
+            with self.subTest(closes=closes):
+                env = self.team()
+                self.merge(env)
+                result = env.flow("done", "review", "--findings", self.findings(env, found, reviewer="reviewer-1"),
+                                  *self.named)
+                self.assertEqual(result.returncode == 0, closes, result.stderr)
+                self.assertEqual(result.stdout.count("Judged checkout moved from"), 1, result.stdout)
+                self.assertNotIn("Judged checkout moved", self.view(env))
+
     def test_after_a_squash_the_view_offers_here_and_the_report_never_stays_silent(self):
         env = self.reviewed_team()
         self.other_ticket(env)
@@ -181,7 +192,7 @@ class Gone(Placed):
         self.merge(env)
         env.git("worktree", "remove", "--force", str(self.wt))
         report = self.ok(self.retro(env, env.out / "check.json"))
-        self.assertIn("Loose there before flow judged it, not looked at: my-notes.txt", report)
+        self.assertIn("In no commit, not looked at, first seen when the judging moved there: my-notes.txt", report)
 
 
 class NotHere(Placed):

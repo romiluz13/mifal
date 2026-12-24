@@ -80,6 +80,34 @@ def work_changes(record):
     return {**changed, **(record.evidence()["implement"].get("changed") or {})}
 
 
+def branch_files(ctx, record, repo, reviewed, fix):
+    """The paths `differing` finds that the branch's own commits touch between the two, not what a merge brought in.
+    A merge counts for what it resolved itself, and its side is followed when it holds the work."""
+    def commits(*args):
+        return ctx.tool.git(repo, "rev-list", *args).decode().split("\n")[:-1]
+
+    checked = record.evidence()["implement"]["covers"].split()[-1]
+    if not ctx.ancestor(repo, checked, fix):  # Squashed, amended or rebased: Git cannot tell whose commit is whose.
+        return differing(ctx, record, repo, reviewed, fix)
+    starts = [c for c in dict.fromkeys((checked, reviewed)) if ctx.holds(repo, c)]
+    after = {c for start in starts for c in commits("--ancestry-path", f"{start}..{fix}")}
+
+    own, tips, seen = set(), [fix], set()
+    while tips:
+        for row in commits("--first-parent", "--parents", f"{reviewed}..{tips.pop()}"):
+            commit, *parents = row.split()
+            if commit in seen or after and commit not in after:
+                continue
+            seen.add(commit)
+            listed = ctx.tool.git(repo, "diff-tree", "-r", "-c", "-z", "--root", "--no-commit-id", "--name-only",
+                                  "--no-renames", commit)
+            own |= {os.fsdecode(n) for n in listed.split(b"\0") if n}
+            # Another ticket that started from a main holding the work looks the same to Git, so its files are counted
+            # too: a file too many in the report is better than one of the fix's own missing from it.
+            tips += [p for p in parents[1:] if p in after]
+    return [n for n in differing(ctx, record, repo, reviewed, fix) if n in own]
+
+
 def as_before(ctx, record, repo, head):
     """The files of the work that read at `head` as they did before it."""
     now = blobs(ctx, record, repo, head)
@@ -134,6 +162,16 @@ def held(ctx, record):
     return same(ctx, record, repo) and (name is None or branch(ctx, repo) == name)
 
 
+def checkout(ctx, repo):
+    """Which checkout `repo` is, whatever its path: the name Git gives a linked worktree, or 'main'; None unknown."""
+    try:
+        own = os.fsdecode(ctx.tool.git(repo, "rev-parse", "--git-dir")).strip()
+    except (OSError, ValueError):
+        return None
+    own = (repo / own).resolve()
+    return "main" if str(own) == ctx.common_dir(repo) else "worktree " + own.name
+
+
 def loose_now(ctx, record, repo):
     head = ctx.head(repo)
     folder = record_folder(ctx, record)
@@ -142,14 +180,19 @@ def loose_now(ctx, record, repo):
 
 
 def move(ctx, record, repo, why, reason=None):
-    # What lay loose when a folder first became the judged one is not the agent's forgotten file. A later event for
-    # the same folder keeps that list, so nothing written since is let through.
-    seen = next((e for e in record.logged("place") if e["repo"] == str(repo)), None)
-    if str(repo) == record.evidence()["implement"]["repo"]:
+    # What lay loose when a checkout first became the judged one is not the agent's forgotten file. A later event for
+    # the same checkout, under any path, keeps that list, so nothing written since is let through.
+    this = checkout(ctx, repo)
+
+    def known(entry):
+        return entry["repo"] == str(repo) or (this is not None and entry.get("checkout") == this)
+
+    seen = next(filter(known, record.logged("place")), None)
+    if known(record.evidence()["implement"]):
         lying = []
     else:
         lying = seen.get("loose", []) if seen else loose_now(ctx, record, repo)
-    record.log(event="place", repo=str(repo), branch=branch(ctx, repo), why=why, loose=lying,
+    record.log(event="place", repo=str(repo), checkout=this, branch=branch(ctx, repo), why=why, loose=lying,
                **({"reason": reason} if reason else {}), at=records.log_stamp(records.now()))
 
 
@@ -237,7 +280,7 @@ def elsewhere(ctx, record):
 
 
 def exempt(record, repo):
-    """The loose files that hold nothing open in `repo`: those that lay there before flow judged it.
+    """The loose files that hold nothing open in `repo`: those that lay there when the judging moved there.
 
     Only a team's record has them: there the work folder is not the one that holds the record.
     """
@@ -261,8 +304,4 @@ def linked(ctx, record):
     root = ctx.worktree(record.path.parent)
     if ctx.named is not None or root is None:
         return False
-    try:
-        own = os.fsdecode(ctx.tool.git(root, "rev-parse", "--git-dir")).strip()
-    except (OSError, ValueError):
-        return False
-    return str((root / own).resolve()) != ctx.common_dir(root)
+    return checkout(ctx, root) not in (None, "main")

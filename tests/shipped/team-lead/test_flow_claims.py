@@ -58,7 +58,7 @@ class PrintedWords(Case):
 
     def test_a_placeholder_is_not_evidence(self):
         env = self.env()
-        self.ok(env.flow(*START, *READ_ENTRY))
+        self.ok(env.flow(*START, *READ_ENTRY, "--read", "grilling"))
         refused = env.flow("done", "grilling", "--quote", "WORDS", "--source", "WHERE")
         self.assertIn("stand for", refused.stderr)
         self.ok(env.flow("done", "grilling", "--plan", str(env.plan())))

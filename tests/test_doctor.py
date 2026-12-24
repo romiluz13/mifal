@@ -3,7 +3,6 @@ import os
 import re
 import shutil
 import subprocess
-import time
 import unittest
 
 import test_update
@@ -591,6 +590,15 @@ class CodexSkillFilters(Doctor):
 
 
 class OtherSkillFilters(Doctor):
+    def timed_doctor(self):
+        """Run doctor; return its result and the processor seconds it used, children included. Wall time also counts
+        the wait for a processor on a busy computer, so the wall limit is only there to end a hang."""
+        before = os.times()
+        result = subprocess.run(['/bin/bash', str(self.home / '.local/bin/mifal'), 'doctor'],
+            cwd=self.root, env=self.env(), capture_output=True, text=True, timeout=60)
+        after = os.times()
+        return result, after.children_user + after.children_system - before.children_user - before.children_system
+
     def test_maximum_accepted_skill_pattern_lists_finish_within_five_seconds(self):
         self.install()
         pi = ['!' + '*?' * 511 + 'x'] + ['!' + format(i, '06x') for i in range(1023)]
@@ -605,21 +613,12 @@ class OtherSkillFilters(Doctor):
                     'opencode.json' if name == 'opencode' else 'settings.json')
                 config.write_text(json.dumps(data))
                 try:
-                    # A shared CI machine can stall one run; doctor itself being too slow stalls all three.
-                    for attempt in range(3):
-                        started = time.monotonic()
-                        try:
-                            result = subprocess.run(['/bin/bash', str(self.home / '.local/bin/mifal'), 'doctor'],
-                                cwd=self.root, env=self.env(), capture_output=True, text=True, timeout=5)
-                            break
-                        except subprocess.TimeoutExpired:
-                            if attempt == 2:
-                                raise
-                    elapsed = time.monotonic() - started
+                    result, used = self.timed_doctor()
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertNotIn('too large to check', result.stdout)
                     self.assertNotIn('configured exclusion detected', result.stdout)
-                    print(f'{name} maximum accepted doctor: {elapsed:.3f}s')
+                    self.assertLess(used, 5)
+                    print(f'{name} maximum accepted doctor: {used:.3f}s processor')
                 finally:
                     config.unlink()
 
@@ -641,14 +640,12 @@ class OtherSkillFilters(Doctor):
                     config = self.home / '.agents/skills/.gitignore'
                 config.write_text(data if isinstance(data, str) else json.dumps(data))
                 try:
-                    started = time.monotonic()
-                    result = subprocess.run(['/bin/bash', str(self.home / '.local/bin/mifal'), 'doctor'],
-                        cwd=self.root, env=self.env(), capture_output=True, text=True, timeout=5)
-                    elapsed = time.monotonic() - started
+                    result, used = self.timed_doctor()
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertRegex(result.stdout, r'(?m)^WARN skill filters .*too large to check.*exclusions unknown\n     fix: ')
                     self.assertNotIn('configured exclusion detected', result.stdout)
-                    print(f'{name} {kind} size-bound doctor: {elapsed:.3f}s')
+                    self.assertLess(used, 5)
+                    print(f'{name} {kind} size-bound doctor: {used:.3f}s processor')
                 finally:
                     config.unlink()
 
@@ -662,14 +659,11 @@ class OtherSkillFilters(Doctor):
                     'opencode.json' if name == 'opencode' else 'settings.json')
                 config.write_text(json.dumps(data))
                 try:
-                    started = time.monotonic()
-                    result = subprocess.run(['/bin/bash', str(self.home / '.local/bin/mifal'), 'doctor'],
-                        cwd=self.root, env=self.env(), capture_output=True, text=True, timeout=5)
-                    elapsed = time.monotonic() - started
+                    result, used = self.timed_doctor()
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                    self.assertLess(elapsed, 5)
+                    self.assertLess(used, 5)
                     self.assertNotIn('configured exclusion detected', result.stdout)
-                    print(f'{name} pathological doctor: {elapsed:.3f}s')
+                    print(f'{name} pathological doctor: {used:.3f}s processor')
                 finally:
                     config.unlink()
 

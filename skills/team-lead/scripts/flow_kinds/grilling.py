@@ -1,4 +1,5 @@
-"""Grilling: an accepted plan, the human's words, a solo list of self-settled decisions, or a stated request."""
+"""Grilling: an accepted plan, the human's confirmation of a shared understanding, a solo list of decisions settled
+while nobody could answer, or a stated request."""
 from __future__ import annotations
 
 import re
@@ -7,22 +8,36 @@ from pathlib import Path
 import flow_record as records
 
 NAME = "grilling"
-FLAGS = ("plan", "quote", "source", "self_settled", "stated")
-FORMS = "--plan FILE, --quote WORDS --source WHERE, --self-settled FILE or --stated WORDS --source WHERE"
+FLAGS = ("plan", "quote", "source", "self_settled", "away", "stated")
+FORMS = ["--plan FILE", "--quote WORDS --source WHERE", "--self-settled FILE --away WHY"]
+SMALL = "--stated WORDS --source WHERE"
 
 
 def add_arguments(parser):
     parser.add_argument("--plan", help="grilling: an accepted plan with its Griller: or Human-grilled: line")
-    parser.add_argument("--quote", help="grilling: the human's own words accepting the design")
-    parser.add_argument("--self-settled", help="grilling, solo only: a file of decisions, each with its cost")
+    parser.add_argument("--quote", help="grilling: the human's own words confirming a shared understanding")
+    parser.add_argument("--self-settled",
+                        help="grilling, solo only, with --away: a file of decisions, each with its cost")
+    parser.add_argument("--away", help="grilling: why nobody could answer the interview")
     parser.add_argument("--stated", help="grilling, small build: the request's words stating the behaviour")
     parser.add_argument("--source", help="where --quote or --stated was said: a file, or the place in words")
 
 
 def hint(ctx, record):
-    return ("an accepted plan (--plan FILE), the human's words (--quote \"WORDS\" --source WHERE), or, solo, your "
-            "decisions (--self-settled FILE, a line each: - decision | source: X | cost: Y | reversible: yes)",
-            "--plan FILE")
+    return ("the interview: ask in rounds until the human confirms a shared understanding, in their words (--quote "
+            "\"WORDS\" --source WHERE); or an accepted plan (--plan FILE); or, solo with nobody to answer, your "
+            "decisions (--self-settled FILE --away \"WHY\", a line each: - decision | source: X | cost: Y | "
+            "reversible: yes)",
+            "--plan FILE" if is_team(record.path) else "--quote \"WORDS\" --source WHERE")
+
+
+def commands(ctx, record):
+    owed, flags = hint(ctx, record)
+    if is_team(record.path):
+        return owed, ["Next: " + ctx.command(f"done grilling {flags}")]
+    unread = "grilling" not in record.read_names()
+    return owed, ["Next: " + ctx.command("load grilling" if unread else f"done grilling {flags}"),
+                  "or, with an accepted plan: " + ctx.command("done grilling --plan FILE")]
 
 
 def check_decisions(text, rules, fix):
@@ -65,7 +80,7 @@ def line_errors(ctx, path, value):
     if settled:
         rules.check("settled-team", not is_team(path), "self-settled grilling is a solo record's",
                     "use --plan FILE or --quote WORDS --source WHERE")
-        fix = ctx.command("done grilling --self-settled FILE")
+        fix = ctx.command("done grilling --self-settled FILE --away \"WHY\"")
         target = vc.workflow_path(settled.group(1).strip(), path)
         try:
             check_decisions(vc.regular_text(target), rules, fix)
@@ -89,10 +104,20 @@ def line_errors(ctx, path, value):
 
 def collect(ctx, record, args, rules):
     chosen = [n for n in ("plan", "quote", "self_settled", "stated") if getattr(args, n) is not None]
-    rules.check("grilling-one", len(chosen) == 1, "grilling needs exactly one of " + FORMS,
+    forms = FORMS + [SMALL] * (record.branch() == "no")
+    rules.check("grilling-one", len(chosen) == 1,
+                f"grilling needs exactly one of {', '.join(forms[:-1])} or {forms[-1]}",
                 ctx.command("done grilling --plan FILE"))
+    settled = chosen[0:1] == ["self_settled"]
+    rules.check("grilling-away", settled or args.away is None, "--away goes with --self-settled",
+                ctx.command("done grilling --self-settled FILE --away \"WHY\""))
+    rules.check("settled-away", not settled or (records.filled(args.away) and "\n" not in args.away),
+                "--self-settled needs --away with why nobody can answer; when the human can, interview them",
+                ctx.command("done grilling --self-settled FILE --away \"WHY\""))
+    rules.check("grilling-read", chosen[0:1] not in (["quote"], ["self_settled"]) or "grilling" in record.read_names(),
+                "step grilling needs the read of grilling", ctx.command("load grilling"))
     rules.stop()
-    return close(ctx, record, chosen[0], getattr(args, chosen[0]), args.source, rules)
+    return {**close(ctx, record, chosen[0], getattr(args, chosen[0]), args.source, rules), "away": args.away}
 
 
 def close(ctx, record, name, value, source, rules, fix=None):

@@ -3470,7 +3470,10 @@ class LeadTest(unittest.TestCase):
         self.rerender()
         self.assertEqual(len(self.peer.requests), before, "rendering the attention surface needs no Herdr")
         rows = self.attention()
-        self.assertEqual(rows[:len(plain)], plain)
+        # The two renders are moments apart, so only the age a row counts up may differ.
+        def ageless(found):
+            return [re.sub(r"\b(\d+m\d\ds|\d+h\d\dm) ago\b", "AGE ago", row) for row in found]
+        self.assertEqual(ageless(rows[:len(plain)]), ageless(plain))
         self.assertEqual(len(rows), len(plain) + 1)
         self.assertTrue(rows[-1].startswith("QUIET 7: alpha stopped without a report (no report; waiting: unknown)"))
 
