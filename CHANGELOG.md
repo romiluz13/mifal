@@ -13,6 +13,10 @@ The step tracker
 - Its interview closes on your recorded words or an accepted plan; an agent answering for you must say why nobody can, or the request must already state the behaviour.
 - Its review takes Standards and Spec findings apart. The final report counts each, lists the retrospective's candidates, marks claims without a run record, and says what flow cannot prove.
 - `mifal flow brief` writes a worker's brief for an implementer, reviewer, griller or researcher, and `mifal flow accept` refuses an unfinished return.
+- A build of several tickets runs in flow. The spec and tickets are recorded with their digests, one brief builds each ticket, and accepting its return needs a check of its own, a commit and, where behaviour changes, a failing and a passing run.
+- With `implement`, each ticket's findings are ruled before its return is accepted, and a review of the whole branch falls due at two thirds of the tickets; one that was skipped is named in the report. With `implement-spec`, the one review comes at the end.
+- The view says where each ticket stands and offers what can be done next. The build closes when Git finds every ticket's work on the branch, or when you say where it is; work that was merged and later reverted still counts when other tickets share all its files.
+- `mifal flow ticket` records a ticket added, changed or dropped while the build runs, with the reason and where it was decided. The final report names each one, and the retrospective must name a source for every ticket.
 
 Records
 
