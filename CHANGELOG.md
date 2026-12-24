@@ -2,34 +2,32 @@
 
 ## 0.7.0
 
-**In progress on this branch; written up before the release.**
-
 **A new command, `mifal flow`, holds a build to Matt's steps with evidence, and setup asks less of you.**
 
 The step tracker
 
 - `mifal flow` records a build and refuses to close a step without its evidence: the interview or what stands in for it; a failing run, a passing run and your own check; a findings file with every finding ruled; a retrospective.
 - It runs every route: build, with or without a spec and tickets, debug, research, plan, review, triage and wayfinder. The entry skill sends agents to it before the first edit.
-- `mifal flow back` returns to an earlier step and says what has to be done again, `mifal flow route` changes the route with the reason, and `mifal flow cut` drops a step. It asks for your words and where you said them, checks them when that is a file, and prints them in the report.
-- Its interview closes on your recorded words or an accepted plan; an agent answering for you must say why nobody can, or the request must already state the behaviour.
-- Its review takes Standards and Spec findings apart. The final report counts each, lists the retrospective's candidates, marks claims without a run record, and says what flow cannot prove.
-- The report lists each commit in the history since the start beside the ranges put before a reviewer, in closed reviews that stand, and names those in none of them. It does not say what a reviewer read, because flow cannot know that.
+- `mifal flow back` returns to an earlier step and says what has to be done again, `mifal flow route` changes the route with the reason, and `mifal flow cut` drops a step. `cut` asks for your words and where you said them, checks them when that is a file, and prints them in the report.
+- The interview closes on your recorded words, on an accepted plan or, for a small build, on a request that already states the behaviour. An agent that answers for you must say why nobody else can.
+- The review keeps Standards and Spec findings apart. The final report counts each, lists the retrospective's candidates, marks claims without a run record, and says what flow cannot prove.
+- The report lists each commit since the start beside the ranges put before a reviewer, and names the commits in none of them. It cannot say what a reviewer read.
 - Your request can be saved with the record in your own words (`--request`), and the reviewer of the plan and of the work is given it. With a spec, the agent is told to list there what only you can set up.
-- A worker's brief can name the screen it finishes (`mifal flow brief --screen`). The first one is judged by someone other than its author, or the return says why nobody could. When a passed run's own summary says that no test ran, `mifal flow` quotes it beside the run.
 - `mifal flow brief` writes a worker's brief for an implementer, reviewer, griller or researcher, and `mifal flow accept` refuses an unfinished return.
-- A build of several tickets runs in flow. The spec and tickets are recorded with their digests, one brief builds each ticket, and accepting its return needs a check of its own, a commit and, where behaviour changes, a failing and a passing run.
-- With `implement`, each ticket's findings are ruled before its return is accepted, and a review of the whole branch falls due at two thirds of the tickets, its findings ruled the same way and shown in the report; one that was skipped is named there. With `implement-spec`, the one review comes at the end.
+- A worker's brief can name the screen it finishes (`mifal flow brief --screen`). The first one is judged by someone other than its author, or the return says why nobody could. When a passed run's own summary says that no test ran, `mifal flow` quotes it beside the run.
+- A build of several tickets runs in flow. The spec and tickets are recorded with their digests, and one brief builds each ticket. A ticket's return needs its own check, a commit and, where behaviour changes, a failing and a passing run.
+- With `implement`, each ticket's findings are ruled before its return is accepted. A review of the whole branch falls due at two thirds of the tickets; the report shows its findings, or says that it was skipped. With `implement-spec`, the one review comes at the end.
 - The view says where each ticket stands and offers what can be done next. The build closes when Git finds every ticket's work on the branch, or when you say where it is; work that was merged and later reverted still counts when other tickets share all its files.
 - `mifal flow ticket` records a ticket added, changed or dropped while the build runs, with the reason and where it was decided. The final report names each one, and the retrospective must name a source for every ticket.
 
 The instructions
 
-- The Guide, the entry skill and the team lead's skill are rewritten around `mifal flow`, with one home for each rule. A lead's instructions before its first dispatch are 39,025 bytes, against 103,825 in 0.6.0 with the references it needed for a first brief. What flow prints comes on top; a test holds both together under 41,000. Herdr's reference is not in these numbers.
+- The Guide, the entry skill and the team lead's skill are rewritten around `mifal flow`, with one home for each rule. A lead reads about 39,000 bytes of instructions before its first dispatch, against about 104,000 in 0.6.0. What flow prints and Herdr's reference come on top.
 - With Herdr as the channel, the lead reads what the first dispatch needs, and opens the rest of its reference when the moment comes.
 
 Records
 
-- A bug fix no longer owes a grilled plan, and a small build whose request states the behaviour may record that instead of an interview.
+- A bug fix no longer owes a grilled plan.
 - A claim line may repeat its Done-means words before the status, as in `- tests: the suite passes: passed`.
 - A required skill recorded as read only after its step started is refused.
 
@@ -54,6 +52,24 @@ Skills and files
 - The team lead's steward and recruit tools write to the project's team folder named with `--record`; without it they print the result and write nothing.
 - `teach` no longer ships, so 36 skills do. Ask Matt still names it; the workflow map lists it as not shipped.
 - No test is installed. An update removes unedited copies of `teach` and the old tests, and keeps any you edited, with a note.
+
+What was tested
+
+- GitHub's macOS and Linux machines run the test suite, which covers the installer, update and uninstall.
+- Real agents ran four builds on Linux, in a prepared home, on commits before the release. Each agent got a person's request and was told where Mifal's rules are. In all four, the work passed a test the agent never saw.
+- A feature, with Claude Code: the agent did not point out a gap between the person's notes and the request.
+- A bug fix, with Claude Code: the review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.
+- A team build of three tickets, with Claude Code: it took 27 minutes and 11 helpers, among them a griller and a judge who saw the screen in pictures. The review's findings were fixed. The hidden test first asked for an order the request never gave, and was corrected. The run exposed two bugs in Mifal, both fixed in this version.
+- A typo fix, with Codex: the agent called `mifal flow` 13 times, where the target was four.
+
+What was not tested
+
+- A real agent on a Mac.
+- Droid, Pi and OpenCode, beyond their installed files and commands.
+- Whether Claude Code or Codex loads the installed rules by itself: in the four builds, the prompt named them.
+- The research, plan, review, triage and wayfinder routes with a real agent.
+- The review at two thirds of the tickets in a live build: the team used `implement-spec`, which reviews once at the end.
+- Herdr panes and Herdr Desktop with this version.
 
 ## 0.6.0
 
