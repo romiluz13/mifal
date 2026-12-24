@@ -50,7 +50,7 @@ class Looked(Truth):
                 later = self.grown(env, (env.repo / "calc.py").read_text() + "# a word\n", "a word", name)
                 report = self.look(env, made)
                 self.assertIn(f"Review: self-review of {made}..{later}, from the base given", report)
-                self.assertRegex(report, f"Made since the start: {later} in {made}..{later}; {none(made)}")
+                self.assertRegex(report, f"In the history since the start: {later} in {made}..{later}; {none(made)}")
                 self.finished(env, report)
 
     def test_a_base_older_than_the_start_holds_the_fix(self):
@@ -63,7 +63,7 @@ class Looked(Truth):
         made = self.grown(env, "# first part\ndef add(a, b):\n    return a + b\n", "fix")
         report = self.look(env, main)
         self.assertIn(f"Review: self-review of {main}..{made} ({main} was {base}), from the base given", report)
-        self.assertIn(f"Made since the start: {made} in {main}..{made}\n", report)
+        self.assertIn(f"In the history since the start: {made} in {main}..{made}\n", report)
 
     def test_a_base_on_a_branch_that_moved_on(self):
         for reverted in (False, True):
@@ -83,9 +83,9 @@ class Looked(Truth):
                 env.git("checkout", "-q", "work")
                 report_of = self.grown(env, "def add(a, b):\n    return a + b\n# note\n", "note") if reverted else made
                 report = self.look(env, main)
-                held = f"Made since the start: {report_of} in {main}..{report_of}"
+                held = f"In the history since the start: {report_of} in {main}..{report_of}"
                 self.assertRegex(report, held + (f"; {none(made)}" if reverted else "\n"))
-                self.assertRegex(report, f"On another branch .* or another: {none(aside)}")
+                self.assertRegex(report, f"In the history of another branch .* or another: {none(aside)}")
 
     def test_a_base_the_repository_no_longer_holds(self):
         env = self.env()
@@ -97,14 +97,14 @@ class Looked(Truth):
         env.record.write_text(re.sub(r'"base": "[0-9a-f]{40}"', f'"base": "{gone}"', env.text()))
         report = self.finish(env)
         self.assertIn(f"{gone[:12]}..{made}, from the base given, a range this repository no longer holds", report)
-        self.assertRegex(report, f"Made since the start: {none(made)}")
+        self.assertRegex(report, f"In the history since the start: {none(made)}")
 
     def test_more_than_twelve_commits_are_told_by_count(self):
         env = self.env()
         self.diagnosed(env)
         made = [self.grown(env, f"def add(a, b):\n    return {n}\n", f"step {n}") for n in range(1, 14)]
         report = self.look(env, made[1])
-        self.assertRegex(report, f"Made since the start: 13 commits, 11 of them in these ranges; {none(*made[:2])}")
+        self.assertRegex(report, f"In the history since the start: 13 commits, 11 of them in these ranges; {none(*made[:2])}")
 
     def test_route_says_what_no_range_holds_and_refuses_nothing_for_it(self):
         for reviewed in (False, True):
@@ -119,12 +119,12 @@ class Looked(Truth):
                 said = self.ok(env, "route", "research", "--reason", "a question")
                 self.assertNotRegex(said, "not reviewed|[Nn]obody|looked at")
                 if reviewed:
-                    self.assertNotIn("Made since", said)
+                    self.assertNotIn("In the history since", said)
                 else:
-                    self.assertRegex(said, f"Put before a reviewer: no range\nMade since the start: {none(made)}")
+                    self.assertRegex(said, f"Put before a reviewer, in closed reviews that stand: none\nIn the history since the start: {none(made)}")
                 self.assertEqual(self.step(env), "source")
                 again = self.ok(env, "route", "review", "--base", start, "--reason", "look first")
-                self.assertEqual("Made since" in again, not reviewed, again)
+                self.assertEqual("In the history since" in again, not reviewed, again)
 
     def finish(self, env):
         self.have(env, "retro", "writing-for-agents")
@@ -145,8 +145,8 @@ class Looked(Truth):
         env.git("merge", "-q", "--squash", "work")
         env.commit("squashed")
         report = self.finish(env)
-        self.assertRegex(report, f"Made since the start: {none(self.short(env))}")
-        self.assertRegex(report, r"On another branch .* or another: (\w{12}, ){2}\w{12} in \w+\.\.\w+\n")
+        self.assertRegex(report, f"In the history since the start: {none(self.short(env))}")
+        self.assertRegex(report, r"In the history of another branch .* or another: (\w{12}, ){2}\w{12} in \w+\.\.\w+\n")
 
     def test_a_review_taken_back_holds_nothing(self):
         env = self.env()
@@ -158,7 +158,67 @@ class Looked(Truth):
         self.ok(env, "cut", "review", *self.human(env))
         report = self.finish(env)
         self.assertIn(f"Review: self-review of {made}, in a review that `back` took back", report)
-        self.assertRegex(report, f"Put before a reviewer: no range\nMade since the start: {none(made)}")
+        self.assertRegex(report, f"Put before a reviewer, in closed reviews that stand: none\nIn the history since the start: {none(made)}")
+
+    def reviewed(self, env):
+        """A build whose review is due; returns (its start, its commit)."""
+        start = self.short(env)
+        self.built(env)
+        self.have(env, "code-review")
+        return start, self.short(env)
+
+    def test_two_reviewers_of_one_commit_were_given_one_range(self):
+        env = self.env()
+        start, made = self.reviewed(env)
+        self.ok(env, "findings", self.findings(env))
+        self.ok(env, "findings", self.findings(env, reviewer="another agent", name="second.md"))
+        self.ok(env, "done", "review")
+        report = self.finish(env)
+        self.assertEqual(report.count(f" of {start}..{made}, the whole;"), 2, report)
+        self.assertNotIn(f"{made}..{made}", report)
+
+    def test_a_later_round_is_of_the_fixes_only_when_a_ruled_fix_lies_in_it(self):
+        for ruled in (True, False):
+            with self.subTest(ruled=ruled):
+                env = self.env()
+                _, made = self.reviewed(env)
+                finding = ["- S1 | calc.py:1 | short names | slow reading"] * ruled
+                first = self.findings(env, *finding)
+                self.ok(env, *(["findings", first] if ruled else ["done", "review", "--findings", first]))
+                later = self.grown(env, "def add(first, second):\n    return first + second\n", "name them")
+                if ruled:
+                    self.ok(env, "rule", "S1", "upheld", "true", "--fix", later)
+                self.ok(env, "findings", self.findings(env, name="again.md"))
+                self.ok(env, "done", "review", "--check", env.run("after", *BUG))
+                self.assertIn(f" of {made}..{later}, {'the fixes' if ruled else 'what came after'};", self.finish(env))
+
+    def test_only_a_review_that_closed_was_taken_back(self):
+        env = self.env()
+        _, made = self.reviewed(env)
+        self.ok(env, "findings", self.findings(env))
+        self.ok(env, "route", "review", "--base", "HEAD~1", "--reason", "only look")
+        self.ok(env, "done", "inspect", "--source", "calc.py:1")
+        self.ok(env, "done", "review", "--findings", self.findings(env, reviewer="another agent", name="second.md"))
+        self.ok(env, "back", "review", "--reason", "again")
+        self.ok(env, "cut", "review", *self.human(env))
+        self.ok(env, "done", "substantiate", "--source", "calc.py:2")
+        self.ok(env, "done", "verify", "--source", "test_calc.py:1")
+        report = self.ok(env, "done", "report", "--met", WORDS)
+        self.assertIn(f"Review: self-review of {made}, in a review that never closed", report)
+        self.assertRegex(report, f"Review: review by another agent, .* of {made}, in a review that `back` took back")
+
+    def test_a_merge_of_older_work_is_history_and_not_made_since(self):
+        env = self.env()
+        main = env.git("symbolic-ref", "--short", "HEAD")
+        env.git("checkout", "-qb", "colleague")
+        older = self.grown(env, "x = 1\n", "a colleague", "other.py")
+        env.git("checkout", "-q", main)
+        self.diagnosed(env)
+        base = self.grown(env, "def add(a, b):\n    return a + b\n", "fix")
+        env.git("merge", "-q", "--no-edit", "--no-ff", "colleague")
+        report = self.look(env, base)
+        self.assertRegex(report, f"In the history since the start: .*{older}")
+        self.assertNotIn("Made since", report)
 
     def test_another_branch_is_named_apart_from_what_is_delivered(self):
         env = self.env()
@@ -170,9 +230,9 @@ class Looked(Truth):
         self.have(env, "code-review")
         self.ok(env, "done", "review", "--findings", self.findings(env))
         report = self.finish(env)
-        self.assertRegex(report, "On another branch or worktree since the start, by this task or another: "
+        self.assertRegex(report, "In the history of another branch or worktree since the start, by this task or another: "
                          + none(self.short(env, "aside")))
-        self.assertRegex(report, r"Made since the start: \w{12} in \w+\.\.\w+\n")
+        self.assertRegex(report, r"In the history since the start: \w{12} in \w+\.\.\w+\n")
 
     def test_uncommitted_changes_beside_the_record_are_named_from_any_checkout(self):
         env = self.env()
@@ -487,6 +547,22 @@ class ToldByKind(Truth):
                 self.assertNotIn(f"fix commit {fixed}", report)
                 self.assertEqual("in a review that never closed" in report, not closed, report)
 
+    def test_a_later_look_at_a_document_is_of_the_fixes_only_after_a_ruled_one(self):
+        for ruled in (True, False):
+            with self.subTest(ruled=ruled):
+                env = self.env()
+                self.start(env, "research")
+                self.document(env)
+                self.ok(env, "findings", self.read(env, "doc.md", *["- F1 | doc.md:2 | wrong word | unclear"] * ruled))
+                env.write("doc.md", "# Doc\nminus\n")
+                if ruled:
+                    self.ok(env, "rule", "F1", "upheld", "yes", "--fix", "doc.md")
+                self.ok(env, "done", "review", "--findings", self.read(env, file="again.md"))
+                self.ok(env, "done", "verify", "--source", "test_calc.py:1")
+                report = self.ok(env, "done", "report", "--met", WORDS)
+                read = digest(env.repo / "doc.md")[:12]
+                self.assertIn(f"doc.md sha256:{read}, {'the fixes' if ruled else 'what came after'};", report)
+
     def test_a_code_round_is_told_as_one_after_a_route_to_a_document(self):
         env = self.env()
         self.built(env)
@@ -504,7 +580,7 @@ class ToldByKind(Truth):
         self.assertIn(f"of {made}, in a review that never closed", report)
         self.assertIn("- F1 upheld, reported and not fixed here: calc.py:1", report)
         self.assertNotIn(f"sha256:{made}", report)
-        self.assertRegex(report, f"Made since the start: {none(made)}")
+        self.assertRegex(report, f"In the history since the start: {none(made)}")
 
     def test_the_printed_copy_is_whole_from_a_subfolder(self):
         env = self.env()
@@ -582,11 +658,11 @@ class TicketRanges(unittest.TestCase):
                 report = self.squashed(builder)
                 whole = re.search(r"Review: .* of (\w{12}\.\.\w{12}), the whole", report).group(1)
                 for n in (1, 2):
-                    self.assertRegex(report, rf"Made since the start: .*\w{{12}} \(brings ticket 0{n}'s work\)[\w, ()']* in {whole}")
-                self.assertNotIn("On another branch", report)
+                    self.assertRegex(report, rf"In the history since the start: .*\w{{12}} \(brings ticket 0{n}'s work\)[\w, ()']* in {whole}")
+                self.assertNotIn("of another branch", report)
 
     def test_what_a_worker_committed_after_its_return_is_named(self):
-        self.assertRegex(self.squashed("implement", late=True), r"On another branch .*: in none of these ranges: \w{12} "
+        self.assertRegex(self.squashed("implement", late=True), r"In the history of another branch .*: in none of these ranges: \w{12} "
                                                                 r'"after the return"')
 
     def test_tickets_with_reviews_of_their_own_and_no_last_one(self):
@@ -600,7 +676,7 @@ class TicketRanges(unittest.TestCase):
                 report = self.cut(build)
                 self.assertNotRegex(report, "not reviewed|[Nn]obody|as a whole")
                 if builder == "implement":
-                    self.assertIn(f"{one} in ticket 01", report)
+                    self.assertIn(f"{one} in ticket 01's range", report)
                     self.assertRegex(report, rf"Ticket 01: .*; Review: review by fresh sub-agents, .* of \w+\.\.{one}; ")
                 else:
                     self.assertRegex(report, f'in none of these ranges: .*{one} "t1"')
@@ -617,7 +693,7 @@ class TicketRanges(unittest.TestCase):
         build.merge(7)
         build.ticket(8, 2)
         report = self.cut(build)
-        self.assertRegex(report, rf"{hand}, \w{{12}} in ticket 01")
+        self.assertRegex(report, rf"{hand}, \w{{12}} in ticket 01's range")
         self.assertRegex(report, rf"Ticket 01: return 7 at \w+; commits (?!.*{hand}.*files)")
 
     def test_two_tickets_on_one_file_are_told_by_their_commits(self):
@@ -634,8 +710,42 @@ class TicketRanges(unittest.TestCase):
             build.merge(6 + n)
         report = self.cut(build)
         for n in (1, 2):
-            self.assertIn(f"{build.git('rev-parse', f'task-{6 + n}')[:12]} in ticket 0{n}", report)
+            self.assertIn(f"{build.git('rev-parse', f'task-{6 + n}')[:12]} in ticket 0{n}'s range", report)
         self.assertRegex(report, f'in none of these ranges: .*{build.git("rev-parse", "HEAD")[:12]} "Merge branch')
+
+    def test_a_ticket_with_two_reviewers_gave_both_one_range(self):
+        build = Tickets(self, count=1)
+        self.chat(build)
+        start = build.git("rev-parse", "HEAD")[:12]
+        build.brief(7, "01")
+        repo = build.work(7, 1)
+        second = build.findings(7, repo, name="second.md", reviewer="a second agent")
+        path = build.brief_path(7)
+        path.write_text(path.read_text().rstrip("\n") + f"\n- Findings: {second}\n")
+        build.ok("accept", "7")
+        build.merge(7)
+        made = build.git("rev-parse", "task-7")[:12]
+        build.ok("done", "implement", "--check", build.integration_check())
+        build.ok("cut", "review", "--quote", "drop the last look", "--source", "chat.md")
+        self.assertEqual(self.end(build, 1).count(f" of {start}..{made};"), 2)
+
+    def test_a_ticket_s_range_and_reviewer_are_told_after_a_change_of_route(self):
+        build = Tickets(self, count=2)
+        build.ticket(7, 1)
+        build.ticket(8, 2)
+        one, two = (build.git("rev-parse", f"task-{n}")[:12] for n in (7, 8))
+        build.ok("done", "implement", "--check", build.integration_check())
+        said = build.ok("route", "review", "--base", one, "--reason", "only look")
+        self.assertRegex(said, rf"in closed reviews that stand: \w+\.\.{one}, ticket 01; {one}\.\.{two}, ticket 02")
+        build.ok("done", "inspect", "--source", "t1.py:1")
+        build.env.commit("marks")
+        build.have("code-review")
+        build.ok("done", "review", "--findings", str(build.whole_review()), "--check", build.integration_check())
+        build.ok("done", "substantiate", "--source", "t2.py:1")
+        build.ok("done", "verify", "--source", "test_t1.py:1")
+        report = build.ok("done", "report", "--met", "all: I read it")
+        self.assertRegex(report, rf"\nTicket 01: return 7 at {one}; Review: review by fresh sub-agents, .* of \w+\.\.{one}; ")
+        self.assertRegex(report, rf"\nTicket 02: return 8 at {two}; Review: review by fresh sub-agents, .* of {one}\.\.{two}; ")
 
     def test_a_build_with_everything_reviewed_is_told_in_no_more_lines(self):
         build = Tickets(self, count=2)
@@ -647,8 +757,8 @@ class TicketRanges(unittest.TestCase):
         report = self.end(build)
         lines = report[report.index("Report: "):].splitlines()
         self.assertLessEqual(len(lines), 12, report)
-        self.assertRegex(report, r"Made since the start: .* in ticket 01 and \w+\.\.\w+|"
-                                 r"Made since the start: .* in \w+\.\.\w+ and ticket 01")
+        self.assertRegex(report, r"In the history since the start: .* in ticket 01's range and \w+\.\.\w+|"
+                                 r"In the history since the start: .* in \w+\.\.\w+ and ticket 01's range")
         self.assertNotIn("in none of these ranges", report)
 
 

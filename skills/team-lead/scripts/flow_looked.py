@@ -15,13 +15,15 @@ from flow_kinds import review
 
 LIMIT = "a range says what was put before a reviewer, not what they read"
 MANY = 12
+LATER = "what came after"
 
 
 class Range(NamedTuple):
     seen: dict  # the round, as the log holds it
-    of: str
+    of: str  # '' for a later round of commits, which `told` names by what it holds
     base: str  # '' for a document
     name: str = ""  # the document, or the base in the person's words when they named no commit
+    fixes: frozenset = frozenset()  # the commits of the fixes ruled when its review closed
 
     def held(self, ctx, repo):
         """The commits in it, or None when `repo` lacks an end of it."""
@@ -36,34 +38,47 @@ class Range(NamedTuple):
 
     def told(self, ctx, repo):
         was = f" ({self.name} was {self.base[:12]})" if self.base and self.name else ""
-        lost = ", a range this repository no longer holds" if self.base and self.held(ctx, repo) is None else ""
-        return f"{self.span()}{was}, {self.of}{lost}"
+        held = self.held(ctx, repo)
+        of = self.of or ("the fixes" if self.fixes & (held or set()) else LATER)
+        return f"{self.span()}{was}, {of}" + ", a range this repository no longer holds" * bool(self.base and held is None)
 
 
 def ranges(record):
-    """The rounds of the closed reviews, over all routes and without those `back` took back, and of accepted tickets.
-    A first round is put to its reviewer from the base, a later one from where the last ended."""
+    """([the rounds of the closed reviews that stand, over all routes, and of accepted tickets], [the rounds of closed
+    reviews that `back` took back]). A first round is put to its reviewer from the base, a later one from where the last
+    ended, and one on the same commit as the last is another reader of the same range."""
     first = record.at_start().get("first") or record.value("Start")
-    kept, now, waiting, last, closed = [], [], [], None, False
-    for event in record.events():
+    kept, now, waiting, last, closed, taken, ruled, before = [], [], [], None, False, [], {}, 0
+    for at, event in enumerate(record.events()):
         kind, step = event.get("event"), event.get("step")
         if kind == "findings":
-            waiting.append(event)
+            waiting.append((at, event))
+        elif kind == "ruling":
+            ruled[event["id"]] = (at, event)
         elif kind == "evidence" and event.get("kind") == review.NAME:
             base = event.get("base") or first
-            for seen in waiting:
-                of = "the fixes" if last else "the whole" if review.on_document(seen) or base == first else "from the base given"
-                now.append(Range(seen, of, "", event["unseen"][0]) if review.on_document(seen) else
-                           Range(seen, of, last or base, "" if last else event.get("named") or ""))
-                last = seen["reviewed"]
+            fixes = {e["fix"]: n for n, e in ruled.values() if e["verdict"] == "upheld" and e.get("fix")}
+            for given, seen in waiting:
+                if last and last.seen["reviewed"] == seen["reviewed"]:
+                    last = last._replace(seen=seen)
+                elif review.on_document(seen):
+                    fixed = any(before < n < given for n in fixes.values())
+                    last = Range(seen, ("the fixes" if fixed else LATER) if last else "the whole", "", event["unseen"][0])
+                elif last:
+                    last = Range(seen, "", last.seen["reviewed"], fixes=frozenset(fixes))
+                else:
+                    last = Range(seen, "the whole" if base == first else "from the base given", base, event.get("named") or "")
+                now.append(last)
+                before = given
             waiting, closed = [], True
         elif kind == "reopened" and step == review.NAME:
             closed = False
         elif kind == "route":
-            kept, now, waiting, last = kept + now, [], [], None
+            kept, now, waiting, last, closed = kept + now, [], [], None, False
         elif kind == "back" and (review.NAME in event.get("undone", ()) or not closed):
+            taken += [r.seen for r in now]
             now, waiting, last = [], [], None
-    return kept + now + [Range(seen, f"ticket {name}", base) for name, base, seen in flow_tickets.reviews(record)]
+    return kept + now + [Range(seen, f"ticket {name}", base) for name, base, seen in flow_tickets.reviews(record)], taken
 
 
 def commits(ctx, repo, tip, without, since=0):
@@ -75,23 +90,23 @@ def commits(ctx, repo, tip, without, since=0):
 
 
 def lines(ctx, record, whole=True):
-    """Each commit made since the record's first start with the ranges that hold it, and the files in no commit; not
+    """Each commit in the history since the record's first start with the ranges that hold it, and the files in no commit; not
     `whole`, only the commits in no range."""
     repo = flow_place.place(ctx, record) if record.work() else flow_place.repository(ctx, record)
     head = repo and ctx.head(repo)
     if not head:
         return []
-    known, first = ranges(record), record.at_start().get("first") or record.value("Start")
-    held = [(r.of if r.of.startswith("ticket ") else r.span(), r.held(ctx, repo) or ()) for r in known]
+    known, first = ranges(record)[0], record.at_start().get("first") or record.value("Start")
+    held = [(f"{r.of}'s range" if r.of.startswith("ticket ") else r.span(), r.held(ctx, repo) or ()) for r in known]
     began = int(records.log_time(record.at_start()["at"]).timestamp())
     brings, own = flow_tickets.brought(ctx, record, repo, head)
-    # On a branch that does not hold the start, only what is newer than the record was made since.
+    # On a branch that does not hold the start, only what is newer than the record came since.
     here = commits(ctx, repo, head, [first], 0 if ctx.holds(repo, first) and ctx.ancestor(repo, first, head) else began)
     there = {c: s for tip in flow_place.tips(ctx, repo) for c, s in commits(ctx, repo, tip, [first, head], began).items()
              if c not in own}
     found = []
-    for what, made in (("Made since the start", here),
-                       ("On another branch or worktree since the start, by this task or another", there)):
+    for what, made in (("In the history since the start", here),
+                       ("In the history of another branch or worktree since the start, by this task or another", there)):
         groups, none = {}, []
         for commit, subject in made.items():
             work = "".join(f" (brings ticket {name}'s work)" for name in brings.get(commit, ()))
@@ -105,7 +120,8 @@ def lines(ctx, record, whole=True):
         told = told * whole + [f"in none of these ranges: {', '.join(none)}"] * bool(none)
         found += [f"{what}: {'; '.join(told)}"] * bool(told)
     if found and not (known and whole):
-        found.insert(0, "Put before a reviewer: " + ("; ".join(r.told(ctx, repo) for r in known) or "no range"))
+        found.insert(0, "Put before a reviewer, in closed reviews that stand: "
+                     + ("; ".join(r.told(ctx, repo) for r in known) or "none"))
     read = {(r.name, r.seen["reviewed"]) for r in known if not r.base}
     for folder in dict.fromkeys((repo, flow_place.holder(ctx, record))) if whole else ():
         # The judged checkout of code is not asked: no step after its review closes on loose files there.

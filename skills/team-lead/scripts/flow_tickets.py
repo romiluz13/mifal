@@ -499,12 +499,39 @@ def accepted_ever(record):
 def put(record, accept):
     """[(the commit the range began at, the round)] of an accepted return's own reviews."""
     began = next(e["start"] for e in reversed(record.logged("brief")) if e["id"] == accept["id"])
-    return list(zip([began, *(seen["reviewed"] for seen in accept["reviews"])], accept["reviews"]))
+    found, last = [], None
+    for seen in accept["reviews"]:
+        began = last if last not in (None, seen["reviewed"]) else began
+        found.append((began, seen))
+        last = seen["reviewed"]
+    return found
 
 
 def reviews(record):
     """[(ticket, the commit its range began at, the round)] of every accepted return."""
     return [(name, *row) for (_, name), events in accepted_ever(record).items() for event in events for row in put(record, event)]
+
+
+def told_reviews(record, accept):
+    """The words of the report on an accepted return's own reviews."""
+    from flow_kinds import review
+    rulings = {ruling["id"]: ruling for ruling in accept["rulings"]}
+
+    def ruled(finding):
+        ruling = rulings[finding["id"]]
+        return (f"{ruling['id']} {ruling['verdict']}" + (f" (fix commit {ruling['fix'][:12]})" if ruling["fix"] else "")
+                + f": {finding['where']} | {finding['trigger']} | {finding['consequence']}; ruling: {ruling['why']}")
+
+    return [line for base, seen in put(record, accept)
+            for line in review.told(record, seen, f"{base[:12]}..{seen['reviewed'][:12]}", ruled)]
+
+
+def earlier_lines(record):
+    """The accepted returns with reviews that no closed step tells of, as after a change of route."""
+    told = {(name, number) for name, number, _ in (record.evidence().get(record.work_step()) or {}).get("tickets", [])}
+    return [f"Ticket {name}: return {event['id']} at {event['commit'][:12]}; " + "; ".join(told_reviews(record, event))
+            for (_, name), events in accepted_ever(record).items() for event in events
+            if event["reviews"] and (name, event["id"]) not in told]
 
 
 def brought(ctx, record, repo, head):
@@ -587,22 +614,13 @@ def delivered(ctx, record, repo, head, where, rules):
 
 def ticket_note(record, ticket, latest, found, where):
     """One line on a ticket for the report: what flow saw of it, and what it only was told."""
-    from flow_kinds import review
-    rulings = {ruling["id"]: ruling for ruling in latest["rulings"]}
-
-    def ruled(finding):
-        ruling = rulings[finding["id"]]
-        return (f"{ruling['id']} {ruling['verdict']}" + (f" (fix commit {ruling['fix'][:12]})" if ruling["fix"] else "")
-                + f": {finding['where']} | {finding['trigger']} | {finding['consequence']}; ruling: {ruling['why']}")
-
     before = [n for row in found for n in row.same]
     said = [f"these files read here as before it: {some(before)}"] if before else []
     if where:
         said.append(f"as said with --delivered: {where}")
     said += [f"return {latest['id']} at {latest['commit'][:12]}",
              f"commits {some(c[:12] for c in latest['commits'])}, files {some(latest['changed'])}"]
-    for base, seen in put(record, latest):
-        said += review.told(record, seen, f"{base[:12]}..{seen['reviewed'][:12]}", ruled)
+    said += told_reviews(record, latest)
     if not latest["reviews"]:
         said.append("no review of its own")
     if latest["why"]:
