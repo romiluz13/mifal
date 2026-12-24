@@ -1,6 +1,7 @@
 """What a route needs before its first step, for `start` and `route` alike."""
 from __future__ import annotations
 
+import os
 import shlex
 
 import flow_kinds
@@ -62,6 +63,24 @@ def check(ctx, args, rules, fix):
                            if hidden and not new and not dirty else ""),
                         f"the untracked {named}: a copy made with git stash leaves such files out; this one carries "
                         f"them: {copy}{kept}" if new else f"the uncommitted changes: {copy}{kept}" if dirty else again)
+    rules.stop()
+
+
+def apart(ctx, record, root, rules):
+    """A build or a fix begins where no tracked file is edited: at its close nobody could tell whose edits those are, and
+    a check that ran on them says nothing about the commit."""
+    if record.route() not in ("build", "debug") or root is None or not ctx.head(root):
+        return
+    folder = flow_place.record_folder(ctx, record, root)
+    # Not the snapshot of `uncommitted`: it reads every file, and refuses an unfinished merge and an unreadable new file.
+    rows = ctx.tool.git(root, "status", "--porcelain", "-z", "--untracked-files=no", "--no-renames", "--ignore-submodules=dirty")
+    dirty = [n for n in (os.fsdecode(row[3:]) for row in rows.split(b"\0") if row) if flow_place.outside(n, folder)]
+    copy = flow_place.copy(ctx, root)
+    there = f" with --record {shlex.quote(str(record.path))}" if ctx.named else ""
+    rules.check("start-clean", not dirty, f"tracked files hold uncommitted changes from before this task: {flow_place.few(dirty)}",
+                f"leave them as they are and work beside them: git worktree add -b {copy.name} {shlex.quote(str(copy))} HEAD, "
+                f"then start there{there}; or, only for edits this task is about or you made for it: commit those files "
+                "alone on the task's branch, git commit -m WHY -- FILES, then start again")
     rules.stop()
 
 

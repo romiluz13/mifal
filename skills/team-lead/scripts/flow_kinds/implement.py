@@ -324,17 +324,17 @@ def whole(ctx, record, repo, head, check, rules, again):
     clean = ctx.tool.snapshot(repo, head, ["."])
     folder = flow_place.record_folder(ctx, record, repo)
     dirty = [n for n in {*clean["workingTreePaths"], *clean["indexPaths"]} if flow_place.outside(n, folder)]
-    rules.check("check-clean", not dirty,
-                "tracked files hold uncommitted changes", "commit them, then " + again)
     before, now = record.at_start().get("untracked", {}), ctx.untracked(repo)
     new = sorted(n for n in set(now) - set(before) if flow_place.outside(n, folder))
-    rules.check("check-untracked", not new, f"new files are in no commit: {', '.join(new[:3])}",
-                "commit or ignore them, then " + again)
     left = sorted(set(now) & set(before))
     changed = [n for n in left if before[n] is not None and now[n] != before[n]]
+    rules.check("check-clean", not dirty, f"tracked files hold uncommitted changes: {flow_place.few(sorted(dirty))}",
+                f"commit what this task changed, by path, then {again}{flow_place.THEIRS}")
+    rules.check("check-untracked", not new, f"new files are in no commit: {', '.join(new[:3])}",
+                f"commit or ignore what this task made, then {again}{flow_place.THEIRS}")
     rules.check("untracked-changed", not changed,
                 f"changed since start and in no commit: {', '.join(changed[:3])}",
-                "commit or ignore them, then " + again)
+                f"commit or ignore what this task changed, then {again}{flow_place.THEIRS}")
     rules.check("check-head", check["before"]["head"] == head and check["after"]["head"] == head,
                 "--check ran on an older commit", again)
     current = ctx.vc.run_identity(ctx.tool, repo, [Path(p) for p in check["scope"]["paths"]])

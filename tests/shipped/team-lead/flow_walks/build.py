@@ -47,6 +47,8 @@ START = (
          lambda env: start(env), lambda env: env.write(".mifal/flow.md", "# mine\n")),
     Case("route", "a route Ask Matt has not", "the route is one of",
          lambda env: ["start", "ship", *GOAL, *READ_ENTRY]),
+    Case("start-clean", "a tracked file edited before the start", "from before this task: calc.py",
+         lambda env: start(env), lambda env: env.write("calc.py", "# half a thought\n")),
     Case("goal", "empty goal", "--goal needs one non-empty line",
          lambda env: ["start", "build", "--goal", " ", "--done", "a: b", *READ_ENTRY]),
     Case("done-means", "a claim with no check", "needs 'CLAIM: CHECK'",

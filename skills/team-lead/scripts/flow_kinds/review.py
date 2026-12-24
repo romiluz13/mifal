@@ -102,7 +102,7 @@ def not_finished(ctx, record, found, rules):
     kind, what = found
     if kind == "loose":
         rules.check("delivered-loose", False, f"nobody looked at the uncommitted {what}",
-                    "commit or ignore them, then " + ctx.command())
+                    f"commit or ignore what this task changed, then {ctx.command()}{flow_place.THEIRS}")
     else:
         rules.check("delivered-reviewed", False,
                     f"the review is not finished: the delivered content is not the reviewed one ({what})",
@@ -277,7 +277,7 @@ def receive(ctx, record, path, rules):
         loose, _ = flow_place.loose(ctx, record, repo, head)
         rules.check("findings-clean", not loose,
                     f"the findings did not see the uncommitted work in {', '.join(loose[:3])}",
-                    "commit it, review it, then " + fix)
+                    f"commit what this task changed, review it, then {fix}{flow_place.THEIRS}")
     else:
         commit, moved_on = flow_document.seen_by(record, reviewed, rules, fix)
         seen = commit
@@ -464,7 +464,7 @@ def commands(ctx, record):
     head = ctx.head(repo)
     loose, _ = flow_place.loose(ctx, record, repo, head)
     if loose:
-        return f"commit or ignore first: nobody can review the uncommitted {', '.join(loose[:5])}", \
+        return f"commit or ignore first what this task changed: nobody can review the uncommitted {', '.join(loose[:5])}", \
             ["Next: " + ctx.command()]
     now = flow_place.content(ctx, record, repo, head)
     files, lacking = implement.next_runs(ctx, record, {
@@ -530,7 +530,8 @@ def unfinished(ctx, record):
         return None
     kind, what = found
     if kind == "loose":
-        return f"commit or ignore first: nobody looked at the uncommitted {what}", ["Next: " + ctx.command()]
+        return f"commit or ignore first what this task changed: nobody looked at the uncommitted {what}", \
+            ["Next: " + ctx.command()]
     return f"a finished review: nobody looked at {what}", ["Next: " + ctx.command("findings FILE")]
 
 
@@ -563,7 +564,7 @@ def collect(ctx, record, args, rules):
     rules.stop()
     loose, _ = flow_place.loose(ctx, record, repo, head)
     rules.check("review-clean", not loose, f"uncommitted work was not reviewed: {', '.join(loose[:3])}",
-                "commit it, then " + ctx.command("findings FILE"))
+                f"commit what this task changed, then {ctx.command('findings FILE')}{flow_place.THEIRS}")
     now = flow_place.content(ctx, record, repo, head)
     need = now != record.work()["content"]
     again = implement.run_hint(ctx, record, implement.unused(record, "after"))

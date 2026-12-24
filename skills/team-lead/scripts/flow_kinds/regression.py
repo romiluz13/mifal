@@ -65,7 +65,7 @@ def passing(ctx, record, name, path, before, repo, rules, again):
                 == flow_place.content(ctx, record, repo, head), f"--{name} did not run on the {held} content", again)
     loose = retro.loose_in_run(ctx, record, run) - flow_place.exempt(record, repo)
     rules.check("regression-loose", not loose, f"--{name} ran with {', '.join(sorted(loose)[:3])} in no commit",
-                "commit or ignore it, then " + again)
+                "commit or ignore it, if this task changed it, then " + again + flow_place.THEIRS)
     return target, digest, run
 
 

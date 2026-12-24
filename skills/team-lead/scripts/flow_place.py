@@ -6,7 +6,9 @@ caller to a checkout that holds the checked commit or when it is gone, and other
 from __future__ import annotations
 
 import hashlib
+import itertools
 import os
+import re
 from pathlib import Path
 
 import flow_record as records
@@ -35,6 +37,22 @@ def record_folder(ctx, record, repo):
         return None
     inside = path.parent.relative_to(root)
     return (path.relative_to(root) if str(inside) == "." else inside).as_posix()
+
+
+THEIRS = "; an edit that is a person's stays theirs, in no commit of yours: ask them to finish it or move it, and wait"
+
+
+def few(names):
+    return ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+
+
+def copy(ctx, repo):
+    """A free path beside `repo` for a worktree of this task, whose name is a free branch name too."""
+    name = re.sub(r"[^\w-]+", "-", repo.name).strip("-") or "work"
+    for n in itertools.count(1):
+        path = repo.parent / (f"{name}-task" + (f"-{n}" if n > 1 else ""))
+        if not path.exists() and ctx.commit(repo, f"refs/heads/{path.name}") is None:
+            return path
 
 
 def outside(name, folder):

@@ -39,7 +39,8 @@ checked, say that file validation was not run.
   describes current work and gives no permission to advance.
 - `Executor` matches the brief's `owner`.
 - `Start` is a full commit SHA or `sha256:<digest>`; research and plan work with no code can say `none: <reason>`. HEAD
-  and main pin nothing. **Yours:** compare it with the code you actually start from, and reconcile uncommitted work.
+  and main pin nothing. **Yours:** compare it with the code you actually start from. A person's
+  uncommitted edits stay out of the task's commits: `flow start` prints the way.
 - `DDD` and `UX` each say `applies: <trigger>` or `n/a: <reason>`. When one applies, its body is listed and loaded:
   `ddd` with `ddd-scope` (context, research), `ddd-ground` (planning) or `ddd-verify` (review, verification, report), or
   the UX acceptance reference. Research and planning define the checks; they authorize no build.
