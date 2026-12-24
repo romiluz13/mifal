@@ -99,7 +99,7 @@ def ticket_of(ctx, record, args, rules, fix):
     asked = args.ticket
     if asked is None and args.role == "implementer":
         base = args.number.partition(".")[0]
-        asked = next((e["ticket"] for e in reversed(flow_tickets.briefs(record))
+        asked = next((name for name in known for e in flow_tickets.briefs(record, name)
                       if e["id"].partition(".")[0] == base and args.number != base), None)
         if asked is None or record.current()[0] != "implement":
             return None
@@ -155,27 +155,40 @@ def blocked_how(ctx, record, ticket):
     line = flow_tickets.blocked_line(ctx, ticket["path"])
     if not line:
         return []
-    found = flow_tickets.blockers(ctx, record, ticket["ticket"], flow_tickets.unmerged(ctx, record))
-    if not found:
-        return [f"Blocked by: {line.rstrip('.')}. That names no ticket of this build."]
-    left, its = [(name, why) for name, why in found if why], "its" if len(found) == 1 else "their"
-    if not left:
-        return [f"Blocked by: {line.rstrip('.')}. When this brief was written, {its} work was in the branch."]
-    said = " and ".join(f"{name} was {why}" for name, why in left)
-    return [f"Blocked by: {line.rstrip('.')}. When this brief was written, {said}, so "
-            f"{'its' if len(left) == 1 else 'their'} work is not in your start."]
+    found, whole = flow_tickets.blockers(ctx, record, ticket["ticket"], flow_tickets.unmerged(ctx, record))
+    said = [f"{name} was {how}" for name, how, _ in found if how.startswith("dropped")]
+    left = [name for name, how, holds in found if holds and how.startswith("not ")]
+    unsure = [name for name, how, holds in found if holds and name not in left]
+    if left:
+        said.append(" and ".join(f"{name} was {how}" for name, how, _ in found if name in left)
+                    + f", so {'its' if len(left) == 1 else 'their'} work is not in your start")
+    if unsure:
+        said.append(f"flow could not tell whether the work of {' and '.join(unsure)} was in the branch")
+    if found and not said:
+        said.append(f"{'its' if len(found) == 1 else 'their'} work was in the branch")
+    return [f"Blocked by: {line.rstrip('.')}." + (f" When this brief was written, {'; '.join(said)}." if said else "")
+            + ("" if whole else " flow could not read all of that line: check it before you start.")]
 
 
-def corrects_how(record, earlier, holds):
-    """What a correction corrects, and whether it starts with that work in it."""
+def corrects_how(record, earlier, holds, others):
+    """What a correction corrects, whether it starts with that work in it, and the other returns before it."""
     if not earlier:
         return []
     said = f"This corrects return {earlier['id']} ({brief_path(record, earlier['id'])}), "
     if not earlier.get("commit"):
-        return [said + "which was never accepted. Its work is not in your start: read that return, and begin from the "
-                "commit it names if it names one."]
-    return [said + f"accepted at {earlier['commit']}, which is " + ("in the branch and in your start." if holds else
-            "not in the branch. You start from it: keep that work under yours.")]
+        said += ("which was never accepted. Its work is not in your start: read that return, and begin from the "
+                 "commit it names if it names one.")
+    else:
+        said += f"accepted at {earlier['commit']}, which is " + (
+            "in the branch and in your start." if holds else
+            "not in the branch. You start from it: keep that work under yours.")
+    taken = {e["id"] for e in record.logged("accept")}
+    for other in others:
+        path = brief_path(record, other)
+        said += (f" Return {other} ({path}) was accepted before it." if other in taken else
+                 f" Return {other} ({path}) was never accepted: read it too." if flow_tickets.written(record, other) else
+                 f" No return of {other} ({path}) was written.")
+    return [said]
 
 
 def ticket_how(ctx, record, number, ticket, start, holds):
@@ -247,7 +260,7 @@ def run(ctx, args):
         start = commit(ctx, args.start)
         rules.check("brief-start", start, f"--start {args.start} is no commit here", fix)
     elif ticket:
-        earlier, holds = flow_tickets.corrected(ctx, record, args.number, ticket["ticket"])
+        earlier, holds, others = flow_tickets.corrected(ctx, record, args.number, ticket["ticket"])
         start = ctx.head() if holds or not earlier.get("commit") else earlier["commit"]
         rules.check("brief-start", start, "a ticket's worker starts at a commit; stand in the integration checkout", fix)
     if args.role == "reviewer":
@@ -277,7 +290,7 @@ def run(ctx, args):
     if args.role == "implementer":
         how.append(seams_line(ctx, record, args.seams))
     if ticket:
-        how += corrects_how(record, earlier, holds) + ticket_how(
+        how += corrects_how(record, earlier, holds, others) + ticket_how(
             ctx, record, args.number, ticket, start, ctx.ancestor(ctx.worktree(), start, "HEAD"))
         proof = briefs.PROOF + (briefs.REVIEWED if flow_tickets.builder(record) == "implement" else ())
     elif args.role == "implementer" and any(p.endswith("/code-review/SKILL.md") for p in selected):
