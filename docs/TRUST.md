@@ -34,6 +34,7 @@ Flow proves files, digests and order, not that anyone read or thought, or that a
 - **It quotes a run that ran no test.** When a passed run's own summary says so, in a format flow knows, the report repeats the summary beside the run. It does not refuse the run, and an unknown format goes unnoticed.
 - **It takes the agent's word for:** that a skill's text was read, the reason for a ruling, the reason a change has no behaviour to test, why nobody could answer the interview, that a saved request holds your words, who judged a new screen, and the words quoted from you. Where the source of a quote is not a file, the report adds that flow could not check it. A review whose file says `Reviewer: self` is reported as a self-review; any other name is reported as that file says. A claim with no run behind it is reported as stated by the agent.
 - **It only covers records it made.** A record kept by hand, and every record from 0.6.0 or earlier, passes under the older rules with the note `hand-kept record: ticks are not proven`.
+- **It costs reading and time.** In one trial, a one-line fix took about 9,000 words of instructions and four run records. In a repository of 30,000 files, one run record took about 7 seconds.
 - **It never clears a context.** It prints the recommended boundary between two steps, and the agent or you act on it.
 
 ## Where the lead's authority ends
