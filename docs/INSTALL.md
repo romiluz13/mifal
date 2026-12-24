@@ -197,7 +197,7 @@ Other untracked files do not stop an update.
 
 ### After an interrupted install or update
 
-The next `mifal update` or `mifal uninstall` rolls it back. So does an install from a clone of the version you had before, or a newer one. An install from an older clone, of 0.3.0 or later, refuses while an interrupted one is pending.
+The next `mifal update` or `mifal uninstall` rolls it back. If either ends in an error or the shell finds no `mifal`, run `./install.sh` in the clone Mifal was installed from, which rolls it back too. So does an install from a clone of the version you had before, or a newer one. An install from an older clone, of 0.3.0 or later, refuses while an interrupted one is pending.
 
 ### Updating from 0.2.3
 

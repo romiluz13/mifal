@@ -241,7 +241,9 @@ def _remove_block(h, e, fs, kept):
         return
     at = text.index(mine[0])
     start = at - len(e["sep"]) if e["sep"] and text[:at].endswith(e["sep"]) else at
-    rest = text[:start] + text[at + len(mine[0]):]
+    before, after = text[:start], text[at + len(mine[0]):]
+    # The person's first line below the block stays a line of its own.
+    rest = before + ("\n" if before and after and not before.endswith("\n") else "") + after
     if rest == "" and e["created"]:
         fs.remove(path, f"remove {h.show(path)}")
     else:

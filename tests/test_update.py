@@ -182,6 +182,36 @@ class Preview(Update):
         self.assertEqual((self.home / ".agents/skills/grilling/NOTE.md").read_text(), "first\n")
 
 
+class KilledWhileTheEngineIsReplaced(Update):
+    """The engine's own module is moved aside and the new one is not there yet."""
+
+    def setUp(self):
+        super().setUp()
+        cli = "lib/mifal/cli.py"
+        self.publish(**{cli: (self.work / cli).read_text() + "\n"})
+        self.assertEqual(self.update("--yes", MIFAL_TEST_FAIL_AT="after-backup:exit").returncode, 70)
+        self.assertFalse((self.home / ".agents/mifal" / cli).exists())
+
+    def test_the_next_update_rolls_it_back(self):
+        result = self.update("--yes")
+        self.assertIn("Rolled back. Run mifal update again", result.stdout, result.stderr)
+        self.assertEqual(snapshot(self.home), self.installed)
+        self.assertEqual(self.update("--yes").returncode, 0)
+        self.assertEqual(self.manifest()["state"], "complete")
+
+    def test_the_next_uninstall_rolls_it_back_and_removes_everything(self):
+        self.mifal("uninstall")
+        self.assertFalse((self.home / ".agents/mifal").exists())
+
+    def test_with_the_clone_gone_it_says_what_happened_and_what_to_run(self):
+        self.clone.rename(self.root / "moved")
+        result = self.update("--yes")
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("stopped part-way", result.stderr)
+        self.assertIn("./install.sh", result.stderr)
+
+
 class EveryFile(Update):
     """An update installs every file of the release as committed, whatever the clone's own settings say."""
 
