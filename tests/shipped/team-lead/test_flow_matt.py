@@ -1,9 +1,10 @@
 """Matt's interview, two review axes and retrospective stay whole on the build route."""
 import json
+import re
 import unittest
 
 from flow_env import sha
-from flow_ticket_env import WORK, Workers
+from flow_ticket_env import WORK, Workers, typed
 from test_flow_claims import START
 from test_flow_close import BODIES, Closing, subprocess_gate
 
@@ -122,8 +123,27 @@ class Interview(Closing):
 
     def test_an_accepted_plan_needs_no_second_interview(self):
         env = self.grilling(team=True)
-        self.assertIn("done grilling --plan FILE", self.ok(env.flow(*self.named)))
         self.ok(env.flow("done", "grilling", "--plan", str(env.plan()), *self.named))
+
+    def test_a_team_that_runs_each_printed_line_closes_grilling_without_a_refusal(self):
+        env = self.grilling(team=True)
+        plan = env.plan()
+        text = re.sub(r"(?m)^Human-grilled: .*\n", "", plan.read_text())
+        plan.write_text(text)
+        self.ok(env.flow("brief", "1", "--role", "griller", "--plan", str(plan), *WORK, *self.named))
+        crew = Workers(env)
+        crew.brief_path = lambda number: env.out / "tasks" / f"{number}.md"
+        path = crew.fill(1, {})
+        form = path.read_text().replace("<the plan you grilled>", str(plan)).replace("<empty, when no question is left>", "empty")
+        path.write_text(form.replace("<what design-digest prints>", env.design_digest(plan).split(":")[-1]))
+        self.ok(env.flow("accept", "1", *self.named))
+        plan.write_text(text + f"Griller: sha256:{sha(path)} | {path}\n")
+        ran = []
+        while "step: grilling" in (said := self.ok(env.flow(*self.named))):
+            line = next(row for row in said.splitlines() if row.startswith("Next: "))
+            ran.append([str(plan) if word == "FILE" else word for word in typed(line)])
+            self.ok(env.flow(*ran[-1]))
+        self.assertEqual([argv[:2] for argv in ran], [["load", "grilling"], ["load", "domain-modeling"], ["done", "grilling"]])
 
     def test_a_record_that_settled_its_decisions_before_this_rule_still_closes(self):
         env = self.grilling("grilling")

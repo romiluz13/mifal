@@ -520,9 +520,33 @@ class WholeReviewTests(unittest.TestCase):
         self.assertRegex(report, f"\nWhole-branch review 20: Review: review by reviewer-20, .* of {spans}; Standards: 2 findings; ")
         for said in (f"F1 upheld (fix commit {fix[:12]}): t1.py:1 | no docstring | a reader guesses; ruling: true",
                      "F2 rejected: t2.py:2 | a bare number | nobody knows it; ruling: the ticket names the number",
-                     "F3 upheld (ticket 03 takes it): missing | t3 is not built | the spec asks for it; ruling: it is the last"):
+                     "F3 upheld (given to ticket 03): missing | t3 is not built | the spec asks for it; ruling: it is the last"):
             self.assertIn(said, report)
         self.assertRegex(report, f"{self.reviewed[:12]} in [^;]* and whole-branch review 20's range")
+
+    def test_a_ticket_that_was_given_a_finding_and_then_dropped_is_told_as_dropped(self):
+        build = self.briefed()
+        self.returned(build, "Ruling: F1 | later | the human moved it", self.REJECTED, self.TAKEN)
+        build.ok("accept", "20")
+        build.ok("ticket", "03", "--dropped", "--reason", "not wanted", "--source", "the human")
+        other = build.env.write(".scratch/three/issues/03-other.md", "# 03: Another t3\n\n**Blocked by:** None\n\n- [ ] t3 returns 3\n")
+        build.env.commit("another ticket 03")
+        build.ok("ticket", str(other), "--reason", "asked for later", "--source", "the human")
+        self.assertIn("F3 upheld (given to ticket 03, which was dropped): missing", self.ended(build))
+
+    def test_a_review_accepted_before_the_plan_was_taken_back_is_told_beside_the_one_now_due(self):
+        build = self.briefed()
+        self.returned(build, "Ruling: F1 | later | the human moved it", self.REJECTED, self.TAKEN)
+        build.ok("accept", "20")
+        build.ok("back", "to-tickets", "--reason", "one ticket is enough")
+        build.have("to-tickets")
+        build.ok("done", "to-tickets", "--ticket", str(build.files[2]))
+        build.commit_index()
+        report = self.ended(build)
+        self.assertRegex(report, rf"\nWhole-branch review 20: .*\.\.{self.reviewed[:12]}; .*F2 rejected: ")
+        self.assertIn("F3 upheld (given to ticket 03, whose plan was taken back): missing", report)
+        self.assertRegex(report, f"{self.reviewed[:12]} in [^;]*whole-branch review 20's range")
+        self.assertIn("he whole-branch review due at two thirds of the tickets of the plan in force was not briefed", report)
 
     def test_an_upheld_finding_names_a_later_commit_or_a_ticket_that_can_still_take_it(self):
         build = self.briefed()

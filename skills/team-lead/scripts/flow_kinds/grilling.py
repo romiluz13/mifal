@@ -55,7 +55,7 @@ def commands(ctx, record):
         return owed, ways + ["or, with nothing to ask: " + ctx.command(f'done {step} --no-grill "WHY"')] \
             * bool(unread and record.route() == "triage")
     if is_team(record.path):
-        return owed, ["Next: " + ctx.command(f"done {step} {flags}")]
+        return owed, ways
     return owed, [*ways,
                   "or, with an accepted plan: " + ctx.command(f"done {step} --plan FILE")]
 

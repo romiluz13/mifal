@@ -47,10 +47,11 @@ def names(paths):
             for p, m in number.items()}
 
 
-def lives(record):
-    """Each ticket the build has or had, with its own events and its drop: a name taken again is another ticket."""
+def lives(record, until=None):
+    """Each ticket the build has or had, with its own events and its drop: a name taken again is another ticket.
+    `until`: as it was after that many events."""
     found = []
-    for event in record.events():
+    for event in record.events()[:until]:
         kind, name = event.get("event"), event.get("ticket")
         if kind == "evidence" and event.get("step") == "to-tickets":
             found = [{"ticket": t, "events": [], "dropped": None} for t in event.get("tickets", [])]
@@ -518,7 +519,7 @@ def missing(rows):
 
 def accepted_ever(record, whole=False):
     """{(plan, ticket name): its accepted returns} over every route of the record, without the plans `back` ended;
-    `whole`, the same of the whole-branch reviews with rulings, by the ID of their brief."""
+    `whole`, the whole-branch reviews with rulings by the ID of their brief, those of ended plans too."""
     kept, now, plan = {}, {}, 0
     for event in record.events():
         kind = event.get("event")
@@ -527,7 +528,7 @@ def accepted_ever(record, whole=False):
             now.setdefault((plan, name), []).append(event)
         elif kind == "route":
             kept, now = {**kept, **now}, {}
-        elif kind == "back" and "to-tickets" in event.get("undone", ()):
+        elif kind == "back" and "to-tickets" in event.get("undone", ()) and not whole:
             now = {}
         elif kind == "evidence" and event.get("step") == "to-tickets":
             plan += 1
@@ -555,6 +556,18 @@ def whole_reviews(record):
     return [events[-1] for events in accepted_ever(record, whole=True).values()]
 
 
+def given(record, accept, name):
+    """The ticket the ruling accepted in `accept` gave a finding to, and what became of that very ticket since."""
+    rows = record.events()
+    at = rows.index(accept) + 1
+    end = next((n for n in range(at, len(rows)) if rows[n].get("event") == "reopened" and rows[n]["step"] == "to-tickets"),
+               len(rows))
+    place = max(n for n, life in enumerate(lives(record, at)) if life["ticket"]["ticket"] == name)
+    ended = next((e for e in rows[end:] if e.get("event") in ("back", "route")), {})
+    return f"given to ticket {name}" + (", which was dropped" if lives(record, end)[place]["dropped"] else
+                                        ", whose plan was taken back" if ended.get("event") == "back" else "")
+
+
 def told_reviews(record, accept):
     """The words of the report on an accepted return's own reviews."""
     from flow_kinds import review
@@ -563,7 +576,7 @@ def told_reviews(record, accept):
     def ruled(finding):
         ruling = rulings[finding["id"]]
         return (f"{ruling['id']} {ruling['verdict']}" + (f" (fix commit {ruling['fix'][:12]})" if ruling["fix"] else "")
-                + (f" (ticket {ruling['taker']} takes it)" if ruling.get("taker") else "")
+                + (f" ({given(record, accept, ruling['taker'])})" if ruling.get("taker") else "")
                 + f": {finding['where']} | {finding['trigger']} | {finding['consequence']}; ruling: {ruling['why']}")
 
     return [line for base, seen in put(record, accept)
@@ -657,7 +670,8 @@ def delivered(ctx, record, repo, head, where, rules):
         notes.append(f"Ticket {event['ticket']} was dropped after building began: {event['reason']} ({event['source']}); "
                      + "; ".join(left_by(ctx, record, life, repo, head)))
     if builder(record) == "implement" and milestone(record):
-        notes.append("the whole-branch review due at two thirds of the tickets was not briefed through flow")
+        notes.append("the whole-branch review due at two thirds of the tickets of the plan in force was not briefed through "
+                     "flow")
     return rows, notes
 
 
