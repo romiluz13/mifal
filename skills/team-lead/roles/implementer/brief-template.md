@@ -34,6 +34,7 @@ brief names before its work. After a compaction, load them again. Where a proced
 (`tdd` seams), settle it from this brief, else ring HELP. A `Loaded:` line records the sha256 of the body you read (`validate_contracts.py
 read <path>` prints it).
 Check each finding against the code before applying it, one at a time; settle an unclear one from sources, else ask the lead or the human.
+After you fix a cause, search for the same shape in this repository, and say where you looked.
 
 ## Reserved
 

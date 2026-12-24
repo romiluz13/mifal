@@ -24,7 +24,7 @@ Mifal's rules for every session. Repository instructions add to them; the user's
 
 ## Verification
 
-- Define success before editing. Run checks against the final revision; earlier results do not count.
+- Define success before editing. Run checks against the final revision; earlier results do not count. On a busy computer, rerun a failure alone before anyone judges it, and name both results; never rerun until green.
 - Match evidence to the claim: a syntax check proves syntax, and a dry-run proves a preview. Check exit codes, and keep upstream failures visible when piping (`set -o pipefail`).
 - Exercise risky automation on its happy and failure paths in disposable fixtures; leave live files untouched.
 - Mark work complete only when its checks pass and nothing is partial. Report passed, failed and skipped checks separately, and claim nothing beyond the evidence.
@@ -34,7 +34,7 @@ Mifal's rules for every session. Repository instructions add to them; the user's
 - Delegate bounded, independent work when the result justifies the overhead; keep small tasks inline and use only agents that exist.
 - With no sub-agents, run the step yourself, in a new session or pane when the human has allowed one, and label the result (self-review, not independent review).
 - Brief each worker with one goal, its constraints, the relevant paths, a stop condition and the evidence to return. Verify the important claims yourself.
-- Keep one writer per file. In one checkout, run builds, tests and commits one at a time; make parallel file changes only in isolated worktrees, and check for conflicts before merging. After a worker writes, run `git status`.
+- Keep one writer per file. In one checkout, run builds, tests and commits one at a time; heavy runs on one computer take turns; make parallel file changes only in isolated worktrees, and check for conflicts before merging. After a worker writes, run `git status`.
 
 ## External technology
 

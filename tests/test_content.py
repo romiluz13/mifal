@@ -317,8 +317,7 @@ class SoloEntry(unittest.TestCase):
     def test_the_entry_names_matts_three_on_ramps_and_his_context_and_reading_rules(self):
         text = " ".join(self.workflow().split())
         ramps = text.split("Its three on-ramps", 1)[1].split("3. Show `Owner", 1)[0]
-        for needle in ("`triage`", "`diagnosing-bugs`", "`wayfinder`",
-                       "`implement` only if the effort proved small"):
+        for needle in ("`triage`", "`diagnosing-bugs`", "`wayfinder`"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, ramps)
         for needle in ("Read a SKILL.md before saying what it does, that you loaded it, or that its step can be skipped",
@@ -549,6 +548,20 @@ class SoloEntry(unittest.TestCase):
             with self.subTest(file=rel, rule=rule[:50]):
                 self.assertIn(rule, flat(rel))
 
+    def test_the_habits_of_ticket_14_stand_where_they_are_met(self):
+        shape = "earch for the same shape in this repository, and say where you looked"
+        for rel, rule in (
+                ("guide/AGENTS.md", "In one checkout, run builds, tests and commits one at a time; heavy runs on one computer "
+                                    "take turns;"),
+                ("guide/AGENTS.md", "On a busy computer, rerun a failure alone before anyone judges it, and name both "
+                                    "results; never rerun until green."),
+                ("skills/engineering-workflow/SKILL.md", "When only the human can take a step, do what you may and write "
+                                                         "one `wizard` for the rest, unasked; the human runs it."),
+                (MOMENTS_MD, "S" + shape), (TEAM_LEAD + "roles/implementer/brief-template.md", "After you fix a cause, s" + shape),
+                (SKILL_MD, "name the source. Log an assumption under `## Waiting on you`.")):
+            with self.subTest(file=rel, rule=rule[:50]):
+                self.assertIn(rule, flat(rel))
+
     def test_no_text_or_fixture_sends_what_the_human_reserves_to_the_agreement(self):
         memory = flat(TEAM_LEAD + "references/team-memory.md")
         self.assertIn("- `## Reserved`: what the human reserves beyond the entry's list, and quoted `Granted:` lines.", memory)
@@ -623,6 +636,7 @@ class SoloEntry(unittest.TestCase):
                 self.assertNotIn(gone, text)
 
     def test_the_texts_keep_matts_steps_whole(self):
+        ask_matt = flat("skills/ask-matt/SKILL.md")
         """The rulings on the comparison of Matt's skills with Mifal: each phrase is Matt's step, in Mifal's text."""
         moments, griller, reviewer = (flat("skills/team-lead/" + rel) for rel in (
             "references/moments.md", "roles/griller/brief-template.md", "roles/reviewer/brief-template.md"))
@@ -637,7 +651,9 @@ class SoloEntry(unittest.TestCase):
                 (entry, "`--single WHY --stated \"WORDS\" --source WHERE`"),
                 (entry, "the retro's candidates with the most severe first"),
                 (entry, "a build reviews the commits from Start"),
-                (entry, "a new harness, a new directory, a colleague or a side task found mid-phase"),
+                (ask_matt, "only for a **new harness**, a **new directory**, a **colleague**, or forking "
+                           "a side task **mid-phase**"),
+                (ask_matt, "go straight to `/implement` only when the effort turned out genuinely small"),
                 (entry, "When a prototype ran, cite its branch"), (entry, "which deepening to explore"),
                 (entry, "Without it a one-off fix still goes on"),
                 (lead, "After each round write the glossary terms and ADRs it settled; don't batch them"),

@@ -105,7 +105,8 @@ deciding evidence, credit the challenge, and say what would reopen it.
 **When:** a consequential failure, a false success found late, a repeated failure, or a defect that reached the user.
 
 Diagnose in this order: your brief, the context, tools and access, the service, the teammate. Change context, task size
-or review before calling anyone unsuitable. Fix in-scope defects under existing repair authority. The output is one rule
+or review before calling anyone unsuitable. Fix in-scope defects under existing repair authority.
+Search for the same shape in this repository, and say where you looked. The output is one rule
 with a trigger, an owner and a changed artifact.
 
 **Record:** `lessons.md` as "When <trigger>, do <rule>"; a scar comment if it's durable.
