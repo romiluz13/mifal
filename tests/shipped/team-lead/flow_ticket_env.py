@@ -1,9 +1,14 @@
 """A build of several tickets: the spec, the ticket files, and the workers that build them in their own worktrees."""
+import atexit
+import copy
 import json
 import re
 import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 from flow_env import READ_ENTRY, Env, sha
 
@@ -114,13 +119,32 @@ class Workers:
         return str(path)
 
 
+# Each starting state is built once and put back at its own path: its record and index hold absolute paths.
+READY = {}
+
+
 class Tickets(Workers):
     def __init__(self, test, builder="implement", count=3, upto="implement", team=False, name="repo",
                  tracker=None, plan="Use the plus operator."):
+        key = (builder, count, upto, team, name, tracker, plan)
+        ready = READY.get(key)
+        if ready and not ready[0]["env"].tmp.exists():
+            self.__dict__.update(copy.deepcopy(ready[0]), test=test)
+            shutil.copytree(ready[1], self.env.tmp, symlinks=True)
+            test.addCleanup(self.env.close)
+            return
         super().__init__(Env(name=name), builder)
         self.test, self.count = test, count
         test.addCleanup(self.env.close)
-        env = self.env
+        self.prepare(upto, team, tracker, plan)
+        if key not in READY:
+            kept = Path(tempfile.mkdtemp(prefix="flow-ready-"))
+            atexit.register(shutil.rmtree, kept, True)
+            shutil.copytree(self.env.tmp, kept / "tree", symlinks=True)
+            READY[key] = (copy.deepcopy({k: v for k, v in self.__dict__.items() if k != "test"}), kept / "tree")
+
+    def prepare(self, upto, team, tracker, plan):
+        env, builder, count = self.env, self.builder, self.count
         if team:
             env.write(".gitignore", "__pycache__/\n.team/\n")
             env.commit("ignore")
