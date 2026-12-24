@@ -99,6 +99,8 @@ TRIAGE = (
              lambda env: [*OUTCOME, "wontfix"]),
         Case("words-source", "a request closed on words nobody said", "does not hold the words",
              lambda env: [*OUTCOME, "wontfix", *human(env, "never said")]),
+        Case("tracker", "the tracker file gone since the start", "publishes to the issue tracker",
+             lambda env: [*OUTCOME, "ready-for-agent"], no_tracker),
     )),
     report(),
 )
@@ -147,8 +149,11 @@ WORK = (
         Case("grilling-read", "a grilling ticket with grilling unread", "needs the read of grilling",
              lambda env: [*RESOLVE, "grilling", *human(env)], unread("grilling")),
     ), PROCEDURES),
-    Stage("record", (), d("record", "--tracker", "#8", "--tracker", ISSUE, "--note", "closed, and on the map"),
-          (tracked("record"),)),
+    Stage("record", (), d("record", "--tracker", "#8", "--tracker", ISSUE, "--note", "closed, and on the map"), (
+        tracked("record"),
+        Case("tracker", "the tracker file gone since the start", "publishes to the issue tracker",
+             d("record", "--tracker", "#8", "--tracker", ISSUE, "--note", "closed, and on the map"), no_tracker),
+    )),
     report(),
 )
 PATHS = {

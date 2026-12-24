@@ -42,7 +42,7 @@ def asks(record):
     step = record.current()[0]
     if step == "scope" and record.route() == "wayfinder":
         return ("the map issue" if record.value("Mode") == "work"
-                else f"what the effort came from, or {records.TRACKER_FILE} when nothing is on the tracker yet"), False
+                else f"what the effort came from, or {records.TRACKER} when nothing is on the tracker yet"), False
     return ASKS.get((record.route(), step), ("where it is on the tracker", True))
 
 
@@ -115,7 +115,7 @@ def collect(ctx, record, args, rules):
         at = pointer(ctx, value)
         rules.check("tracker-there", at, f"--tracker '{value[:60]}' is no web address, no #N and no file here", fix)
         rules.check("tracker-itself", at != str(ctx.tracker()) or step == "scope" and record.value("Mode") == "chart",
-                    f"{records.TRACKER_FILE} says which tracker is used; name the issue on it", fix)
+                    f"{records.TRACKER} says which tracker is used; name the issue on it", fix)
         found.append(at)
     rules.stop()
     if args.type in ("research", "prototype"):

@@ -72,6 +72,8 @@ def run(ctx, args):
                 f"--boundary is one of {', '.join(BOUNDARIES)}", look)
     rules.check("boundary-reason", args.boundary is None or (args.reason or "").strip(),
                 "--boundary needs --reason", look)
+    rules.check("tracker", step not in records.TRACKER_STEPS or not ctx.tracker_missing(),
+                f"{step} publishes to the issue tracker and {records.TRACKER} does not say which", ctx.tracker_fix())
     when = records.now()
     for name in record.missing_reads(row):
         rules.check("step-reads", False, f"step {step} needs the read of {name}", ctx.command(f"load {name}"))

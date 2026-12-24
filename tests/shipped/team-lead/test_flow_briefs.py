@@ -397,6 +397,52 @@ class Briefs(unittest.TestCase):
         path.write_text(whole.replace("Done at the fixture.", "The form refuses:\n```\nat:<UTC time>\n```"))
         self.ok(self.env.flow("accept", "7"))
 
+    def test_a_blank_under_a_renamed_form_heading_is_refused(self):
+        path = self.brief("implementer")
+        self.fill(path)
+        whole = path.read_text().replace("## Return — your receipt", "## Return — attempt 7.1")
+        path.write_text(whole.replace("Done at the fixture.", "<what changed, with commit, path or digest>"))
+        self.refused(path, "still holds <what changed")
+        path.write_text(whole)
+        self.ok(self.env.flow("accept", "7"))
+
+    def test_text_between_the_brief_and_the_form_is_a_changed_brief(self):
+        path = self.brief("implementer")
+        self.fill(path)
+        whole = path.read_text()
+        for heading in ("## Return — your receipt", "## Return — attempt 7.1"):
+            with self.subTest(heading):
+                text = whole.replace("## Return — your receipt", heading)
+                path.write_text(text.replace(heading, f"- also: rename the file\n\n{heading}"))
+                self.refused(path, "changed since")
+                path.write_text(text)
+                self.ok(self.env.flow("accept", "7"))
+
+    def test_a_return_written_above_the_unfilled_form_is_the_workers(self):
+        path = self.brief("implementer")
+        blank = path.read_text()
+        self.fill(path)
+        mark = "\n## Return — your receipt\n"
+        above, form = blank.split(mark)
+        filled = path.read_text().split(mark)[1]
+        receipt = filled[filled.index("Closes: 7"):]
+        path.write_text(f"{above}\n## Return — attempt 7.1\n\n{receipt}{mark}{form}")
+        self.ok(self.env.flow("accept", "7"))
+
+    def test_the_fix_for_a_plan_with_no_design_section_names_the_repair(self):
+        bare = self.env.out / "bare.md"
+        bare.write_text("# Plan\nUse plus.\n")
+        refused = self.env.flow("brief", "1", "--role", "griller", *MINIMAL, "--plan", str(bare))
+        fix = refused.stderr.splitlines()[0].split(" | fix: ")[1]
+        self.assertIn(f"add the section to {bare}, then ", fix)
+        self.assertIn(f"--plan {bare}", fix)
+        plan = self.env.plan()
+        path = self.brief("griller", "2", "--plan", str(plan))
+        self.fill(path)
+        plan.write_text("# Plan\nUse plus.\n")
+        line = next(l for l in self.env.flow("accept", "2").stderr.splitlines() if "no design digest" in l)
+        self.assertIn(f"fix: restore {plan} as it was grilled, then ", line)
+
 
 if __name__ == "__main__":
     unittest.main()

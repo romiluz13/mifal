@@ -11,6 +11,7 @@ from pathlib import Path
 import flow_document
 import flow_place
 import flow_record as records
+import flow_tickets
 from flow_kinds import review
 
 
@@ -89,17 +90,16 @@ class Seen:
             flow_document.committed(self.ctx, self.repo, tip, name, self.documents[name])
 
 
-def unlooked(ctx, record, closed=None):
+def unlooked(ctx, record):
     """{"delivered": [(commit, files)], "elsewhere": [(commit, files)], "loose": [(folder, files)]}, or None when the
     record belongs to no repository here.
 
     "delivered" is the history of the checkout this record is judged in, "elsewhere" what was committed since the record
-    began on any other branch or worktree, by this task or another. `closed` are the reviews to count, by default all
-    the record's own."""
+    began on any other branch or worktree, by this task or another."""
     repo = flow_place.place(ctx, record) if record.work() else flow_place.repository(ctx, record)
     if repo is None or ctx.head(repo) is None:
         return None
-    closed = looks(record) if closed is None else closed
+    closed = looks(record)
     first = record.at_start().get("first") or record.value("Start")
     began, head = int(records.log_time(record.at_start()["at"]).timestamp()), ctx.head(repo)
     # A review started on its own measures against a base older than the record.
@@ -107,7 +107,9 @@ def unlooked(ctx, record, closed=None):
     for start in dict.fromkeys((first, record.value("Start"))):
         made = [c for c, when in between(ctx, repo, head, start) if record.work() or when >= began]
         delivered.update(Seen(ctx, record, repo, start, closed).left(head, made))
-    seen, elsewhere, cleared = Seen(ctx, record, repo, first, closed), {}, set()
+    seen, elsewhere = Seen(ctx, record, repo, first, closed), {}
+    # A ticket's branch keeps its commits when the work came over in a squash that the next ticket changed.
+    cleared = flow_tickets.looked_at(ctx, record, repo, head)
     for tip in flow_place.tips(ctx, repo):
         made = [c for c, when in between(ctx, repo, tip, first, head) if when >= began and c not in cleared]
         left = dict(seen.left(tip, made))

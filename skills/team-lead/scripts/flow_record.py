@@ -25,6 +25,9 @@ def start_example(route="build", flags=""):
     return START_EXAMPLE.replace("build", route, 1).replace(" --read", f"{flags} --read")
 
 
+# Steps that publish to the issue tracker, and the file its setup writes.
+TRACKER_STEPS = ("to-spec", "to-tickets", "outcome", "map", "tickets", "record")
+TRACKER = "docs/agents/issue-tracker.md"
 GRILLING_SKILLS = {"grill-with-docs", "grill-me", "grilling", "domain-modeling"}
 
 
@@ -129,8 +132,6 @@ def tilde(path):
 HERE = "././"
 # The step whose evidence is the committed code, on the routes that make some.
 WORK_STEPS = {"build": "implement", "debug": "diagnose"}
-# Where the maintainer of a repository says which tracker it uses; setup-matt-pocock-skills writes it.
-TRACKER_FILE = "docs/agents/issue-tracker.md"
 # The folders flow and a team lead keep records in; what lies beside one is its project.
 RECORD_FOLDERS = (".mifal", ".team")
 
@@ -244,6 +245,24 @@ class Context:
         names = [os.fsdecode(n) for n in listed.split(b"\0") if n]
         return {n: digest_or_none(repo / n) for n in names}
 
+    def tracker(self):
+        """The file that says how the repository's issue tracker works, in the caller's checkout or the record's."""
+        path = self.path()
+        roots = (self.worktree() or self.cwd, path and path.parent.is_dir() and self.worktree(path.parent))
+        return next((root / TRACKER for root in roots if root and (root / TRACKER).is_file()), None)
+
+    def tracker_missing(self):
+        return self.tracker() is None
+
+    def tracker_is_local(self):
+        """Whether the tracker file's title names local files; a wrong guess only asks for one address more."""
+        found = self.tracker()
+        return found is None or bool(re.search(r"(?mi)^#[ \t].*\blocal\b", self.vc.regular_text(found)))
+
+    def tracker_fix(self):
+        return (f"run setup-matt-pocock-skills until {TRACKER} is there (with the human away, its local Markdown "
+                f"tracker); its body: {self.command('load setup-matt-pocock-skills')}")
+
     def default_record(self):
         root = self.worktree()
         return root / ".mifal" / "flow.md" if root else None
@@ -290,10 +309,6 @@ class Context:
 
     def skill_path(self, name):
         return Path.home() / ".agents" / "skills" / name / "SKILL.md"
-
-    def tracker(self):
-        """The file that names the repository's issue tracker."""
-        return (self.worktree() or self.cwd) / TRACKER_FILE
 
     def table(self):
         if self._table is not None:
@@ -446,8 +461,8 @@ class Record:
         return "review" in names and step in names and names.index(step) > names.index("review")
 
     def used_runs(self):
-        """Every run record any step was ever closed on."""
-        return {d for e in self.logged("evidence") for d in e.get("runs", [])}
+        """Every run record any step was ever closed on, or a ticket accepted on."""
+        return {d for e in self.logged("evidence") + self.logged("accept") for d in e.get("runs", [])}
 
     def first_opened(self, step):
         times = [log_time(e["at"]) for e in self.events() if e.get("event") == "opened" and e.get("step") == step]
@@ -597,7 +612,10 @@ class Record:
     def record_read(self, name, pointer, when):
         body = self.ctx.skill_path(name)
         shown = tilde(body)
-        if shown not in self.values("Procedure"):
+        # A body only offered beside the steps is reached mid-step; a Procedure line would call its read late.
+        rows = [row for rows in self.ctx.table().values() for row in rows]
+        offered = {skill for row in rows for _, skill in row.offers} - {n for row in self.steps() for n, _, _ in row.skills}
+        if name not in offered and shown not in self.values("Procedure"):
             self.add("Procedure", shown)
         self.add("Loaded", f"{shown} | {self.value('Executor')}: sha256:{sha256_file(body.resolve())} "
                            f"{pointer} at:{stamp(when)}")

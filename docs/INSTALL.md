@@ -23,7 +23,7 @@ Mifal's managed roots default to your home folder; `--allow-root-outside-home` e
 | Where | What Mifal writes |
 |---|---|
 | `~/.agents/mifal/` | The engine: the `mifal` command and its library, the experimental Herdr adapter and tools, the Guide (`AGENTS.md`) and the Manifest; 47 files |
-| `~/.agents/skills/` | 36 skills, 258 files |
+| `~/.agents/skills/` | 36 skills, 261 files |
 | `~/.local/bin/mifal` | A link to the engine's `mifal` command |
 | `~/.claude/CLAUDE.md` | A Marked block that imports the Guide |
 | `~/.claude/skills/` | 36 links, one per skill, into `~/.agents/skills/` |

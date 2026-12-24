@@ -46,6 +46,10 @@ def next_commands(ctx, record, step, row):
         return ("Ask Matt's branch: one session, or a spec and tickets",
                 ["Next: " + ctx.command('branch no --reason "WHY"'),
                  "or: " + ctx.command("branch yes --spec FILE --tickets FILE --builder implement")])
+    if step in records.TRACKER_STEPS and ctx.tracker_missing():
+        known = "setup-matt-pocock-skills" in record.read_names()
+        return (f"first {records.TRACKER}, which setup-matt-pocock-skills writes (with the human away, its local "
+                "Markdown tracker)", ["Next: " + ctx.command("" if known else "load setup-matt-pocock-skills")])
     kind = flow_kinds.load().get(row.evidence if row else step)
     if step not in ("retro", "report") and record.past_review(step):
         owed = review.unfinished(ctx, record)
@@ -58,7 +62,7 @@ def next_commands(ctx, record, step, row):
     if kind is None:
         return f"{row.evidence}: this version of flow cannot close this step", loads or ["Next: " + ctx.command()]
     owed, flags = kind.hint(ctx, record)
-    return owed, loads or ["Next: " + ctx.command(f"done {step} {flags}")]
+    return owed, loads or ["Next: " + ctx.command(f"done {step} {flags}".rstrip())]
 
 
 def place_lines(ctx, record, step, moved):

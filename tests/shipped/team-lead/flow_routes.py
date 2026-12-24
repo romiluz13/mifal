@@ -23,8 +23,10 @@ class Routes(unittest.TestCase):
     def env(self, tracker=True, **options):
         env = Env(**options)
         self.addCleanup(env.close)
+        if not tracker and options.get("git", True):
+            env.git("rm", "-q", "docs/agents/issue-tracker.md")
+            env.commit("no tracker")
         if tracker:
-            env.write("docs/agents/issue-tracker.md", "Issues live in .scratch/ as Markdown.\n")
             env.write("chat.md", f"The human: {SAID}\n")
             if options.get("git", True):
                 env.commit("tracker")

@@ -39,9 +39,9 @@ def check(ctx, args, rules, fix):
                 "a review names what it is measured against with --base, and no other route does", again)
     if args.route in HUMAN_ROUTES:
         tracker = ctx.tracker()
-        there = tracker.is_file() and tracker.read_bytes().strip() != b""
+        there = tracker is not None and tracker.read_bytes().strip() != b""
         rules.check("tracker-file", there, f"{args.route} writes to the issue tracker, and "
-                    f"{records.tilde(tracker)} does not say which one this repository uses",
+                    f"{records.TRACKER} does not say which one this repository uses",
                     f"follow setup-matt-pocock-skills ({ctx.command('load setup-matt-pocock-skills')}; with nobody "
                     f"to ask, local Markdown), then {again}")
     if args.route == "review" and args.base is not None:
@@ -122,6 +122,8 @@ def drop(ctx, record, steps, chosen=False):
     """Reopen `steps`: their evidence becomes history and what they pinned in the record is undone. Returns the
     files to write once the record is. `chosen`: the branch or the route itself is chosen again."""
     kinds, closed, late = flow_kinds.load(), record.evidence(), []
+    # The step that was open starts again too: its start would stand before the choice made anew.
+    record.unstart(record.current()[0])
     for step in reversed(steps):
         record.log(event="reopened", step=step, at=records.log_stamp(records.now()), history=True)
         record.unstart(step)

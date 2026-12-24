@@ -4,6 +4,7 @@ import sys
 import unittest
 
 from flow_routes import BUG, SAID, digest
+from flow_ticket_env import Tickets
 from test_flow_route_truth import ISSUE, WEB, WORDS, Truth
 
 HEARD = "Interview closed{} on these words of the human, as the agent recorded them: \"{}\""
@@ -374,6 +375,41 @@ class Procedures(Truth):
         self.ok(env, "done", "claim", "--tracker", "#8")
         resolve = ["done", "resolve", "--tracker", "#8", "--note", "plus", "--type"]
         self.owed(env, self.BOTH, *resolve, "grilling", *self.human(env))
+
+
+class TicketsLooked(unittest.TestCase):
+    """A build of several tickets: each return on a branch of its own, the whole branch under one review."""
+
+    def squashed(self, builder, late=False):
+        """The report of two tickets that share app.py, each squashed onto the branch."""
+        build = Tickets(self, builder, count=2)
+        build.env.write("app.py", "".join(f"T{n} = 0\n\n\n\n\n" for n in (1, 2)))
+        build.env.commit("app")
+        for n in (1, 2):
+            build.brief(6 + n, f"0{n}")
+        for n in (1, 2):
+            repo = build.work(6 + n, n, shared="app.py")
+            build.ok("accept", str(6 + n))
+            build.git("merge", "-q", "--squash", f"task-{6 + n}")
+            build.git("commit", "-qm", f"squash {n}")
+        if late:
+            (repo / "after.py").write_text("late = 1\n")
+            build.git("add", "-A", repo=repo)
+            build.git("commit", "-qm", "after the return", repo=repo)
+        build.ok("done", "implement", "--check", build.integration_check())
+        build.have("code-review")
+        build.ok("done", "review", "--findings", str(build.whole_review()))
+        build.have("retro", "writing-for-agents")
+        return build.ok("done", "retro", "--smooth", "tasks/7.md and tasks/8.md", "--met",
+                        f"all: {build.integration_check()}")
+
+    def test_an_accepted_return_that_is_in_the_branch_is_not_named_elsewhere(self):
+        for builder in ("implement", "implement-spec"):
+            with self.subTest(builder):
+                self.assertNotIn("not reviewed here", self.squashed(builder))
+
+    def test_what_a_worker_committed_after_its_return_is_named(self):
+        self.assertRegex(self.squashed("implement", late=True), r"On another branch .*not reviewed here: after\.py \(commit ")
 
 
 if __name__ == "__main__":
