@@ -243,7 +243,7 @@ class Loose(Placed):
         (env.repo / "helper.py").unlink()
         refused = env.flow("done", "retro", "--smooth", "the diff", "--met", f"sum: {check}")
         self.assertIn("helper.py", refused.stderr)
-        self.assertIn("commit it, then run again", refused.stderr)
+        self.assertIn("commit it, if this task changed it, then run again", refused.stderr)
 
     def test_u10_a_persons_note_in_main_is_named_in_the_claim_line(self):
         env = self.team()

@@ -9,7 +9,7 @@ The step tracker
 - `mifal flow` records a build and refuses to close a step without its evidence: the interview or what stands in for it; a failing and a passing run, or the reason why no behaviour changes, which the report prints; the repository's own check; a findings file with every finding ruled; a retrospective.
 - It runs every route: build, with or without a spec and tickets, debug, research, plan, review, triage and wayfinder. The entry skill sends agents to it before the first edit.
 - `mifal flow start` offers `setup-matt-pocock-skills` when the repository has no tracker set up, and `wait-what` for a message that did not land.
-- A build or bug fix that starts beside a person's unfinished edits is sent to a separate working copy, so those edits stay out of its commits.
+- A build or a fix does not start on top of your unfinished edits: `mifal flow start` names the files and prints a worktree to work in, which leaves them as they are.
 - `mifal flow back` returns to an earlier step and says what has to be done again, `mifal flow route` changes the route with the reason, and `mifal flow cut` drops a step. `cut` asks for your words and where you said them, checks them when that is a file, and prints them in the report.
 - The interview closes on your recorded words, on an accepted plan or, for a small build, on a request that already states the behaviour. An agent working alone while you are away may settle the decisions itself, and must say why nobody could answer. A team lead can close it on a plan that another agent grilled.
 - The review keeps Standards and Spec findings apart. The final report counts each, lists the retrospective's candidates, marks claims without a run record, and says what flow cannot prove.

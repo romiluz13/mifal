@@ -63,6 +63,7 @@ class PlanTests(unittest.TestCase):
     def later(self, build):
         """A second record on the plan `build` accepted, up to its to-tickets step."""
         build.ok("stop", "--reason", "another day")
+        build.env.commit("the plan as it is now")
         build.ok("start", "build", "--goal", "again", "--done", "all: run it", "--read", "engineering-workflow,ask-matt")
         build.ok("done", "grilling", "--plan", str(build.plan))
         build.ok("branch", "yes", "--spec", str(build.spec), "--tickets", str(build.index), "--builder", "implement",
