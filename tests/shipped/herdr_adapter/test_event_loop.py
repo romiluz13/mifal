@@ -431,21 +431,30 @@ class EventLoopTest(unittest.TestCase):
         self.assertEqual(code, 0, result)
 
     def test_exit_flushes_pending_debounce_before_returning_picture(self):
+        # The read of a first update fails and the retry is a minute away, so a second update stays in the debounce
+        # until the exit flush, however late any thread runs.
+        def update():
+            self.peer.send(subscription, {"event": "pane.updated",
+                                          "data": {"pane_id": "scratch:p1", "workspace_id": "scratch"}})
         def subscribed(connection, request, number):
-            # Updates arrive every 0.05 s past the deadline: the debounce never goes quiet (0.2 s) and its
-            # 1 s cap is not reached inside a 1 s watch, so only the exit flush can read the change.
-            self.peer.later(0.03, lambda: self.peer.status("blocked", 2))
-            for i in range(40):
-                self.peer.later(0.04 + i * 0.05, lambda: self.peer.send(connection, {
-                    "event": "pane.updated", "data": {"pane_id": "scratch:p1", "workspace_id": "scratch"},
-                }))
-        self.peer.on_subscribe = subscribed
-        code, result, logs = self.watch(duration_seconds=1.0, floor_seconds=5, include_updates=True)
+            nonlocal subscription
+            subscription = connection
+        def snapshot(number):
+            if number == 3:  # the debounced read of the first update
+                self.peer.status("blocked", 2)
+            if number in (2, 3):
+                update()
+        subscription = None
+        self.peer.snapshot_errors = {3}
+        self.peer.on_subscribe, self.peer.on_snapshot = subscribed, snapshot
+        code, result, logs = self.watch(duration_seconds=3.0, floor_seconds=60, retry_seconds=60, silence_periods=600,
+                                        request_timeout_seconds=2.0, include_updates=True)
         self.assertEqual(code, 0, result)
+        self.assertEqual([r["reason"] for r in logs if r["kind"] == "snapshot_start"],
+                         ["subscription_refresh", "bootstrap", "event", "exit"], logs)
         self.assertEqual(result["result"]["picture"]["members"][0]["state_change_seq"], 2)
         flushes = [r for r in logs if r["kind"] == "reconcile" and r["reason"] == "exit"]
         self.assertEqual(len(flushes), 1, logs)
-        self.assertFalse(any(r["kind"] == "snapshot_start" and r["reason"] == "event" for r in logs))
         self.assertEqual(self.peer.extra_requests, [])
 
     def test_snapshot_failures_preserve_picture_pace_retries_and_recover(self):
