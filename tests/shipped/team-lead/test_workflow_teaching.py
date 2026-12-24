@@ -14,6 +14,7 @@ import tempfile
 import unittest
 
 from test_workflow_cuts import NO_BRANCH, StepFixture, steps
+from flow_env import READ_ENTRY, Env
 from paths import SCRIPTS
 
 SCRIPT = SCRIPTS / "validate_contracts.py"
@@ -297,12 +298,13 @@ class TheFirstRefusalTeachesTests(unittest.TestCase):
 class BriefPinTeachingTests(StepFixture):
     """The pin is taught where a lead reads it, and the taught Check line is one the validator reads."""
 
-    def test_the_phase_record_and_herdr_teach_the_pin_commands_and_the_stamp(self):
-        for body in (PHASE_RECORD, HERDR):
-            with self.subTest(body=body.name):
-                text = prose(body)
-                for needle in ("brief-digest", "brief=sha256:", "--brief-digest sha256:"):
-                    self.assertIn(needle, text)
+    def test_the_phase_record_teaches_the_pin_commands_and_the_stamp_and_herdrs_chain_runs_them(self):
+        for body, needles in ((PHASE_RECORD, ("brief-digest", "brief=sha256:", "--brief-digest sha256:")),
+                              (HERDR, ('digest=$(python3 "$v" brief-digest "$brief")', "brief=$digest",
+                                       "After you amend a brief, stamp it again."))):
+            for needle in needles:
+                with self.subTest(body=body.name, needle=needle):
+                    self.assertIn(needle, prose(body))
 
     def test_the_phase_record_says_what_the_pin_ignores_and_when_to_re_stamp(self):
         text = prose(PHASE_RECORD)
@@ -344,16 +346,35 @@ class DoorbellTeachingTests(unittest.TestCase):
         text = prose(HERDR)
         self.assertIn("The file is authoritative; the ring is only a hint, so whenever you wake, and between your "
                       "own steps, check the expected return files whether or not a ring came.", text)
-        self.assertIn("**Look:** the filtered `agent list`, `state.md` and the expected return files.", text)
 
     def test_the_worker_runs_its_bounded_retry_in_the_foreground_and_never_sends_to_a_busy_lead(self):
-        text = prose(HERDR)
-        self.assertRegex(text, r"The worker runs the wait and every retry in the foreground, never as a background task")
-        self.assertIn("It never sends to a busy lead, for any kind of lead.", text)
+        ring = re.search(r"(?ms)^```text\n(Ringing <lead>: .*?)\n```$", HERDR.read_text(encoding="utf-8")).group(1)
+        env = Env()
+        self.addCleanup(env.close)
+        env.flow("start", "build", "--goal", "g", "--done", "sum: python3 test_calc.py", *READ_ENTRY)
+        wrote = env.flow("brief", "1", "--role", "griller", "--goal", "settle the plan", "--done", "findings: rounds",
+                         "--stop", "Stop after three rounds.", "--plan", str(env.plan()),
+                         "--how", ring.replace("<lead>", "boss"))
+        self.assertEqual(wrote.returncode, 0, wrote.stderr)
+        brief = " ".join((Path(env.record).parent / "tasks" / "1.md").read_text(encoding="utf-8").split())
+        for rule in ("write the full report to the return file first, then show a short summary in your own chat",
+                     "in the foreground and never as a background task: `herdr agent wait boss --until idle --until done "
+                     "--timeout 60000`, check that the pane is still the lead's, and send one line:",
+                     "guard_send.py boss \"DONE <id> <path>\"`, or `HELP <id> <question>`, `HELD <id> <approval needed>`, "
+                     "`STOPPED <id> <reason>`.",
+                     "If the wait times out or the guard refuses, leave the lead's input alone and do the whole step "
+                     "again every 2 minutes for up to 30 minutes, then note the last refusal in the return and stop: "
+                     "the file is enough.",
+                     "After `unsupported_profile`, send by hand only into a composer you can read and see is empty.",
+                     "After `send_uncertain`, or once a ring was sent, never send it again.",
+                     "Never send to a busy lead."):
+            with self.subTest(rule=rule[:50]):
+                self.assertIn(rule, brief)
 
     def test_the_composer_rule_is_one_a_worker_can_meet(self):
         text = prose(HERDR)
-        self.assertIn("read the composer; if it holds a draft or is unreadable, do not send", text)
+        self.assertIn("read the visible composer, and use `herdr agent prompt <name> \"<text>\"` only if it is readable "
+                      "and empty.", text)
         self.assertNotIn("verified layout", text)
 
     def test_the_launch_sentence_names_no_launcher_and_no_second_methodology(self):

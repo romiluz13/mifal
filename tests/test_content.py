@@ -166,7 +166,7 @@ class Loading(unittest.TestCase):
             return " ".join((REPO / "skills/team-lead" / rel).read_text(encoding="utf-8").split())
         herdr = flat("references/herdr.md")
         for rule in ("Prompt only a teammate that is `idle` or `done`.", "`agent_blocked`",
-                     "every 2 minutes for up to 30 minutes", "never sends to a busy lead"):
+                     "every 2 minutes for up to 30 minutes", "Never send to a busy lead."):
             with self.subTest(rule=rule):
                 self.assertTrue(rule in herdr, f"references/herdr.md lacks: {rule}")
         for rel in ["references/herdr.md", "references/communication.md"] + sorted(
@@ -350,6 +350,91 @@ class SoloEntry(unittest.TestCase):
         for line in self.NINE:
             with self.subTest(line=line[:40]):
                 self.assertIn(line, hard)
+
+    HERDR_FIRST = (  # what a lead on Herdr must hold to before and at its first dispatch, each line whole
+        "Don't drive a Herdr session from outside it, except through `hc` after the user's yes (`herdr-core`).",
+        "Yours are those whose `workspace_id` is `$HERDR_WORKSPACE_ID` or a workspace the agreement names; anything "
+        "else isn't yours to onboard or message.",
+        "Record each teammate in `state.md`: name, `pane_id`, `agent` kind (Herdr's detection, not a model version) and "
+        "`agent_session.value` when present.",
+        "**One ticket, one fresh context,** as Matt's flow says: on any agent a new process is one. A correction goes "
+        "back to the session that did the work; the next ticket gets a new worker. New panes need the grant team-lead "
+        "names.",
+        "parse ids from the JSON, never predict them.",
+        "Preserve the requested account, provider, model and effort.",
+        "Pass a flag that skips approvals only when you run that way too and the human's grant allows it.",
+        "Every brief that expects a return carries these lines: pass them to `flow brief` as one `--how`, with your "
+        "pane's name for `<lead>`.",
+        "**Before every prompt:** the pane is the teammate's, it is `idle` or `done`, no question or approval is open in "
+        "it, and its composer is empty.",
+        "- Prompt only a teammate that is `idle` or `done`. To stop one that is `working`, use [the stop procedure]"
+        "(herdr-watch.md#stopping-and-scope-changes), not a message.",
+        "- **A refusal holds the send,** and none permits a raw send but `unsupported_profile`: then check the pane and "
+        "its state, read the visible composer, and use `herdr agent prompt <name> \"<text>\"` only if it is readable and "
+        "empty. An idle state alone doesn't prove that, and an approval dialog the guard doesn't know would take your "
+        "text, so look.",
+        "- Never clear a user's draft: skip the send and leave a visible summary.",
+        "- `agent_blocked` came before any input: retry the full checks once it clears. After `send_uncertain`, a timeout "
+        "or a stall, the prompt may have landed: run `agent get` and `agent read`, and look at the return file, before "
+        "sending anything again.",
+        "When the chain refuses your task line, write the line in the form it prints rather than adjust the check. After "
+        "you amend a brief, stamp it again.",
+        "With several teammates, send all the prompts without `--wait`, then wait on each.",
+        "`idle` or `done` with no return is not completion: go to [deadlines](herdr-watch.md#deadlines).",
+        "Never approve a dialog just to keep things moving: an approval is the human's, so leave that pane held, keep the "
+        "rest of the team working and follow [M4](moments.md#m4-blocked).",
+        "Use `--no-focus`, and leave the user's focus where it is. Don't close panes, tabs or workspaces you didn't "
+        "create. Never stop the Herdr server.",
+    )
+    DESKTOP_FIRST = (
+        "Without `--outlive-parent` a teammate ends when your session ends.",
+        "others' terminals aren't yours to onboard or message.",
+        "Before each `hc send`, `hc read --lines 0 <role>`, and send only into an empty composer.",
+        "treat each as a teammate's claim and read the actual result before accepting it.",
+        "never sleep or poll.",
+        "Never `hc send --force` past a permission decision. Never stop or restart the user's core: every terminal runs "
+        "in it.",
+        "Accept through your own checks of each teammate's result.",
+    )
+
+    def test_each_hard_rule_of_the_herdr_first_read_stays_whole(self):
+        for rel, rules in ((HERDR_MD, self.HERDR_FIRST), (HERDR_DESKTOP_MD, self.DESKTOP_FIRST)):
+            for rule in rules:
+                with self.subTest(file=rel, rule=rule[:50]):
+                    self.assertIn(rule, flat(rel))
+
+    def test_which_herdr_is_checked_in_order_and_desktop_reads_its_own_page(self):
+        text = flat(HERDR_MD)
+        order = [text.index(words) for words in (
+            "First, check which Herdr you're inside, in this order",
+            '1. `test -n "${HC_TERMINAL_ID:-}"`: Herdr Desktop.', "read [herdr-desktop](herdr-desktop.md) now too",
+            '2. `test "${HERDR_ENV:-}" = 1`: a herdr TUI pane.', "If neither is set, say so")]
+        self.assertEqual(order, sorted(order))
+
+    def test_the_next_ticket_gets_a_fresh_context_and_a_correction_keeps_its_session(self):
+        keep = section(HERDR_WATCH_MD, "Keeping or restarting")
+        self.assertIn("Keep the same session for follow-on work on the same ticket", keep)
+        self.assertIn("Start a fresh one, with authority, for the next ticket, for unrelated work, or once a teammate has "
+                      "lost the thread. On every agent a new process in a shell pane is a fresh context.", keep)
+
+    def test_every_moment_the_herdr_page_names_has_its_section(self):
+        headings = re.findall(r"(?m)^## (.+)$", shipped_text(HERDR_WATCH_MD))
+        self.assertEqual(headings, ["Deadlines", "Quiet teammates", "Reading a pane", "Stopping and scope changes",
+                                    "Paging the human", "Keeping or restarting a teammate's session",
+                                    "What the guarded send can see", "Chains of your own", "Other ways to coordinate"])
+        self.assertIn("a deadline passed or a wake with no return, a quiet teammate, reading a pane, stopping or a change "
+                      "of scope, paging the human, keeping, restarting or closing a session, why a send was refused, a "
+                      "chain of your own, a short peer exchange or a sustained fleet loop", section(HERDR_MD, "Later"))
+
+    def test_every_link_between_the_herdr_pages_lands_on_a_heading(self):
+        folder = REPO / TEAM_LEAD / "references"
+        slug = lambda title: re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
+        for path in (*sorted(folder.glob("herdr*.md")), folder / "moments.md", folder / "contracts" / "doorbell.md",
+                     folder / "contracts" / "brief.md", REPO / "tools" / "herdr_adapter" / "README.md"):
+            for target, anchor in re.findall(r"\]\(([^)\s#]*)#([^)\s]+)\)", path.read_text(encoding="utf-8")):
+                file = (path.parent / target).resolve() if target else path
+                with self.subTest(source=path.name, link=f"{target}#{anchor}"):
+                    self.assertIn(anchor, [slug(t) for t in re.findall(r"(?m)^#+ (.+)$", file.read_text("utf-8"))])
 
     def test_the_lead_gives_credit_and_says_what_to_change(self):
         lead = flat(SKILL_MD)
@@ -601,7 +686,7 @@ class TeamRules(unittest.TestCase):
                          "procedures selected")
 
     def test_a_worker_never_gets_broader_permissions_than_its_lead(self):
-        dispatch = section(TEAM_LEAD + "references/herdr.md", "Dispatch")
+        dispatch = section(TEAM_LEAD + "references/herdr.md", "Launch")
         self.assertTerms(dispatch, "same or narrower", "effective capabilities", "not mode names", "approval",
                          "writable paths", "network access", "child processes", "documented defaults",
                          "unestablished", "holds the dispatch", "not proof of a sandbox",
@@ -658,7 +743,7 @@ class TeamRules(unittest.TestCase):
                       "The lead may fix a small finding itself; [M5](moments.md#m5-a-report-comes-in) says how a fix the lead writes is "
                       "reviewed.")
         pointer = "communication.md#review-and-disagreement"
-        keep = section(TEAM_LEAD + "references/herdr.md", "Keeping or restarting")
+        keep = section(TEAM_LEAD + "references/herdr-watch.md", "Keeping or restarting")
         self.assertIn(pointer, keep)
         self.assertNotIn("retry count", keep)
         self.assertIn(pointer, section(MOMENTS_MD, "M5."))
@@ -683,7 +768,7 @@ class LeadMechanisms(unittest.TestCase):
     assertTerms = TeamRules.assertTerms
 
     def test_herdr_reads_quiet_events_and_keeps_the_manual_check_for_other_agents(self):
-        quiet = section(TEAM_LEAD + "references/herdr.md", "Quiet teammates")
+        quiet = section(TEAM_LEAD + "references/herdr-watch.md", "Quiet teammates")
         self.assertTerms(quiet, "QUIET", "team Stop hook", "quiet/", "progress log",
                          "contracts/doorbell.md#quiet-is-attention-only")
         self.assertRegex(quiet, r"(?i)\bonly\b[^.]{0,40}\bClaude Code workers\b")
@@ -699,12 +784,12 @@ class LeadMechanisms(unittest.TestCase):
             self.assertNotRegex(text, r"(?i)\b" + NEG + r"\b[^.,:;]{0,20}\battend\w*\b[^.]{0,40}\blast\b")
         self.assertRegex(quiet, r"(?i)\blog\w*\b[^.]*\bnaming the event\b")
         m3 = section(MOMENTS_MD, "M3.")
-        self.assertIn("herdr.md#quiet-teammates", m3)
+        self.assertIn("herdr-watch.md#quiet-teammates", m3)
         self.assertRegex(m3, r"\bQUIET\b[^.]*\blast\b")
         self.assertRegex(m3, r"(?i)\bother (?:workers|agents)\b[^.]*\b(?:stay|keep)\b[^.]*\bmanual check")
 
     def test_agent_session_words_and_attributes_but_never_dismisses_an_event(self):
-        for rel, title in ((TEAM_LEAD + "references/herdr.md", "Quiet teammates"),
+        for rel, title in ((TEAM_LEAD + "references/herdr-watch.md", "Quiet teammates"),
                            (LEAD_MD, "Acceptance preflight and Stop feedback")):
             text = section(rel, title)
             with self.subTest(rel=rel):
@@ -762,7 +847,7 @@ class LeadMechanisms(unittest.TestCase):
         self.assertNotRegex(stop, r"writes only `stop-hook\.log`\.")
         self.assertTerms(stop, "QUIET event", "quiet/")
     def test_a_new_agent_session_may_be_a_child_so_the_lead_looks_before_re_briefing(self):
-        roster = section(TEAM_LEAD + "references/herdr.md", "Know who's on the team")
+        roster = section(TEAM_LEAD + "references/herdr-watch.md", "Keeping or restarting")
         self.assertRegex(roster, r"new `agent_session` value\b[^.]*\bmay be\b[^.]*\breplaced\b[^.]*\bchild `claude`")
         self.assertNotRegex(roster, r"new `agent_session` value\b[^.]*\bmeans\b")
         self.assertRegex(roster, r"(?i)\blook at the pane before\b[^.]*\bre-brief")
@@ -777,7 +862,7 @@ class LeadMechanisms(unittest.TestCase):
         self.assertNotRegex(stop, r"`team-stop\.sh` (?:was|is|has been) (?:run|verified) natively")
 
     def test_a_pinned_event_carries_owner_dash_and_is_matched_by_pane_and_attempt(self):
-        quiet = section(TEAM_LEAD + "references/herdr.md", "Quiet teammates")
+        quiet = section(TEAM_LEAD + "references/herdr-watch.md", "Quiet teammates")
         self.assertRegex(quiet, r"assignment pin\b[^.]*\bowner `-`[^.]*\bpane and attempt")
 
 
@@ -793,12 +878,12 @@ REVIEW_311_REVERSALS = (
     (TEAM_LEAD + "references/communication.md",
      "Held work stays held, whatever a comment, a new head or a new session says.",
      "Held work stays held only until a comment, a new head or a new session says to resume."),
-    (TEAM_LEAD + "references/herdr.md", "Workers on other agents stay on the manual check below,",
+    (TEAM_LEAD + "references/herdr-watch.md", "Workers on other agents stay on the manual check below,",
      "Workers on other agents need not stay on the manual check below,"),
-    (TEAM_LEAD + "references/herdr.md", "Attend to it last,", "Do not attend to it last,"),
-    (TEAM_LEAD + "references/herdr.md", "QUIET closes, fails, retries and unholds nothing.",
+    (TEAM_LEAD + "references/herdr-watch.md", "Attend to it last,", "Do not attend to it last,"),
+    (TEAM_LEAD + "references/herdr-watch.md", "QUIET closes, fails, retries and unholds nothing.",
      "QUIET closes nothing but failed tasks and grants a retry for them."),
-    (TEAM_LEAD + "references/herdr.md",
+    (TEAM_LEAD + "references/herdr-watch.md",
      "but never to dismiss an event, because a child `claude` in a pane reports its own id for that pane.",
      "but never to dismiss an event unless the session differs, because a child `claude` in a pane reports its own "
      "id for that pane."),
@@ -1212,6 +1297,8 @@ def assert_pinned(test, rule, rel, sentence):
 
 
 HERDR_MD = TEAM_LEAD + "references/herdr.md"
+HERDR_WATCH_MD = TEAM_LEAD + "references/herdr-watch.md"
+HERDR_DESKTOP_MD = TEAM_LEAD + "references/herdr-desktop.md"
 SKILL_MD = TEAM_LEAD + "SKILL.md"
 COMMUNICATION_MD = TEAM_LEAD + "references/communication.md"
 PHASE_RECORD_MD = "skills/engineering-workflow/references/phase-record.md"
@@ -1220,48 +1307,47 @@ RULE_SENTENCES = (
     ("no doorbell-only wait, core loop", SKILL_MD,
      "5. **Wait** with a limit, never on a signal alone: every assignment has a deadline, and a bounded wait wakes "
      "you by then."),
-    ("no doorbell-only wait, Herdr loop", HERDR_MD, "5. **Wait** with a limit, and never on the doorbell alone."),
     ("a bounded wait starts at dispatch", HERDR_MD,
-     "At dispatch, start `herdr agent wait <name> --timeout <ms>` running to the assignment's [deadline](#deadlines), "
+     "At dispatch, start `herdr agent wait <name> --timeout <ms>` running to the assignment's deadline, "
      "in the background where your harness allows, so its end wakes you; a ring only wakes you sooner."),
     ("the wait and the deadline replace polling", HERDR_MD,
      "That wait and the deadline replace polling: don't run a bare polling loop."),
-    ("age is measured from the recorded dispatch time", HERDR_MD,
+    ("age is measured from the recorded dispatch time", HERDR_WATCH_MD,
      "Herdr reports no activity time, so an assignment's age is now minus the dispatch time you recorded."),
-    ("every assignment records a deadline", HERDR_MD,
+    ("every assignment records a deadline", HERDR_WATCH_MD,
      "Record a deadline for every assignment, whatever agent runs it: the task line in `state.md` carries the "
      "dispatch time and the expected duration (`Sent 10:00Z; deadline 10:00Z plus 90 min`)."),
-    ("each correction and re-review gets its own deadline", HERDR_MD,
+    ("each correction and re-review gets its own deadline", HERDR_WATCH_MD,
      "A correction and a re-review each get their own."),
-    ("a deadline counts working time", HERDR_MD,
+    ("a deadline counts working time", HERDR_WATCH_MD,
      "A deadline counts working time, and time the machine slept is not a teammate's overrun."),
-    ("check for sleep before calling a hang", HERDR_MD,
+    ("check for sleep before calling a hang", HERDR_WATCH_MD,
      "Before you treat a jump in the clock as a hang, check whether the machine slept, however your system shows "
      "that."),
-    ("the deadline is worked out fresh from dispatch", HERDR_MD,
+    ("the deadline is worked out fresh from dispatch", HERDR_WATCH_MD,
      "Work the deadline out fresh each time: dispatch time plus expected duration plus all the sleep since dispatch, "
      "never sleep added to a deadline you already moved."),
-    ("the Return is read first at the deadline", HERDR_MD,
+    ("the Return is read first at the deadline", HERDR_WATCH_MD,
      "At the deadline, read the Return first, then the pane if no Return closes the attempt, even when the pane went "
      "idle long before."),
-    ("an idle wake with no Return is not completion", HERDR_MD,
+    ("an idle wake with no Return is not completion", HERDR_WATCH_MD,
      "Read an earlier wake the same way: an idle wake with no Return is not completion."),
-    ("the timed-out idle pane case", HERDR_MD,
+    ("the timed-out idle pane case", HERDR_WATCH_MD,
      "When a deadline passes on an idle pane with no ring, walk this case:"),
     ("the chain's order", HERDR_MD, "A lead's chain of commands checks its gates, then records, then prompts."),
     ("the task line comes first", HERDR_MD,
      "Write the task line, opening with its dispatch time and deadline "
      "(`- Task <id>: Sent <time>; deadline <time> plus <minutes> min. ...`), before you run it."),
-    ("a failed step stops the chain", HERDR_MD,
-     "A failed gate or a missing task line stops the chain before it stamps or sends, and a failed stamp stops it "
-     "before it sends."),
-    ("a deciding search stops the chain, a looking one ends in || true", HERDR_MD,
+    ("a failed step stops the chain", HERDR_WATCH_MD,
+     "In [the dispatch chain](herdr.md#command-chains) a failed gate or a missing task line stops the chain before it "
+     "stamps or sends, and a failed stamp stops it before it sends."),
+    ("a deciding search stops the chain, a looking one ends in || true", HERDR_WATCH_MD,
      "A search that decides something, like the task-line check, stops the chain when it finds nothing; a search you "
      "run only to look ends in `|| true`, because finding nothing is not a failure."),
-    ("capture the output before searching it", HERDR_MD,
+    ("capture the output before searching it", HERDR_WATCH_MD,
      "Capture the output first, then search it: `out=$(herdr agent read <name> --source visible)`, then "
      "`grep -q \"<pattern>\" <<<\"$out\"`."),
-    ("closing the last pane removes the workspace", HERDR_MD,
+    ("closing the last pane removes the workspace", HERDR_WATCH_MD,
      "Closing a workspace's last pane removes the workspace too, so close a last pane only when you mean to end its "
      "workspace."),
     ("a Claude builder checks git diff --stat", HERDR_MD,
@@ -1312,7 +1398,7 @@ DEADLINE_CHECKLIST = (
     "if it has passed, go straight on to the pane.",
     "3. Read a small window of the pane and name what it shows: a model or service timeout, a question or approval, "
     "a lost thread, or nothing.",
-    "4. Take one bounded action. A question or approval goes to [blocked](#blocked), and a timeout or lost thread to "
+    "4. Take one bounded action. A question or approval goes to [blocked](herdr.md#blocked), and a timeout or lost thread to "
     "[quiet teammates](#quiet-teammates). A pane that shows nothing gets one short status question, sent after the "
     "pane checks in Dispatch, asking for `DONE`, `HELP` or `HELD`.",
     "5. Record the diagnosis, the action and a new deadline in `state.md`, and start a new bounded `herdr agent "
@@ -1374,12 +1460,12 @@ class RetroRules(unittest.TestCase):
                 assert_pinned(self, rule, rel, sentence)
 
     def test_the_timed_out_idle_pane_case_keeps_its_steps_in_order(self):
-        text = flat(HERDR_MD)
+        text = flat(HERDR_WATCH_MD)
         for n, step in enumerate(DEADLINE_CHECKLIST, 1):
             with self.subTest(step=n):
-                assert_pinned(self, f"timed-out idle pane, step {n}", HERDR_MD, step)
+                assert_pinned(self, f"timed-out idle pane, step {n}", HERDR_WATCH_MD, step)
         at = [text.find(step) for step in DEADLINE_CHECKLIST]
-        self.assertEqual(at, sorted(at), "references/herdr.md: the timed-out idle pane case reads the Return first, "
+        self.assertEqual(at, sorted(at), "references/herdr-watch.md: the timed-out idle pane case reads the Return first, "
                                          "then the sleep, then the pane, then acts and records, in that order")
 
     def test_the_command_chain_template_gates_needs_its_own_task_line_stamps_then_sends_once(self):

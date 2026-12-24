@@ -10,8 +10,8 @@ with what to record.
 Don't message a working teammate. When quiet runs long, read a small window: progressing (extend once), thrashing or
 lost the thread (stop, re-brief from the record), or a service failure (the environment, not the teammate). Extending
 once is for a teammate still making progress; an idle teammate with no Return at its deadline follows the
-[deadline loop](herdr.md#deadlines). On Herdr, a Claude Code worker with the team Stop hook also leaves a QUIET event
-when a turn ends with no report; attend to it last ([quiet teammates](herdr.md#quiet-teammates)). Other workers stay on
+[deadline loop](herdr-watch.md#deadlines). On Herdr, a Claude Code worker with the team Stop hook also leaves a QUIET event
+when a turn ends with no report; attend to it last ([quiet teammates](herdr-watch.md#quiet-teammates)). Other workers stay on
 this manual check. If the next cycle would repeat the same attempt without new evidence, redirect or name the unblock
 condition.
 
@@ -22,8 +22,8 @@ condition.
 **When:** a teammate is waiting on an approval or a question.
 
 An approval belongs to the human unless a `Granted:` line under `## Reserved` in `state.md` covers that class of action. Escalate with the command,
-scope, reversibility and your recommendation; hold that teammate and keep the rest working. Answer questions within
-your authority. A teammate that calls a task infeasible has given you a hypothesis: ask for the attempt and its
+the pane, scope, reversibility and your recommendation; hold that teammate and keep the rest working. Answer questions
+within your authority; the others are the human's. A teammate that calls a task infeasible has given you a hypothesis: ask for the attempt and its
 evidence before you drop the task.
 
 For a missing capability that needs a durable new specialist, read [recruitment](../recruitment/README.md). Hiring is

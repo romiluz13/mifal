@@ -11,10 +11,16 @@ from paths import SCRIPTS
 SKILLS = SCRIPTS.parents[1]
 GUIDE = SKILLS.parent / "guide" / "AGENTS.md"
 BUDGET = 41_000
+HERDR_BUDGET = 55_000
 ENTRY = SKILLS / "engineering-workflow" / "SKILL.md"
 TEAM_LEAD = SKILLS / "team-lead" / "SKILL.md"
 # The one list of what a lead reads before its first dispatch, without Herdr. Flow's output is measured beside it.
 FIRST = (GUIDE, ENTRY, SKILLS / "ask-matt" / "SKILL.md", TEAM_LEAD)
+# What the same lead reads on top when Herdr is the channel. The upstream herdr skill is read later, for a command
+# herdr.md lacks; Desktop's own manual, `hc --skill`, belongs to the installed hc and cannot be measured here.
+HERDR = SKILLS / "team-lead" / "references" / "herdr.md"
+HERDR_PATHS = {"herdr TUI": (HERDR,),
+               "Herdr Desktop": (HERDR, HERDR.with_name("herdr-desktop.md"), SKILLS / "herdr-core" / "SKILL.md")}
 # Ask Matt is Matt's and names skills, not files to read first, so its pointers are not judged here.
 OURS = (GUIDE, ENTRY, TEAM_LEAD)
 # Every other file those three send a reader to, with the words, in the same paragraph, that put it at another moment.
@@ -33,6 +39,13 @@ LATER = {
     "team-lead/references/contracts/compliance.md": r"With tiered instruction checks, read the \[compliance contract\]",
     "team-lead/stewardship/README.md": r"\[stewardship\]\([^)]*\) when no listed skill description settles the specialist",
     "team-lead/roles/README.md": r"\[roles\]\([^)]*\) when you onboard a durable teammate",
+}
+HERDR_LATER = {
+    "herdr-desktop.md": r"Herdr Desktop\. .*\[herdr-desktop\]",
+    "herdr-watch.md": r"To stop one that is `working`|with no return is not completion|open it when its moment comes|"
+                      r"duties in herdr\.md",
+    "herdr.md": r"^Read with \[herdr\]",
+    "moments.md": r"A return that closes the attempt goes to \[M5\]|an approval is the human's.*follow \[M4\]",
 }
 LINK = re.compile(r"\]\(([^)\s]+)\)|`(?:~/\.agents/skills/)?([\w-]+/[\w./-]+\.md)`")
 
@@ -71,6 +84,15 @@ class ReadingBudgetTests(unittest.TestCase):
         sizes["flow's own output"] = self.flow_output()
         self.assertLessEqual(sum(sizes.values()), BUDGET, f"{sum(sizes.values())} bytes: {sizes}")
 
+    def test_the_reading_on_herdr_fits_its_budget(self):
+        printed = self.flow_output()
+        for channel, files in HERDR_PATHS.items():
+            with self.subTest(channel=channel):
+                sizes = {str(p.relative_to(SKILLS.parent)): p.stat().st_size for p in FIRST + files if p.is_file()}
+                sizes["flow's own output"] = printed
+                self.assertLessEqual(sum(sizes.values()), HERDR_BUDGET, f"{sum(sizes.values())} bytes: {sizes}")
+                self.assertEqual([p.name for p in files if not p.is_file()], [])
+
     def test_no_listed_file_sends_the_lead_to_an_unlisted_one_before_the_first_dispatch(self):
         first, used = {p.resolve() for p in FIRST}, set()
         for source in OURS:
@@ -84,6 +106,16 @@ class ReadingBudgetTests(unittest.TestCase):
                     self.assertRegex(paragraph, LATER[name])
                     used.add(name)
         self.assertEqual(used, set(LATER), "a condition for a pointer that is gone says nothing")
+
+    def test_the_herdr_pages_send_the_lead_on_only_at_a_named_moment(self):
+        used = set()
+        for source in (HERDR, HERDR.with_name("herdr-desktop.md")):
+            for target, paragraph in pointers(source):
+                with self.subTest(source=source.name, target=target.name):
+                    self.assertTrue(target.is_file(), f"{target} does not exist")
+                    self.assertRegex(paragraph, HERDR_LATER.get(target.name, r"(?!)"))
+                    used.add(target.name)
+        self.assertEqual(used, set(HERDR_LATER))
 
 
 if __name__ == "__main__":
