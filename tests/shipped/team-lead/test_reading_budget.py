@@ -42,7 +42,7 @@ LATER = {
 }
 HERDR_LATER = {
     "herdr-desktop.md": r"Herdr Desktop\. .*\[herdr-desktop\]",
-    "herdr-watch.md": r"To stop one that is `working`|with no return is not completion|open it when its moment comes|"
+    "herdr-watch.md": r"To stop one that is `working`|To free one whose ticket was accepted|with no return is not completion|open it when its moment comes|"
                       r"duties in herdr\.md",
     "herdr.md": r"^Read with \[herdr\]|goes? to \[Blocked\]",
     "ring.md": r"for a brief kept by hand, copy that text in",

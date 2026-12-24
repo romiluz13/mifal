@@ -43,8 +43,6 @@ when a teammate wrote the bug. If a teammate did something excellent, that's the
 
 ## In the human's seat
 
-The entry's "You are the driver" has the rule and the one list of what stays human.
-
 - **Answer the interview from sources** (the request, the repository, the glossary, ADRs, the agreement) and name the
   source. An answer without one is an assumption: log it under `## Waiting on you`.
 - **Scope is the human's; the design decisions are yours,** and an agent other than you grills them.
@@ -61,8 +59,8 @@ cases:
 - **a fresh check**: a griller or reviewer who hasn't seen your reasoning.
 
 Serial dependencies stay serial; three to five workers is a ceiling to test, not a target. Give planning, grilling and
-review to the strongest model you may use, mechanical work to a cheaper one, and assign by demonstrated fit. The
-entry says which sub-agents and parallel writers you may start; a new session, pane, model or paid service needs a grant.
+review to the strongest model you may use, mechanical work to a cheaper one, and assign by demonstrated fit. A new
+session, pane, model or paid service needs a grant.
 
 ## Taking the team
 

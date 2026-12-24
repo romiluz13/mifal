@@ -271,7 +271,7 @@ class SoloEntry(unittest.TestCase):
         entry = " ".join(self.workflow().split())
         self.assertEqual(entry.count("push, publish, deploy, release and merge"), 1)
         lead = " ".join((REPO / "skills/team-lead/SKILL.md").read_text(encoding="utf-8").split())
-        self.assertIn("the one list of what stays human", lead)
+        self.assertIn("**Human-reserved stays human-reserved:** the entry's list, plus what the human adds.", lead)
         readme = " ".join((REPO / "README.md").read_text(encoding="utf-8").split())
         self.assertIn("one list in the `engineering-workflow` entry", readme)
         self.assertIn("**A team when it pays.** One agent is the default.", readme)
@@ -283,8 +283,8 @@ class SoloEntry(unittest.TestCase):
         impeccable = next(c for c in json.loads((REPO / "third_party/provenance.json").read_text())["components"] if "impeccable" in c["repo"].lower())
         self.assertIn("Impeccable " + impeccable["version"] + " (", (REPO / "NOTICE").read_text())
         self.assertIn("a sub-agent for a read, a fresh check or a scoped task", entry)
-        self.assertIn("The entry says which sub-agents and parallel writers you may start; a new session, pane, model or "
-                      "paid service needs a grant.", lead)
+        self.assertIn("assign by demonstrated fit. A new session, pane, model or paid service needs a grant.", lead)
+        self.assertNotIn("You are the driver", lead)
         for name, text in (("team-lead", lead), ("README", readme)):
             with self.subTest(file=name):
                 self.assertNotRegex(text, r"(?i)push, publish, deploy")
@@ -395,9 +395,11 @@ class SoloEntry(unittest.TestCase):
         "Briefs, rings and the record all use names, so give every team pane a short, stable one (`herdr agent "
         "rename <pane> <name>`), note it in `agreement.md`, and name your own pane, `$HERDR_PANE_ID`, so workers "
         "can reach you.",
-        "Use a free shell pane of the team, or end the agent whose ticket was accepted: `herdr agent send-keys "
-        "<name> ctrl+c`, again until `herdr pane read <id>` shows the shell. It still stands in the last ticket's "
-        "worktree, so first run `herdr pane run <id> \"cd <worktree>\"`. Otherwise make one: "
+        "Use a free shell pane of the team. To free one whose ticket was accepted, first open [ending a session]"
+        "(herdr-watch.md#keeping-or-restarting-a-teammates-session): a wrong key loses work.",
+        "A reused pane still stands in its last worktree: `herdr pane run <id> \"cd <worktree>\"`, and start the next "
+        "agent only when `herdr pane get <id>` shows that `cwd`.",
+        "To make a pane: "
         "`herdr pane split --current --direction right --cwd <worktree> --no-focus` (`down` when yours is "
         "narrow).",
         "`herdr agent start <name> --kind <kind> --pane <id> -- <agent args>` returns when the agent is ready; "
@@ -482,6 +484,10 @@ class SoloEntry(unittest.TestCase):
         "Record the new session in `state.md`, and close the pane you made for a ticket when its work is accepted"
         " (`herdr pane close <id>`). The development record belongs to the member, not the session, so carry it "
         "into the next brief.",
+        "To end an agent and reuse its pane, look first, as before every prompt: it is `idle` or `done`, its composer "
+        "is empty and nothing is running. When you see anything else, leave it and make a new pane.",
+        "Then `herdr agent send-keys <name> ctrl+c ctrl+c`, both keys in one call, until `herdr agent get <name>` "
+        "fails.",
         "This is known-pattern detection, not general dialog recognition.",
         "The check-to-send race with human typing or a changing UI remains",
         "Its task-line check reads the id as fixed text at the start of a line, so `7.2` matches neither `- Task "
@@ -560,8 +566,9 @@ class SoloEntry(unittest.TestCase):
                                     "take turns;"),
                 ("guide/AGENTS.md", "On a busy computer, rerun a failure alone before anyone judges it, and name both "
                                     "results; never rerun until green."),
-                ("skills/engineering-workflow/SKILL.md", "When only the human can take a step, do what you may and write "
-                                                         "one `wizard` for the rest, unasked; the human runs it."),
+                ("skills/engineering-workflow/SKILL.md", "When a step needs what only the human has (an account, a key, a "
+                                                         "dashboard), do what you may and write one `wizard` for the "
+                                                         "rest, unasked; the human runs it."),
                 (MOMENTS_MD, "S" + shape), (TEAM_LEAD + "roles/implementer/brief-template.md", "After you fix a cause, s" + shape),
                 (SKILL_MD, "name the source. An answer without one is an assumption: log it under `## Waiting on you`.")):
             with self.subTest(file=rel, rule=rule[:50]):
@@ -642,8 +649,8 @@ class SoloEntry(unittest.TestCase):
                 self.assertNotIn(gone, text)
 
     def test_the_texts_keep_matts_steps_whole(self):
-        ask_matt = flat("skills/ask-matt/SKILL.md")
         """The rulings on the comparison of Matt's skills with Mifal: each phrase is Matt's step, in Mifal's text."""
+        ask_matt = flat("skills/ask-matt/SKILL.md")
         moments, griller, reviewer = (flat("skills/team-lead/" + rel) for rel in (
             "references/moments.md", "roles/griller/brief-template.md", "roles/reviewer/brief-template.md"))
         entry, lead = flat("skills/engineering-workflow/SKILL.md"), flat("skills/team-lead/SKILL.md")

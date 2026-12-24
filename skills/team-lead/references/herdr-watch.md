@@ -97,6 +97,12 @@ once you have looked at the pane and seen an empty session. Record the new sessi
 you made for a ticket when its work is accepted (`herdr pane close <id>`). The development record belongs to the
 member, not the session, so carry it into the next brief.
 
+To end an agent and reuse its pane, look first, as before every prompt: it is `idle` or `done`, its composer is empty
+and nothing is running. When you see anything else, leave it and make a new pane. Then `herdr agent send-keys <name>
+ctrl+c ctrl+c`, both keys in one call, until `herdr agent get <name>` fails. Claude Code never ends on a lone
+`ctrl+c`, however often you repeat it, and each one deletes a draft or kills a running command. The pair was tried on
+Claude Code, Codex and OpenCode, not on Droid or Pi.
+
 A re-review after a fix is the exception: it goes to a new reviewer session, as [review and
 disagreement](communication.md#review-and-disagreement) says.
 

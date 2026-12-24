@@ -30,11 +30,12 @@ the session that did the work; the next ticket gets a new worker. Starting a fre
 team, with the same kind, account and permissions, is inside that grant. A new pane, Herdr session, account or model
 needs its own.
 
-1. Use a free shell pane of the team, or end the agent whose ticket was accepted: `herdr agent send-keys <name>
-   ctrl+c`, again until `herdr pane read <id>` shows the shell. It still stands in the last ticket's worktree, so first
-   run `herdr pane run <id> "cd <worktree>"`. Otherwise make one: `herdr pane split --current --direction right --cwd
-   <worktree> --no-focus` (`down` when yours is narrow). The new id is `.result.pane.pane_id`: parse ids from the JSON,
-   never predict them.
+1. Use a free shell pane of the team. To free one whose ticket was accepted, first open [ending a
+   session](herdr-watch.md#keeping-or-restarting-a-teammates-session): a wrong key loses work. A reused pane still
+   stands in its last worktree: `herdr pane run <id> "cd <worktree>"`, and start the next agent only when `herdr pane
+   get <id>` shows that `cwd`. To make a pane: `herdr pane split --current --direction right --cwd <worktree>
+   --no-focus` (`down` when yours is narrow). The new id is `.result.pane.pane_id`: parse ids from the JSON, never
+   predict them.
 2. Launch a fresh worker plainly: Mifal's Guide makes Matt the owner in every harness. Preserve the requested account,
    provider, model and effort. `herdr agent start <name> --kind <kind> --pane <id> -- <agent args>` returns when the
    agent is ready; `agent_not_ready` means a dialog is open, such as a new worktree's trust question: go to
