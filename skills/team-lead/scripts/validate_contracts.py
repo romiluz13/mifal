@@ -1588,16 +1588,22 @@ def session_loads(log, bodies):
     its own agent. A load is a complete body load.
     A Skill call counts when the harness injected the body under the skill's folder, a Read when its result covers
     every line from the first, `validate_contracts.py read` when its printed footer names the body, and any other
-    shell output when it holds the whole current text of one of `bodies` ({path: text}). Events of a subagent
-    (`isSidechain`) are that subagent's, not the agent's."""
+    shell output when it holds the whole current text of one of `bodies` ({path: text}). In a session's log the events
+    of a subagent (`isSidechain`) are that subagent's, not the agent's; a log whose user and assistant rows are all one
+    subagent's is that subagent's own."""
     rows = []
     for line in log.splitlines():
         try:
             row = json.loads(line)
         except ValueError:
             continue
-        if isinstance(row, dict) and not row.get("isSidechain"):
+        if isinstance(row, dict):
             rows.append(row)
+    talk = [row for row in rows if row.get("type") in ("user", "assistant")]
+    agents = {row.get("agentId") for row in talk}
+    own = len(agents) == 1 and None not in agents and all(row.get("isSidechain") for row in talk)
+    if not own:
+        rows = [row for row in rows if not row.get("isSidechain")]
     uses = {}
     for row in rows:
         if row.get("type") == "assistant":
@@ -1613,7 +1619,10 @@ def session_loads(log, bodies):
         if row.get("type") != "user":
             continue
         content = (row.get("message") or {}).get("content")
-        if not row.get("isMeta") and not row.get("isCompactSummary") and (isinstance(content, str) or (
+        origin = row.get("origin")
+        # A continued subagent gets its next task as a meta row from the agent that launched it.
+        task = own and isinstance(origin, dict) and origin.get("kind") == "coordinator"
+        if (task or not row.get("isMeta")) and not row.get("isCompactSummary") and (isinstance(content, str) or (
                 isinstance(content, list) and all(isinstance(b, dict) and b.get("type") == "text" for b in content))):
             prompts.append((log_time(row.get("timestamp")), log_text(content), row.get("cwd") or "."))
         use = uses.get(row.get("sourceToolUseID"))

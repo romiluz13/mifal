@@ -225,6 +225,71 @@ class LoadsProofTests(unittest.TestCase):
         self.read_call("2026-10-17T09:59:20.000Z")
         self.assertEqual(self.run_proof(self.brief()).returncode, 0)
 
+    def subagent_log(self, *agents):
+        """The rows so far as Claude Code writes a sub-agent's own log: sidechain rows with its id, between rows of
+        the harness that carry no isSidechain."""
+        agents = agents or ("a1",)
+        for number, row in enumerate(self.rows):
+            row.update(isSidechain=True, agentId=agents[number % len(agents)])
+        self.rows.insert(1, {"type": "api-request", "agentId": agents[0]})
+        self.rows.insert(2, {"type": "attachment", "isSidechain": True, "agentId": agents[0]})
+
+    def coordinator(self, at, text, kind="coordinator"):
+        self.prompt(at, text)
+        self.rows[-1].update(isMeta=True, origin={"kind": kind})
+
+    def test_a_subagents_own_log_proves_its_whole_reads(self):
+        self.proven_loads()
+        self.subagent_log()
+        result = self.run_proof(self.brief())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"proven: {self.guide.resolve()} by Read at 2026-10-17T09:59:20Z", result.stdout)
+
+    def test_a_continued_subagent_received_its_next_brief_from_the_coordinator(self):
+        self.rows = []
+        self.prompt("2026-10-17T09:00:00.000Z", f"Task 2: read {self.root / 'first.md'} and start.")
+        self.coordinator("2026-10-17T09:50:00.000Z", f"Task 3: read {self.root / 'task.md'} and start.")
+        self.proven_loads()
+        self.subagent_log()
+        result = self.run_proof(self.brief())
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_only_the_coordinators_meta_row_of_a_subagents_log_is_a_prompt(self):
+        text = f"Task 3: read {self.root / 'task.md'} and start."
+        for kind, own in (("task-notification", True), ("coordinator", False)):
+            with self.subTest(kind=kind, own=own):
+                self.rows = []
+                self.prompt("2026-10-17T09:00:00.000Z", "Task 2: start.")
+                self.coordinator("2026-10-17T09:50:00.000Z", text, kind)
+                self.proven_loads()
+                if own:
+                    self.subagent_log()
+                result = self.run_proof(self.brief())
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("never received task.md", result.stderr)
+
+    def test_a_partial_read_in_a_subagents_own_log_is_not_a_load(self):
+        self.skill_call("2026-10-17T09:58:10.100Z")
+        self.read_call("2026-10-17T09:59:20.000Z", lines=(1, 2, 3))
+        self.subagent_log()
+        result = self.run_proof(self.brief())
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(f"{self.guide.resolve()}: the session log records no complete load", result.stderr)
+
+    def test_a_subagents_load_before_its_compaction_is_out_of_context(self):
+        self.proven_loads()
+        self.compaction("2026-10-17T09:59:40.000Z")
+        self.subagent_log()
+        result = self.run_proof(self.brief())
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("so it was out of context when the work began", result.stderr)
+
+    def test_a_log_of_two_subagents_is_nobodys_own(self):
+        self.proven_loads()
+        self.subagent_log("a1", "b2")
+        result = self.run_proof(self.brief())
+        self.assertEqual(result.returncode, 2, result.stderr)
+
     def test_a_log_that_is_not_a_claude_code_session_is_an_input_error(self):
         result = self.run_proof(self.brief(), log='{"note": "not a session"}\n')
         self.assertEqual(result.returncode, 2, result.stderr)
