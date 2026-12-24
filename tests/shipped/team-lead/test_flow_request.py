@@ -8,7 +8,7 @@ from pathlib import Path
 import test_flow_routes as routes
 from flow_env import READ_ENTRY
 from flow_routes import digest
-from flow_ticket_env import WORK, Tickets, findings_text, typed
+from flow_ticket_env import WORK, Tickets, Workers, findings_text, typed
 from test_flow_claims import START
 from test_flow_close import BODIES, Closing, subprocess_gate
 
@@ -166,6 +166,23 @@ class Saved(Closing):
                 self.ok(env.flow("done", "review", "--findings", self.findings(env, source="message.md")))
                 line = "The request was saved after griller's brief 1 was written, so that griller had the plan alone"
                 self.assertEqual(f"\n{line}\n" in self.ok(self.finish(env)), late)
+
+    def test_a_griller_that_never_answered_does_not_stand_for_the_accepted_one_that_had_the_plan_alone(self):
+        env = self.grilled()
+        plan = env.plan()
+        griller = ("--role", "griller", "--plan", str(plan), *WORK)
+        self.ok(env.flow("brief", "1", *griller))
+        path = Workers(env).fill(1, {})
+        path.write_text(path.read_text().replace("<the plan you grilled>", str(plan))
+                        .replace("<what design-digest prints>", env.design_digest(plan).replace("sha256:", ""))
+                        .replace("<empty, when no question is left>", "empty"))
+        self.ok(env.flow("accept", "1"))
+        self.ok(env.flow("brief", "1.2", *griller, "--request", str(env.out / "message.md")))
+        self.ok(env.flow("done", "grilling", "--plan", str(plan)))
+        self.ok(env.flow("branch", "no", "--reason", "one function"))
+        self.ok(env.flow("done", "implement", *env.implemented()))
+        self.ok(env.flow("done", "review", "--findings", self.findings(env, source="message.md")))
+        self.assertIn("\nThe request was saved after griller's brief 1 was written, ", self.ok(self.finish(env)))
 
 
 class OtherRoutes(unittest.TestCase):
@@ -337,7 +354,7 @@ class Walk(unittest.TestCase):
     def test_a_ticket_blocked_by_the_human_prints_the_wizard_line_to_the_worker_and_the_lead(self):
         blocked = (("the human's API key", True), ("the user model, human-readable", False), ("human", True),
                    ("Human: the domain's records", True), ("01, and a human who signs it", True),
-                   ("the human-made list", False), ("Human approval page", False))
+                   ("the human-made list", False), ("waiting for human input", True))
         build = Tickets(self, count=len(blocked), after=tuple(enumerate((line for line, _ in blocked), 1)))
         for n, (_, wanted) in enumerate(blocked, 1):
             name, number = f"0{n}", str(n)

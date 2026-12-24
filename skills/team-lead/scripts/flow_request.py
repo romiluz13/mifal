@@ -110,12 +110,15 @@ def griller_how(record):
 
 
 def griller_alone(record):
-    """The griller's brief that was written before anything of the request was saved, when no later one has it."""
+    """The griller's brief that was written before anything of the request was saved, when no later one has it. Only
+    briefs with an accepted return count, where there is one."""
+    briefed = {e["id"] for e in record.logged("brief") if e["role"] == "griller"}
+    counted = briefed & {e["id"] for e in record.logged("accept")} or briefed
     alone, saved = None, False
     for event in record.events():
         if event.get("event") == "request" and event["files"]:
             saved = True
-        elif event.get("event") == "brief" and event["role"] == "griller":
+        elif event.get("event") == "brief" and event["id"] in counted:
             if saved:
                 return None
             alone = event["id"]

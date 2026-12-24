@@ -129,6 +129,15 @@ class Screens(unittest.TestCase):
         self.assertRegex(report, r"(?m)^Screen, the list of open orders: return 8\.2, made after 8 for the same work, names no "
                                  r"judge; flow asks for one at the first screen$")
 
+    def test_a_ticket_keeps_its_screen_when_the_tickets_are_agreed_again(self):
+        build = self.build(count=2)
+        self.screen(build, 7, 1)
+        build.ok("back", "to-tickets", "--reason", "one more criterion")
+        build.ok(*build.closes_tickets())
+        build.commit_index()
+        self.assertIn(f"UX: {SCREEN}", build.brief(8, "01").read_text())
+        self.assertNotIn(SCREEN, build.brief(9, "02").read_text())
+
     def test_a_fix_with_a_screen_is_judged_and_reported_as_a_build_is(self):
         walk = type("Walk", (routes.Debug,), {})()
         self.addCleanup(walk.doCleanups)

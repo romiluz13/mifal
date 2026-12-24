@@ -125,8 +125,6 @@ def ticket_of(ctx, record, args, rules, fix):
     return known[name]
 
 
-# The human as the whole blocker, or an article before them: "human-readable" and "Human approval page" are neither.
-HUMAN = re.compile(r"(?:^|[,;]|\band\b)\s*humans?\s*(?=$|[,;:.(]|\band\b)|\b(?:an?|the) humans?\b(?!-)", re.I)
 WAITS = ("This ticket waits for the human: do what needs nothing of theirs, and put the rest into one `wizard` script that "
          "they run.")
 
@@ -135,7 +133,7 @@ def waits_for_human(ctx, record, ticket):
     line = flow_tickets.blocked_line(ctx, ticket["path"]) if ticket else ""
     for title in filter(None, map(flow_tickets.title, flow_tickets.tickets(record).values())):
         line = re.sub(re.escape(title), "", line, flags=re.I)
-    return bool(HUMAN.search(line))
+    return bool(re.search(r"\bhumans?\b(?!-)", line, re.I))
 
 
 SEAMS = re.compile(r"(?mi)^\s*(?:[-*]\s+)?(?:\*\*)?Seams?(?: under test)?:(?:\*\*)?[ \t]*(\S.*?)[ \t]*$")

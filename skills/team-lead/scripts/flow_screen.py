@@ -18,8 +18,10 @@ def judged(record):
 def inherited(record, number, ticket):
     """The screen an earlier brief of this ticket has; without a ticket, of the brief that `number` corrects."""
     base = number.partition(".")[0]
-    earlier = flow_tickets.briefs(record, ticket["ticket"]) if ticket else \
-        [e for e in record.logged("brief") if number != base and e["id"].partition(".")[0] == base]
+    # `back to-tickets` forgets a ticket's briefs, not its screen; the name of a dropped ticket may be another's now.
+    gone = {e["id"] for life in flow_tickets.dropped(record) for e in life["events"]}
+    earlier = [e for e in record.logged("brief") if (e.get("ticket") == ticket["ticket"] and e["id"] not in gone if ticket
+                                                     else number != base and e["id"].partition(".")[0] == base)]
     return next((e["screen"] for e in reversed(earlier) if e.get("screen")), None)
 
 
