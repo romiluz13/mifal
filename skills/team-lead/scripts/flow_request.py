@@ -72,7 +72,7 @@ def take(ctx, record, values, rules, fix):
             rules.check("request-message", found and source.is_file() and source.stat().st_size and "\n" not in str(source),
                         f"{records.tilde(source)} is not a file with the human's message; that goes first, their own "
                         "files after it", fix)
-            path = record.path.parent / "request" / source.name
+            path = free(record.path.parent / "request" / source.name, source)
             copy = (source, path)
         else:
             rules.check("request-file", found and "\n" not in str(source), f"{records.tilde(source)} is no file or folder "
@@ -83,6 +83,15 @@ def take(ctx, record, values, rules, fix):
             saved.append({"path": str(path), "sha256": found, "size": size(source, count)})
     record.log(event="request", files=saved, none=None, at=records.log_stamp(records.now()))
     return copy
+
+
+def free(path, source):
+    """`path`, or a numbered name when another build in this folder saved a message of its own there."""
+    n, found = 1, path
+    while found.exists() and found.read_bytes() != source.read_bytes():
+        n += 1
+        found = path.with_name(f"{path.stem}-{n}{path.suffix}")
+    return found
 
 
 def keep(copy):
@@ -100,12 +109,37 @@ def griller_how(record):
             "decides success, for limits and for dates: those are the easiest to lose."] if paths else []
 
 
-def last_review(record, of):
+def griller_alone(record):
+    """The griller's brief that was written before anything of the request was saved, when no later one has it."""
+    alone, saved = None, False
+    for event in record.events():
+        if event.get("event") == "request" and event["files"]:
+            saved = True
+        elif event.get("event") == "brief" and event["role"] == "griller":
+            if saved:
+                return None
+            alone = event["id"]
+    return alone if saved else None
+
+
+def last_review(ctx, record, of):
     """Whether a reviewer briefed now, of the return `of` or of the whole, sees the finished work."""
     import flow_tickets
     step = record.current()[0]
-    whole = not of and len(flow_tickets.accepted(record)) == len(flow_tickets.tickets(record))
-    return step == "review" or (step == record.work_step() and whole)
+    if step == "review" or of or step != record.work_step():
+        return step == "review"
+    return len(flow_tickets.accepted(record)) == len(flow_tickets.tickets(record)) \
+        and not any(flow_tickets.unmerged(ctx, record).values())
+
+
+def told(ctx, record, repo, commit, rounds):
+    """What the earlier `rounds` said they read, of those that saw every ticket `commit` holds."""
+    import flow_tickets
+    if not flow_tickets.tickets(record):
+        return [e.get("spec", "") for e in rounds]
+    held = {name for name, row in flow_tickets.unmerged(ctx, record, repo, commit).items() if row is None}
+    return [e.get("spec", "") for e in rounds if ctx.holds(repo, e["reviewed"]) and held <= {
+        name for name, row in flow_tickets.unmerged(ctx, record, repo, e["reviewed"]).items() if row is None}]
 
 
 def spec_line(record, pinned, shown=str):
@@ -143,6 +177,9 @@ def report_lines(record):
                      + ", ".join(f"{records.tilde(Path(f['path']))} ({f['size']})" for f in saved))
     else:
         lines += [f"No request was saved, as the agent says: {e['none']}" for e in record.logged("request")]
+    late = griller_alone(record)
+    if late:
+        lines.append(f"The request was saved after griller's brief {late} was written, so that griller had the plan alone")
     for f in saved:
         now, _ = digest(Path(f["path"]))
         if now != f["sha256"]:

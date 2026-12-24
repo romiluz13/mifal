@@ -713,6 +713,8 @@ BRIEFING = (
          later_ticket("--reason", "x", "--source", "y"), online),
     Case("brief-seams", "seams for a researcher", "--seams is the implementer's",
          lambda env: ["brief", "1", "--role", "researcher", *WORK, "--seams", "x"]),
+    Case("brief-request", "the request for a researcher", "--request is the griller's",
+         lambda env: ["brief", "1", "--role", "researcher", *WORK, "--request", "message.md"]),
     Case("placeholder", "a later ticket with the printed words", "WHY and WHERE stand for",
          later_ticket("--reason", "WHY", "--source", "WHERE")),
     Case("ticket-same", "a later ticket that is none", "there is nothing to record",

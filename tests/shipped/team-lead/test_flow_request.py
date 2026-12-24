@@ -3,11 +3,12 @@ and in the report."""
 import json
 import re
 import unittest
+from pathlib import Path
 
 import test_flow_routes as routes
 from flow_env import READ_ENTRY
 from flow_routes import digest
-from flow_ticket_env import WORK, Tickets, typed
+from flow_ticket_env import WORK, Tickets, findings_text, typed
 from test_flow_claims import START
 from test_flow_close import BODIES, Closing, subprocess_gate
 
@@ -150,6 +151,22 @@ class Saved(Closing):
         self.assertNotIn("--request", self.ok(env.flow("back", "branch", "--reason", "it is more than one session")))
         self.ok(env.flow(*self.YES))
 
+    def test_the_report_says_when_the_request_came_after_the_grillers_brief(self):
+        for late in (True, False):
+            with self.subTest(late=late):
+                env = self.grilled()
+                griller = ("--role", "griller", "--plan", str(env.plan()), *WORK)
+                request = ("--request", str(env.out / "message.md"))
+                self.ok(env.flow("brief", "1", *griller))
+                if not late:
+                    self.ok(env.flow("brief", "1.2", *griller, *request))
+                self.ok(env.flow("done", "grilling", "--plan", str(env.plan())))
+                self.ok(env.flow("branch", "no", "--reason", "one function", *request * late))
+                self.ok(env.flow("done", "implement", *env.implemented()))
+                self.ok(env.flow("done", "review", "--findings", self.findings(env, source="message.md")))
+                line = "The request was saved after griller's brief 1 was written, so that griller had the plan alone"
+                self.assertEqual(f"\n{line}\n" in self.ok(self.finish(env)), late)
+
 
 class OtherRoutes(unittest.TestCase):
     """The other routes may be given a request; none is asked for."""
@@ -195,6 +212,55 @@ class OtherRoutes(unittest.TestCase):
         brief = (env.repo / ".mifal" / "tasks" / "7.md").read_text()
         self.assertIn(f"`Spec: {env.repo}/.mifal/request/message.md`", brief)
         self.assertIn("'Spec: .mifal/request/message.md'", walk.ok(env, "done", "diagnose", *flags))
+
+
+class Griller(unittest.TestCase):
+    def test_a_grillers_brief_without_a_request_says_so_and_the_printed_command_adds_it(self):
+        build = Tickets(self, upto="files", team=True)
+        build.ok("start", "build", "--goal", "three functions", "--done", "all: run every test", *READ_ENTRY)
+        message = build.env.write("../out/message.md", MESSAGE)
+        plan = build.env.plan()
+        said = build.ok("brief", "1", "--role", "griller", "--plan", str(plan), *WORK)
+        self.assertIn("No request is saved, so this griller gets the plan alone.", said)
+        self.assertNotIn("The human's request", build.brief_path("1").read_text())
+        command = re.search(r"(?m)To add it: (.*--request FILE)$", said).group(1)
+        words = typed(command.replace("FILE", str(message)))
+        said = build.ok(*[w for w in words if w not in build.named])
+        self.assertNotIn("the plan alone", said)
+        self.assertIn(f"The human's request: {build.record.parent}/request/message.md.", build.brief_path("1.2").read_text())
+        self.assertEqual((build.record.parent / "request" / "message.md").read_text(), MESSAGE)
+        build.refused("--request is the griller's", "brief", "9", "--role", "implementer", *WORK, "--request", str(message))
+        before = sorted(build.record.parent.rglob("*"))
+        build.refused("gone.md is no file or folder", "brief", "9", "--role", "griller", "--plan", str(plan),
+                      *WORK, "--request", "gone.md")
+        self.assertEqual(sorted(build.record.parent.rglob("*")), before)
+
+    def test_a_plan_has_a_griller_too_and_one_told_there_is_no_request_is_not_asked(self):
+        walk, env = OtherRoutes.walk(self, routes.Documents, lambda start, walk, env, route, *extra: start(env, route))
+        walk.start(env, "plan")
+        plan = str(env.plan())
+        self.assertIn("the plan alone", walk.ok(env, "brief", "1", "--role", "griller", "--plan", plan, *WORK))
+        walk.ok(env, "brief", "2", "--role", "griller", "--plan", plan, *WORK, "--request", str(env.out / "message.md"))
+        self.assertIn("The human's request: ", (env.repo / ".mifal" / "tasks" / "2.md").read_text())
+        walk, env = OtherRoutes.walk(self, routes.Documents, lambda start, walk, env, route, *extra: start(env, route))
+        walk.start(env, "plan")
+        said = walk.ok(env, "brief", "1", "--role", "griller", "--plan", str(env.plan()), *WORK, "--request", "none: a call")
+        self.assertNotIn("the plan alone", said)
+
+    def test_two_builds_in_one_folder_keep_their_own_messages(self):
+        build = Tickets(self, upto="files", team=True)
+        start = ("start", "build", "--goal", "three functions", "--done", "all: run every test", *READ_ENTRY)
+        message = build.env.write("../out/message.md", MESSAGE)
+        build.ok(*start, "--request", str(message))
+        first = build.events("request")[0]["files"][0]
+        message.write_text("Another build, about the login page.\n")
+        build.named = ["--record", ".team/second.md"]
+        build.ok(*start, "--request", str(message))
+        second = json.loads(re.search(r'(?m)^- (\{.*"event": "request".*)$', (build.env.repo / ".team" / "second.md").read_text())
+                            .group(1))["files"][0]
+        self.assertEqual((build.record.parent / first["path"]).read_text(), MESSAGE)
+        self.assertEqual((build.record.parent / second["path"]).read_text(), "Another build, about the login page.\n")
+        self.assertIn("message-2.md", second["path"])
 
 
 class Walk(unittest.TestCase):
@@ -269,11 +335,67 @@ class Walk(unittest.TestCase):
         self.assertEqual([e["none"] for e in build.events("request")], ["the ticket tests need none"])
 
     def test_a_ticket_blocked_by_the_human_prints_the_wizard_line_to_the_worker_and_the_lead(self):
-        build = Tickets(self, count=3, after=((1, "the human's API key"), (2, "the user model, human-readable")))
-        for name, number, wanted in (("01", "1", True), ("02", "2", False), ("03", "3", False)):
+        blocked = (("the human's API key", True), ("the user model, human-readable", False), ("human", True),
+                   ("Human: the domain's records", True), ("01, and a human who signs it", True),
+                   ("the human-made list", False), ("Human approval page", False))
+        build = Tickets(self, count=len(blocked), after=tuple(enumerate((line for line, _ in blocked), 1)))
+        for n, (_, wanted) in enumerate(blocked, 1):
+            name, number = f"0{n}", str(n)
             said = build.ok("brief", number, "--role", "implementer", "--ticket", name, *WORK)
             for text in (said, build.brief_path(number).read_text()):
                 self.assertEqual("one `wizard`" in text, wanted, text)
+
+    def test_the_last_review_sees_every_ticket_merged_and_a_later_ticket_owes_the_request_again(self):
+        build = self.asked(2)
+        build.ticket(11, 1)
+        early = build.git("rev-parse", "HEAD")
+        build.ticket(12, 2, merge=False)
+        said = "This is the last review"
+        build.ok("brief", "20", "--role", "reviewer", *WORK)
+        self.assertNotIn(said, build.brief_path(20).read_text())
+        build.merge(12)
+        build.ok("brief", "21", "--role", "reviewer", *WORK)
+        self.assertIn(said, build.brief_path(21).read_text())
+        build.ok("done", "implement", "--check", build.integration_check())
+        build.have("code-review")
+        line = re.search(r"'Spec: ([^']+)'", build.ok()).group(1)
+        path = build.whole_review()
+        path.write_text(findings_text(early, reviewer="another agent", source=line))
+        build.ok("findings", str(path))
+        whole = build.git("rev-parse", "HEAD")
+        path.write_text(findings_text(whole, reviewer="another agent", source="the diff since"))
+        build.refused("the review does not say it read message.md of the human's request", "findings", str(path))
+        path.write_text(findings_text(whole, reviewer="another agent", source=line))
+        build.ok("findings", str(path))
+        build.env.write("t1.py", "def t1():\n    return 1  # one\n")
+        build.env.commit("a remark")
+        path.write_text(findings_text(build.git("rev-parse", "HEAD"), reviewer="another agent", source="the diff since"))
+        build.ok("findings", str(path))
+
+    def asked(self, count):
+        """A build of `count` tickets at implement, with the human's message saved at its branch."""
+        return self.opened(Tickets(self, count=count, upto="files"))
+
+    def opened(self, build):
+        build.ok("start", "build", "--goal", "functions", "--done", "all: run every test", *READ_ENTRY)
+        build.ok("done", "grilling", "--plan", str(build.env.plan()))
+        build.ok("branch", "yes", "--spec", str(build.spec), "--tickets", str(build.index), "--builder", "implement",
+                 "--request", str(build.env.write("../out/message.md", MESSAGE)))
+        build.have("to-spec")
+        build.ok("done", "to-spec")
+        build.have("to-tickets")
+        build.ok(*build.closes_tickets())
+        build.commit_index()
+        build.have("implement", "tdd")
+        return build
+
+    def test_a_title_that_speaks_of_the_human_is_no_wait_for_them(self):
+        build = Tickets(self, count=2, upto="files", after=((2, "01: Ask the human for a key"),))
+        first = build.files[0]
+        first.write_text(re.sub("(?m)^# .*", "# 01: Ask the human for a key", first.read_text()))
+        build.env.commit("a title")
+        self.opened(build)
+        self.assertNotIn("one `wizard`", build.brief(2, "02").read_text())
 
 
 if __name__ == "__main__":

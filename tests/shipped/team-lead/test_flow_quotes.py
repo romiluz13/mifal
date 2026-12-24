@@ -110,8 +110,9 @@ class SameShape(Closing):
         self.assertNotIn(self.LINE, self.ok(env.flow()))
         env.write("calc.py", "def add(a, b):\n    return b + a\n")
         env.commit("F1")
-        self.assertIn(self.LINE, self.ok(env.flow("rule", "F1", "upheld", "real", "--fix", "HEAD")))
-        self.assertIn(self.LINE, self.ok(env.flow()))
+        either = self.LINE.replace("file where", "file or the --no-rereview reason where")
+        self.assertIn(either, self.ok(env.flow("rule", "F1", "upheld", "real", "--fix", "HEAD")))
+        self.assertIn(either, self.ok(env.flow()))
 
     def test_a_debug_is_the_review_of_a_fix_from_its_first_look(self):
         walk, env = OtherRoutes.walk(self, routes.Debug)

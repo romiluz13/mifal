@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import flow_record as records
+import flow_tickets
 
 SKILL = "frontend-design"
 FORMS = ("NAME | accept | PICTURES", "NAME | fix | PICTURES | WHAT STAYS OPEN", "none: WHY")
@@ -14,11 +15,12 @@ def judged(record):
     return any("judge" in e for e in record.logged("accept"))
 
 
-def inherited(record, number):
-    """The screen of the brief that `number` corrects, or None."""
+def inherited(record, number, ticket):
+    """The screen an earlier brief of this ticket has; without a ticket, of the brief that `number` corrects."""
     base = number.partition(".")[0]
-    return next((e["screen"] for e in reversed(record.logged("brief")) if number != base
-                 and e["id"].partition(".")[0] == base and e.get("screen")), None)
+    earlier = flow_tickets.briefs(record, ticket["ticket"]) if ticket else \
+        [e for e in record.logged("brief") if number != base and e["id"].partition(".")[0] == base]
+    return next((e["screen"] for e in reversed(earlier) if e.get("screen")), None)
 
 
 def how(record, screen):
@@ -66,13 +68,23 @@ def judge(ctx, record, before, brief, latest, rules):
                       "pictures": [str(p) for p in kept]}}, [[str(p), records.sha256_file(p)] for p in kept]
 
 
+def same_work(one, other):
+    """Whether two accepted returns are of one ticket or, without tickets, one task and its corrections."""
+    if one.get("ticket") or other.get("ticket"):
+        return one.get("ticket") == other.get("ticket")
+    return one["id"].partition(".")[0] == other["id"].partition(".")[0]
+
+
 def report_lines(record):
     """What each accepted return with a screen says of its judge."""
     screens = {e["id"]: e["screen"] for e in record.logged("brief") if e.get("screen")}
     latest = {e["id"]: e for e in record.logged("accept") if e["id"] in screens}
     lines = []
     for number, event in latest.items():
-        said, head = event.get("judge"), f"Screen, {screens[number]}: return {number}"
+        before = [n for n, e in latest.items() if same_work(e, event)]
+        before = before[:before.index(number)]
+        said, head = event.get("judge"), f"Screen, {screens[number]}: return {number}" \
+            + (f", made after {before[-1]} for the same work," if before else "")
         if said is None:
             lines.append(f"{head} names no judge; flow asks for one at the first screen")
         elif "none" in said:

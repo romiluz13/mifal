@@ -253,7 +253,9 @@ def receive(ctx, record, path, rules):
     if rules.check("findings-spec", no_spec(said["spec"]) is None or not (pinned or line),
                    f"the record {'pins a spec' if pinned else 'holds a request'}, so '## Spec' is owed; write "
                    f"'{line or 'Spec: ' + pinned}'", fix) and line:
-        lost = flow_request.unnamed(record, [said["spec"], *(e.get("spec", "") for e in looked(record))])
+        lost = flow_request.unnamed(record, [said["spec"]])
+        if lost and looked(record):
+            lost = flow_request.unnamed(record, [said["spec"], *earlier_specs(ctx, record, reviewed)])
         rules.check("findings-request", not lost, f"the review does not say it read {lost} of the human's request; read "
                     f"it, then write '{line}'", fix)
     rules.check("findings-reviewer", records.filled(reviewer), "the findings file needs a 'Reviewer:' line", fix)
@@ -302,6 +304,14 @@ def receive(ctx, record, path, rules):
                folder=list(record.path.parent.parts),
                **({"pinned": beside} if beside else {}))
     return f"Received: {moved_on}." if moved_on else ""
+
+
+def earlier_specs(ctx, record, reviewed):
+    """What the rounds before one of `reviewed` were held to, where they saw all the work it sees."""
+    if not record.work():
+        return [e.get("spec", "") for e in looked(record)]
+    repo = flow_place.place(ctx, record)
+    return flow_request.told(ctx, record, repo, ctx.commit(repo, reviewed) or ctx.head(repo), looked(record))
 
 
 def keep(ctx, record, path, rules):
@@ -472,7 +482,7 @@ def commands(ctx, record):
     owed = (f"a look at the fixes (a findings file on the diff since {seen[-1]['reviewed'][:12]}) and the check at "
             f"the new commit: {implement.run_hint(ctx, record, name)}")
     if path_is_solo(record):
-        owed += SAME_CAUSE
+        owed += SAME_CAUSE.replace("file where", "file or the --no-rereview reason where")
     lines = ["Next: " + ctx.command("findings FILE")]
     if path_is_solo(record):
         lines.append("or, without a second look: " + ctx.command(f"done review --no-rereview \"WHY\" --check {after}"))

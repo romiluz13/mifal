@@ -270,6 +270,10 @@ class LoadsProofTests(unittest.TestCase):
                 ("opened after the work began", [(late, {}, {})], 1),
                 ("could not be opened", [(early, {"error": True}, {})], 1),
                 ("another file whose name ends in it", [(early, {}, {"file_path": str(self.root / "my-task.md")})], 1),
+                ("the return of the same name", [(early, {}, {"file_path": str(self.root / "returns" / "task.md")})], 1),
+                ("another project's", [(early, {"name": "Bash"}, {"command": "cat /other/tasks/task.md"})], 1),
+                ("another folder's after a cd", [(early, {"name": "Bash"}, {"command": "cd /other && cat task.md"})], 1),
+                ("printed by its whole path", [(early, {"name": "Bash"}, {"command": f"cat '{self.root}/task.md'"})], 0),
                 ("printed by the shell", [(early, {"name": "Bash"}, {"command": f"cd {self.root} && cat task.md"})], 0)):
             with self.subTest(what):
                 self.rows = []

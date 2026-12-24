@@ -30,12 +30,12 @@ class Screens(unittest.TestCase):
 
     def test_screen_changes_that_brief_only(self):
         build = self.build()
-        before = build.brief(7, "01").read_text()
+        before = build.brief(7, "02").read_text()
         text = build.brief(8, "01", "--screen", "the list of open orders").read_text()
         for wanted in ("frontend-design/SKILL.md", "team-lead/references/ux-acceptance.md", f"UX: {SCREEN}", "- Judge: <"):
             self.assertIn(wanted, text)
             self.assertNotIn(wanted, before)
-        after = build.brief(9, "01").read_text()
+        after = build.brief(9, "02").read_text()
         self.assertEqual(re.sub(r"\b7\b", "N", before), re.sub(r"\b9\b", "N", after))
         self.assertNotIn(SCREEN, build.record.read_text())
 
@@ -106,6 +106,28 @@ class Screens(unittest.TestCase):
                             (("--role", "implementer", "--screen", "WHAT"), "stand for your own words"),
                             (("--role", "implementer", "--screen", " "), "--screen needs one non-empty line")):
             build.refused(says, "brief", "10", *flags, *WORK)
+
+    def test_a_ticket_keeps_its_screen_under_a_new_number_and_the_report_says_which_return_is_later(self):
+        build = self.build(count=1)
+        self.screen(build, 7, 1)
+        self.assertIn(f"UX: {SCREEN}", build.brief(8, "01").read_text())
+        build.work(8, 1)
+        build.refused("no word of who judged it", "accept", "8")
+        self.say(build, 8, f"a fresh sub-agent | fix | {self.pictures} | the empty state has no text")
+        build.ok("accept", "8")
+        build.merge(8)
+        build.brief("8.2")
+        repo = build.worktree("8.2")
+        build.work("8.2", 1, repo=repo, value=9)
+        build.ok("accept", "8.2")
+        build.merge("8.2")
+        build.ok("done", "implement", "--check", build.integration_check())
+        build.have("code-review", "retro", "writing-for-agents")
+        build.ok("done", "review", "--findings", str(build.whole_review()))
+        report = build.ok("done", "retro", "--smooth", "ticket 01", "--met", "all: " + build.integration_check())
+        self.assertRegex(report, r"(?m)^Screen, the list of open orders: return 8 says a fresh sub-agent judged it: fix, ")
+        self.assertRegex(report, r"(?m)^Screen, the list of open orders: return 8\.2, made after 8 for the same work, names no "
+                                 r"judge; flow asks for one at the first screen$")
 
     def test_a_fix_with_a_screen_is_judged_and_reported_as_a_build_is(self):
         walk = type("Walk", (routes.Debug,), {})()

@@ -158,11 +158,12 @@ def accepted(record):
     return [name for name, (state, _) in standing(record).items() if state == "accepted"]
 
 
-def unmerged(ctx, record):
-    """{ticket with an accepted return: its first `Landed` whose work is not at the caller's HEAD, or None}; empty
-    outside Git."""
+def unmerged(ctx, record, repo=None, head=None):
+    """{ticket with an accepted return: its first `Landed` whose work is not at `head`, or None}; by default at the
+    caller's HEAD, and empty outside Git."""
     import flow_place
-    repo, head = ctx.worktree(), ctx.head()
+    repo = repo or ctx.worktree()
+    head = head or ctx.head()
     known = {name: accepts(record, name) for name in tickets(record)}
     if not (repo and head and any(known.values())):
         return {}
@@ -207,18 +208,21 @@ def blocked_line(ctx, path):
     return ""
 
 
+def title(ticket):
+    """The heading of a ticket's file without its number, or ''."""
+    try:
+        first = next((x for x in Path(ticket["path"]).read_text(encoding="utf-8").splitlines() if x.startswith("# ")), "")
+    except (OSError, UnicodeError):
+        return ""
+    return re.sub(r"^#\s+(?:[0-9]+[A-Za-z]?\s*[:.-]\s*)?", "", first).strip().casefold()
+
+
 def blockers(ctx, record, name, lacking):
     """(what the ticket says it is blocked by, '' for nothing; [(a ticket that blocks it, how that stands, whether that
     holds it up)]; whether the line was read whole)."""
     here = tickets(record)
     known = {**{x["ticket"]["ticket"]: x["ticket"] for x in dropped(record)}, **here}
-    titles = {}
-    for other, ticket in known.items():
-        try:
-            first = next((x for x in Path(ticket["path"]).read_text(encoding="utf-8").splitlines() if x.startswith("# ")), "")
-        except (OSError, UnicodeError):
-            first = ""
-        titles[other] = re.sub(r"^#\s+(?:[0-9]+[A-Za-z]?\s*[:.-]\s*)?", "", first).strip().casefold()
+    titles = {other: title(ticket) for other, ticket in known.items()}
 
     def reads(item):
         """(the ticket an item names or None, whether it says nothing else)."""

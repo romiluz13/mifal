@@ -1601,8 +1601,8 @@ def log_text(content):
 
 def session_loads(log, bodies):
     """({resolved body: [(time, how)]}, [compaction time], [(time, prompt text)], openings) from a Claude Code session
-    log, for its own agent. A load is a complete body load; `openings` are a subagent's own [(time, what it read or
-    ran)], or None in a session's log.
+    log, for its own agent. A load is a complete body load; `openings` are a subagent's own [(time, Read or Bash, the
+    file or command, its folder)], or None in a session's log.
     A Skill call counts when the harness injected the body under the skill's folder, a Read when its result covers
     every line from the first, `validate_contracts.py read` when its printed footer names the body, and any other
     shell output when it holds the whole current text of one of `bodies` ({path: text}). In a session's log the events
@@ -1626,7 +1626,8 @@ def session_loads(log, bodies):
         if row.get("type") == "assistant":
             for block in (row.get("message") or {}).get("content") or []:
                 if isinstance(block, dict) and block.get("type") == "tool_use":
-                    uses[block.get("id")] = (log_time(row.get("timestamp")), block.get("name"), block.get("input"))
+                    uses[block.get("id")] = (log_time(row.get("timestamp")), block.get("name"), block.get("input"),
+                                             row.get("cwd") or ".")
     if not uses:
         raise ValueError("the log records no tool calls, so it is not a Claude Code session log (.jsonl)")
     loads, compactions, prompts, openings = {}, [], [], []
@@ -1654,7 +1655,7 @@ def session_loads(log, bodies):
             if not use:
                 continue
             if use[0] and use[1] in ("Read", "Bash") and isinstance(use[2], dict):
-                openings.append((use[0], str(use[2].get("file_path") or use[2].get("command") or "")))
+                openings.append((use[0], use[1], str(use[2].get("file_path") or use[2].get("command") or ""), use[3]))
             result = row.get("toolUseResult")
             file = result.get("file") if use[1] == "Read" and isinstance(result, dict) else None
             if (isinstance(file, dict) and file.get("filePath") and file.get("startLine") == 1
@@ -1679,6 +1680,14 @@ def names_brief(prompt, cwd, brief):
         if (path if path.is_absolute() else Path(cwd) / path).resolve() == brief:
             return True
     return False
+
+
+def opens_brief(tool, what, cwd, brief):
+    """Whether a Read of the file `what`, or the shell command `what` from `cwd` or a folder it goes to, is of `brief`."""
+    if tool == "Read":
+        return Path(cwd, os.path.expanduser(what)).resolve() == brief
+    folders = [found.strip("'\"") for found in re.findall(r"""\bcd\s+("[^"]*"|'[^']*'|[^\s;&|)]+)""", what)]
+    return any(names_brief(what, Path(cwd, os.path.expanduser(folder)), brief) for folder in (".", *folders))
 
 
 def load_proof(text, record, log):
@@ -1710,8 +1719,7 @@ def load_proof(text, record, log):
         return [f"this log never received {brief.name}: no prompt in it names the brief before the work began, so it "
                 "is not the worker's session"], []
     # A message may name a brief only to say that another agent has it.
-    if openings is not None and not any(when <= work and re.search(rf"(?<![\w.-]){re.escape(brief.name)}(?![\w-])", what)
-                                        for when, what in openings):
+    if openings is not None and not any(when <= work and opens_brief(*call, brief) for when, *call in openings):
         return [f"this sub-agent never opened {brief.name} itself before the work began, so nothing shows the brief "
                 "was its own"], []
     cutoff = max((c for c in compactions if c <= work), default=None)
@@ -2493,7 +2501,7 @@ TEST_SUMMARIES = {
     # go prints the same line for a pass and for a skip.
     "go": (r"^ok[ \t]+\S+[ \t]+(?:\(cached\)|[\d.]+s).*$", lambda: False),
 }
-# Past this much saved output flow says nothing: it is read again at every later gate.
+# Past this much saved output flow says nothing: it is read while a step closes or a return is accepted.
 SUMMARY_BYTES = 4_000_000
 
 
