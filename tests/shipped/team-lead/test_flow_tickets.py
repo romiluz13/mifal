@@ -1126,5 +1126,49 @@ class DroppedTests(unittest.TestCase):
         self.assertEqual(build.standing()[0], "01 open; 02 open")
 
 
+class BackTests(unittest.TestCase):
+    """What going back does to the tickets, and the way on once implement has closed."""
+
+    WHY = ("--reason", "one more look")
+
+    def test_back_to_the_tickets_opens_them_all(self):
+        build = Tickets(self, "implement-spec", count=2)
+        build.ticket(7, 1)
+        self.assertIn("01 accepted", build.standing()[0])
+        build.ok("back", "to-tickets", *self.WHY)
+        build.ok(*build.closes_tickets())
+        self.assertEqual(build.standing()[0], "01 open; 02 open")
+
+    def test_back_to_implement_keeps_the_accepted_returns(self):
+        build = Tickets(self, "implement-spec", count=2)
+        build.ticket(7, 1)
+        build.ticket(8, 2)
+        build.ok("done", "implement", "--check", build.integration_check())
+        build.ok("back", "implement", *self.WHY)
+        self.assertEqual(build.standing()[0].count("accepted"), 2)
+        build.ok("done", "implement", "--check", build.integration_check())
+        self.assertIn("step: review", build.ok())
+
+    def test_a_branch_taken_back_takes_its_tickets_along(self):
+        build = Tickets(self, count=2)
+        build.ticket(7, 1)
+        build.ticket(8, 2)
+        build.ok("back", "branch", *self.WHY)
+        build.ok("branch", "no", "--reason", "small after all")
+        self.assertNotIn("whole-branch review is due", build.ok())
+        build.refused("the current step is implement", "ticket", "01", "--dropped", "--reason", "x", "--source", "y")
+
+    def test_what_belongs_to_implement_sends_back_to_it_once_it_closed(self):
+        build = Tickets(self, "implement-spec", count=2)
+        build.ticket(7, 1)
+        build.ticket(8, 2)
+        build.ok("done", "implement", "--check", build.integration_check())
+        way = 'back implement --reason "WHY"'
+        for argv in (["ticket", "02", "--dropped", "--reason", "not wanted", "--source", "the human"],
+                     ["brief", "9", "--role", "implementer", *WORK, "--ticket", "02"], ["accept", "8"]):
+            with self.subTest(argv[0]):
+                self.assertIn(way, build.refused("the current step is review", *argv))
+
+
 if __name__ == "__main__":
     unittest.main()

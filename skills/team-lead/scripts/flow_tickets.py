@@ -55,6 +55,9 @@ def lives(record):
         if kind == "evidence" and event.get("step") == "to-tickets":
             found = [{"ticket": t, "events": [], "dropped": None} for t in event.get("tickets", [])]
             continue
+        if kind == "reopened" and event.get("step") == "to-tickets":
+            found = []
+            continue
         life = next((x for x in reversed(found) if x["ticket"]["ticket"] == name), None) if name else None
         if kind == "ticket" and event["how"] == "dropped":
             if life:
@@ -100,7 +103,12 @@ def index_line(index, name, path, said, published=None):
 
 def builder(record):
     """`implement`, `implement-spec`, or None for a build with no tickets."""
-    return next((e["builder"] for e in reversed(record.logged("branch")) if e.get("builder")), None)
+    return record.builder() if tickets(record) else None
+
+
+def to_implement(ctx, record):
+    """The command that leads to implement, where tickets are built: back to it once it closed."""
+    return ctx.command('back implement --reason "WHY"' if "implement" in record.evidence() else "")
 
 
 def briefs(record, name):
@@ -469,6 +477,18 @@ def arrived(ctx, repo, head, event):
 def missing(rows):
     """The first return of `in_branch` whose work is not known to be all there, or None."""
     return next((row for row in rows if not row.inside and (row.same or not row.at)), None)
+
+
+def looked_at(ctx, record, repo, head):
+    """The commits of accepted returns that are no work left aside: a review of the ticket's own saw them, or their
+    work is in `head`, under whatever name."""
+    import flow_place
+    now, found = flow_place.blobs(ctx, record, repo, head), set()
+    for name in tickets(record):
+        events = accepts(record, name)
+        if events and (events[-1]["reviews"] or missing(in_branch(ctx, repo, head, now, events)) is None):
+            found.update(c for e in events for c in e["commits"])
+    return found
 
 
 def unplaced(row):

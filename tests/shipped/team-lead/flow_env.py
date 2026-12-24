@@ -22,10 +22,12 @@ class Env:
         self.repo.mkdir()
         self.out.mkdir()
         self.environment = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", GIT_CONFIG_COUNT="1",
-                                GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false")
+                                GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false",
+                                # Apple's Git sets its own defaults in a system file.
+                                GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
         self.write("request.md", "request: make add return the sum\n")
         if git:
-            self.git("init", "-q")
+            self.git("init", "-q", "-b", "master")
             self.git("config", "user.email", "test@example.invalid")
             self.git("config", "user.name", "test")
             self.write("calc.py", "def add(a, b):\n    return 0\n")
@@ -59,9 +61,9 @@ class Env:
         return subprocess.run([python, "-B", str(self.scripts / "flow.py"), *args], cwd=cwd or self.repo,
                               capture_output=True, text=True, env=dict(self.environment, **(env or {})))
 
-    def gate(self, record=None):
+    def gate(self, record=None, level="entry"):
         return subprocess.run([sys.executable, "-B", str(self.scripts / "validate_contracts.py"), "workflow",
-                               str(record or self.record), "--gate", "entry"], capture_output=True, text=True,
+                               str(record or self.record), "--gate", level], capture_output=True, text=True,
                               env=self.environment)
 
     def run(self, name, *argv, repo=None):

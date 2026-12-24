@@ -108,7 +108,7 @@ def accept_ticket(ctx, record, args, said, path, latest, rules):
     name, number = said["ticket"], args.number
     step = record.current()[0]
     rules.check("accept-step", step == "implement", f"the current step is {step}; tickets are accepted at implement",
-                ctx.command())
+                flow_tickets.to_implement(ctx, record))
     here = name in flow_tickets.tickets(record)
     rules.check("accept-dropped", here and said in flow_tickets.briefs(record, name),
                 f"the ticket {name} that {number} built was dropped" if here else f"ticket {name} was dropped", ctx.command())

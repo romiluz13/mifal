@@ -86,7 +86,7 @@ def workflow_lines(ctx, record, role, owner, goal, start, screen):
 def procedures(ctx, record, role, screen):
     names = list(briefs.ROLES[role]["skills"])
     if role == "implementer":
-        if flow_tickets.builder(record) == "implement-spec":
+        if record.builder() == "implement-spec":
             names.remove("code-review")
     if screen:
         names.append(flow_screen.SKILL)
@@ -114,7 +114,7 @@ def ticket_of(ctx, record, args, rules, fix):
     rules.check("brief-ticket-role", args.role == "implementer", "only an implementer brief builds a ticket", fix)
     step = record.current()[0]
     rules.check("brief-ticket-step", step == "implement", f"the current step is {step}; tickets are built at implement",
-                ctx.command())
+                flow_tickets.to_implement(ctx, record))
     rules.stop()
     path = str((ctx.cwd / asked).resolve())
     name = asked if asked in known else next((n for n, t in known.items() if t["path"] == path), None)

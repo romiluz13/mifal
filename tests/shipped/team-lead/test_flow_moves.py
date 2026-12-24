@@ -359,7 +359,7 @@ class Build:
         reviewed = [json.loads(line[2:])["head"] for line in text.splitlines() if '"rulings"' in line]
         test.assertEqual(self.tree(reviewed[-1]), self.tree(head), "delivered content was not the reviewed one")
         # A kept worktree with the same content may still be the judged checkout; the report names which one it is.
-        delivered = re.search(r"Delivered: .+ at (\w+)", report).group(1)
+        delivered = re.search(r"(?:Delivered|Reviewed against \w+): .+ at (\w+)", report).group(1)
         test.assertEqual(self.tree(delivered), self.tree(head), "what the report calls delivered is not here")
         for commit in re.findall(r"run record sha256:\w+ at (\w+)", report):
             test.assertEqual(self.tree(commit), self.tree(head), f"claim run at {commit} is not the delivered content")

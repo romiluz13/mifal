@@ -6,11 +6,15 @@ import flow_place
 import flow_record as records
 import flow_report
 from flow_commands import show
-from flow_kinds import implement
+from flow_kinds import implement, review
 
 NAME = "done"
 ORDER = 2
 HELP = "close the current step on its evidence"
+FIVE = ("Ask Matt's five, first yes wins: the next step needs this session, or room for it is left in the window: "
+        "continue; its context is disposable: clear; the work travels, or a side task forks off: handoff; it can run "
+        "unattended: subagent; else: compact")
+OPTIONS = FIVE + ". To record another: --boundary OPTION --reason \"WHY\" with `done`"
 BOUNDARIES = ("continue", "clear", "handoff", "subagent", "compact")
 
 
@@ -22,6 +26,13 @@ def add_arguments(parser):
                         help="judge the checkout you stand in from now on; alone, only that")
     for kind in flow_kinds.load().values():
         kind.add_arguments(parser)
+
+
+def ends_phase(record, step):
+    """Whether one of Ask Matt's phases ends with `step`: the interview with its spec and tickets, the change, the
+    review. The interview of a build whose branch is still open ends with `branch no`."""
+    return step in ("to-tickets", "implement", "diagnose", "review") or (record.route(), step) == ("plan", "plan") \
+        or step == "grilling" and record.branch() == "no"
 
 
 def run(ctx, args):
@@ -46,6 +57,8 @@ def run(ctx, args):
     rules.check("branch-first", step != "branch", "record Ask Matt's branch before the next step",
                 ctx.command('branch no --reason "WHY"'))
     rules.stop()
+    if step == "report":
+        row = ctx.vc.Step(step, (), step, "accept", "continue", (), "")
     kind = kinds.get(row.evidence) if row else None
     rules.check("kind-known", kind is not None, f"this version of flow cannot close step {step}", look)
     rules.stop()
@@ -65,6 +78,8 @@ def run(ctx, args):
     for name in record.missing_reads(row):
         rules.check("step-reads", False, f"step {step} needs the read of {name}", ctx.command(f"load {name}"))
     rules.stop()
+    if record.past_review(step):
+        review.hold(ctx, record, rules)
     if hasattr(kind, "take") and kind.take(ctx, record, args, rules) and moved:
         print(moved)
         moved = ""
@@ -74,7 +89,7 @@ def run(ctx, args):
     record.close(step, entry)
     boundary = args.boundary or row.boundary
     record.log(step=step, event="boundary", value=boundary, reason=args.reason or "default")
-    if record.current()[0] == "report":
+    if step in ("retro", "report"):
         return finish(ctx, record, step, entry, when)
     record.advance()
     errors = record.gate()
@@ -84,8 +99,9 @@ def run(ctx, args):
     record.write()
     if moved:
         print(moved)
-    print(f"Closed {step}. Boundary: {boundary}.")
-    for note in entry.get("notes", []):
+    choice = "." if args.boundary else ", the default." + f" {OPTIONS}." * ends_phase(record, step)
+    print(f"Closed {step}. Boundary: {boundary}{choice}")
+    for note in [*entry.get("notes", []), *entry.get("tell", [])]:
         print(note)
     for quote in entry.get("quotes", []):
         print(f"{quote}. {implement.IF_NOTHING_RAN}")
@@ -97,6 +113,9 @@ def finish(ctx, record, step, entry, when):
     """The last step closed: hold the record to the accept gate, write the report into it and close it."""
     record.set("Phase", "report")
     record.set("Next gate", "report")
+    if record.work() and record.is_cut("review"):
+        repo = flow_place.place(ctx, record)
+        review.pin(ctx, record, repo, ctx.head(repo))
     lines = []
 
     def write_report():

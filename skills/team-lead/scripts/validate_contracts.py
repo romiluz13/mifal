@@ -80,6 +80,11 @@ ROUTE_PHASES = {
     "debug": {"scope", "reproduce", "research", "context", "hypothesis", "plan", "diagnose", "fix", "review", "regression", "verify", "retro", "report"},
     "review": {"fix", "base", "scope", "inspect", "context", "review", "substantiate", "verify", "report"},
 }
+# The two on-ramps only a record `flow` made may name: their steps are the phases.
+FLOW_ROUTE_PHASES = {
+    "triage": {"scope", "context", "recommend", "verify", "grill", "outcome", "report"},
+    "wayfinder": {"scope", "destination", "frontier", "map", "tickets", "research", "claim", "resolve", "record", "report"},
+}
 # The plan route's phases from resolving design decisions onward, where grilling evidence is due.
 PLAN_GRILLING_PHASES = {"resolve", "plan", "review", "verify", "deliver", "report"}
 DDD_PHASE_SKILL = {
@@ -89,7 +94,7 @@ DDD_PHASE_SKILL = {
 }
 WORKFLOW_LINE_RE = re.compile(r"^\s*(?:- )?([A-Za-z][A-Za-z -]*):\s*(.*)$")
 WORKFLOW_FIELDS = {"methodology", "executor", "route", "phase", "next gate", "start", "ddd", "ux", "state", "snapshot",
-                   "scheduler", "integration owner", "implement", "grilling", "route decision", "retro", "flow"}
+                   "scheduler", "integration owner", "implement", "grilling", "route decision", "retro", "flow", "mode"}
 WORKFLOW_REPEATED = {"procedure", "procedures", "required skill paths", "loaded", "check", "cut"}
 # Build phases that write behavioural code, so implement and tdd (or an Implement exemption) are due.
 BUILD_IMPLEMENT_PHASES = {"implement", "implementation", "remediate"}
@@ -368,12 +373,16 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
     if identity is not None and identity.get("owner") != fields.get("executor"):
         errors.append("Executor must match the brief's owner")
     route = fields.get("route", "").lower()
-    if route not in ("research", "plan", "build", "debug", "review"):
+    phases = {**ROUTE_PHASES, **(FLOW_ROUTE_PHASES if fields.get("flow") == "1" else {})}
+    if route not in phases:
         errors.append("Route must be research, plan, build, debug or review")
     phase_match = re.match(r"\s*([a-z]+)", fields.get("phase", "").lower())
     phase = phase_match.group(1) if phase_match else ""
-    if route in ROUTE_PHASES and phase not in ROUTE_PHASES[route]:
-        errors.append(f"Phase must start with a {route} phase: {', '.join(sorted(ROUTE_PHASES[route]))}")
+    if route in phases and phase not in phases[route]:
+        errors.append(f"Phase must start with a {route} phase: {', '.join(sorted(phases[route]))}")
+    mode = fields.get("mode")
+    if mode not in (ROUTE_BRANCHES["wayfinder"] if route == "wayfinder" else (None,)):
+        errors.append("Mode is chart or work on a wayfinder record, and absent on any other")
     start = fields.get("start", "")
     fixed = re.fullmatch(r"(?:[0-9a-f]{40}|sha256:[0-9a-f]{64})", start, re.I)
     no_code = re.fullmatch(r"none:\s*(.+)", start, re.I)
@@ -403,7 +412,8 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
         table, map_phases = read_steps(map_text)[0], workflow_map_phases(map_text)
     except (OSError, UnicodeError):
         table, map_phases = {}, {}
-    map_steps = {key: [row.step for row in rows] for key, rows in table.items() if key[0] in STEP_ROUTES}
+    map_steps = {key: [row.step for row in rows] for key, rows in table.items()
+                 if key[0] in STEP_ROUTES or (key[0] == route and key[1] == mode)}
     owes = {step_key(n) for (r, _), names in map_steps.items() if r == route for n in names}
     # A receipt honours the same verified Cut as the gates: the brief's own (before its Return) or the parent State's.
     decided = fields.get("route decision") or next(
@@ -464,6 +474,7 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
                       + (placeholder_note(diagnosis_only.group(1))
                          if route == "debug" and diagnosis_only and phase != "fix" else ""))
         diagnosis_only = None
+    unfixed = bool(flow and diagnosis_only)  # its steps end at the diagnosis: nothing was fixed, so nothing is reviewed
     retro_required = ("retro" in owes and gate == "accept" and not receipt and not diagnosis_only
                       and "retro" not in cut)
     if phase == "retro" or retro_required:
@@ -544,7 +555,9 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
     if route == "debug" and phase in {"reproduce", "hypothesis", "diagnose", "fix"}:
         required.extend(name for name in required_bodies(table, route, "diagnose" if phase == "fix" else phase, phase)
                         if name != "tdd" or (not exemption and "implement" not in cut))
-    if route == "review" or ((phase == "review" or gate in {"review", "accept"}) and "review" not in cut):
+    # A flow record owes the review bodies at its review step, which flow holds; `not flow` keeps the older rule.
+    if (route == "review" and not flow) or ((phase == "review" or gate in {"review", "accept"})
+                                            and "review" not in cut and not unfixed):
         required.extend(required_bodies(table, route, "review", phase))
     loaded_bodies = {workflow_path(v.partition("|")[0].strip(), path).resolve()
                      for v in record.loaded if v.partition("|")[0].strip()}
@@ -628,7 +641,7 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
                      else inherited_workflow_lines(fields, path, read_text, "route decision"))
         errors.extend(required_step_errors(
             map_steps, route, strip_stamp(decisions[0]) if decisions else None, phase, gate,
-            record.checklists[0].items, cut, map_path))
+            record.checklists[0].items, cut, map_path, mode, "diagnose" if unfixed else None))
     if gate == "accept" and not receipt and len(checklist) == 1:
         items = checklist[0].items
         unfinished = [(i, label) for i, (mark, label) in enumerate(items) if mark == " "]
@@ -638,7 +651,7 @@ def validate_workflow(record, path: Path = None, gate="entry", require_loads=Tru
             errors.append(f"Accept holds unfinished Phase checklist work: '- [ ] {unfinished[0][1].strip()[:60]}'; "
                           "only the final item may remain open, and it must be exactly '- [ ] Report'. "
                           "Put the delivery description in Next gate, e.g. change '- [ ] Report: <text>' to '- [ ] Report'")
-    if gate == "review" or (gate == "accept" and route in ("build", "debug", "review")):
+    if gate == "review" or (gate == "accept" and route in ("build", "debug", "review") and not unfixed):
         if not workflow_value(fields.get("snapshot", "")):
             errors.append("Snapshot is required before review or acceptance of code work"
                           + placeholder_note(fields.get("snapshot", "")))
@@ -1327,10 +1340,11 @@ def cut_errors(values, known, read_text):
     return cut, errors
 
 
-def required_step_errors(map_steps, route, decision, phase, gate, checklist, cut, map_path):
+def required_step_errors(map_steps, route, decision, phase, gate, checklist, cut, map_path, mode=None, last=None):
     """Steps the workflow map requires for the route and the recorded branch, due when a later step is done,
     at the review gate (the steps before review), and at the accept gate or the report phase (all of them).
-    A step still ahead of the record is pending, never a skip."""
+    A step still ahead of the record is pending, never a skip. `mode` picks wayfinder's rows; `last` ends the route
+    early."""
     branch = re.match(r"multi-session:[ \t]*(yes|no)\b", decision or "", re.I)
     branch = branch.group(1).lower() if branch else None
     lists = {b: [step_key(n) for n in names] for (r, b), names in map_steps.items() if r == route}
@@ -1338,7 +1352,9 @@ def required_step_errors(map_steps, route, decision, phase, gate, checklist, cut
     if not lists:
         return []
     unknown = route == "build" and branch is None
-    steps = lists["yes"] if unknown else lists[branch if route == "build" else None]
+    steps = lists["yes"] if unknown else lists.get(branch if route == "build" else mode, [])
+    if last:
+        steps = steps[:steps.index(last) + 1]
     label = f"{route}, multi-session: {branch}" if route == "build" and branch else route
     done = {i for i, step in enumerate(steps)
             for mark, text in checklist if mark != " " and step_matches(step, step_key(text))}

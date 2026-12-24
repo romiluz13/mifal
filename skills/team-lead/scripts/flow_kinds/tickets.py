@@ -36,7 +36,7 @@ def hint(ctx, record):
             "writes their index" + (", and where each was published, one --published per --ticket in the same order"
                                   if online else ""))
     index = index_of(ctx, record)
-    if index.is_file() and ours(index):
+    if index.is_file() and ours(index) and flow_tickets.written_index(index):
         return owed + ". An index is there: with no --ticket its unchanged plan is reused", ""
     return owed, " ".join([f"--ticket FILE{online}"] * 2)
 
@@ -106,6 +106,20 @@ def collect(ctx, record, args, rules):
     digest = records.sha256_file(index)
     spec.pin(record, "tickets", index, digest)
     return {"kind": NAME, "files": [[str(index), digest]], "tickets": found, "covers": f"{len(found)} ticket(s)"}
+
+
+def undo(ctx, record, entry):
+    """The index says it is no longer accepted; the list as it was stays beside the record."""
+    spec.unpin(record, "tickets")
+    index = Path(entry["files"][0][0])
+
+    def write():
+        if index.is_file() and index.read_text(encoding="utf-8").startswith(MARK):
+            kept = records.keep(record, index, "tickets")
+            index.write_text(f"{MARK}\n\nThese tickets are no longer accepted: flow went back. The list as it was: "
+                             f"{kept}\n", encoding="utf-8")
+
+    return write
 
 
 def verify(ctx, record, entry, rules):
