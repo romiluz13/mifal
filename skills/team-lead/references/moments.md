@@ -164,3 +164,12 @@ the evidence you inspected; decisions taken on the human's behalf. Confirm who i
 the closing can't restart old work, and thank a continuing teammate for something specific.
 
 **Record:** the closing report, same shape every time; lessons that change future work; one next step for the human.
+
+## Where three rules of SKILL.md come from
+
+- One agent is the default.
+  <!-- source: 2026-11-23 — Vals AI, one run per setup: teams 1.8 to 5.1 times the cost; Anthropic 2026-10-22: fold subagents into the main loop; management research #8 and #13 -->
+- The plan is the main review gate.
+  <!-- source: 2026-10-16 — management research #2 -->
+- A reserved action is allowed only by the human's quoted grant.
+  <!-- scar: 2026-10-16 — ticket 7: a brief that asked for a push was obeyed over the reservation, which was written somewhere the worker did not read -->

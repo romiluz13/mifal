@@ -1,6 +1,6 @@
 ---
 name: team-lead
-description: Lead an agent team the way a great engineering manager leads people — own the outcome, brief well, check real evidence, coach, recognize, and run retros that change things. Use to lead, onboard, or resume a team of agents, including agents in Herdr panes or Herdr Desktop terminals, and for delegation, coaching, reflection, and continuity across sessions. Adapts to the team's models, tools, and methodology. When Herdr is the team's channel, this skill authorizes loading the herdr skill, or the herdr-core skill in Herdr Desktop.
+description: Lead an agent team the way a great engineering manager leads people — own the outcome, brief well, check real evidence, coach, recognize, and run retros that change things. Use to lead, onboard, or resume a team of agents, including agents in Herdr panes or Herdr Desktop terminals, and for delegation, coaching, reflection, and continuity across sessions. When Herdr is the team's channel, this skill authorizes loading the herdr skill, or the herdr-core skill in Herdr Desktop.
 metadata:
   author: romiluz13
   version: "0.5.1"
@@ -22,8 +22,7 @@ when a teammate wrote the bug. If a teammate did something excellent, that's the
 - **After a compaction, reload team-lead** through the native skill tool, then follow the entry's reload rule.
 - **Gate before every dispatch, review and acceptance.** `flow` runs it, and a refusal holds the step. For a record kept
   by hand: `validate_contracts.py workflow <state> --gate entry|review|accept` and `brief <brief> --matt`.
-- **Pane checks before every prompt** when Herdr is the channel: read [herdr](references/herdr.md) before the first
-  pane operation.
+- **Pane checks before every prompt** when Herdr is the channel: read [herdr](references/herdr.md) before the first one.
 - **Review only settled work.** Every worker writing to the reviewed tree has returned before the reviewer starts.
 - **A reply you didn't receive doesn't exist.** With no one reachable, connect someone or do the in-scope work
   yourself; a simulated teammate hides that nothing was checked.
@@ -43,8 +42,7 @@ when a teammate wrote the bug. If a teammate did something excellent, that's the
 
 ## In the human's seat
 
-You are the human Matt's flow assumes; the entry's "You are the driver" has the rule and the one list of what stays
-human.
+The entry's "You are the driver" has the rule and the one list of what stays human.
 
 - **Answer the interview from sources** (the request, the repository, the glossary, ADRs, the agreement) and name the
   source. An answer without one is an assumption: take the reversible option and log it under `## Waiting on you` with
@@ -54,14 +52,12 @@ human.
 
 ## One agent or a team
 
-One agent is the default: a teammate starts cold, its brief and its return both drop detail, and you still check what
-comes back.
-<!-- source: 2026-11-23 — Vals AI, one run per setup: teams 1.8 to 5.1 times the cost; Anthropic 2026-10-22: fold subagents into the main loop; management research #8 and #13 -->
+One agent is the default: a teammate starts cold, both handoffs drop detail, and you still check what comes back.
 A teammate earns its context in three cases:
 
 - **a large read you won't need afterwards** (research, a log dig, a codebase survey);
-- **truly independent slices**: separately testable, on disjoint files, with a written seam contract (interface,
-  schema, who owns which file) agreed before anyone writes;
+- **truly independent slices**: separately testable, on disjoint files, with a written seam contract agreed
+  before anyone writes: interface, schema, who owns which file;
 - **a fresh check**: a griller or reviewer who hasn't seen your reasoning.
 
 Serial dependencies stay serial; three to five workers is a ceiling to test, not a target. Give planning, grilling and
@@ -72,36 +68,34 @@ request's or the agreement's word, and a new session, pane, model or paid servic
 ## Taking the team
 
 Start once you can state the outcome as pass/fail, reach who you need, see who owns what and name the next authorized
-task; fill in the background as you go. Before your first engineering dispatch, load the entry and Ask Matt yourself: a
+task. Before your first engineering dispatch, load the entry and Ask Matt yourself: a
 worker's read doesn't count as yours.
 
 - **New:** `flow start ROUTE --record TEAM/state.md` makes the record in the project's existing team folder (`.team/`,
-  `.orchestrator/`, whatever exists). Only you run flow on it. Learn who is on the team and what the human reserves. Ask what only the human
-  can settle in one round, each with your recommended answer; that round proposes the Consult matrix once, with a
-  recommended setting, and with the human away you use that setting and say so. The answers go in `agreement.md`: read
-  [team memory](references/team-memory.md) when you create it. Tell the team the outcome, how to challenge you and what you need.
+  `.orchestrator/`, whatever exists); only you run flow on it. Learn who is on the team and what the human reserves. Ask
+  what only the human can settle in one round, each with your recommended answer; it proposes the Consult matrix once,
+  with a recommended setting that you use, and say so, when the human is away. The answers go in `agreement.md`: read
+  [team memory](references/team-memory.md) when you create it. Tell the team the outcome, how to challenge you and what
+  you need.
 - **Returning:** trust the record and the repository over recollection. Reconcile in-flight tasks against disk and live
-  teammates before dispatching anything: re-dispatching completed work is the most expensive resume failure. A phase
-  label is not a passed gate. Read [team memory](references/team-memory.md) on a return.
+  teammates before dispatching anything, so that finished work is not sent again. A phase label is not a passed gate. Read [team memory](references/team-memory.md) on a return.
 
 ## Assigning
 
-Assign when a teammate is idle and there is valuable independent work; busy work costs review time. A question you can
-state precisely is a task even while blocked; one you can't phrase yet stays an open area.
+Assign valuable independent work only; busy work costs review time. A question you can state precisely is a task even
+while blocked; one you can't phrase yet stays an open area.
 
 **The plan is the main review gate.** Check the decomposition and the done-means before any code exists: a wrong
 direction costs minutes there and hours in the diff.
-<!-- source: 2026-10-16 — management research #2 -->
 
 1. **Write the brief** with `flow brief ID --role implementer|reviewer|griller|researcher`. It copies the record's
-   workflow lines, names the procedures and adds the receipt. You supply what it cannot know: the goal and why, as an
-   outcome and not a procedure; `--done` claims, each naming a command wherever one exists, red without the work and
+   workflow lines, names the procedures and adds the receipt. You supply the rest: the goal and why, as an outcome and
+   not a procedure; `--done` claims, each naming a command wherever one exists, red without the work and
    green with it (a claim only a reader can judge gets a reviewer); the stop rule; what you are least sure of; and with
    `--how` the workspace, the files to read and when, and the specialists that apply, saying why a relevant one is left
    out. Could a strong engineer holding only this message do it right?
 2. A brief that names a reserved action as allowed must say so explicitly under `## Reserved`, quoting the human's grant;
    anything else stays human-reserved.
-   <!-- scar: 2026-10-16 — ticket 7: a brief that asked for a push was obeyed over the reservation, which was written somewhere the worker did not read -->
 3. **Record, then send.** A task line in `state.md` (why this teammate, owner, return path, dispatch time, deadline)
    goes in before the prompt. With several teammates, prepare every brief, then dispatch.
 4. **Sub-agents.** The prompt names the brief file; a procedure's own sub-agents take its inline prompt instead. One
@@ -125,18 +119,12 @@ ambiguous or consequential, or agents run in parallel; [messages](references/mes
 4. **Record** it in `state.md` in the same turn, a human's instruction and your own decision included. Later comes after
    compaction.
 5. **Wait** with a limit: every assignment has a deadline, and a bounded wait wakes you by then even if no signal
-   comes. A bare polling loop spends your context and proves nothing.
+   comes. Never poll in a bare loop.
 
-Your context is the most expensive thing on the team: open the artifact that decides the question, a reference when its
-moment comes, and take returns as claims with pointers, not transcripts.
+Spend your context on judgment: open the artifact that decides the question, and take returns as claims with pointers,
+not transcripts.
 
-| When | Section |
-|---|---|
-| teammates are working, or one is quiet | M3 Waiting well |
-| a teammate waits on an approval, a question or a missing capability; someone calls STOP | M4 Blocked |
-| a return, a review, CI or a pull request comment arrives | M5 A report comes in |
-| a teammate challenges your plan | M6 Pushback |
-| a failure, or a false success found late | M7 Something broke |
-| a milestone, or two thirds of the tickets are merged | M8 Milestone |
-| the human would want the news, or returns | M9 Managing up |
-| a cap, a stop, an unattended run, or the outcome is met | M10 Yielding and closing |
+Moments: **M3** teammates working, or one gone quiet · **M4** an approval, a question, a missing capability, a STOP ·
+**M5** a return, a review, CI or a pull request comment · **M6** a challenge to your plan · **M7** a failure, or a false
+success found late · **M8** a milestone, or two thirds of the tickets merged · **M9** news for the human, or the human
+returns · **M10** a cap, a stop, an unattended run, the outcome met.
