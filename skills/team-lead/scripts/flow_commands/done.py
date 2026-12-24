@@ -94,6 +94,9 @@ def finish(ctx, record, step, entry, when):
     """The last step closed: hold the record to the accept gate, write the report into it and close it."""
     record.set("Phase", "report")
     record.set("Next gate", "report")
+    if record.work() and record.is_cut("review"):
+        repo = flow_place.place(ctx, record)
+        review.pin(ctx, record, repo, ctx.head(repo))
     lines = []
 
     def write_report():

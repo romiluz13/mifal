@@ -31,6 +31,10 @@ def errors(vc, path, text):
                 rules.check("tick-unproven", step is not None and (step in evidence or vc.step_key(step) in cut),
                             f"'{label}' is ticked but flow holds no evidence for it",
                             f"untick it, then {fix}")
+        making = record.work_step()
+        rules.check("cut-unseen", not making or not record.is_cut(making) or record.logged("work"),
+                    f"the Cut line of {making} was written by hand, so flow never looked at what is there instead",
+                    f"take that line out, then {ctx.command(f'cut {making} --quote ' + chr(34) + 'WORDS' + chr(34) + ' --source WHERE')}")
         seen = {}
         for step, digest in [(e["step"], d) for e in record.logged("evidence") for d in e.get("runs", [])]:
                 rules.check("run-reused", seen.get(digest, step) == step, f"one run record serves both {seen.get(digest)} and {step}",

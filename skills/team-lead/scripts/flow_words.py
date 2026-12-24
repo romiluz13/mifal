@@ -17,7 +17,8 @@ def heard(ctx, record, quote, source, rules, fix, what):
     words, where = (quote or "").strip(), (source or "").strip()
     rules.check("words-needed", words and where, f"{what} needs the human's own words and where they said them: "
                 "--quote and --source", fix)
-    rules.check("words-printed", "WORDS" != words and "WHERE" != where and "\n" not in words + where,
+    rules.check("words-printed", "WORDS" != words and "WHERE" != where and "\n" not in words + where
+                and " | " not in where,
                 "WORDS and WHERE stand for what was said and where, one line each", fix)
     rules.stop()
     cited = (ctx.cwd / where.split("#", 1)[0]).resolve()
@@ -55,8 +56,12 @@ def shown(said):
 
 def lines(record):
     """The report's lines for every place where the human's words, or the agent's change of path, decided."""
-    found = [f"Cut by the human: {e['step']}: {shown(e['said'])}" for e in record.logged("cut")
-             if record.is_cut(e["step"])]
+    found = []
+    for value in record.values("Cut"):
+        steps, _, rest = value.partition(" | ")
+        quote, _, source = rest.rpartition(" | ")
+        seen = holds(record.ctx, quote, record.ctx.cwd / source.split("#", 1)[0])
+        found.append(f"Cut by the human: {steps}: {shown({'quote': quote, 'source': source, 'seen': seen})}")
     for step, entry in record.evidence().items():
         entry = entry.get("grilled") or entry
         if entry.get("words"):

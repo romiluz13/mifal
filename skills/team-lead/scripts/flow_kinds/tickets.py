@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import shlex
+from pathlib import Path
 
 import flow_record as records
 from flow_kinds import spec
@@ -37,6 +38,20 @@ def collect(ctx, record, args, rules):
     digest = records.sha256_file(index)
     spec.pin(record, "tickets", index, digest)
     return {"kind": NAME, "files": [[str(index), digest], *pins], "covers": f"{len(pins)} ticket(s)"}
+
+
+def undo(ctx, record, entry):
+    """The index says it is no longer accepted; the list as it was stays beside the record."""
+    spec.unpin(record, "tickets")
+    index = Path(entry["files"][0][0])
+
+    def write():
+        if index.is_file() and index.read_text(encoding="utf-8").startswith(MARK):
+            kept = records.keep(record, index, "tickets")
+            index.write_text(f"{MARK}\n\nThese tickets are no longer accepted: flow went back. The list as it was: "
+                             f"{kept}\n", encoding="utf-8")
+
+    return write
 
 
 def verify(ctx, record, entry, rules):

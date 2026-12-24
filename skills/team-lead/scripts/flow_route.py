@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import shlex
 
+import flow_kinds
 import flow_place
 import flow_record as records
 from flow_kinds import implement
@@ -82,3 +83,20 @@ def stand_in(ctx, record):
                                f" | fix: git commit the work, then {ctx.command()}"])
     trees = implement.trees_of(ctx, record, root, head) or [ctx.tree(root, head)] * 2
     flow_place.standing(ctx, record, root, trees, [])
+
+
+def drop(ctx, record, steps, chosen=False):
+    """Reopen `steps`: their evidence becomes history and what they pinned in the record is undone. Returns the
+    files to write once the record is. `chosen`: the branch or the route itself is chosen again."""
+    kinds, closed, late = flow_kinds.load(), record.evidence(), []
+    for step in reversed(steps):
+        record.log(event="reopened", step=step, at=records.log_stamp(records.now()), history=True)
+        record.unstart(step)
+    for step in reversed(steps):
+        undo = getattr(kinds.get(closed[step]["kind"]), "undo", None)
+        late.append(undo(ctx, record, closed[step]) if undo else None)
+    producers = ("to-spec", "to-tickets") if chosen or {"grilling", "resolve"} & set(steps) else \
+        ("to-tickets",) if "to-spec" in steps else ()
+    for name in producers:
+        record.unread(name)
+    return [write for write in late if write]

@@ -38,6 +38,7 @@ def filled(text):
     return bool(text and text.strip()) and text.strip() not in PLACEHOLDERS
 
 
+CUT_NOTE = "cut by the human"
 # What closes scope where the goal and the claims are the scope.
 GOAL_EVIDENCE = {"kind": "start", "covers": "goal and done means"}
 
@@ -146,7 +147,7 @@ class Context:
     def __init__(self, vc, prog, named, cwd):
         self.vc, self.prog, self.cwd = vc, prog, Path(cwd).resolve()
         self.named = Path(named).expanduser() if named else None
-        self._tool = None
+        self._tool = self._table = None
 
     @property
     def tool(self):
@@ -268,11 +269,14 @@ class Context:
         return (self.worktree() or self.cwd) / TRACKER_FILE
 
     def table(self):
+        if self._table is not None:
+            return self._table
         map_path = Path.home() / ".agents" / "skills"
         map_path = map_path.joinpath(*self.vc.WORKFLOW_MAP)
         table, errors = self.vc.read_steps(self.vc.workflow_text(self.vc.regular_text(map_path)))
         if errors:
             raise Refused([f"refused: the workflow map {errors[0]} | fix: mifal doctor"])
+        self._table = table
         return table
 
 
@@ -446,8 +450,21 @@ class Record:
 
     def set_checklist(self, names, done):
         self._replace_section(CHECKLIST, [
-            f"- [x] {n[0].upper() + n[1:]}: cut by the human" if n != "report" and n not in done and self.is_cut(n)
+            f"- [ ] {n[0].upper() + n[1:]}: {CUT_NOTE}" if n != "report" and n not in done and self.is_cut(n)
             else f"- [{'x' if n.lower() in done else ' '}] {n[0].upper() + n[1:]}" for n in names])
+
+    def tick_cuts(self):
+        """Tick each cut step the record is past; one still ahead would read as a later step done first."""
+        if not self.values("Cut"):
+            return
+        names, now_ = [row.step for row in self.steps()], self.current()[0]
+        if now_ == "branch":
+            now_ = next(n for n in names if n not in ("scope", "grilling"))
+        ahead = {self.ctx.vc.step_key(n) for n in (names[names.index(now_):] if now_ in names else [])}
+        body = [line.replace("- [ ]", "- [x]", 1) if line.endswith(f": {CUT_NOTE}")
+                and self.ctx.vc.step_key(line[6:-len(CUT_NOTE) - 2]) not in ahead else line
+                for line in self._trimmed(CHECKLIST)]
+        self._replace_section(CHECKLIST, body)
 
     def tick(self, step):
         body = self._trimmed(CHECKLIST)
@@ -542,6 +559,14 @@ class Record:
         have = self.read_names()
         return [n for n in self.needed_reads(row) if n not in have]
 
+    def unread(self, name):
+        """Forget the read of `name`: its lines would claim a step the record has gone back before."""
+        body = self.ctx.skill_path(name)
+        self._replace_section("Workflow", [
+            line for line in self._trimmed("Workflow")
+            if not (m := re.match(r"^\s*(?:- )?(?:Procedure|Loaded):\s*([^|]+)", line, re.I))
+            or self.ctx.vc.workflow_path(m.group(1).strip(), self.path) != body])
+
     def record_read(self, name, pointer, when):
         body = self.ctx.skill_path(name)
         shown = tilde(body)
@@ -558,12 +583,33 @@ class Record:
         if not self.started(step):
             self.add("Check", f"start {step} | passed | {how} at:{stamp(when)}")
 
+    def unstart(self, step):
+        """Take out the start Check of a step that starts again."""
+        body = self._trimmed("Workflow")
+        self._replace_section("Workflow", [line for line in body if not re.match(
+            rf"^\s*(?:- )?Check:\s*start {re.escape(step)}\s*\|", line, re.I)])
+
+    def uncut(self, step):
+        """Take `step` out of the Cut lines; the log keeps the human's words."""
+        body = []
+        for line in self._trimmed("Workflow"):
+            m = re.match(r"^(\s*(?:- )?Cut:\s*)(.*?)( \| .*)$", line, re.I)
+            if m:
+                names = [n.strip() for n in m.group(2).split(",")]
+                left = [n for n in names if self.ctx.vc.step_key(n) != self.ctx.vc.step_key(step)]
+                if not left:
+                    continue
+                line = m.group(1) + ", ".join(left) + m.group(3)
+            body.append(line)
+        self._replace_section("Workflow", body)
+
     def settle(self, when):
         """Set Phase and Next gate for the current step, and stamp its start once its bodies are all read.
 
         A step with no body to read, or with grilling bodies, starts when it is closed: a start Check written
         earlier would turn a read made during the step into a late one.
         """
+        self.tick_cuts()
         step, row = self.current()
         ready = row is not None and self.needed_reads(row) and not self.missing_reads(row)
         phase = {"scope": "scope", "grilling": "context grilling", "branch": "context branch",

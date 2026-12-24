@@ -29,6 +29,17 @@ def pin(record, key, target, digest):
                                         record.value("Route decision"), count=1))
 
 
+def unpin(record, key):
+    """Leave `Route decision` naming the file, with nothing accepted of it."""
+    if record.value("Route decision"):
+        record.set("Route decision", re.sub(clause(key), lambda m: f"{m.group(1)}{key}: {m.group(2).strip()}",
+                                            record.value("Route decision"), count=1))
+
+
+def undo(ctx, record, entry):
+    unpin(record, "spec")
+
+
 def verify_pin(record, entry, rules, rid, what):
     rules.check(rid, bool(entry["files"]) and entry["files"][0][1] in record.value("Route decision"),
                 f"the Route decision no longer pins the accepted {what}", "restore the pinned Route decision line")
