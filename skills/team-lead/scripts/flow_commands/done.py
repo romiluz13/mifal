@@ -62,6 +62,9 @@ def run(ctx, args):
     for name in record.missing_reads(row):
         rules.check("step-reads", False, f"step {step} needs the read of {name}", ctx.command(f"load {name}"))
     rules.stop()
+    if hasattr(kind, "take") and kind.take(ctx, record, args, rules) and moved:
+        print(moved)
+        moved = ""
     record.start_step(step, when, "flow closed the step")
     entry = kind.collect(ctx, record, args, rules)
     rules.stop()

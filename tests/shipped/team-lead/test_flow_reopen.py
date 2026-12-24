@@ -35,7 +35,7 @@ class Team(Closing):
 
     def retro(self, env, check):
         report = env.out / "retro.md"
-        report.write_text("## Sources\n- the records\n## Findings\n- none\n", encoding="utf-8")
+        report.write_text("## Sources\n- the records\n## Findings\nnone: the run records\n", encoding="utf-8")
         return env.flow("done", "retro", "--retro", str(report), "--met", f"sum: {check}", *self.named)
 
 
@@ -95,7 +95,7 @@ class Reopen(Closing):
     def test_a_retro_written_before_review_reopened_still_counts(self):
         env = self.reviewed()
         retro = env.repo / ".mifal" / "retro.md"
-        retro.write_text("## Sources\n- s\n## Findings\n- none\n", encoding="utf-8")
+        retro.write_text("## Sources\n- s\n## Findings\nnone: the run records\n", encoding="utf-8")
         env.write("LESSONS.md", "x\n")
         env.commit("lesson")
         self.ok(env.flow("findings", self.findings(env)))
@@ -169,7 +169,7 @@ class ForLater(Team):
     def test_p4_the_printed_report_names_the_retro_where_it_now_is(self):
         env = self.reviewed()
         retro = env.repo / ".mifal" / "retro.md"
-        retro.write_text("## Sources\n- s\n## Findings\n- none\n", encoding="utf-8")
+        retro.write_text("## Sources\n- s\n## Findings\nnone: the run records\n", encoding="utf-8")
         report = self.ok(env.flow("done", "retro", "--retro", str(retro), "--met",
                                   f"sum: {env.repo / '.mifal' / 'check.json'}"))
         [line] = [x for x in report.splitlines() if x.startswith("Retrospective")]

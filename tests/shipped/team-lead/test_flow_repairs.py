@@ -69,10 +69,11 @@ class Repairs(Case):
 
     def test_a_renamed_repository_folder_still_closes(self):
         env = self.env()
-        self.ok(env.flow(*START, "--single", "s", *READ_ENTRY))
+        self.ok(env.flow(*START, *READ_ENTRY, "--read", "grilling"))
         decisions = env.out / "decisions.md"
         decisions.write_text("- use + | source: request | cost: none | reversible: yes\n")
-        self.ok(env.flow("done", "grilling", "--self-settled", str(decisions)))
+        self.ok(env.flow("done", "grilling", "--self-settled", str(decisions), "--away", "nobody is here"))
+        self.ok(env.flow("branch", "no", "--reason", "one function"))
         self.have(env, "implement", "tdd")
         moved = env.tmp / "renamed"
         env.repo.rename(moved)
