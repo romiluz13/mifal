@@ -4,8 +4,7 @@ A brief is a durable file — `tasks/<id>.md` in the team record — that any
 member can read at its own pace and any later reader can audit. This contract
 fixes the checkable shape (identity frontmatter and required sections). The
 guidance for filling it well stays in
-[communication](../communication.md#the-brief); this contract formalizes that
-template, it does not replace it.
+[communication](../communication.md#the-brief). `flow brief` writes this shape.
 
 ## Shape
 

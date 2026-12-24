@@ -286,7 +286,7 @@ same way: an idle wake with no Return is not completion. When a deadline
 passes on an idle pane with no ring, walk this case:
 
 1. Read the Return file. If a Return closes the attempt, the work came back
-   and the ring was lost: take it to M5. A Claude worker whose ring couldn't
+   and the ring was lost: take it to [M5](moments.md#m5-a-report-comes-in). A Claude worker whose ring couldn't
    land is this case: it wrote its Return, so its Stop hook left no QUIET
    event, and only the deadline woke you.
 2. No Return: work the deadline out again with the sleep since dispatch. If
@@ -333,7 +333,9 @@ EOF
 
 `step` is the Required step the prompt opens. A ticket's review is part of
 Implement and keeps `entry` and `implement`; only the review of the integrated
-work swaps in `--gate review` and `step='review'`.
+work swaps in `--gate review` and `step='review'`. A record flow keeps
+(`Flow: 1`) stays on `--gate entry` for that review too: flow holds its
+snapshot and runs the later gates itself.
 
 A failed gate or a missing task line stops the chain before it stamps or
 sends, and a failed stamp stops it before it sends. The task-line check

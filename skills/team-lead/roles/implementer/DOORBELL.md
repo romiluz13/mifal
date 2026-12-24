@@ -14,7 +14,7 @@ Implementer-typical rings:
 | Receipt filed, checks green | `DONE 7 .team/tasks/7.md` |
 | Blocked with a specific question | `HELP 7 blocked-on auth token expiry semantics` |
 | Needs a human approval | `HELD 7 waits-on approval to add dependency` |
-| Stop rule hit | `STOPPED 7 two approaches failed, writeup filed` |
+| Stop rule hit | `STOPPED 7 no approach made progress, writeup filed` |
 
 Rules that matter most:
 

@@ -2,8 +2,8 @@
 
 The engineering-manager skill for agent teams: own the outcome, brief well, check real
 evidence, coach, recognize, and run retros that change things. `SKILL.md` is the skill;
-`references/` carries the deep guidance (communication, messages, team memory, herdr,
-development); `agents/` carries model configs.
+`references/` carries the deep guidance (the lead's moments, communication, messages, team
+memory, herdr, development); `agents/` carries model configs.
 
 For Herdr transport selection, read `references/herdr.md`. Sustained guarded
 socket coordination is agency tooling at `~/.agents/mifal/tools/herdr_adapter/LEAD.md`;
@@ -11,7 +11,8 @@ small peer exchanges can remain inline. Neither path makes idle a completion pro
 
 ## Layout
 
-- `SKILL.md` — the skill itself (moments M1–M10, hard lines)
+- `SKILL.md` — the skill itself (hard lines, assigning, the loop); moments M3–M10 are in
+  `references/moments.md`
 - `GLOSSARY.md` — the fleet vocabulary (doorbell, transport seam, stewardship terms)
 - `references/` — deep guidance the skill points into
 - `references/contracts/` — the machine-checkable fleet contracts (doorbell, brief,
@@ -22,7 +23,7 @@ small peer exchanges can remain inline. Neither path makes idle a completion pro
   AGENTS.md compliance: rule classification, per-task reports, the dispatch gate,
   record history)
 - `roles/` — shipped default role folders (`researcher`, `implementer`, `reviewer`,
-  `_generic` fallback): onboarding pointers, brief templates, doorbell instructions,
+  `griller`, `_generic` fallback): onboarding pointers, brief templates, doorbell instructions,
   tool expectations; projects override under `<project>/.team/roles/<role>/`
 - `agents/` — model configs for the lead
 - `docs/adr/` — accepted architecture decisions (socket transport, vocabulary seam)

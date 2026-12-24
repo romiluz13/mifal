@@ -14,6 +14,6 @@
     "GLOSSARY.md",
     "stewardship/briefs/TEMPLATE.md"
   ],
-  "stopRuleDefault": "Stop after two failed approaches and write up what you learned. Stopping honestly is a good outcome.",
+  "stopRuleDefault": "Stop when repeated approaches make no progress, and write up what you learned. Stopping honestly is a good outcome.",
   "unknownRoleFlag": true
 }

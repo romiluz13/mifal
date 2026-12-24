@@ -32,7 +32,7 @@ A read made after the work began cannot establish that a procedure was followed,
 brief names before its work. After a compaction, load them again. A `Loaded:` line records the sha256 of the body you read (`validate_contracts.py
 read <path>` prints it).
 
-Run the grilling in rounds, at most three. Write round <k> to `tasks/$task/round-<k>.md` beside this brief:
+Run the grilling in rounds, up to the cap in the stop rule. Write round <k> to `tasks/$task/round-<k>.md` beside this brief:
 numbered questions, each with your recommended answer, worded so "yes" accepts it. Then ring
 `HELP $task grilling round <k>` (a sub-agent ends its turn with that line, and the lead continues it). The lead
 answers in `tasks/$task/answers-<k>.md`; recompute the frontier from the answers until it is empty. The files are

@@ -12,5 +12,5 @@
     "references/contracts/doorbell.md",
     "GLOSSARY.md"
   ],
-  "stopRuleDefault": "Stop after two failed approaches and write up what you learned. An honest stop with evidence beats reinterpreting the goal."
+  "stopRuleDefault": "Stop when repeated approaches make no progress, and write up what you learned. An honest stop with evidence beats reinterpreting the goal."
 }

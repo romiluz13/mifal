@@ -18,9 +18,8 @@ never appear here; they live below the seam in the adapter.
   payload: one line that is both a pane message a human can watch and a
   durable record any agent can parse.
 - [brief.md](brief.md) — the task file's frontmatter (stable task id, attempt
-  id, owner, latitude, return path) and required sections. Formalizes the
-  brief template in [communication](../communication.md); it does not replace
-  the guidance there.
+  id, owner, latitude, return path) and required sections. `flow brief`
+  writes it; how to fill it well is in [communication](../communication.md#the-brief).
 - [receipt.md](receipt.md) — the return: explicit `Closes:` ids, claims with
   statuses, sidecar artifacts. Delivery is proven by receipts, never by
   transport return codes.
