@@ -9,7 +9,8 @@ import flow_record as records
 
 NAME = "grilling"
 FLAGS = ("plan", "quote", "source", "self_settled", "away", "stated")
-FORMS = "--plan FILE, --quote WORDS --source WHERE, --self-settled FILE --away WHY or --stated WORDS --source WHERE"
+FORMS = ["--plan FILE", "--quote WORDS --source WHERE", "--self-settled FILE --away WHY"]
+SMALL = "--stated WORDS --source WHERE"
 
 
 def add_arguments(parser):
@@ -103,7 +104,9 @@ def line_errors(ctx, path, value):
 
 def collect(ctx, record, args, rules):
     chosen = [n for n in ("plan", "quote", "self_settled", "stated") if getattr(args, n) is not None]
-    rules.check("grilling-one", len(chosen) == 1, "grilling needs exactly one of " + FORMS,
+    forms = FORMS + [SMALL] * (record.branch() == "no")
+    rules.check("grilling-one", len(chosen) == 1,
+                f"grilling needs exactly one of {', '.join(forms[:-1])} or {forms[-1]}",
                 ctx.command("done grilling --plan FILE"))
     settled = chosen[0:1] == ["self_settled"]
     rules.check("grilling-away", settled or args.away is None, "--away goes with --self-settled",

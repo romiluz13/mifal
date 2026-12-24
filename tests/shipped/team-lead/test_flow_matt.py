@@ -17,6 +17,7 @@ class Branch(Closing):
         refused = env.flow(*START, "--single", "one function", *READ)
         self.assertEqual(refused.returncode, 1)
         self.assertIn("after grilling", refused.stderr)
+        self.assertIn('--single WHY --stated "WORDS" --source WHERE', refused.stderr)
         self.assertFalse(env.record.exists())
         self.ok(env.flow(*START, *READ))
         self.ok(env.flow("done", "grilling", "--plan", str(env.plan())))
@@ -79,8 +80,43 @@ class Interview(Closing):
         chat.write_text(self.SAID + "\n")
         self.ok(env.flow("done", "grilling", "--quote", self.SAID, "--source", str(chat)))
         report = self.closed(env)
-        self.assertIn(f'the human confirmed a shared understanding: "{self.SAID}"', report)
-        self.assertNotIn("No interview", report)
+        self.assertIn(f'Interview closed on these words of the human, as the agent recorded them: "{self.SAID}" (',
+                      report)
+        for absent in ("No interview", "confirmed", "could not check"):
+            self.assertNotIn(absent, report)
+
+    def test_words_from_no_file_are_repeated_as_words_flow_could_not_check(self):
+        env = self.grilling("grilling")
+        self.ok(env.flow("done", "grilling", "--quote", "start", "--source", "chat"))
+        self.assertIn('Interview closed on these words of the human, as the agent recorded them: "start" (chat); flow '
+                      "could not check the source", self.closed(env))
+
+    def test_a_build_the_request_stated_says_there_was_no_interview(self):
+        for source, checked in (("chat", False), ("request.md", True)):
+            with self.subTest(source):
+                env = self.env()
+                self.ok(env.flow(*START, "--single", "one function", "--stated", "make add return the sum", "--source",
+                                 source, *READ))
+                self.ok(env.flow("done", "implement", *env.implemented()))
+                self.ok(env.flow("done", "review", "--findings", self.findings(env)))
+                report = self.ok(self.finish(env))
+                self.assertIn('No interview: the request stated the behaviour: "make add return the sum" (', report)
+                self.assertEqual("flow could not check the source" in report, not checked, report)
+
+    def test_a_build_on_an_accepted_plan_names_the_plan_and_who_grilled_it(self):
+        env = self.grilling("grilling")
+        plan = env.plan()
+        self.ok(env.flow("done", "grilling", "--plan", str(plan)))
+        report = self.closed(env)
+        self.assertIn(f"No interview: an accepted plan stood for it: {plan}", report)
+        self.assertIn("Human-grilled: grill-me s1 | https://example.invalid/s1", report)
+
+    def test_the_stated_form_is_offered_only_while_it_can_close_grilling(self):
+        env = self.grilling("grilling")
+        self.assertNotIn("--stated", env.flow("done", "grilling").stderr)
+        env.edit("## Workflow\n", "## Workflow\nRoute decision: multi-session: no; reason: one function "
+                 "at:2026-12-24T00:00:00Z\n")
+        self.assertIn("--stated", env.flow("done", "grilling").stderr)
 
     def test_an_accepted_plan_needs_no_second_interview(self):
         env = self.grilling(team=True)
@@ -142,6 +178,15 @@ class Axes(Closing):
                 (head + "Spec: none\n## Standards\nnone: x\n", "why there is no spec"),
                 (head + "Spec: none: nobody wrote one\n## Standards\nnone: x\n## Spec\n" + MISSING,
                  "names no spec"),
+                (head + "Spec: none: nobody wrote one\n## Standards\nnone: x\n## Spec\nit misses a case\n",
+                 "the unjudged line 'it misses a case'"),
+                (head + "Spec: no spec available\n## Standards\nnone: x\n## Spec\nnone: x\n", "why there is no spec"),
+                (head + "Spec: none (a typo)\n## Standards\nnone: x\n## Spec\nnone: x\n", "why there is no spec"),
+                (head + "Spec: request.md\n## Standards\nnone: <what was examined>\n## Spec\nnone: x\n",
+                 "'<what was examined>', which stands for"),
+                (head + "Spec: request.md\n## Standards\n- S1 | <where> | t | c\n## Spec\nnone: x\n",
+                 "'<where>', which stands for"),
+                (head + "Spec: request.md\n## Standards\nnone: x\nnone: y\n## Spec\nnone: x\n", "two 'none:' lines"),
                 (head + "Spec: PATH\n## Standards\nnone: x\n## Spec\nnone: x\n", "no 'Spec:' line")):
             with self.subTest(says):
                 refused = self.give(env, text)
@@ -153,7 +198,46 @@ class Axes(Closing):
         self.ok(self.give(env, "Reviewed: HEAD\nReviewer: self\nSpec: none: a typo fix nobody specified\n"
                                "## Standards\nnone: the diff\n"))
         self.ok(env.flow("done", "review"))
-        self.assertIn("Spec: not reviewed, there is no spec: a typo fix nobody specified", self.ok(self.finish(env)))
+        self.assertIn("Spec: not reviewed, the findings file says there is no spec: a typo fix nobody specified",
+                      self.ok(self.finish(env)))
+
+    def test_a_spec_named_like_a_refusal_is_still_a_spec(self):
+        env = self.built()
+        self.ok(env.flow("findings", self.findings(env, source="none-of-these.md")))
+
+    def test_the_spec_the_record_pins_cannot_be_called_missing(self):
+        env = self.env()
+        self.ok(env.flow(*START, *READ))
+        self.ok(env.flow("done", "grilling", "--plan", str(env.plan())))
+        spec, ticket = env.out / "spec.md", env.out / "one.md"
+        self.ok(env.flow("branch", "yes", "--spec", str(spec), "--tickets", str(env.out / "t.md"), "--builder",
+                         "implement"))
+        spec.write_text("add returns the sum\n")
+        ticket.write_text("build add\n")
+        self.have(env, "to-spec")
+        self.ok(env.flow("done", "to-spec"))
+        self.have(env, "to-tickets")
+        self.ok(env.flow("done", "to-tickets", "--ticket", str(ticket)))
+        self.ok(env.flow("done", "implement", *env.implemented()))
+        refused = self.give(env, "Reviewed: HEAD\nReviewer: self\nSpec: none: nobody wrote one\n"
+                                 "## Standards\nnone: the diff\n")
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn(f"'Spec: {spec}'", refused.stderr)
+        self.ok(env.flow("findings", self.findings(env, source=str(spec))))
+
+    def test_a_heading_with_a_tail_and_code_in_angle_brackets_are_read(self):
+        env = self.built()
+        self.ok(self.give(env, "Reviewed: HEAD\nReviewer: self\nSpec: request.md\n## Standards (1)\n"
+                               "- S1 | calc.py:1 | a List<String> would do | <b> is printed as text\n"
+                               "## Spec, nothing missing\nnone: the request\n"))
+
+    def test_the_report_keeps_a_findings_place_and_consequence(self):
+        env = self.built()
+        self.ok(env.flow("findings", self.findings(env, SMELL)))
+        self.ok(env.flow("rule", "S1", "rejected", "the names are the file's own"))
+        self.ok(env.flow("done", "review"))
+        self.assertIn("- S1 rejected: calc.py:2 | possible Mysterious Name: 'a', 'b' | a reader cannot tell what is "
+                      "added; ruling: the names are the file's own", self.ok(self.finish(env)))
 
     def test_one_id_serves_one_finding_over_both_axes(self):
         env = self.built()
@@ -195,7 +279,7 @@ class Before(Closing):
             if row.startswith("- {") and json.loads(row[2:]).get("event") == "findings":
                 event = {k: v for k, v in json.loads(row[2:]).items() if k not in ("spec", "scopes")}
                 event["findings"] = [{k: v for k, v in f.items() if k != "axis"} for f in event["findings"]]
-                event["scope"] = lines[0][6:] if lines[0].startswith("none: ") else ""
+                event["scope"] = next((line[6:] for line in reversed(lines) if line.startswith("none: ")), "")
                 rows[i] = "- " + json.dumps({**event, "sha256": sha(path)})
         env.record.write_text("\n".join(rows) + "\n", encoding="utf-8")
 
@@ -210,6 +294,23 @@ class Before(Closing):
         self.assertIn("1 finding, in one list and not by axis", report)
         self.assertIn("F1 later, not fixed", report)
         self.assertEqual(subprocess_gate(env, self.done_record(env)).returncode, 0)
+
+    def test_a_round_whose_file_already_had_matts_headings_closes_and_stays_finished(self):
+        finding = "- F1 | calc.py:2 | negatives | wrong sum"
+        for what, lines in (("a finding", ["## Standards", finding, "## Spec"]),
+                            ("none on both axes", ["## Standards", "none: the smells", "## Spec", "none: the request"]),
+                            ("two none lines", ["none: the diff", "none: the tests"]),
+                            ("the printed form", ["none: <what was examined>"])):
+            with self.subTest(what):
+                env = self.built()
+                self.ok(env.flow("findings", self.findings(env, *([finding] if finding in lines else []))))
+                self.older(env, *lines)
+                if finding in lines:
+                    self.ok(env.flow("rule", "F1", "later", "next ticket"))
+                self.ok(env.flow("done", "review"))
+                self.assertIn("in one list and not by axis", self.ok(self.finish(env)))
+                gate = subprocess_gate(env, self.done_record(env))
+                self.assertEqual(gate.returncode, 0, gate.stderr)
 
     def test_a_round_with_no_finding_closes(self):
         env = self.built()
@@ -249,8 +350,9 @@ class Retro(Closing):
     def test_a_finding_the_report_could_not_present_is_refused(self):
         for found, says in (((self.C1, "Also, the build was slow."), "Also, the build was slow."),
                             (("- none",), "- none"), (("none:",), "none:"),
+                            (("none: the log", "none: the diff"), "two 'none:' lines"),
                             (("- C1 | Navigation | no change named",), "- C1 | Navigation"),
-                            ((self.C1, self.C1), "C1 twice"), ((self.C1, "none: the log"), "both candidates and"),
+                            ((self.C1, self.C1), "C1 twice"), ((self.C1, "none: the log"), "both a candidate and"),
                             (("### Navigation",), "neither a candidate")):
             with self.subTest(says):
                 env = self.reviewed()

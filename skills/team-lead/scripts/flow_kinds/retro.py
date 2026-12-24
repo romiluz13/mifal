@@ -38,24 +38,12 @@ def hint(ctx, record, report=False):
 
 def candidates(ctx, body):
     """(candidates in the retro's order, what was examined when there are none, why the Findings hold neither or '')."""
-    found, examined = [], ""
     [held] = [text for heading, text in ctx.vc.sections(body, 2) if re.match(r"findings(\W|$)", heading.lower())]
-    for line in (line.strip() for line in held.splitlines()):
-        parts = [p.strip() for p in line[2:].split("|")]
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith("- ") and len(parts) == 4 and all(parts) and " " not in parts[0]:
-            if parts[0] in [c[0] for c in found]:
-                return [], "", f"it holds {parts[0]} twice"
-            found.append(parts)
-        elif line.casefold().startswith("none:") and records.filled(line[5:]):
-            examined = line[5:].strip()
-        else:
-            return [], "", f"the report could not present '{line[:40]}'; notes go under another heading"
-    if bool(found) == bool(examined):
-        return [], "", "it holds " + ("both candidates and a 'none:' line" if found else
-                                      "neither a candidate nor a 'none:' line")
-    return found, examined, ""
+    lines = (line.strip() for line in held.splitlines())
+    found, examined, lacks = records.rows([line for line in lines if line and not line.startswith("#")], "candidate")
+    ids = [c[0] for c in found]
+    twice = next((i for i in ids if ids.count(i) > 1), "")
+    return found, examined, lacks or (f"holds {twice} twice" if twice else "")
 
 
 def commands(ctx, record):
@@ -121,9 +109,9 @@ def collect(ctx, record, args, rules):
     head = ctx.head(repo)
     review.missing_work(ctx, record, repo, head, rules)
     rules.stop()
-    found = review.stale(ctx, record)
-    if found:
-        review.not_finished(ctx, record, found, rules)
+    unseen = review.stale(ctx, record)
+    if unseen:
+        review.not_finished(ctx, record, unseen, rules)
     rules.stop()
     fix = ctx.command("done retro " + hint(ctx, record, args.retro is not None)[1])
     solo = review.path_is_solo(record)
@@ -161,7 +149,8 @@ def collect(ctx, record, args, rules):
     rules.stop()
     if args.retro is not None:
         found, examined, lacks = candidates(ctx, body)
-        rules.check("retro-candidates", not lacks, f"'## Findings': {lacks}; it needs {FORMAT}", fix)
+        rules.check("retro-candidates", not lacks, f"'## Findings' {lacks}; it needs {FORMAT}; notes go "
+                    "under another heading", fix)
         rules.stop()
     record.set("Retro", pin)
     stamp = records.stamp(records.now())

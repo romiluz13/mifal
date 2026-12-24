@@ -556,7 +556,7 @@ RETRO = (
          lambda env: reports(env), None),
     Case("gate", "a report with no findings section", "Retro evidence needs", lambda env: ["done", "retro", "--retro",
          put(env, "retro.md", "## Sources\n- x\n"), "--met", "sum: x"]),
-    Case("retro-candidates", "a finding in prose", "could not present 'it was slow'", lambda env: ["done", "retro",
+    Case("retro-candidates", "a finding in prose", "the unjudged line 'it was slow'", lambda env: ["done", "retro",
          "--retro", put(env, "retro.md", "## Sources\n- x\n## Findings\nit was slow\n"), "--met", "sum: x"]),
     Case("delivered-loose", "a lesson left uncommitted", "nobody looked at the uncommitted",
          lambda env: smooth(env, "--met", "sum: x"), lambda env: env.write("LESSONS.md", "x\n")),
@@ -611,7 +611,11 @@ MULTI = (
              lambda env: ["done", "implement"],
              lambda env: env.edit("Grilling: accepted:", "Grilling: interview: again, was")),
     )),
-    Stage("review", ("code-review",), None),
+    Stage("review", ("code-review",), None, (
+        Case("findings-spec", "no spec named beside a pinned one", "the record pins a spec", lambda env: [
+            "findings", put(env, "none.md", f"Reviewed: {env.git('rev-parse', 'HEAD')}\nReviewer: self\n"
+                            "Spec: none: nobody wrote one\n## Standards\nnone: the diff\n")]),
+    )),
 )
 PATHS = {
     "single": (lambda env: start(env), START, SINGLE),

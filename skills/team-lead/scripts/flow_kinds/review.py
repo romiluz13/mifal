@@ -3,11 +3,12 @@ one, and then either a look at the fixes with a passing check, or the solo state
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import flow_place
 import flow_record as records
-from flow_kinds import implement
+from flow_kinds import implement, spec
 
 NAME = "review"
 FLAGS = ("findings", "no_rereview", "check")
@@ -81,61 +82,54 @@ def is_self(record, reviewer):
     return reviewer.strip().casefold() in ("self", record.value("Executor").casefold())
 
 
-def parse(text):
+def parse(text, axes=AXES):
     """What a findings file says: reviewed, reviewer, spec, findings, scopes ({axis: what a 'none:' line examined})
-    and stray lines. A line under neither axis, as every line once was, has no axis: '' in scopes."""
-    heads, found, scopes, stray, axis = {}, [], {}, [], ""
+    and faults ({axis: why the lines it holds are no review}). A line under no axis of `axes` has the axis ''."""
+    heads, held, axis = {}, {}, ""
     for line in (line.strip() for line in text.splitlines()):
         if line.startswith("## "):
-            axis = next((a for a in AXES if a.casefold() == line[3:].strip().casefold()), "")
+            axis = next((a for a in axes if re.match(rf"{a}(\W|$)", line[3:].strip(), re.I)), "")
         if not line or line.startswith("#"):
             continue
         key, sep, value = line.partition(":")
         if sep and key in ("Reviewed", "Reviewer", "Spec") and key not in heads:
             heads[key] = value.strip()
-        elif sep and key.casefold() == "none" and records.filled(value):
-            scopes[axis] = value.strip()
-        elif line.startswith("- "):
-            parts = [p.strip() for p in line[2:].split("|")]
-            if len(parts) == 4 and all(parts) and " " not in parts[0]:
-                found.append({**dict(zip(("id", "where", "trigger", "consequence"), parts)),
-                              **({"axis": axis} if axis else {})})
-            else:
-                stray.append(line)
         else:
-            stray.append(line)
+            held.setdefault(axis, []).append(line)
+    found, scopes, faults = [], {}, {}
+    for axis, lines in held.items():
+        listed, examined, faults[axis] = records.rows(lines, "finding")
+        found += [{**dict(zip(("id", "where", "trigger", "consequence"), row)), **({"axis": axis} if axis else {})}
+                  for row in listed]
+        if examined:
+            scopes[axis] = examined
     return {"reviewed": heads.get("Reviewed", ""), "reviewer": heads.get("Reviewer", ""), "spec": heads.get("Spec", ""),
-            "findings": found, "scopes": scopes, "stray": stray}
+            "findings": found, "scopes": scopes, "faults": faults}
 
 
 def no_spec(spec):
-    """Why there is no spec, '' when a 'Spec: none' does not say, or None when `spec` names one."""
-    word, _, why = spec.partition(":")
-    return why.strip() if word.strip().casefold() == "none" else None
+    """Why there is no spec, '' when words like 'none' or 'no spec' do not say, or None when `spec` names one."""
+    said = re.match(r"(?:none|no spec(?:ification)?)(?![-/\w]|\.\w)\s*(:?)(.*)", spec.strip(), re.I)
+    return (said.group(2).strip() if said.group(1) else "") if said else None
 
 
 def fault(said):
     """The first thing that keeps a parsed findings file from being a review on both axes, or ''."""
-    loose = next((f["id"] for f in said["findings"] if "axis" not in f), "")
-    if not loose and "" in said["scopes"]:
-        loose = f"'none: {said['scopes']['']}'"
     why = no_spec(said["spec"])
-    if said["stray"]:
-        return f"unjudged line '{said['stray'][0][:40]}'"
     if not records.filled(said["spec"]):
         return "it has no 'Spec:' line with what the change was held to"
     if why is not None and not records.filled(why):
-        return "'Spec: none' does not say why there is no spec"
-    if loose:
-        return f"{loose} is under neither '## Standards' nor '## Spec'"
+        return f"'Spec: {said['spec']}' does not say why there is no spec; write 'Spec: none: WHY'"
+    if "" in said["faults"]:
+        loose = next((f["id"] for f in said["findings"] if "axis" not in f), f"'none: {said['scopes'].get('')}'")
+        return f"it {said['faults']['']}" if said["faults"][""] else \
+            f"{loose} is under neither '## Standards' nor '## Spec'"
+    if why is not None and any(f["axis"] == "Spec" for f in said["findings"]):
+        return "it names no spec, so '## Spec' can hold no finding"
     for axis in AXES:
-        found, none = any(f["axis"] == axis for f in said["findings"]), axis in said["scopes"]
-        if axis == "Spec" and why is not None:
-            if found:
-                return "it names no spec, so '## Spec' can hold no finding"
-        elif found == none:
-            return f"'## {axis}' holds " + ("both findings and a 'none:' line" if found else
-                                            "neither a finding nor a 'none:' line")
+        empty = "" if axis == "Spec" and why is not None else records.rows([], "finding")[2]
+        if said["faults"].get(axis, empty):
+            return f"'## {axis}' {said['faults'].get(axis, empty)}"
     return ""
 
 
@@ -157,7 +151,7 @@ def told(record, seen, name, line):
         if axis == "Spec":
             why = no_spec(seen["spec"])
             if why is not None:
-                lines.append(f"Spec: not reviewed, there is no spec: {why}")
+                lines.append(f"Spec: not reviewed, the findings file says there is no spec: {why}")
                 continue
             label = f"Spec ({seen['spec']})"
         lines.append(f"{label}: " + (count(found) if found else f"no findings ({seen['scopes'][axis]})"))
@@ -218,6 +212,9 @@ def receive(ctx, record, path, rules):
     reviewed, reviewer, found = said["reviewed"], said["reviewer"], said["findings"]
     lacks = fault(said)
     rules.check("findings-format", not lacks, f"{lacks}; the findings file needs {FORMAT}", fix)
+    pinned = spec.decided(record, "spec")
+    rules.check("findings-spec", no_spec(said["spec"]) is None or not pinned,
+                f"the record pins a spec, so '## Spec' is owed; write 'Spec: {pinned}'", fix)
     rules.check("findings-reviewer", records.filled(reviewer), "the findings file needs a 'Reviewer:' line", fix)
     rules.check("findings-team", path_is_solo(record) or not is_self(record, reviewer),
                 "in a team the reviewer is not the Executor", fix)
@@ -449,12 +446,13 @@ def verify(ctx, record, entry, rules):
     fix = "restore the findings and run records, or " + ctx.command()
     for seen in rounds(record):
         try:
-            said = parse(Path(seen["file"]).read_text(encoding="utf-8"))
+            # A round without a spec was received when a heading said nothing.
+            said = parse(Path(seen["file"]).read_text(encoding="utf-8"), AXES if "spec" in seen else ())
         except (OSError, UnicodeError):
             continue
         logged = {"spec": "", "scopes": {"": seen["scope"]} if seen.get("scope") else {}, **seen}
         same = all(said[key] == logged[key] for key in ("findings", "reviewer", "spec", "scopes"))
-        rules.check("review-log", same and not said["stray"] and seen["reviewed"].startswith(said["reviewed"]),
+        rules.check("review-log", same and seen["reviewed"].startswith(said["reviewed"]),
                     "the log does not say what the findings file says", fix)
     if not rules.check("review-shape", entry["files"][:len(rounds(record))]
                        == [[e["file"], e["sha256"]] for e in rounds(record)],

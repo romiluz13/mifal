@@ -82,7 +82,9 @@ def run(ctx, args):
                     example + ' --single WHY --stated "WORDS" --source WHERE'))
     rules.check("single-stated", args.single is None or args.stated is not None,
                 "--single goes with --stated; any other build chooses one session or more after grilling",
-                ctx.command(example) + ", then, once grilling closes, " + ctx.command('branch no --reason "WHY"'))
+                ctx.command(example + ' --single WHY --stated "WORDS" --source WHERE')
+                + "; or, to interview the human: " + ctx.command(example) + ", then, once grilling closes, "
+                + ctx.command('branch no --reason "WHY"'))
     rules.check("grilling-source", args.stated is None or (args.source or "").strip(), "--stated needs --source",
                 ctx.command(example + ' --single WHY --stated "WORDS" --source WHERE'))
     rules.stop()

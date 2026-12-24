@@ -22,16 +22,23 @@ def decisions(record):
 
 
 def interview_lines(record):
-    """What stood for the interview: the human's confirmation, or that there was none and what was decided instead."""
-    entry = record.evidence().get("grilling", {})
-    if entry.get("form") == "quote":
-        words, _, where = entry["covers"].partition(":")[2].strip().rpartition(" | ")
-        return [f"Interview: the human confirmed a shared understanding: \"{words}\" ({records.tilde(where)})"]
-    if entry.get("form") != "self_settled":
-        return []
-    why = f", because {entry['away'].strip()}" if entry.get("away") else "; the record does not say why"
-    return [f"No interview: the agent settled its own decisions{why}", "Decisions taken for you (self-settled):",
-            *[f"- {d}" for d in decisions(record)]]
+    """What closed grilling, in the words the record holds, and that there was no interview when it was not one."""
+    entry = record.evidence()["grilling"]
+    form = entry["form"]
+    if form == "self_settled":
+        why = f", because {entry['away'].strip()}" if entry.get("away") else "; the record does not say why"
+        return [f"No interview: the agent settled its own decisions{why}", "Decisions taken for you (self-settled):",
+                *[f"- {d}" for d in decisions(record)]]
+    if form == "plan":
+        path = Path(entry["files"][0][0])
+        rows, _, _ = record.ctx.vc.scan_markdown(path.read_text(encoding="utf-8"))
+        by = [row.shown.strip() for row in rows if re.match(r"(Human-grilled|Griller):", row.shown, re.I)]
+        return [f"No interview: an accepted plan stood for it: {records.tilde(path)} ({'; '.join(by)})"]
+    said, _, where = re.sub(r"^(human|n/a: stated):", "", entry["covers"]).strip().rpartition(" | ")
+    opening = "Interview closed on these words of the human, as the agent recorded them" if form == "quote" else \
+        "No interview: the request stated the behaviour"
+    return [f"{opening}: \"{said}\" ({records.tilde(where)})"
+            + ("" if entry.get("said") else "; flow could not check the source")]
 
 
 def review_lines(ctx, record, repo, head):
@@ -60,7 +67,7 @@ def review_lines(ctx, record, repo, head):
             line += ")"
         elif ruling["verdict"] == "later":
             line += ", not fixed"
-        return f"{line}: {found['trigger']}; {ruling['why']}"
+        return f"{line}: {found['where']} | {found['trigger']} | {found['consequence']}; ruling: {ruling['why']}"
 
     lines = [line for seen in review.rounds(record)
              for line in review.told(record, seen, seen["reviewed"][:12], ruled)]
