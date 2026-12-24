@@ -22,6 +22,16 @@ START_EXAMPLE = 'start build --goal GOAL --done "CLAIM: CHECK" --read NAMES'
 GRILLING_SKILLS = {"grill-with-docs", "grill-me", "grilling", "domain-modeling"}
 
 
+# A word flow prints where the caller's own words belong; typed as printed it is not evidence.
+PLACEHOLDERS = {"WHY", "FILE", "WORDS", "WHERE", "SCOPE", "URL", "COMMIT", "VERDICT", "CLAIM", "EVIDENCE",
+                "CHECK", "GOAL", "NAME", "WHO", "WHERE THE WORK IS"}
+
+
+def filled(text):
+    """Whether `text` is the caller's own: not blank and not a printed placeholder."""
+    return bool(text and text.strip()) and text.strip() not in PLACEHOLDERS
+
+
 class Refused(Exception):
     def __init__(self, lines):
         super().__init__("\n".join(lines))
@@ -64,10 +74,48 @@ def sha256_file(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def digest_or_none(path):
+    """The digest of a regular file this user can read."""
+    try:
+        return sha256_file(path) if path.is_file() else None
+    except OSError:
+        return None
+
+
 def tilde(path):
     home = str(Path.home())
     text = str(path)
     return "~" + text[len(home):] if text.startswith(home + os.sep) else text
+
+
+# How a path inside the record's own folder is written, so a renamed project keeps its evidence.
+HERE = "././"
+# The folders flow and a team lead keep records in; what lies beside one is its project.
+RECORD_FOLDERS = (".mifal", ".team")
+
+
+def _swap(text, folder, stored):
+    """`text` with the record's folder written as HERE (`stored`), or the reverse; log lines hold JSON strings."""
+    folder = Path(folder)
+    # A finished record lies one folder deeper, in done/.
+    roots = [folder, folder.parent] if folder.name == "done" else [folder]
+    if roots[-1].name in RECORD_FOLDERS:
+        roots.append(roots[-1].parent)
+    pairs = [(str(root) + os.sep, HERE + "../" * n) for n, root in enumerate(roots)]
+    if not stored:
+        pairs.reverse()
+    lines = []
+    for line in text.split("\n"):
+        for full, short in pairs:
+            if line.startswith("- {"):
+                full = json.dumps(full)[1:-1]
+            line = line.replace(full, short) if stored else line.replace(short, full)
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def expanded(text, path):
+    return _swap(text, Path(path).parent, False)
 
 
 class Context:
@@ -82,12 +130,41 @@ class Context:
             self._tool = self.vc.run_snapshot_tool()
         return self._tool
 
-    def worktree(self):
-        """The worktree's root, or None outside Git."""
+    def worktree(self, folder=None):
+        """The root of the worktree holding `folder` or the caller, or None outside Git."""
         try:
-            return Path(os.fsdecode(self.tool.git(self.cwd, "rev-parse", "--show-toplevel")).strip()).resolve()
+            found = self.tool.git(folder or self.cwd, "rev-parse", "--show-toplevel")
         except (OSError, ValueError):
             return None
+        return Path(os.fsdecode(found).strip()).resolve()
+
+    def commit(self, repo, name):
+        """The full id of the commit `name` in `repo`, or None."""
+        try:
+            return self.tool.git(repo, "rev-parse", "--verify", "--end-of-options",
+                                 f"{name}^{{commit}}").decode().strip() if name else None
+        except (OSError, ValueError):
+            return None
+
+    def holds(self, repo, commit):
+        try:
+            self.tool.git(repo, "cat-file", "-e", f"{commit}^{{commit}}")
+        except (OSError, ValueError):
+            return False
+        return True
+
+    def tree(self, repo, commit):
+        """The content of `commit`, or None."""
+        try:
+            return self.tool.git(repo, "rev-parse", "--verify", "--end-of-options", f"{commit}^{{tree}}").decode().strip()
+        except (OSError, ValueError):
+            return None
+
+    def ancestor(self, repo, commit, of):
+        try:
+            return self.tool.git(repo, "rev-list", "--count", f"{of}..{commit}").decode().strip() == "0"
+        except (OSError, ValueError):
+            return False
 
     def head(self, repo=None):
         try:
@@ -108,11 +185,12 @@ class Context:
             return None
         return str((Path(repo) / found).resolve())
 
-    def untracked(self, repo):
-        """{name: digest} of the files Git neither tracks nor ignores."""
-        listed = self.tool.git(repo, "ls-files", "--others", "--exclude-standard", "--full-name", "-z", ":/")
+    def untracked(self, repo, staged=False):
+        """{name: digest} of the files Git neither tracks nor ignores; `staged` adds the files in the index."""
+        listed = self.tool.git(repo, "ls-files", *["--cached"] * staged, "--others", "--exclude-standard",
+                               "--full-name", "-z", ":/")
         names = [os.fsdecode(n) for n in listed.split(b"\0") if n]
-        return {n: sha256_file(repo / n) if (repo / n).is_file() else None for n in names}
+        return {n: digest_or_none(repo / n) for n in names}
 
     def default_record(self):
         root = self.worktree()
@@ -130,13 +208,16 @@ class Context:
                            f" | fix: {self.prog} --record PATH"])
         if not path.is_file():
             return None
-        return Record(self, path, path.read_text(encoding="utf-8"))
+        return Record(self, path, expanded(path.read_text(encoding="utf-8"), path))
 
     def open_record(self):
         record = self.record()
         if record is None or not record.is_flow():
             raise Refused([f"refused: there is no open flow record at {tilde(self.path())}"
                            f" | fix: {self.command(START_EXAMPLE)}"])
+        if record.closed():
+            raise Refused([f"refused: the record at {tilde(self.path())} is closed ({record.closed()})"
+                           f" | fix: {self.prog} {START_EXAMPLE} --record NEW-PATH"])
         return record
 
     def command(self, rest=""):
@@ -244,6 +325,17 @@ class Record:
     def log(self, **event):
         self._replace_section(LOG, self._trimmed(LOG) + ["- " + json.dumps(event, ensure_ascii=True)])
 
+    def closed(self):
+        """'finished' or 'stopped', or None while the record is open."""
+        return next((e["how"] for e in self.events() if e.get("event") == "closed"), None)
+
+    def logged(self, event):
+        return [e for e in self.events() if e.get("event") == event]
+
+    def rulings(self):
+        """{finding id: its latest ruling}."""
+        return {e["id"]: e for e in self.logged("ruling")}
+
     def at_start(self):
         return next((e for e in self.events() if e.get("event") == "start"), {})
 
@@ -252,7 +344,35 @@ class Record:
         return min(times, default=None)
 
     def evidence(self):
-        return {e["step"]: e for e in self.events() if e.get("event") == "evidence"}
+        """{step: the evidence that holds it closed}; a reopened step holds none."""
+        found = {}
+        for e in self.events():
+            if e.get("event") == "evidence":
+                found[e["step"]] = e
+            elif e.get("event") == "reopened":
+                found.pop(e["step"], None)
+        return found
+
+    def used_runs(self):
+        """Every run record any step was ever closed on."""
+        return {d for e in self.logged("evidence") for d in e.get("runs", [])}
+
+    def first_opened(self, step):
+        times = [log_time(e["at"]) for e in self.events() if e.get("event") == "opened" and e.get("step") == step]
+        return times[0] if times else None
+
+    def reopen(self, step):
+        self.log(event="reopened", step=step, at=log_stamp(now()))
+        body = self._trimmed(CHECKLIST)
+        key = self.ctx.vc.step_key(step)
+        body = [re.sub(r"\[[xX]\]", "[ ]", line) if self.ctx.vc.step_key(line.partition("]")[2]) == key else line
+                for line in body]
+        self._replace_section(CHECKLIST, body)
+        self.settle(now())
+
+    def opened_from(self, step):
+        """What flow saw of the repository when `step` opened."""
+        return next((e for e in reversed(self.events()) if e.get("event") == "opened" and e.get("step") == step), {})
 
     def opened(self, step):
         times = [log_time(e["at"]) for e in self.events() if e.get("event") == "opened" and e.get("step") == step]
@@ -378,6 +498,8 @@ class Record:
             phase = "implement" if ready else "plan next implement"
         elif step == "review":
             phase = "review" if ready else "implement done, review next"
+        elif step == "retro":
+            phase = "retro" if ready else "review done, retro next"
         elif phase is None:
             phase = step
         self.set("Phase", phase)
@@ -388,7 +510,13 @@ class Record:
     def advance(self):
         """Open the current step and settle the record on it."""
         when = now()
-        self.log(event="opened", step=self.current()[0], at=log_stamp(when))
+        step = self.current()[0]
+        seen = {}
+        if step == "implement":
+            root = self.ctx.worktree()
+            if root:
+                seen = {"head": self.ctx.head(root), "common": self.ctx.common_dir(root)}
+        self.log(event="opened", step=step, at=log_stamp(when), **seen)
         self.settle(when)
 
     def close(self, step, entry):
@@ -398,16 +526,17 @@ class Record:
 
     # ------------------------------------------------------------ gate and write
 
-    def gate(self, text=None):
-        """The entry gate on `text`, read from a file beside the record so relative paths resolve."""
-        text = self.text if text is None else text
+    def gate(self, level="entry"):
+        """The gate on the record, read from a file beside it so relative paths resolve."""
+        text = self.text
         fd, name = tempfile.mkstemp(dir=self.path.parent, prefix=".flow-gate-", suffix=".md")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(text)
             self.ctx.vc.READ_NOTES.clear()
+            self.ctx.vc.FLOW_CWD = self.ctx.cwd
             try:
-                errors = self.ctx.vc.validate_workflow(text, Path(name), "entry")
+                errors = self.ctx.vc.validate_workflow(text, Path(name), level)
             except (OSError, ValueError) as e:
                 errors = [f"{name}: invalid record: {e}"]
             return [e.replace(name, str(self.path)).replace(str(self.path) + ": ", "", 1) for e in errors]
@@ -428,7 +557,7 @@ class Record:
         fd, name = tempfile.mkstemp(dir=self.path.parent, prefix=".flow-", suffix=".md")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write(self.text)
+                f.write(_swap(self.text, self.path.parent, True))
                 f.flush()
                 os.fsync(f.fileno())
             os.chmod(name, 0o644)

@@ -1,0 +1,160 @@
+"""Retro: a pinned report, or one line of what a smooth solo session examined; and, because it is the last step,
+the evidence for each Done means claim and the pull request, if the work goes up as one."""
+from __future__ import annotations
+
+from pathlib import Path
+
+import flow_place
+import flow_record as records
+from flow_kinds import implement, review
+
+NAME = "retro"
+FLAGS = ("retro", "smooth", "met", "pr")
+
+
+def add_arguments(parser):
+    parser.add_argument("--retro", help="retro: the report, with '## Sources' and '## Findings'")
+    parser.add_argument("--smooth", help="retro, solo only: what a smooth session's retro examined")
+    parser.add_argument("--met", action="append", help="'CLAIM: EVIDENCE' (repeat): a passing run record, or words")
+    parser.add_argument("--pr", help="the pull request the work goes up as")
+
+
+def claims(record):
+    lines = (line[2:] for line in record.section("Done means") if line.startswith("- "))
+    return dict((name.strip(), check.strip()) for name, _, check in (line.partition(":") for line in lines))
+
+
+def hint(ctx, record):
+    wanted = " ".join(f"--met \"{n}: EVIDENCE\"" for n in claims(record))
+    how = "--smooth \"SCOPE\"" if review.path_is_solo(record) else "--retro FILE"
+    return ("the retro (--retro FILE, or solo --smooth \"SCOPE\"), and for each claim a passing run record or your "
+            "words (--met); with a pull request, also --pr URL", f"{how} {wanted}")
+
+
+def commands(ctx, record):
+    """Retro's commands, or, when the delivered content is no longer the reviewed one, the look it still owes."""
+    absent = review.work_absent(ctx, record)
+    if absent:
+        return absent
+    found = review.stale(ctx, record)
+    if found is None:
+        owed, flags = hint(ctx, record)
+        return owed, ["Next: " + ctx.command(f"done retro {flags}")]
+    kind, what = found
+    if kind == "loose":
+        return f"commit or ignore first: nobody looked at the uncommitted {what}", ["Next: " + ctx.command()]
+    return f"a finished review: nobody looked at {what}", ["Next: " + ctx.command("findings FILE")]
+
+
+def met(ctx, record, repo, head, values, rules, fix):
+    """{claim: (evidence text, stated)}: a passing run at the final commit, or the agent's own words; and
+    {claim: the loose files that lay there when the judging moved to the checkout}."""
+    owed, found, lying = claims(record), {}, {}
+    for value in values or []:
+        name, sep, evidence = (p.strip() for p in value.partition(":"))
+        if not rules.check("met-form", sep and name in owed and name not in found and records.filled(evidence)
+                           and "|" not in evidence and "\n" not in evidence,
+                           f"--met takes one 'CLAIM: EVIDENCE' per claim ({', '.join(owed)})", fix):
+            continue
+        target = (ctx.cwd / evidence).resolve()
+        if not target.is_file():
+            rules.check("met-missing", not evidence.endswith(".json"), f"there is no run record {evidence}", fix)
+            found[name] = (evidence, True)
+            continue
+        loaded = implement.load(ctx, target, "met", rules, fix)
+        if loaded is None:
+            continue
+        run = loaded[1]
+        rules.check("met-passed", run["outcome"] == "passed", f"{evidence} did not pass", fix)
+        rules.check("met-content", run["before"]["head"] == run["after"]["head"]
+                    and flow_place.content(ctx, record, repo, run["before"]["head"])
+                    == flow_place.content(ctx, record, repo, head),
+                    f"{evidence} did not run on the final commit", fix)
+        loose, lay = loose_in_run(ctx, record, run), flow_place.exempt(record, repo)
+        rules.check("met-loose", not loose - lay,
+                    f"{evidence} ran with {', '.join(sorted(loose - lay)[:3])} in no commit",
+                    "commit it, then run again: " + implement.run_hint(ctx, record, review.unused(record, "claim")))
+        if loose & lay:
+            lying[name] = sorted(loose & lay)
+        found[name] = (f"run record sha256:{records.sha256_file(target)} at {run['before']['head'][:12]} | {target}", False)
+    for name in owed:
+        rules.check("met-missing-claim", name in found, f"claim '{name}' has no evidence", fix)
+    return found, lying
+
+
+def loose_in_run(ctx, record, run):
+    """What lay in no commit when the run began."""
+    seen, folder = run["before"], flow_place.record_folder(ctx, record)
+    names = {n for key in ("workingTreePaths", "indexPaths", "untrackedPaths") for n in seen.get(key, [])}
+    return {n for n in names - set(record.at_start().get("untracked", {})) if flow_place.outside(n, folder)}
+
+
+def collect(ctx, record, args, rules):
+    repo = flow_place.place(ctx, record)
+    head = ctx.head(repo)
+    review.missing_work(ctx, record, repo, head, rules)
+    rules.stop()
+    found = review.stale(ctx, record)
+    if found:
+        review.not_finished(ctx, record, found, rules)
+    rules.stop()
+    fix = ctx.command("done retro " + hint(ctx, record)[1])
+    solo = review.path_is_solo(record)
+    rules.check("retro-one", (args.retro is None) != (args.smooth is None),
+                "retro needs exactly one of --retro FILE and --smooth \"SCOPE\"", fix)
+    rules.check("retro-solo", solo or args.smooth is None, "in a team the retro is a report: --retro FILE", fix)
+    rules.check("retro-scope", args.smooth is None or (records.filled(args.smooth) and "\n" not in args.smooth),
+                "--smooth needs what was examined", fix)
+    rules.check("pr-url", args.pr is None or records.filled(args.pr), "--pr needs the pull request", fix)
+    if args.pr is not None:
+        rules.check("pr-read", "pr" in record.read_names(), "a pull request needs the read of pr",
+                    ctx.command("load pr"))
+    evidence, lying = met(ctx, record, repo, head, args.met, rules, fix)
+    rules.stop()
+    opened = record.first_opened("retro")
+    if args.retro is not None:
+        target = (ctx.cwd / args.retro).resolve()
+        rules.check("retro-file", target.is_file() and "|" not in str(target), f"{args.retro} is not a file", fix)
+        rules.stop()
+        rules.check("retro-fresh", target.stat().st_mtime > opened.timestamp() - 1,
+                    "the retro is older than the retro step", fix)
+    else:
+        target = record.path.parent / "retro-smooth.md"
+        text = ("# Retrospective of a smooth session, as the agent declared it\n\n## Sources\n"
+                f"- {args.smooth.strip()}\n\n## Findings\n- none declared\n")
+        rules.check("retro-exists", not target.exists() or target.read_text(encoding="utf-8") == text,
+                    f"{records.tilde(target)} is in the way", "move it aside, then " + fix)
+        rules.stop()
+        target.write_text(text, encoding="utf-8")
+    pin = f"sha256:{records.sha256_file(target)} | {target}"
+    _, faults, _ = ctx.vc.workflow_evidence(pin, record.path, ctx.vc.regular_text, "Retro", ("Sources", "Findings"),
+                                            suffixed=True)
+    for fault in faults:
+        rules.check("retro-report", False, fault, fix)
+    rules.stop()
+    record.set("Retro", pin)
+    stamp = records.stamp(records.now())
+    record.add("Check", f"retro | passed | {pin} at:{stamp}")
+    for name, (text, stated) in evidence.items():
+        record.add("Check", f"{name} | passed | {'stated by the agent: ' * stated}{text} at:{stamp}")
+    return {"kind": NAME, "files": [[str(target), records.sha256_file(target)]], "smooth": args.smooth,
+            "met": {n: list(v) for n, v in evidence.items()}, "lying": lying, "pr": args.pr, "head": head, "repo": str(repo),
+            "covers": f"commit {head}"}
+
+
+def verify(ctx, record, entry, rules):
+    fix = "restore it, or " + ctx.command()
+    if not record.closed():
+        found = review.stale(ctx, record)
+        if found:
+            review.not_finished(ctx, record, found, rules)
+    rules.check("retro-pin", any(path in record.value("Retro") for path, _ in entry["files"]),
+                "the Retro line no longer names the retro that closed the step", fix)
+    rules.check("met-claims", set(entry["met"]) == set(claims(record)),
+                "the retro evidence does not cover every Done means claim", fix)
+    for name, (text, stated) in entry["met"].items():
+        if not stated:
+            path = text.rpartition(" | ")[2]
+            loaded = implement.load(ctx, path, "met", rules, fix)
+            if loaded:
+                rules.check("met-passed", loaded[1]["outcome"] == "passed", f"{path} did not pass", fix)

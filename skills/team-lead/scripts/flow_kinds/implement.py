@@ -2,6 +2,7 @@
 check passing on the committed content."""
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
 
@@ -65,30 +66,64 @@ def judge(ctx, record, loaded, repo, rules, trees):
                 "nothing is committed since the record started", "commit the work, then " + again)
 
 
+def committed_sha256(ctx, repo, commit):
+    """{path: digest of the committed bytes} of every file `commit` holds."""
+    listed = ctx.tool.git(repo, "ls-tree", "-r", "-z", "--full-tree", commit)
+    rows = [row.split(b"\t", 1) for row in listed.split(b"\0") if row]
+    return {os.fsdecode(name): hashlib.sha256(ctx.tool.git(repo, "cat-file", "blob", meta.split()[2].decode())
+                                             ).hexdigest() for meta, name in rows if meta.split()[1] == b"blob"}
+
+
 def trees_of(ctx, record, repo, commit):
-    """The trees at the record's Start and at `commit`, or None when `repo` cannot say; an empty commit changes none.
+    """[tree before the work, tree of `commit`], or None when `repo` cannot say; equal trees mean nothing was done.
 
-    A Start that is not a commit (none existed, or no Git) stands for the empty tree.
+    A Start that is a commit is the tree before. With no commit at start, the head seen when implement opened is;
+    with none then either, the work is what differs from the files logged at start, or, started outside Git, what
+    was committed after the start.
     """
-    start = record.value("Start")
+    start, began = record.value("Start"), record.at_start()
+    head = record.opened_from("implement").get("head")
+    base = start if not start.startswith("sha256:") else head
     try:
-        before = (ctx.tool.git(repo, "hash-object", "-t", "tree", os.devnull) if start.startswith("sha256:")
-                  else ctx.tool.git(repo, "rev-parse", "--verify", f"{start}^{{tree}}"))
-        after = ctx.tool.git(repo, "rev-parse", "--verify", f"{commit}^{{tree}}")
-    except (OSError, ValueError):
+        empty = ctx.tool.git(repo, "hash-object", "-t", "tree", os.devnull).decode().strip()
+        after = ctx.tool.git(repo, "rev-parse", "--verify", f"{commit}^{{tree}}").decode().strip()
+        if base:
+            return [ctx.tool.git(repo, "rev-parse", "--verify", f"{base}^{{tree}}").decode().strip(), after]
+        if began.get("common"):
+            listed = began.get("files", {})
+            done = any(listed.get(n) != d for n, d in committed_sha256(ctx, repo, commit).items())
+        else:
+            committed = int(ctx.tool.git(repo, "show", "-s", "--format=%ct", commit).decode().strip())
+            done = committed >= int(records.log_time(began["at"]).timestamp())
+    except (OSError, ValueError, KeyError):
         return None
-    return [before.decode().strip(), after.decode().strip()]
+    return [empty if done else after, after]
 
 
-def same_repository(ctx, record, repo, rules, fix):
-    """A worktree may move or go, but code from another repository is not this task's."""
-    expected = record.at_start().get("common")
-    found = ctx.common_dir(repo) if expected else None
-    return rules.check("same-repository", found == expected or (found is None and not repo.is_dir()),
-                       f"{repo} shares no Git folder with the repository at start", fix)
+def same_repository(ctx, record, repo, rules, fix, later=False):
+    """A worktree may move or go and a folder may be renamed, but code from another repository is not this task's."""
+    seen = record.opened_from("implement")
+    expected = record.at_start().get("common") or seen.get("common")
+    if not expected or (later and ctx.worktree(repo) != repo):
+        return
+    if Path(expected).exists():
+        ok = ctx.common_dir(repo) == expected
+    else:
+        start = record.value("Start")
+        base = start if not start.startswith("sha256:") else seen.get("head")
+        ok = not base or ctx.holds(repo, base)
+    rules.check("same-repository", ok, f"{repo} shares no Git folder with the repository at start", fix)
+
+
+def loose_files(ctx, record, repo, head):
+    """Tracked changes, and new files in no commit since start."""
+    clean = ctx.tool.snapshot(repo, head, ["."])
+    new = set(ctx.untracked(repo)) - set(record.at_start().get("untracked", {}))
+    return sorted(set(clean["workingTreePaths"]) | set(clean["indexPaths"]) | new)
 
 
 def collect(ctx, record, args, rules):
+    import flow_place
     fix = ctx.command("done implement --red RED --green GREEN --check CHECK")
     again = run_hint(ctx, record, "NEW-NAME")
     rules.check("needs-git", ctx.worktree() is not None and ctx.head() is not None,
@@ -112,7 +147,7 @@ def collect(ctx, record, args, rules):
                                              "then " + again)
     rules.stop()
     head = ctx.head(repo)
-    used = {d for e in record.evidence().values() for d in e.get("runs", [])}
+    used = record.used_runs()
     digests = {name: records.sha256_file(target) for name, (target, _) in loaded.items()}
     for name, digest in digests.items():
         rules.check("run-used", digest not in used, f"--{name} already served another step", again)
@@ -121,14 +156,16 @@ def collect(ctx, record, args, rules):
     trees = trees_of(ctx, record, repo, loaded["check"][1]["before"]["head"])
     judge(ctx, record, loaded, repo, rules, trees)
     clean = ctx.tool.snapshot(repo, head, ["."])
-    rules.check("check-clean", not clean["workingTreePaths"] and not clean["indexPaths"],
+    folder = flow_place.record_folder(ctx, record)
+    dirty = [n for n in {*clean["workingTreePaths"], *clean["indexPaths"]} if flow_place.outside(n, folder)]
+    rules.check("check-clean", not dirty,
                 "tracked files hold uncommitted changes", "commit them, then " + again)
     before, now = record.at_start().get("untracked", {}), ctx.untracked(repo)
-    new = sorted(set(now) - set(before))
+    new = sorted(n for n in set(now) - set(before) if flow_place.outside(n, folder))
     rules.check("check-untracked", not new, f"new files are in no commit: {', '.join(new[:3])}",
                 "commit or ignore them, then " + again)
     left = sorted(set(now) & set(before))
-    changed = [n for n in left if now[n] != before[n]]
+    changed = [n for n in left if before[n] is not None and now[n] != before[n]]
     rules.check("untracked-changed", not changed,
                 f"changed since start and in no commit: {', '.join(changed[:3])}",
                 "commit or ignore them, then " + again)
@@ -146,7 +183,10 @@ def collect(ctx, record, args, rules):
             read = record.first_read(name)
             if read is not None and read > began:
                 notes.append(f"read order unproven: {name}")
-    return {"kind": NAME, "trees": trees, "notes": notes, "files": [[str(t), digests[n]] for n, (t, _) in loaded.items()],
+    return {"kind": NAME, "branch": flow_place.branch(ctx, repo), "own": ctx.worktree(record.path.parent) == repo,
+            "checkout": flow_place.checkout(ctx, repo),
+            "content": flow_place.content(ctx, record, repo, head),
+            "changed": flow_place.changes(ctx, record, repo, trees[0], head), "trees": trees, "notes": notes, "files": [[str(t), digests[n]] for n, (t, _) in loaded.items()],
             "names": list(loaded), "runs": list(digests.values()), "why": why, "repo": str(repo),
             "covers": f"commit {head}"}
 
@@ -164,6 +204,10 @@ def verify(ctx, record, entry, rules):
     loaded = {name: load(ctx, target, name, rules, fix) for name, target in paths.items()}
     if all(loaded.values()):
         repo = Path(entry["repo"]).resolve()
-        same_repository(ctx, record, repo, rules, fix)
+        # After a move to a clone the old folder is a foreign repository that still holds the work, so the judged
+        # place answers for it; a folder that never held the work is a rewritten log.
+        import flow_place
+        held = ctx.holds(repo, entry["covers"].split()[-1])
+        same_repository(ctx, record, flow_place.recorded(record)[0] if held else repo, rules, fix, later=True)
         commit = loaded["check"][1]["before"]["head"]
         judge(ctx, record, loaded, repo, rules, trees_of(ctx, record, repo, commit) or entry.get("trees"))

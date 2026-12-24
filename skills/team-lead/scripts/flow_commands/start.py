@@ -40,10 +40,15 @@ def run(ctx, args):
     rules.stop()
     if path.exists():
         existing = records.Record(ctx, path, path.read_text(encoding="utf-8"))
-        if existing.is_flow():
+        if existing.is_flow() and existing.closed():
+            rules.check("closed-record", False, f"{records.tilde(path)} holds a closed record ({existing.closed()})",
+                        ctx.command(example + " --record NEW-PATH"))
+        elif existing.is_flow():
             where = f"goal '{show.clip(existing.goal(), 60)}', step {existing.current()[0]}"
             rules.check("second-start", False, f"a record is open ({where})",
-                        f"move {records.tilde(path)} aside, or continue it: {ctx.command()}")
+                        f"continue it: {ctx.command()}")
+            rules.check("second-start", False, "or close it unfinished",
+                        ctx.command("stop --reason \"WHY\""))
         else:
             rules.check("foreign-file", False, f"{records.tilde(path)} exists and flow did not write it",
                         ctx.command(example + " --record NEW-PATH"))
@@ -70,7 +75,7 @@ def run(ctx, args):
     for name in read:
         rules.check("read-known", ctx.skill_path(name).is_file(), f"no skill '{name}' in ~/.agents/skills",
                     ctx.command("load NAME"))
-    rules.check("single", args.single is None or (args.single.strip() and "\n" not in args.single
+    rules.check("single", args.single is None or (records.filled(args.single) and "\n" not in args.single
                                                   and ";" not in args.single), "--single needs one line of why", fix)
     rules.check("stated-single", args.stated is None or args.single is not None,
                 "--stated is for a small build, which --single declares", ctx.command(
@@ -98,11 +103,12 @@ def run(ctx, args):
     order = shown if record.branch() else ["scope", "grilling", "implement", "review", "retro"]
     record.set_checklist([*order, "report"], {"scope"})
     for name in read:
-        record.record_read(name, "read by the harness skill tool, reported to flow", when)
+        record.record_read(name, "named at start by the agent", when)
     record.start_step("scope", when, "flow start")
     root = ctx.worktree()
-    record.log(event="start", untracked=ctx.untracked(root) if root else {},
-               common=ctx.common_dir(root) if root else None)
+    record.log(event="start", at=records.log_stamp(when), untracked=ctx.untracked(root) if root else {},
+               common=ctx.common_dir(root) if root else None,
+               **({"files": ctx.untracked(root, staged=True)} if root and not head else {}))
     record.log(event="opened", step="scope", at=records.log_stamp(when))
     record.close("scope", {"kind": "start", "covers": "goal and done means"})
     record.advance()

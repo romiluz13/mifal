@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 import flow_kinds
+import flow_place
 import flow_record as records
 
 NAME = "show"
@@ -25,7 +26,11 @@ def run(ctx, args):
               + "\nNAMES: the skill bodies you read, at least " + " and ".join(records.REQUIRED_AT_START)
               + ". To print one: " + ctx.command("load NAME"))
         return 0
-    print(view(ctx, record))
+    if record.closed():
+        print(f"This record is {record.closed()}: {records.tilde(record.path)}. No open flow record.")
+        return 0
+    moved = flow_place.settle(ctx, record)
+    print(view(ctx, record, moved))
     return 0
 
 
@@ -44,17 +49,42 @@ def next_commands(ctx, record, step, row):
         return "report the result", ["Next: " + ctx.command()]
     kind = flow_kinds.load().get(row.evidence)
     loads = ["Next: " + ctx.command(f"load {name}") for name in record.missing_reads(row)]
+    if hasattr(kind, "commands"):
+        owed, commands = kind.commands(ctx, record)
+        return owed, loads or commands
     if kind is None:
         return f"{row.evidence}: this version of flow cannot close this step", loads or ["Next: " + ctx.command()]
     owed, flags = kind.hint(ctx, record)
     return owed, loads or ["Next: " + ctx.command(f"done {step} {flags}")]
 
 
-def view(ctx, record):
+def place_lines(ctx, record, step, moved):
+    """Where a build is judged, shown from review on."""
+    lines = []
+    if flow_place.linked(ctx, record):
+        lines.append("This is a linked worktree: removing it removes this record.")
+    if step not in ("review", "retro"):
+        return lines
+    where = flow_place.judged(ctx, record)
+    if moved:
+        lines.append(clip(moved, 200) + " It is logged if you record from here.")
+    lines.append("Judged: " + where)
+    other = flow_place.elsewhere(ctx, record)
+    if other and flow_place.lacks_work(ctx, record, other):
+        lines.append(f"You stand in {records.tilde(other)}, which holds other content and not the work. Review in "
+                     f"{records.tilde(flow_place.place(ctx, record))}.")
+    elif other:
+        lines.append(f"You stand in {records.tilde(other)}, which holds other content. To judge it: "
+                     + ctx.command("done --here"))
+    return lines
+
+
+def view(ctx, record, moved=""):
     step, row = record.current()
     steps = [r.step for r in record.steps()]
     where = f" ({steps.index(step) + 1} of {len(steps)})" if step in steps else ""
-    head = [f"Flow {record.route()} | step: {step}{where}", "Goal: " + clip(record.goal(), 100)]
+    head = [f"Flow {record.route()} | step: {step}{where}", "Goal: " + clip(record.goal(), 100),
+            *place_lines(ctx, record, step, moved)]
     owed, tail = next_commands(ctx, record, step, row)
     needed = record.needed_reads(row)
     optional = [n for n, _, only in row.skills if only is None and n not in needed] if step == "grilling" else []
