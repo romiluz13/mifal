@@ -4,6 +4,8 @@
 # Any argument goes to unittest for tests/ only and skips the shipped suites; the run says so when it ends.
 # --changed BASE instead runs the tests that tests/changed_tests.py picks for the changes since BASE.
 # MIFAL_PARALLEL_PYTHONS=1 runs the two Pythons at the same time, as the workflows do; --changed ignores it.
+# MIFAL_PART=K/N runs one of N parts of the test files and MIFAL_JOBS of them side by side (tests/run_files.py), so
+# that the release workflow can share them between computers. Neither takes arguments.
 # The shipped suites read ~/.agents, so they run in a disposable HOME whose Pool and tools are this tree's.
 set -eu
 here="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -11,6 +13,9 @@ repo="$(dirname "$here")"
 # Read once and dropped, so that a run.sh a test starts is not parallel too.
 parallel="${MIFAL_PARALLEL_PYTHONS:-}"
 unset MIFAL_PARALLEL_PYTHONS
+part="${MIFAL_PART:-}"
+jobs="${MIFAL_JOBS:-}"
+unset MIFAL_PART MIFAL_JOBS
 
 # Everything about --changed is checked here, before any interpreter starts.
 changed=
@@ -110,6 +115,15 @@ suites() {
 }
 
 current="$(command -v python3)" || current=
+if [ -n "$part$jobs" ]; then
+    if [ $# -gt 0 ]; then
+        echo "tests/run.sh: MIFAL_PART and MIFAL_JOBS go with no arguments" >&2
+        exit 2
+    fi
+    rc=0
+    "$system" -B "$here/run_files.py" "$repo" "$home" "${part:-1/1}" "${jobs:-1}" "$system" "$current" || rc=$?
+    exit "$rc"
+fi
 if [ "$parallel" = 1 ]; then
     # For CI: it takes twice the memory. The second Python gets its own HOME, and its output is held back so that
     # the two don't mix. Both HOMEs link into this tree, so neither side may write bytecode there.

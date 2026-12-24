@@ -2993,5 +2993,29 @@ class RunDisplayTests(unittest.TestCase):
         self.assertEqual(len(set(stale)), 3, result.stdout)
 
 
+class SnapshotToolTests(unittest.TestCase):
+    def test_loading_the_snapshot_tool_leaves_no_cache_beside_it(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            script = root / "skills/team-lead/scripts/validate_contracts.py"
+            tool = root / "tools/review-snapshot.py"
+            script.parent.mkdir(parents=True)
+            tool.parent.mkdir()
+            script.write_bytes(SCRIPT.read_bytes())
+            source = SCRIPTS.parents[2] / "tools/review-snapshot.py"
+            if not source.is_file():
+                source = Path.home() / ".agents/mifal/tools/review-snapshot.py"
+            tool.write_bytes(source.read_bytes())
+            load = ("import sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]); "
+                    "import validate_contracts as v; sys.dont_write_bytecode = False; "
+                    "v.run_snapshot_tool(); print(sys.dont_write_bytecode)")
+            env = {k: v for k, v in os.environ.items() if k not in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")}
+            result = subprocess.run([sys.executable, "-c", load, str(script.parent)],
+                                    capture_output=True, text=True, env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(os.listdir(tool.parent), [tool.name])
+            self.assertEqual(result.stdout.strip(), "False")
+
+
 if __name__ == "__main__":
     unittest.main()

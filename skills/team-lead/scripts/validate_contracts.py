@@ -2338,7 +2338,11 @@ def run_snapshot_tool():
         tool = Path.home() / ".agents" / "mifal" / "tools" / "review-snapshot.py"
     spec = importlib.util.spec_from_file_location("run_snapshot", tool)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    dont_write, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = dont_write
     return module
 
 

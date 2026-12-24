@@ -270,12 +270,13 @@ def milestone(record):
     `implement-spec` has one review, at its end.
     """
     known, done = tickets(record), set()
+    mine = [e for life in lives(record) if not life["dropped"] for e in life["events"]]
     if not known or builder(record) != "implement":
         return None
     need = -(-2 * len(known) // 3)
     for event in record.events():
         name = event.get("ticket")
-        if event.get("event") == "accept" and name in known and covers(event, known[name]):
+        if event.get("event") == "accept" and event in mine and covers(event, known[name]):
             done.add(name)
         elif event.get("event") == "brief" and event["role"] == "reviewer" and not event.get("of") and len(done) >= need:
             return None
@@ -429,13 +430,11 @@ def both(names):
 
 class Landed(NamedTuple):
     """An accepted return and the branch: `at` is a commit of the branch that holds its work, '' when none does and
-    None when Git cannot tell; `changed` says the head no longer holds that work whole; `same` are its files that read at
-    the head as before it."""
+    None when Git cannot tell; `same` are its files that read at the head as before it."""
     event: dict
     inside: bool
     same: list
     at: str | None
-    changed: bool = False
 
 
 def in_branch(ctx, repo, head, now, events):
@@ -450,14 +449,13 @@ def in_branch(ctx, repo, head, now, events):
         later |= set(event["changed"])
         inside = ctx.ancestor(repo, event["commit"], head)
         on = next((r for r in rows if ctx.ancestor(repo, event["commit"], r.event["commit"])), None)
-        at = (head, False) if inside else ("", False) if same else on[3:] if on else arrived(ctx, repo, head, event)
-        rows.insert(0, Landed(event, inside, same, *at))
+        at = head if inside else "" if same else on.at if on else arrived(ctx, repo, head, event)
+        rows.insert(0, Landed(event, inside, same, at))
     return rows
 
 
 def arrived(ctx, repo, head, event):
-    """(the first commit of the branch, since the return left it, that merging the return would not change, '' or None;
-    whether that is no longer so at `head`).
+    """The first commit of the branch, since the return left it, that merging the return would not change; '' or None.
 
     Asked along the branch and not only at `head`, where a line of a squash that was edited since reads as missing.
     """
@@ -468,14 +466,13 @@ def arrived(ctx, repo, head, event):
         said = ctx.tool.git(repo, "merge-tree", "--write-tree", "--stdin", "--no-messages", "--name-only",
                             data="".join(f"{c} {event['commit']}\n" for c, _ in trees).encode()).split(b"\0")
     except (OSError, ValueError):
-        return None, False
+        return None
     # Each merge is a status, a tree and the files in conflict, ended by an empty field.
-    first, whole = "", False
     for commit, tree in trees:
-        whole = said[0] == b"1" and said[1].decode() == tree
-        first = first or (commit if whole else "")
+        if said[0] == b"1" and said[1].decode() == tree:
+            return commit
         said = said[said.index(b"", 2) + 1:]
-    return first, bool(first) and not whole
+    return ""
 
 
 def missing(rows):
@@ -483,16 +480,44 @@ def missing(rows):
     return next((row for row in rows if not row.inside and (row.same or not row.at)), None)
 
 
-def looked_at(ctx, record, repo, head):
-    """The commits of accepted returns that are no work left aside: a review of the ticket's own saw them, or their
-    work is in `head`, under whatever name."""
+def accepted_ever(record):
+    """{(plan, ticket name): its accepted returns} over every route of the record, without the plans `back` ended."""
+    kept, now, plan = {}, {}, 0
+    for event in record.events():
+        kind = event.get("event")
+        if kind == "accept" and event.get("ticket"):
+            now.setdefault((plan, event["ticket"]), []).append(event)
+        elif kind == "route":
+            kept, now = {**kept, **now}, {}
+        elif kind == "back" and "to-tickets" in event.get("undone", ()):
+            now = {}
+        elif kind == "evidence" and event.get("step") == "to-tickets":
+            plan += 1
+    return {**kept, **now}
+
+
+def put(record, accept):
+    """[(the commit the range began at, the round)] of an accepted return's own reviews."""
+    began = next(e["start"] for e in reversed(record.logged("brief")) if e["id"] == accept["id"])
+    return list(zip([began, *(seen["reviewed"] for seen in accept["reviews"])], accept["reviews"]))
+
+
+def reviews(record):
+    """[(ticket, the commit its range began at, the round)] of every accepted return."""
+    return [(name, *row) for (_, name), events in accepted_ever(record).items() for event in events for row in put(record, event)]
+
+
+def brought(ctx, record, repo, head):
+    """({commit of `head`: tickets whose work it brought under another name}, the commits of the returns in `head`)."""
     import flow_place
-    now, found = flow_place.blobs(ctx, record, repo, head), set()
-    for name in tickets(record):
-        events = accepts(record, name)
-        if events and (events[-1]["reviews"] or missing(in_branch(ctx, repo, head, now, events)) is None):
-            found.update(c for e in events for c in e["commits"])
-    return found
+    now, brings, own = flow_place.blobs(ctx, record, repo, head), {}, set()
+    for (_, name), events in accepted_ever(record).items():
+        rows = in_branch(ctx, repo, head, now, events)
+        for at in {row.at for row in rows if row.at and not row.inside}:
+            brings.setdefault(at, []).append(name)
+        if missing(rows) is None:
+            own.update(c for e in events for c in e["commits"])
+    return brings, own
 
 
 def unplaced(row):
@@ -576,8 +601,8 @@ def ticket_note(record, ticket, latest, found, where):
         said.append(f"as said with --delivered: {where}")
     said += [f"return {latest['id']} at {latest['commit'][:12]}",
              f"commits {some(c[:12] for c in latest['commits'])}, files {some(latest['changed'])}"]
-    for seen in latest["reviews"]:
-        said += review.told(record, seen, seen["reviewed"][:12], ruled)
+    for base, seen in put(record, latest):
+        said += review.told(record, seen, f"{base[:12]}..{seen['reviewed'][:12]}", ruled)
     if not latest["reviews"]:
         said.append("no review of its own")
     if latest["why"]:
@@ -587,7 +612,7 @@ def ticket_note(record, ticket, latest, found, where):
     for row in found:
         if not row.inside and not row.same:
             said.append(("its commit" if row.event["id"] == latest["id"] else f"the commit of return {row.event['id']}")
-                        + " is not in this history" + (f"; {row.at[:12]} holds its work" + ", changed here since" * row.changed if row.at else ""))
+                        + " is not in this history" + (f"; {row.at[:12]} brought its work" if row.at else ""))
         elif not row.inside and row.event["id"] != latest["id"]:
             said.append(f"the commit of return {row.event['id']} is not in this history")
     name = ticket["ticket"]

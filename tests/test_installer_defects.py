@@ -232,5 +232,87 @@ sys.exit(cli.main(sys.argv[1:]))
         self.assertEqual({k for k, v in snapshot(self.home).items() if v != "dir"}, set())
 
 
+class CachesLeftBehind(Sandbox):
+    ENGINE = (".agents/mifal/tools/__pycache__/review-snapshot.cpython-315.pyc",
+              ".agents/mifal/lib/mifal/__pycache__/cli.cpython-315.pyc", ".agents/mifal/.DS_Store")
+    SKILL = ".agents/skills/team-lead/scripts/__pycache__/flow.cpython-315.pyc"
+
+    def setUp(self):
+        super().setUp()
+        self.harness_fakes("claude")
+        (self.home / ".claude").mkdir()
+
+    def plant(self, *names):
+        for name in names:
+            (self.home / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.home / name).write_bytes(b"cache")
+
+    def test_uninstall_removes_its_folders_when_only_caches_are_left_in_them(self):
+        self.install(*CLAUDE)
+        self.plant(*self.ENGINE, self.SKILL)
+        before = snapshot(self.home)
+        preview = self.mifal("uninstall", "--dry-run").stdout
+        self.assertEqual(snapshot(self.home), before)
+        done = self.mifal("uninstall").stdout
+        for text in (preview, done):
+            self.assertIn(f"remove ~/{self.ENGINE[0]}\n", text)
+            self.assertIn("remove ~/.agents/mifal\n", text)
+        self.assertFalse(os.path.lexists(self.home / ".agents/mifal"))
+        self.assertFalse(os.path.lexists(self.home / ".agents/skills/team-lead"))
+
+    def test_uninstall_keeps_what_is_not_a_cache(self):
+        self.install(*CLAUDE)
+        outside = self.root / "outside"
+        outside.mkdir()
+        (outside / "theirs.pyc").write_bytes(b"theirs")
+        (self.home / ".agents/mifal/lib/__pycache__").symlink_to(outside)
+        mine = (".agents/mifal/tools/__pycache__/notes.txt", ".agents/mifal/third_party/loose.pyc",
+                ".agents/skills/mine/__pycache__/mine.cpython-315.pyc")
+        self.plant(*mine)
+        self.mifal("uninstall")
+        for name in mine:
+            self.assertTrue((self.home / name).is_file(), name)
+        self.assertTrue((self.home / ".agents/mifal/lib/__pycache__").is_symlink())
+        self.assertTrue((outside / "theirs.pyc").is_file())
+
+    def test_an_uninstall_stopped_among_the_caches_finishes_when_run_again(self):
+        self.install(*CLAUDE)
+        self.plant(*self.ENGINE)
+        hook = """
+import os, pathlib, sys
+sys.path.insert(0, sys.argv[1])
+from mifal import cli
+real = pathlib.Path.unlink
+def unlink(path, *a, **kw):
+    real(path, *a, **kw)
+    if path.suffix == ".pyc":
+        os._exit(70)
+pathlib.Path.unlink = unlink
+sys.exit(cli.main(sys.argv[2:]))
+"""
+        result = self.run_cmd(self.fakebin / "python3", "-B", "-c", hook, self.clone / "lib", "uninstall", check=False)
+        self.assertEqual(result.returncode, 70, result.stdout + result.stderr)
+        self.clone_mifal("uninstall")
+        self.assertFalse(os.path.lexists(self.home / ".agents/mifal"))
+
+    def test_an_install_starts_over_caches_and_its_uninstall_clears_them(self):
+        self.plant(*self.ENGINE)
+        self.install(*CLAUDE)
+        self.mifal("uninstall")
+        self.assertFalse(os.path.lexists(self.home / ".agents/mifal"))
+
+    def test_an_install_still_refuses_what_is_not_a_cache(self):
+        engine = self.home / ".agents/mifal"
+        for name in ("tools/__pycache__/notes.txt", "tools/loose.pyc", "tools/__pycache__/deeper/x.pyc"):
+            self.plant(f".agents/mifal/{name}")
+            result = self.install(*CLAUDE, check=False)
+            self.assertIn("holds no Manifest", result.stdout + result.stderr, name)
+            shutil.rmtree(engine)
+        (engine / "tools").mkdir(parents=True)
+        (engine / "tools/__pycache__").symlink_to(self.root)
+        result = self.install(*CLAUDE, check=False)
+        self.assertIn("holds no Manifest", result.stdout + result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

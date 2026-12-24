@@ -167,23 +167,7 @@ def collect(ctx, record, args, rules):
 
 
 def report(record):
-    """The lines a finished document earns."""
-    lines = []
+    """The line a finished document earns."""
     target = path(record)
-    if target is not None:
-        lines.append(f"Delivered: {records.tilde(target)} sha256:{now(record)}")
-    rulings = record.rulings()
-
-    def ruled(found):
-        ruling = rulings[found["id"]]
-        how = {"upheld": f" (fixed in the document as sha256:{(ruling.get('fix') or '')[:12]})",
-               "later": ", not fixed"}.get(ruling["verdict"], "")
-        return review.told_finding(found, ruling, how)
-
-    for seen in review.rounds(record):
-        lines += review.told(record, seen, f"sha256:{seen['reviewed'][:12]}", ruled)
-    for entry in review.closes(record):
-        if entry.get("skipped"):
-            lines.append(f"No re-review of the document as fixed: {entry['skipped']}")
-    return lines
+    return [f"Delivered: {records.tilde(target)} sha256:{now(record)}"] if target is not None else []
 

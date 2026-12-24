@@ -227,7 +227,7 @@ class Loose(Placed):
         self.ok(env.flow("findings", self.findings(env, reviewer="reviewer-1", name="again.md"), *self.named))
         self.ok(env.flow("done", "review", "--check", env.check_run("after"), *self.named))
         report = self.ok(self.retro(env, env.check_run("final")))
-        self.assertIn("In no commit, not looked at, first seen when the judging moved there: notes.txt", report)
+        self.assertIn("In no commit, first seen when the judging moved there: notes.txt", report)
         self.assertNotIn("before flow judged it", report)
 
     def test_u3_a_solo_record_has_no_exception(self):
@@ -253,7 +253,7 @@ class Loose(Placed):
         report = self.ok(self.retro(env, env.check_run("final")))
         [claim] = [line for line in report.splitlines() if line.startswith("Claim sum")]
         self.assertIn("my-notes.txt", claim)
-        self.assertIn("In no commit, not looked at, first seen when the judging moved there: my-notes.txt", report)
+        self.assertIn("In no commit, first seen when the judging moved there: my-notes.txt", report)
 
 
 class Said(Work):

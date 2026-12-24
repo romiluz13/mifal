@@ -11,7 +11,7 @@ from flow_kinds import implement
 HUMAN_ROUTES = ("triage", "wayfinder")
 # A commit of everything Git does not ignore, made through an index of its own.
 CARRY = ('"$(export GIT_INDEX_FILE="$(mktemp -u)"; git read-tree HEAD && '
-         "git add -A -- . ':(exclude,glob)**/.env*' && "
+         "git add -A -- :/ ':(top,exclude,glob)**/.env*' && "
          'git commit-tree -p HEAD -m \'for review\' "$(git write-tree)"; rm -f "$GIT_INDEX_FILE")"')
 
 
@@ -104,7 +104,8 @@ def begin(ctx, record, args, lying=()):
         record.set("Start", base)
         folder = flow_place.record_folder(ctx, record, root)
         flow_place.standing(ctx, record, root, [ctx.tree(root, base), ctx.tree(root, ctx.head(root))],
-                            [n for n in lying if flow_place.outside(n, folder)], left_out(ctx, root))
+                            [n for n in lying if flow_place.outside(n, folder)], left_out(ctx, root),
+                            "" if base.startswith(args.base.lower()) else args.base)
 
 
 def stand_in(ctx, record):

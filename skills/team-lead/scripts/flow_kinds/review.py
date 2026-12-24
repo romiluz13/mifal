@@ -52,9 +52,15 @@ def looked(record):
     for event in record.events():
         if event.get("event") == "findings":
             found.append(event)
-        elif event.get("event") == "reopened" and event.get("step") == NAME and event.get("history"):
+        elif event.get("event") == "route" or \
+                event.get("event") == "reopened" and event.get("step") == NAME and event.get("history"):
             found = []
     return found
+
+
+def on_document(seen):
+    """Whether a round looked at a document: its digest is then both what was reviewed and its content."""
+    return seen["reviewed"] == seen.get("content")
 
 
 def closes(record):
@@ -230,8 +236,9 @@ def undone(ctx, record, repo, head):
 def dropped(ctx, record, repo, head):
     """(finding, why) for each upheld fix, not closed before, that `head` does not deliver."""
     before = history(record)
+    documents = {f["id"] for e in rounds(record) if on_document(e) for f in e["findings"]}
     for name, ruling in record.rulings().items():
-        if ruling["verdict"] == "upheld" and ruling.get("fix") and before.get(name) != taken(ruling) \
+        if name not in documents and ruling["verdict"] == "upheld" and ruling.get("fix") and before.get(name) != taken(ruling) \
                 and not ctx.ancestor(repo, ruling["fix"], head):
             yield name, f"{ruling['fix'][:12]} is not in {head[:12]}, the commit being closed"
     for name in undone(ctx, record, repo, head):
@@ -307,7 +314,7 @@ def receive(ctx, record, path, rules):
 
 
 def earlier_specs(ctx, record, reviewed):
-    """What the rounds before one of `reviewed` were held to, where they saw all the work it sees."""
+    """What the rounds before one of `reviewed` were held to, where their own commit holds all the work it holds."""
     if not record.work():
         return [e.get("spec", "") for e in looked(record)]
     repo = flow_place.place(ctx, record)
@@ -369,9 +376,15 @@ def fix_word(ctx, record):
     return "COMMIT" if record.work() else flow_document.typed(ctx, record)
 
 
-def owes_fix(record, ruling):
-    """An upheld finding is fixed; a review route only reports it, unless the agent names a fix."""
-    return ruling["verdict"] == "upheld" and not ruling.get("fix") and record.route() != "review"
+def fits(record, seen):
+    """Whether a round looked at what this route delivers: code, or a document."""
+    return on_document(seen) == (not record.work())
+
+
+def owes_fix(record, ruling, seen):
+    """An upheld finding is fixed; a review route only reports it, unless the agent names a fix, and so does a route
+    that delivers a document with what an earlier one found in code, or the reverse."""
+    return ruling["verdict"] == "upheld" and not ruling.get("fix") and record.route() != "review" and fits(record, seen)
 
 
 def judge_rulings(ctx, record, rules):
@@ -380,17 +393,17 @@ def judge_rulings(ctx, record, rules):
                        ctx.command("done review --findings FILE")):
         return
     rulings = record.rulings()
-    for found in (f for e in rounds(record) for f in e["findings"]):
+    for seen, found in ((e, f) for e in rounds(record) for f in e["findings"]):
         ruling = rulings.get(found["id"])
         if rules.check("review-ruled", ruling is not None, f"{found['id']} has no ruling",
                        ctx.command(f"rule {found['id']} VERDICT \"WHY\"")):
-            rules.check("review-fix", not owes_fix(record, ruling), f"{found['id']} is upheld with no fix commit",
+            rules.check("review-fix", not owes_fix(record, ruling, seen), f"{found['id']} is upheld with no fix commit",
                         ctx.command(f"rule {found['id']} upheld \"WHY\" --fix {fix_word(ctx, record)}"))
 
 
 def reopened_look(ctx, record, rules):
-    return rules.check("review-looked", bool(looked(record)), "every look at this is from before the review was "
-                       "taken back, so it is history", ctx.command("findings FILE"))
+    return rules.check("review-looked", bool(looked(record)), "every look at this is from before the review "
+                       "began again, so it is history", ctx.command("findings FILE"))
 
 
 def judge(ctx, record, repo, head, no_rereview, rules):
@@ -429,15 +442,19 @@ def hint(ctx, record):
 def finding_commands(ctx, record, seen):
     """What the first unfinished ruling of `seen` owes, or None."""
     rulings = record.rulings()
-    for found in (f for e in seen for f in e["findings"]):
+    for look, found in ((e, f) for e in seen for f in e["findings"]):
         ruling = rulings.get(found["id"])
         if ruling is None:
             return (f"a verdict ({', '.join(VERDICTS)}) and your reason for {found['id']}: {found['trigger']}",
                     ["Next: " + ctx.command(f"rule {found['id']} VERDICT \"WHY\"")])
-        if owes_fix(record, ruling):
+        if owes_fix(record, ruling, look):
             return (f"the {'commit' if record.work() else 'document'} that fixes {found['id']}: {found['consequence']}",
                     ["Next: " + ctx.command(f"rule {found['id']} upheld \"WHY\" --fix {fix_word(ctx, record)}")])
     return None
+
+
+def since_when(record):
+    return f"after {record.work_step()}'s check" if record.evidence().get(record.work_step()) else "since this review began"
 
 
 def commands(ctx, record):
@@ -467,7 +484,7 @@ def commands(ctx, record):
         if record.route() == "debug" and path_is_solo(record):
             owed += SAME_CAUSE
         if check:
-            owed += f". The code changed after implement's check: {implement.run_hint(ctx, record, name)}"
+            owed += f". The code changed {since_when(record)}: {implement.run_hint(ctx, record, name)}"
         return owed, ["Next: " + ctx.command("done review --findings FILE" + check),
                       "or, to rule findings: " + ctx.command("findings FILE")]
     unruled = finding_commands(ctx, record, seen)
@@ -556,7 +573,7 @@ def collect(ctx, record, args, rules):
     need = now != record.work()["content"]
     again = implement.run_hint(ctx, record, unused(record, "after"))
     rules.check("review-check", bool(args.check) or not need,
-                "the code changed after implement's check, so review needs --check at this commit",
+                f"the code changed {since_when(record)}, so review needs --check at this commit",
                 again + ", then " + ctx.command("done review --findings FILE --check FILE" if args.findings
                                                else "done review --check FILE"))
     rules.stop()
@@ -583,7 +600,7 @@ def collect(ctx, record, args, rules):
         unseen = flow_place.differing(ctx, record, repo, last["reviewed"], head) if ctx.holds(repo, last["reviewed"]) \
             else ["the reviewed commit is gone"]
     return {"kind": NAME, "content": now, "files": files, "runs": runs, "head": head, "checked": checked,
-            "base": record.value("Start"),
+            "base": record.value("Start"), "named": record.work().get("named", ""),
             "skipped": skipped, "unseen": unseen, "quotes": quotes,
             "rulings": {name: taken(r) for name, r in record.rulings().items()}, "repo": str(repo),
             "check": str(files[-1][0]) if runs else "", "covers": f"commit {head}"}

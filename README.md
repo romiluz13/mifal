@@ -2,7 +2,7 @@
 
 **[Matt Pocock's engineering skills](https://github.com/mattpocock/skills), run from idea to retro by your own coding agent.**
 
-Ask for a feature or a fix. Your agent starts each of Matt's steps itself, and `mifal flow` refuses to close a step until its evidence is there. You get the change on a branch, and a report of what was proven and what was not.
+Mifal installs his skills into the agents you already use. You ask for a feature or a fix, and your agent starts each of Matt's steps itself. A small program, `mifal flow`, refuses to close a step until its evidence is there, such as a test that failed first and passes now. You get the change on a branch, and a report of what was proven and what was not.
 
 For developers who use Claude Code, Codex, Droid, Pi or OpenCode on macOS or Linux. **[Install it in four commands](#quickstart)**, or [watch the build replay on the website](https://romiluz13.github.io/mifal/).
 
@@ -27,10 +27,13 @@ $ mifal flow done retro --smooth "both diffs and the four run records" --met "di
 …
 Report: orders over 100 get 10% off
 …
-Claim discount: passed, `python3 test_cart.py`, run record sha256:c60a4528… at 6d9e31069c80
-Review: self-review of f4e34f9cd445, 1 finding(s)
-Review: self-review of 6d9e31069c80, no findings (the diff of the rounding fix and its test)
-- F1 upheld (fix commit 6d9e31069c80; …): total(100.01); a price has two decimals
+Claim discount: passed, `python3 test_cart.py`, run record sha256:2e0c8754… at baf4170d148d
+Review: self-review of 3c282a4fa967
+Standards: no findings (cart.py and test_cart.py, 2 lines each)
+Spec (request.md): 1 finding
+- F1 upheld (fix commit baf4170d148d; …): cart.py:2 | total(100.01) | returns 90.009, not a money amount; ruling: a price has two decimals
+…
+No interview: the request stated the behaviour: "Orders over 100 get 10% off." (…)
 Retrospective: smooth, examined: both diffs and the four run records
 Flow proves files, digests and order, not that anyone read or thought, or that a fix mends its finding.
 ```
@@ -109,6 +112,7 @@ His text ships word for word, except for one setting in 15 of the skills. If you
 - **The agent starts the skills.** Matt marks those 15 for you to start by hand. Mifal turns that setting off, so the agent can start them too.
 - **A team lead is questioned by another agent.** Matt's interview is with you. When an agent leads a team, a different agent questions its plan, and only what the lead cannot settle comes to you.
 - **A small, clear request can skip the interview.** If your request already states the behaviour, the agent may go straight to building it with `tdd`. Matt allows that for a concrete behaviour, but his usual first step is the interview.
+- **With nobody there, an agent can settle its own decisions.** Matt's interview puts each decision to you and waits. An agent working alone may write its decisions down instead, each with what it would cost to undo, but it must say why nobody could answer. `mifal flow` refuses a decision marked as hard to undo, and the report says there was no interview.
 - **`implement-spec` fixes the findings the lead agrees with.** Matt's version fixes every finding the review raised. In Mifal the lead first rules on each one, with a reason.
 - **A bug fix gets a code review.** Matt's bug route goes from the fix to the retro. Mifal puts `code-review` between them.
 - **`teach` is not included.** It teaches a person a topic, which is not engineering work.

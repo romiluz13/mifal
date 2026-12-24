@@ -1,126 +1,117 @@
-"""What this record's closed reviews looked at, and what was made since the record began that none of them did.
+"""What was put before a reviewer and what was made, side by side: facts of Git and of flow's own log.
 
-`unlooked` is the one answer: the report prints it, and `route` asks it before it says anything about review. The
-question always starts at the record's first start, so a base chosen by hand narrows a review and never the question.
+Flow cannot know what a reviewer read, so nothing here says that a commit or a file was reviewed, or was not. The
+report prints `lines` whole, `route` only what no range holds.
 """
 from __future__ import annotations
 
-import os
 from pathlib import Path
+from typing import NamedTuple
 
-import flow_document
 import flow_place
 import flow_record as records
 import flow_tickets
 from flow_kinds import review
 
+LIMIT = "a range says what was put before a reviewer, not what they read"
+MANY = 12
 
-def looks(record):
-    """The closed reviews that count, over every route of the record; one that `back` took back does not."""
-    kept, now, closed = [], [], False
+
+class Range(NamedTuple):
+    seen: dict  # the round, as the log holds it
+    of: str
+    base: str  # '' for a document
+    name: str = ""  # the document, or the base in the person's words when they named no commit
+
+    def held(self, ctx, repo):
+        """The commits in it, or None when `repo` lacks an end of it."""
+        ends = [self.seen["reviewed"], *([] if self.base.startswith("sha256:") else [self.base])]
+        if not (self.base and repo and all(ctx.holds(repo, c) for c in ends)):
+            return None
+        return set(ctx.tool.git(repo, "rev-list", ends[0], *(f"^{c}" for c in ends[1:])).decode().split())
+
+    def span(self):
+        end, base = self.seen["reviewed"][:12], "the start" if self.base.startswith("sha256:") else self.base[:12]
+        return f"{self.name or base}..{end}" if self.base else f"{records.tilde(Path(self.name))} sha256:{end}"
+
+    def told(self, ctx, repo):
+        was = f" ({self.name} was {self.base[:12]})" if self.base and self.name else ""
+        lost = ", a range this repository no longer holds" if self.base and self.held(ctx, repo) is None else ""
+        return f"{self.span()}{was}, {self.of}{lost}"
+
+
+def ranges(record):
+    """The rounds of the closed reviews, over all routes and without those `back` took back, and of accepted tickets.
+    A first round is put to its reviewer from the base, a later one from where the last ended."""
+    first = record.at_start().get("first") or record.value("Start")
+    kept, now, waiting, last, closed = [], [], [], None, False
     for event in record.events():
         kind, step = event.get("event"), event.get("step")
-        if kind == "evidence" and event.get("kind") == review.NAME:
-            now.append(event)
-            closed = True
+        if kind == "findings":
+            waiting.append(event)
+        elif kind == "evidence" and event.get("kind") == review.NAME:
+            base = event.get("base") or first
+            for seen in waiting:
+                of = "the fixes" if last else "the whole" if review.on_document(seen) or base == first else "from the base given"
+                now.append(Range(seen, of, "", event["unseen"][0]) if review.on_document(seen) else
+                           Range(seen, of, last or base, "" if last else event.get("named") or ""))
+                last = seen["reviewed"]
+            waiting, closed = [], True
         elif kind == "reopened" and step == review.NAME:
             closed = False
         elif kind == "route":
-            kept, now = kept + now, []
+            kept, now, waiting, last = kept + now, [], [], None
         elif kind == "back" and (review.NAME in event.get("undone", ()) or not closed):
-            now = []
-    return kept + now
+            now, waiting, last = [], [], None
+    return kept + now + [Range(seen, f"ticket {name}", base) for name, base, seen in flow_tickets.reviews(record)]
 
 
-def files_of(ctx, record, repo, commit):
-    """What `commit` changed; of a merge, only what it resolved itself."""
-    listed = ctx.tool.git(repo, "diff-tree", "-r", "-c", "-z", "--root", "--no-commit-id", "--name-only",
-                          "--no-renames", commit).split(b"\0")
-    folder = flow_place.record_folder(ctx, record, repo)
-    return [n for n in map(os.fsdecode, listed) if n and flow_place.outside(n, folder)]
-
-
-def between(ctx, repo, tip, *without):
-    """[(commit, committer time)] of the history of `tip` without that of the commits `repo` holds of `without`."""
+def commits(ctx, repo, tip, without, since=0):
+    """{commit: its subject} of the history of `tip` without that of `without`, oldest first, made `since`."""
     known = [f"^{c}" for c in without if ctx.holds(repo, c)]
-    rows = ctx.tool.git(repo, "rev-list", "--timestamp", tip, *known).decode().split("\n")[:-1]
-    return [(commit, int(when)) for when, commit in (row.split() for row in rows)]
+    rows = ctx.tool.git(repo, "log", "--no-show-signature", "--reverse", "--format=%H %ct %s", tip, *known)
+    split = (row.split(" ", 2) for row in rows.decode("utf-8", "replace").split("\n") if row)
+    return {commit: subject for commit, when, subject in split if int(when) >= since}
 
 
-class Seen:
-    """What the reviews in `looks` saw of a change that began at `start`: `repo` judges their commits."""
-
-    def __init__(self, ctx, record, repo, start, looks):
-        self.ctx, self.record, self.repo = ctx, record, repo
-        self.commits, self.trees, self.documents = set(), [], {}
-        for look in looks:
-            if not look.get("repo"):
-                path = Path(look["unseen"][0])
-                root = ctx.worktree(path.parent) if path.parent.is_dir() else None
-                if root is not None:
-                    self.documents[path.relative_to(root).as_posix()] = look["content"]
-                continue
-            base, head = look.get("base") or record.value("Start"), look["head"]
-            if not ctx.holds(repo, head):
-                continue
-            self.commits |= {c for c, _ in between(ctx, repo, head, base)}
-            changed = None  # the review looked at everything since `start`
-            if base != start and not (ctx.holds(repo, start) and ctx.ancestor(repo, base, start)):
-                changed = set(flow_place.differing(ctx, record, repo, base, head)) if ctx.holds(repo, base) else set()
-            self.trees.append((flow_place.blobs(ctx, record, repo, head), changed))
-
-    def left(self, tip, commits):
-        """[(commit, files)] of `commits`, in the history of `tip`, that hold what no review saw. A squash or a rebase
-        makes new commits of what was reviewed, so a file that reads at `tip` as a review saw it was looked at."""
-        now, found = None, []
-        for commit in commits:
-            if commit in self.commits:
-                continue
-            if now is None:
-                now = flow_place.blobs(self.ctx, self.record, self.repo, tip)
-            files = [n for n in files_of(self.ctx, self.record, self.repo, commit) if not self.saw(tip, n, now.get(n))]
-            if files:
-                found.append((commit, files))
-        return found
-
-    def saw(self, tip, name, blob):
-        if any(tree.get(name) == blob and (changed is None or name in changed) for tree, changed in self.trees):
-            return True
-        return name in self.documents and \
-            flow_document.committed(self.ctx, self.repo, tip, name, self.documents[name])
-
-
-def unlooked(ctx, record):
-    """{"delivered": [(commit, files)], "elsewhere": [(commit, files)], "loose": [(folder, files)]}, or None when the
-    record belongs to no repository here.
-
-    "delivered" is the history of the checkout this record is judged in, "elsewhere" what was committed since the record
-    began on any other branch or worktree, by this task or another."""
+def lines(ctx, record, whole=True):
+    """Each commit made since the record's first start with the ranges that hold it, and the files in no commit; not
+    `whole`, only the commits in no range."""
     repo = flow_place.place(ctx, record) if record.work() else flow_place.repository(ctx, record)
-    if repo is None or ctx.head(repo) is None:
-        return None
-    closed = looks(record)
-    first = record.at_start().get("first") or record.value("Start")
-    began, head = int(records.log_time(record.at_start()["at"]).timestamp()), ctx.head(repo)
-    # A review started on its own measures against a base older than the record.
-    delivered = {}
-    for start in dict.fromkeys((first, record.value("Start"))):
-        made = [c for c, when in between(ctx, repo, head, start) if record.work() or when >= began]
-        delivered.update(Seen(ctx, record, repo, start, closed).left(head, made))
-    seen, elsewhere = Seen(ctx, record, repo, first, closed), {}
-    # A ticket's branch keeps its commits when the work came over in a squash that the next ticket changed.
-    cleared = flow_tickets.looked_at(ctx, record, repo, head)
-    for tip in flow_place.tips(ctx, repo):
-        made = [c for c, when in between(ctx, repo, tip, first, head) if when >= began and c not in cleared]
-        left = dict(seen.left(tip, made))
-        cleared |= set(made) - set(left)
-        elsewhere = {c: f for c, f in {**elsewhere, **left}.items() if c not in cleared}
-    loose = []
-    for folder in dict.fromkeys((repo, flow_place.holder(ctx, record))):
+    head = repo and ctx.head(repo)
+    if not head:
+        return []
+    known, first = ranges(record), record.at_start().get("first") or record.value("Start")
+    held = [(r.of if r.of.startswith("ticket ") else r.span(), r.held(ctx, repo) or ()) for r in known]
+    began = int(records.log_time(record.at_start()["at"]).timestamp())
+    brings, own = flow_tickets.brought(ctx, record, repo, head)
+    # On a branch that does not hold the start, only what is newer than the record was made since.
+    here = commits(ctx, repo, head, [first], 0 if ctx.holds(repo, first) and ctx.ancestor(repo, first, head) else began)
+    there = {c: s for tip in flow_place.tips(ctx, repo) for c, s in commits(ctx, repo, tip, [first, head], began).items()
+             if c not in own}
+    found = []
+    for what, made in (("Made since the start", here),
+                       ("On another branch or worktree since the start, by this task or another", there)):
+        groups, none = {}, []
+        for commit, subject in made.items():
+            work = "".join(f" (brings ticket {name}'s work)" for name in brings.get(commit, ()))
+            names = " and ".join(dict.fromkeys(name for name, inside in held if commit in inside))
+            if names:
+                groups.setdefault(names, []).append(commit[:12] + work)
+            else:
+                none.append(f'{commit[:12]} "{subject[:60]}"{work}')
+        told = [f"{', '.join(some)} in {names}" for names, some in groups.items()] if len(made) <= MANY else \
+            [f"{len(made)} commits, {len(made) - len(none)} of them in these ranges"]
+        told = told * whole + [f"in none of these ranges: {', '.join(none)}"] * bool(none)
+        found += [f"{what}: {'; '.join(told)}"] * bool(told)
+    if found and not (known and whole):
+        found.insert(0, "Put before a reviewer: " + ("; ".join(r.told(ctx, repo) for r in known) or "no range"))
+    read = {(r.name, r.seen["reviewed"]) for r in known if not r.base}
+    for folder in dict.fromkeys((repo, flow_place.holder(ctx, record))) if whole else ():
         # The judged checkout of code is not asked: no step after its review closes on loose files there.
         if folder is None or record.work() and folder == repo or ctx.common_dir(folder) != ctx.common_dir(repo):
             continue
         files = [n for n in flow_place.loose_now(ctx, record, folder)
-                 if n not in seen.documents or seen.documents[n] != records.digest_or_none(folder / n)]
-        loose += [(folder, files)] if files else []
-    return {"delivered": list(delivered.items()), "elsewhere": list(elsewhere.items()), "loose": loose}
+                 if (str(folder / n), records.digest_or_none(folder / n)) not in read]
+        found += [f"In no commit, in {records.tilde(folder)}: {flow_tickets.some(files)}"] * bool(files)
+    return found
