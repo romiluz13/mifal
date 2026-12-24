@@ -142,7 +142,7 @@ class Briefs(unittest.TestCase):
             with self.subTest(form=form):
                 env = Env()
                 self.addCleanup(env.close)
-                self.ok(env.flow(*START, *READ_ENTRY, "--read", "grilling"))
+                self.ok(env.flow(*START, *READ_ENTRY, "--read", "grilling,domain-modeling"))
                 self.ok(env.flow("done", "grilling", *flags(env)))
                 self.ok(env.flow("branch", "no", "--reason", "one function"))
                 for name in ("implement", "tdd"):

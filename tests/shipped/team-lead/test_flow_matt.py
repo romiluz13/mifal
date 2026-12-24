@@ -75,7 +75,7 @@ class Interview(Closing):
             self.assertIn("load grilling", refused.stderr)
 
     def test_the_report_repeats_the_words_that_confirmed_the_understanding(self):
-        env = self.grilling("grilling")
+        env = self.grilling("grilling", "domain-modeling")
         self.assertIn("shared understanding", self.ok(env.flow()))
         chat = env.out / "chat.md"
         chat.write_text(self.SAID + "\n")
@@ -87,7 +87,7 @@ class Interview(Closing):
             self.assertNotIn(absent, report)
 
     def test_words_from_no_file_are_repeated_as_words_flow_could_not_check(self):
-        env = self.grilling("grilling")
+        env = self.grilling("grilling", "domain-modeling")
         self.ok(env.flow("done", "grilling", "--quote", "start", "--source", "chat"))
         self.assertIn('Interview closed on these words of the human, as the agent recorded them: "start" (chat); flow '
                       "could not check the source", self.closed(env))

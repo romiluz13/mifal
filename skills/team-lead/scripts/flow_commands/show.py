@@ -7,7 +7,7 @@ import flow_kinds
 import flow_place
 import flow_record as records
 import flow_request
-from flow_kinds import review
+from flow_kinds import grilling, review
 
 NAME = "show"
 ORDER = 0
@@ -97,6 +97,8 @@ def view(ctx, record, moved=""):
     owed, tail = next_commands(ctx, record, step, row)
     needed = record.needed_reads(row)
     optional = [n for n, _, _ in row.skills if n in records.GRILLING_SKILLS] if row else []
+    if optional and grilling.in_repository(record):
+        optional = ["grill-with-docs"]
     missing = record.missing_reads(row) if row else []
     if needed:
         how = ". `load NAME` prints one; add --have if your skill tool already returned it" if missing else ""

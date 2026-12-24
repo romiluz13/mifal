@@ -37,7 +37,8 @@ def hint(ctx, record):
         skip = '; or, when the issue leaves nothing to ask, --no-grill "WHY"' * (record.route() == "triage")
         return (fog + "the human's own answers (--quote \"WORDS\" --source WHERE). With nobody here, leave your questions "
                 "under '## Waiting on you' in the record and stop" + skip, '--quote "WORDS" --source WHERE')
-    owed = ("the interview: ask in rounds until the human confirms a shared understanding, in their words (--quote "
+    both = " (grilling and domain-modeling read, with a griller too)" * in_repository(record)
+    owed = (f"the interview{both}: ask in rounds until the human confirms a shared understanding, in their words (--quote "
             "\"WORDS\" --source WHERE); or an accepted plan (--plan FILE)")
     if is_team(record.path):
         return owed, "--plan FILE"
@@ -48,7 +49,7 @@ def hint(ctx, record):
 def commands(ctx, record):
     owed, flags = hint(ctx, record)
     step = step_of(record)
-    unread = [name for name in reads(record) if name not in record.read_names()]
+    unread = [name for name in reads(record, "quote") if name not in record.read_names()]
     ways = ["Next: " + ctx.command(f"load {unread[0]}" if unread else f"done {step} {flags}")]
     if record.route() in HUMAN_SIDE:
         return owed, ways + ["or, with nothing to ask: " + ctx.command(f'done {step} --no-grill "WHY"')] \
@@ -92,15 +93,29 @@ def step_of(record):
     return step if row and row.evidence == NAME else NAME
 
 
-def reads(record):
-    """The bodies an interview is held by. Triage and wayfinder call both; a build or a plan may be grilled with
-    grill-me, which calls grilling alone."""
-    return ("grilling", "domain-modeling") if record.route() in HUMAN_SIDE else ("grilling",)
+def in_repository(record):
+    """Whether this build or plan is about a Git repository, where Matt's interview is grill-with-docs."""
+    return record.route() in ROUTES and bool(record.at_start().get("common"))
 
 
-def owe_reads(ctx, record, rules):
+def has_griller(ctx, plan):
+    """Whether an agent grilled this plan; a Human-grilled: line speaks of an interview held before this record."""
+    try:
+        return bool(re.search(r"(?mi)^Griller:[ \t]*\S", ctx.vc.regular_text((ctx.cwd / plan).resolve())))
+    except (OSError, UnicodeError):
+        return False
+
+
+def reads(record, form):
+    """The bodies an interview is held by: grill-with-docs calls both. grill-me, for work outside a repository, calls
+    grilling alone, and so does an agent that settles its own decisions, which is no interview."""
+    both = record.route() in HUMAN_SIDE or in_repository(record) and form != "self_settled"
+    return ("grilling", "domain-modeling") if both else ("grilling",)
+
+
+def owe_reads(ctx, record, rules, form="quote"):
     """No interview closes with its procedure unread."""
-    for name in reads(record):
+    for name in reads(record, form):
         rules.check("grilling-read", name in record.read_names(),
                     f"step {record.current()[0]} needs the read of {name}", ctx.command(f"load {name}"))
 
@@ -180,8 +195,9 @@ def collect(ctx, record, args, rules):
     rules.check("grilling-away", settled or args.away is None, "--away goes with --self-settled", settle)
     rules.check("settled-away", not settled or (records.filled(args.away) and "\n" not in args.away),
                 "--self-settled needs --away with why nobody can answer; when the human can, interview them", settle)
-    if chosen[0:1] in (["quote"], ["self_settled"]):
-        owe_reads(ctx, record, rules)
+    if chosen[0:1] in (["quote"], ["self_settled"]) or \
+            chosen == ["plan"] and in_repository(record) and has_griller(ctx, args.plan):
+        owe_reads(ctx, record, rules, chosen[0])
     rules.stop()
     return {**close(ctx, record, chosen[0], getattr(args, chosen[0]), args.source, rules), "away": args.away}
 

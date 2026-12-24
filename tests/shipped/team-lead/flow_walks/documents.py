@@ -194,7 +194,7 @@ PLAN = (
              with_human("done", "resolve", words="never said")),
         Case("branch-build", "a build's branch", "only a build has this branch",
              lambda env: ["branch", "no", "--reason", "x"]),
-    ), ("grilling",)),
+    ), ("grilling", "domain-modeling")),
     Stage("plan", (), write("plan")),
     Stage("review", (), lambda env: ["done", "review", "--findings", look(env)]),
     source("verify", "calc.py:2"),
