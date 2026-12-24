@@ -488,7 +488,8 @@ class CloseTests(unittest.TestCase):
         out = build.ok(*self.done(build))
         self.assertIn("Ticket 03: return 9 at ", out)
         self.assertIn("review by fresh sub-agents", out)
-        self.assertIn("Standards: 1 finding; F1 later: its own ticket; Spec (the ticket): no findings (", out)
+        self.assertIn("Standards: 1 finding; F1 later: t3.py:1 | a caller with an argument | it fails; ruling: its own ticket; "
+                      "Spec (the ticket): no findings (", out)
         self.assertIn("step: review", out)
         entry = [e for e in build.events("evidence") if e["step"] == "implement"][0]
         self.assertEqual(entry["repo"].replace("././../", f"{build.env.repo}/").rstrip("/"), str(build.env.repo))
@@ -515,7 +516,7 @@ class CloseTests(unittest.TestCase):
         build.git("merge", "-q", "--squash", "task-7")
         build.git("commit", "-qm", "squash t1")
         out = build.ok(*self.done(build))
-        self.assertRegex(out, "Ticket 01: .*its commit is not in this history; [0-9a-f]{12} holds its work")
+        self.assertRegex(out, "Ticket 01: .*its commit is not in this history; [0-9a-f]{12} brought its work")
         other = Tickets(self, "implement-spec", count=1)
         other.ticket(7, 1, merge=False)
         other.env.write("one.py", "def t1():\n    return 1\n")
@@ -635,17 +636,35 @@ class SharedWorkTests(unittest.TestCase):
                 build.merge(8)
                 said, steps = build.standing()
                 first = build.git("rev-parse", "task-7")[:12]
-                self.assertIn("01 accepted (7), not merged; ", said)
+                self.assertIn("01 accepted (7), flow did not find its work whole in the branch; ", said)
                 self.assertIn("02 accepted (8), merged", said)
-                self.assertIn("03 open, blocked by 01: not merged", said)
-                self.assertEqual(steps[0], f"Next: git merge {first}  (ticket 01)")
-                self.assertIn("01 was not merged, so its work is not in your start", build.brief(9, "03").read_text())
+                self.assertTrue(steps[0].startswith(f"Next: git merge {first}  (ticket 01"), steps)
                 build.ok("ticket", "03", "--dropped", "--reason", "x", "--source", "y")
-                said = build.refused("ticket 01 is not in", *self.done(build))
+                said = build.refused("flow did not find ticket 01 whole in", *self.done(build))
                 self.assertIn(f"git merge {first}", said)
                 self.assertIn("--delivered", said)
                 out = build.ok(*self.done(build, "--delivered", "by hand in app.py"))
                 self.assertIn("Ticket 01: as said with --delivered: by hand in app.py", out)
+
+    def test_a_squash_solved_by_hand_is_not_called_unmerged_and_hides_no_ticket(self):
+        build = self.all_shared(count=3, after=((3, "01"),))
+        build.merge(8)
+        text = (build.env.repo / "app.py").read_text()
+        build.env.write("app.py", text.replace("T1 = 0", "T1 = int(1)"))
+        build.env.commit("squash of task-7, solved by hand")
+        said, steps = build.standing()
+        lost = "flow did not find its work whole in the branch"
+        self.assertIn(f"01 accepted (7), {lost}", said)
+        self.assertIn(f"03 open, blocked by 01: {lost}", said)
+        self.assertNotIn("not merged", said)
+        self.assertRegex(steps[0], "^Next: git merge [0-9a-f]{12}  \\(ticket 01, unless its work is here already\\)$")
+        self.assertRegex(steps[1], "^or: brief 9 .*--ticket 03 .*  \\(if the work of 01 is in the branch\\)$")
+        self.assertIn("When this brief was written, flow did not find the work of 01 whole in the branch: look for it in your "
+                      "start.", build.brief(9, "03").read_text())
+        build.ok("ticket", "03", "--dropped", "--reason", "x", "--source", "y")
+        said = build.refused("flow did not find ticket 01 whole in", *self.done(build))
+        self.assertIn("--delivered", said)
+        build.ok(*self.done(build, "--delivered", "app.py, by hand"))
 
     def test_a_squash_that_was_edited_later_is_merged(self):
         build = self.all_shared()
@@ -659,7 +678,27 @@ class SharedWorkTests(unittest.TestCase):
                                                   (build.env.repo / "test_app.py").read_text()))
             build.env.commit("edited")
         self.assertIn("01 accepted (7), merged", build.standing()[0])
-        self.assertRegex(build.ok(*self.done(build)), f"Ticket 01: .*its commit is not in this history; {squash[:12]} holds its work")
+        self.assertRegex(build.ok(*self.done(build)), f"Ticket 01: .*its commit is not in this history; {squash[:12]} brought its work")
+
+    def test_squashed_work_that_a_later_ticket_adds_to_is_not_called_changed(self):
+        build = Tickets(self, "implement-spec", count=2)
+        build.env.write("app.py", "import sys\n")
+        build.env.commit("app")
+        squashed = []
+        for n in (1, 2):
+            build.brief(6 + n, f"0{n}")
+            repo = build.worktree(6 + n)
+            with (repo / "app.py").open("a") as app:
+                app.write(f"\n\ndef f{n}():\n    return {n}\n")
+            build.work(6 + n, n, repo=repo)
+            build.ok("accept", str(6 + n))
+            build.git("merge", "-q", "--squash", f"task-{6 + n}")
+            build.git("commit", "-qm", f"squash {n}")
+            squashed.append(build.git("rev-parse", "HEAD")[:12])
+        out = build.ok(*self.done(build))
+        for n, commit in enumerate(squashed, 1):
+            line = next(x for x in out.splitlines() if x.startswith(f"Ticket 0{n}: "))
+            self.assertTrue(line.endswith(f"; its commit is not in this history; {commit} brought its work"), line)
 
     def test_a_correction_squashed_with_the_return_it_corrects_is_merged(self):
         build = Tickets(self, "implement-spec", count=1)
@@ -701,7 +740,7 @@ class SharedWorkTests(unittest.TestCase):
 
         def calls():
             log.write_text("")
-            self.assertIn("01 accepted (7), not merged", build.standing()[0])
+            self.assertIn("01 accepted (7), flow did not find", build.standing()[0])
             return len(log.read_text().splitlines())
         few = calls()
         for n in range(20):
@@ -900,7 +939,7 @@ class StandingTests(unittest.TestCase):
         build = Tickets(self, "implement-spec")
         path = build.env.repo / ".scratch/three/issues/04-t4.md"
         said = ["--reason", "x", "--source", "y"]
-        for line, blocked in (("01-03", ""), ("T1", ""), ("all of the above", ""), ("the API key, see 3 pages", ""),
+        for line, blocked in (("None until 01 is merged", ""), ("nothing but 01", ""), ("01-03", ""), ("T1", ""), ("all of the above", ""), ("the API key, see 3 pages", ""),
                               ("01/02", "01"), ("02 (and 03)", "02"), ("01 to 03", "01")):
             with self.subTest(line=line):
                 path.write_text(f"# 04: Function t4\n\n**What to build:** t4\n\n**Blocked by:** {line}\n\n- [ ] x\n")

@@ -195,13 +195,13 @@ def blocked_line(ctx, path):
             said = label.group(1).strip()
         else:
             continue
-        said = re.sub(r"\*\*|`", "", said)
-        return "" if NOBODY.match(said) else said
+        return re.sub(r"\*\*|`", "", said)
     return ""
 
 
 def blockers(ctx, record, name, lacking):
-    """([(a ticket that blocks `name`, how it stands, whether that holds `name` up)], whether the line was read whole)."""
+    """(what the ticket says it is blocked by, '' for nothing; [(a ticket that blocks it, how that stands, whether that
+    holds it up)]; whether the line was read whole)."""
     here = tickets(record)
     known = {**{x["ticket"]["ticket"]: x["ticket"] for x in dropped(record)}, **here}
     titles = {}
@@ -232,6 +232,9 @@ def blockers(ctx, record, name, lacking):
         return None, False
 
     line = blocked_line(ctx, here[name]["path"])
+    if NOBODY.match(line):
+        named = any(reads(word)[0] not in (None, name) for word in line.split())
+        return line if named else "", [], not named
     bare, asides = re.sub(r"(?<!\])\([^)]*\)", "", line), " ".join(re.findall(r"(?<!\])\(([^)]*)\)", line))
     items = [x for x in (re.sub(r"^and\s+", "", x.strip()) for x in re.split(r"[,;]|\s+and\s+|\s+&\s+", bare)) if x]
     read = [reads(bare)] if reads(bare)[1] else [reads(x) for x in items]
@@ -246,7 +249,7 @@ def blockers(ctx, record, name, lacking):
             rows.append((other, "not accepted", True))
         else:
             rows.append((other, unplaced(lacking.get(other)), bool(lacking.get(other))))
-    return rows, whole
+    return line, rows, whole
 
 
 def milestone(record):
@@ -317,10 +320,11 @@ def way_on(ctx, record, name, state, number):
 
 
 def stands(ctx, record, lacking):
-    """[(rank, name, state, brief id, how it stands in words)], what needs the lead first."""
+    """[(rank, name, state, brief id, how it stands in words, what to know before its command)], what needs the lead
+    first."""
     rows = []
     for name, (state, number) in standing(record).items():
-        said, rank = f"{name} {state}" + (f" ({number})" if number else ""), 4
+        said, rank, note = f"{name} {state}" + (f" ({number})" if number else ""), 4, ""
         if state == "returned":
             rank = 0
         elif state == "lost":
@@ -334,14 +338,16 @@ def stands(ctx, record, lacking):
             since = next(e["at"][:19] + "Z" for e in reversed(briefs(record, name)) if e["id"] == number)
             said = f"{name} briefed ({number}, since {since})"
         else:
-            found, whole = blockers(ctx, record, name, lacking)
+            line, found, whole = blockers(ctx, record, name, lacking)
             held = [f"{other}: {how}" for other, how, holds in found if holds]
-            rank = 6 if held else 5 if whole else 5.5
+            unsure = [other for other, how, holds in found if holds and how.startswith("flow")]
+            rank = 6 if len(unsure) < len(held) else 5.8 if held else 5 if whole else 5.5
+            note = {5.5: "  (read its 'Blocked by' line first)",
+                    5.8: f"  (if the work of {both(unsure)} is in the branch)"}.get(rank, "")
             said += (", blocked by " + ", ".join(held) if held else "") \
                 + "".join(f", its blocker {other} was {how}" for other, how, _ in found if how.startswith("dropped")) \
-                + ("" if whole else f", says blocked by '{blocked_line(ctx, tickets(record)[name]['path'])}', which flow could "
-                   "not read")
-        rows.append((rank, name, state, number, said))
+                + ("" if whole else f", says blocked by '{line}', which flow could not read")
+        rows.append((rank, name, state, number, said, note))
     return sorted(rows, key=lambda row: row[0])
 
 
@@ -351,19 +357,21 @@ def commands(ctx, record):
     rows = stands(ctx, record, lacking)
     said = "; ".join(row[4] for row in rows)
     due, review = milestone_lines(ctx, record, lacking) or ("", None)
-    lines, waiting, held = [], [], []
-    for rank, name, state, number, _ in rows:
+    lines, waiting, held, unsure = [], [], [], []
+    for rank, name, state, number, _, note in rows:
         if rank == 3 and lacking[name].at is None:
             continue
         elif rank == 3:
-            lines.append(f"git merge {lacking[name].event['commit'][:12]}  (ticket {name})")
+            lines.append(f"git merge {lacking[name].event['commit'][:12]}  (ticket {name}"
+                         + ("" if lacking[name].same else ", unless its work is here already") + ")")
         elif state == "briefed":
             waiting.append(number)
         elif rank == 6:
             held.append(name)
+        elif rank == 5.8:
+            unsure.append(way_on(ctx, record, name, state, number) + note)
         elif state != "accepted":
-            lines.append(way_on(ctx, record, name, state, number)
-                         + ("  (read its 'Blocked by' line first)" if rank == 5.5 else ""))
+            lines.append(way_on(ctx, record, name, state, number) + note)
             if state == "changed":
                 lines.append(ctx.command(f'accept {number} --still "WHY"') + "  (when that return covers it as it is now)")
     owed = "Every ticket built by its brief and accepted"
@@ -372,13 +380,14 @@ def commands(ctx, record):
         owed, flags = implement.hint(ctx, record)
         owed = owed[0].upper() + owed[1:]
         lines.append(ctx.command(f"done implement {flags}"))
-    elif not lines and waiting:
+    elif not lines and not unsure and waiting:
         lines.append(f"wait for the return of {both(waiting)}; `accept` checks one once it is written"
                      + (f"; {both(held)} {'are' if len(held) > 1 else 'is'} blocked until then" if held else ""))
-    elif not lines:
+    elif not lines and not unsure:
         lines.append(brief_command(ctx, record, held[0]) + "  (every open ticket is blocked)")
+    lines = lines[:2] + unsure[:1]
     return (f"{due}{owed}. Tickets: {said}",
-            ["Next: " + lines[0], *("or: " + line for line in lines[1:2]), *([review] if review else [])])
+            ["Next: " + lines[0], *("or: " + line for line in lines[1:]), *([review] if review else [])])
 
 
 # ------------------------------------------------------------ closing implement on the merged tickets
@@ -447,10 +456,9 @@ def arrived(ctx, repo, head, event):
         return None
     # Each merge is a status, a tree and the files in conflict, ended by an empty field.
     for commit, tree in trees:
-        end = said.index(b"", 2)
         if said[0] == b"1" and said[1].decode() == tree:
             return commit
-        said = said[end + 1:]
+        said = said[said.index(b"", 2) + 1:]
     return ""
 
 
@@ -461,7 +469,8 @@ def missing(rows):
 
 def unplaced(row):
     """In words, what `missing` said of a ticket."""
-    return "merged" if not row else "not merged" if row.at is not None else "flow could not tell whether it is merged"
+    return "merged" if not row else "not merged" if row.same else "flow could not tell whether it is merged" \
+        if row.at is None else "flow did not find its work whole in the branch"
 
 
 def left_of(ctx, record, name):
@@ -486,8 +495,8 @@ def left_by(ctx, record, life, repo, head):
         return [f"accepted return {e['id']}" for e in events]
     now, said = flow_place.blobs(ctx, record, repo, head), []
     for row in in_branch(ctx, repo, head, now, [claimed] if claimed else events):
-        where = {"merged": "its work is in the branch", "not merged": "its work is not in the branch"}.get(
-            unplaced(missing([row])), "flow could not tell whether its work is in the branch")
+        how = unplaced(missing([row]))
+        where = {"merged": "its work is in the branch", "not merged": "its work is not in the branch"}.get(how, how)
         said.append(f"return {row.event['id']} at {row.event['commit'][:12]} was never accepted, {where}" if claimed else
                     f"accepted return {row.event['id']} at {row.event['commit'][:12]}, {where}")
     return said
@@ -502,11 +511,12 @@ def delivered(ctx, record, repo, head, where, rules):
         absent = missing(found)
         if absent and not where:
             place, gone = f"in {records.tilde(repo)} at {head[:12]}", absent.event
-            told = f"flow could not tell whether ticket {name} is {place}" if absent.at is None else f"ticket {name} is not {place}"
+            told = f"ticket {name} is not {place}" if absent.same else \
+                f"flow could not tell whether ticket {name} is {place}" if absent.at is None else \
+                f"flow did not find ticket {name} whole {place}"
             told += f": the commit of return {gone['id']} is not in this history" + (
-                f" and these files read as before it: {some(absent.same)}" if absent.same else
-                " and no commit here holds its work" if absent.at is not None else "")
-            words = "its work is here under other names: " + ctx.command(
+                f" and these files read as before it: {some(absent.same)}" if absent.same else "")
+            words = "its work is here already, solved by hand or under other names: " + ctx.command(
                 'done implement --check CHECK --delivered "WHERE THE WORK IS"')
             rules.check("ticket-delivered", False, told, f"git merge {gone['commit'][:12]}, then the check again (only "
                         f"if {words})" if ctx.holds(repo, gone["commit"]) else f"if {words}")
@@ -530,7 +540,7 @@ def ticket_note(record, ticket, latest, found, where):
     def ruled(finding):
         ruling = rulings[finding["id"]]
         return (f"{ruling['id']} {ruling['verdict']}" + (f" (fix commit {ruling['fix'][:12]})" if ruling["fix"] else "")
-                + f": {ruling['why']}")
+                + f": {finding['where']} | {finding['trigger']} | {finding['consequence']}; ruling: {ruling['why']}")
 
     before = [n for row in found for n in row.same]
     said = [f"these files read here as before it: {some(before)}"] if before else []
@@ -549,7 +559,7 @@ def ticket_note(record, ticket, latest, found, where):
     for row in found:
         if not row.inside and not row.same:
             said.append(("its commit" if row.event["id"] == latest["id"] else f"the commit of return {row.event['id']}")
-                        + " is not in this history" + (f"; {row.at[:12]} holds its work" if row.at else ""))
+                        + " is not in this history" + (f"; {row.at[:12]} brought its work" if row.at else ""))
         elif not row.inside and row.event["id"] != latest["id"]:
             said.append(f"the commit of return {row.event['id']} is not in this history")
     name = ticket["ticket"]
