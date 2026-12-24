@@ -5,7 +5,6 @@ import flow_kinds.grilling as grilling
 import flow_looked
 import flow_record as records
 import flow_route
-import flow_tickets
 from flow_commands import show
 
 NAME = "route"
@@ -48,21 +47,6 @@ def run(ctx, args):
     rules.check("route-reason", records.filled(args.reason) and "\n" not in args.reason, "route needs --reason, one line",
                 fix(args.route))
     rules.stop()
-    made = record.evidence().get(record.work_step()) or {}
-    first = flow_looked.first_start(record)
-    base = "COMMIT" if first.startswith("sha256:") else first[:12]
-    here = "go on with this build: " + look if was == "build" else fix("build")
-    if args.route not in (*records.WORK_STEPS, "review") and made.get("trees"):
-        found = flow_looked.unlooked(ctx, record) or {"delivered": [], "tickets": []}
-        left = [f"{what} {flow_tickets.some(dict.fromkeys(n for _, files in found[key] for n in files))}{how}"
-                for key, what, how in (("delivered", "nobody reviewed", ""),
-                                       ("tickets", "review saw", " ticket by ticket, not as a whole")) if found[key]]
-        review = "; or, only to look at it: " + ctx.command(f'route review --base {base} --reason "WHY"')
-        rules.check("route-code", False, f"{record.work_step()} closed on committed code, and a record of route "
-                    f"{args.route} " + ("would end with it while " + ", and ".join(left) if left else
-                                        "ends on something else; its review has closed, so finish it first"),
-                    here + review * bool(left) + "; or " + ctx.command('stop --reason "WHY"'))
-    rules.stop()
     before, closed = {row.step: row for row in record.steps()}, record.evidence()
     probe = records.Record(ctx, record.path, record.text)
     probe.unset("Route decision")
@@ -103,5 +87,7 @@ def run(ctx, args):
         print(f"The cut of {', '.join(uncut)} was said on the {was} route, so it is dropped."
               + (" If the human means it here too: " + "; ".join(again) + "." if again else "")
               + (f" This route has no step {', '.join(gone)}." if gone else ""))
+    for line in flow_looked.lines(ctx, record, whole=False):
+        print(line)
     print(show.view(ctx, record))
     return 0

@@ -142,8 +142,6 @@ AFTER = (
         Case("review-findings", "empty evidence", "needs findings first", d("review")),
         Case("findings-clean", "uncommitted work", "did not see the uncommitted",
              lambda env: ["done", "review", "--findings", findings(env)], lambda env: env.write("new.py", "x = 1\n")),
-        Case("route-code", "the fix taken out by another route", "while nobody reviewed calc.py",
-             lambda env: ["route", "research", "--reason", "only a question"]),
         Case("file-changed", "the loop's run record changed", "diagnose evidence changed", d("review"),
              lambda env: (env.repo / ".mifal" / "loop.json").write_text("{}")),
     )),

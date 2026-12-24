@@ -48,19 +48,6 @@ def on_document(seen):
     return seen["reviewed"] == seen.get("content")
 
 
-def left_open(record):
-    """The rounds of a review that a change of route ended before it closed."""
-    found, waiting = [], []
-    for event in record.events():
-        if event.get("event") == "findings":
-            waiting.append(event)
-        elif event.get("event") == "evidence" and event.get("kind") == NAME:
-            waiting = []
-        elif event.get("event") == "route":
-            found, waiting = found + waiting, []
-    return found
-
-
 def closes(record):
     """Every time review closed, the reopened ones included."""
     return [e for e in record.logged("evidence") if e.get("kind") == NAME]
@@ -576,7 +563,7 @@ def collect(ctx, record, args, rules):
         unseen = flow_place.differing(ctx, record, repo, last["reviewed"], head) if ctx.holds(repo, last["reviewed"]) \
             else ["the reviewed commit is gone"]
     return {"kind": NAME, "content": now, "files": files, "runs": runs, "head": head, "checked": checked,
-            "base": record.value("Start"),
+            "base": record.value("Start"), "named": record.work().get("named", ""),
             "skipped": skipped, "unseen": unseen,
             "rulings": {name: taken(r) for name, r in record.rulings().items()}, "repo": str(repo),
             "check": str(files[-1][0]) if runs else "", "covers": f"commit {head}"}

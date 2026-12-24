@@ -119,13 +119,14 @@ def tips(ctx, repo):
     return list(dict.fromkeys([*branches, *(head for _, head in worktrees(ctx, repo))]))
 
 
-def standing(ctx, record, repo, trees, lying, left=None):
+def standing(ctx, record, repo, trees, lying, left=None, named=""):
     """The entry that stands for the work when no step of this record made it: what `repo` holds now, against
-    `trees[0]`. `lying` are the loose files that are the person's, not this task's; `left` as flow_route.left_out."""
+    `trees[0]`. `lying` are the loose files that are the person's, not this task's; `left` as flow_route.left_out,
+    `named` the base in the person's words."""
     head = ctx.head(repo)
     record.log(event="work", at=records.log_stamp(records.now()), repo=str(repo), checkout=checkout(ctx, repo),
                branch=branch(ctx, repo), own=holder(ctx, record) == repo, trees=trees, content=content(ctx, record, repo, head),
-               changed=changes(ctx, record, repo, trees[0], head), loose=lying, left=left, covers=f"commit {head}")
+               changed=changes(ctx, record, repo, trees[0], head), loose=lying, left=left, named=named, covers=f"commit {head}")
 
 
 def work_changes(record):

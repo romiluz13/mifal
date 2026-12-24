@@ -1,4 +1,4 @@
-"""What a record off the build route may claim: what it saw and what nobody reviewed, never more; and that no way flow
+"""What a record off the build route may claim: what it saw, never more; and that no way flow
 prints leads an honest agent into a false edit."""
 import subprocess
 import sys
@@ -51,7 +51,7 @@ class DiagnosisAlone(Truth):
         report = self.ok(env, "done", "report", "--met", WORDS)
         self.assertNotIn("No code was changed", report)
         self.assertIn(f"{env.repo} at {seen} reads as at the start", report)
-        self.assertRegex(report, rf"not reviewed here: .*calc\.py.*{made}")
+        self.assertRegex(report, rf"in none of these ranges: {made} \"fix\"")
         self.finished(env, report)
 
     def test_no_printed_way_leads_past_a_committed_fix_and_a_worktree_hides_none(self):
@@ -78,7 +78,7 @@ class DiagnosisAlone(Truth):
         (other / "calc.py").write_text("def add(a, b):\n    return a + b\n")
         subprocess.run(["git", "-C", str(other), "commit", "-qam", "fix"], check=True, env=env.environment)
         self.ok(env, *self.ONLY)
-        self.assertRegex(self.ok(env, "done", "report", "--met", WORDS), r"not reviewed here: .*calc\.py")
+        self.assertRegex(self.ok(env, "done", "report", "--met", WORDS), r"in none of these ranges: \w+ \"fix\"")
 
 
 class Delivered(Truth):
@@ -137,23 +137,6 @@ class Delivered(Truth):
         self.ok(env, "done", "verify", "--source", WEB + "1")
         self.no(env, "changed after", "done", "report", "--met", f"sum: {old}")
 
-    def test_code_a_build_or_a_debug_committed_does_not_leave_by_another_route(self):
-        env = self.env()
-        start = self.short(env)
-        self.built(env)
-        for route in (["research"], ["plan"], ["triage"], ["wayfinder", "--mode", "chart"]):
-            refused = self.no(env, "nobody reviewed", "route", *route, "--reason", "only a question")
-            self.assertIn("route review --base " + start, refused)
-            self.assertIn("stop --reason", refused)
-        self.ok(env, "route", "review", "--base", start, "--reason", "only look at it")
-        bug = self.env()
-        self.diagnosed(bug)
-        self.have(bug, "tdd")
-        self.ok(bug, "done", "diagnose", *self.fixing(bug))
-        refused = self.no(bug, "nobody reviewed", "route", "triage", "--reason", "an issue")
-        self.assertIn("route build", refused)
-        self.ok(bug, "route", "build", "--reason", "it is a feature")
-
     def test_a_document_route_names_the_code_committed_on_the_way(self):
         env = self.env()
         doc = self.documented(env)
@@ -163,15 +146,15 @@ class Delivered(Truth):
         self.ok(env, "done", "verify", "--source", WEB + "1")
         env.write("loose.py", "x = 1\n")
         report = self.ok(env, "done", "report", "--met", WORDS)
-        self.assertRegex(report, rf"not reviewed here: calc\.py \(.*{self.short(env)}")
-        self.assertRegex(report, r"In no commit and not reviewed here, in \S+: loose\.py")
-        self.assertNotRegex(report, r"not reviewed here: .*found\.md")
+        self.assertIn(f'in none of these ranges: {self.short(env)} "code and document"', report)
+        self.assertRegex(report, r"In no commit, in \S+: loose\.py")
+        self.assertNotRegex(report, r"In no commit, .*found\.md")
 
     def test_a_record_with_nothing_beside_its_document_says_nothing_of_it(self):
         env = self.env()
         self.looked(env, self.documented(env))
         self.ok(env, "done", "verify", "--source", WEB + "1")
-        self.assertNotIn("not reviewed here", self.ok(env, "done", "report", "--met", WORDS))
+        self.assertNotRegex(self.ok(env, "done", "report", "--met", WORDS), "In no commit|in none of these ranges")
 
     def test_a_cut_review_names_what_it_left(self):
         env = self.env()
@@ -179,7 +162,7 @@ class Delivered(Truth):
         self.ok(env, "cut", "review", *self.human(env))
         self.have(env, "retro", "writing-for-agents")
         report = self.ok(env, "done", "retro", "--smooth", "the diff", "--met", "sum: seen")
-        self.assertRegex(report, rf"not reviewed here: calc\.py \(.*{self.short(env)}")
+        self.assertIn(f'in none of these ranges: {self.short(env)} "fix"', report)
 
 
 class GivenAgain(Truth):
@@ -307,8 +290,7 @@ class Reviewed(Truth):
         self.ok(env, "done", "substantiate", "--source", "calc.py:2")
         self.ok(env, "done", "verify", "--source", "test_calc.py:1")
         report = self.ok(env, "done", "report", "--met", "a: seen")
-        self.assertNotIn("Reviewed against", report)
-        self.assertRegex(report, r"Looked at against \w+, review cut by the human: ")
+        self.assertRegex(report, r"Judged against \w+, review cut by the human: ")
         bug = self.env()
         self.fixed(bug)
         self.assertNotIn("reviewed content", self.ok(bug, "cut", "review", *self.human(bug)))
@@ -452,7 +434,7 @@ class Team(Truth):
         self.reviewed(env)
         self.ok(env, "done", "substantiate", "--source", "calc.py:2")
         self.ok(env, "done", "verify", "--run", env.run("again", *BUG))
-        self.assertIn("Reviewed against", self.ok(env, "done", "report", "--met", "sum: seen"))
+        self.assertIn("Judged against", self.ok(env, "done", "report", "--met", "sum: seen"))
         self.closed(env, record)
 
 

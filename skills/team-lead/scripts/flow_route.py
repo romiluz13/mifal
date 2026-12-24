@@ -104,7 +104,8 @@ def begin(ctx, record, args, lying=()):
         record.set("Start", base)
         folder = flow_place.record_folder(ctx, record)
         flow_place.standing(ctx, record, root, [ctx.tree(root, base), ctx.tree(root, ctx.head(root))],
-                            [n for n in lying if flow_place.outside(n, folder)], left_out(ctx, root))
+                            [n for n in lying if flow_place.outside(n, folder)], left_out(ctx, root),
+                            "" if base.startswith(args.base.lower()) else args.base)
 
 
 def stand_in(ctx, record):

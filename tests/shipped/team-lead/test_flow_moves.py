@@ -354,12 +354,12 @@ class Build:
         report = text.split("## Report")[1].split("\n## ")[0]
         head = self.git("rev-parse", "HEAD")
         loose = self.git("status", "--porcelain", "--untracked-files=no")
-        test.assertTrue(not loose or "In no commit, not looked at, first seen when the judging moved there" in report,
+        test.assertTrue(not loose or "In no commit, first seen when the judging moved there" in report,
                         loose + self.story())
         reviewed = [json.loads(line[2:])["head"] for line in text.splitlines() if '"rulings"' in line]
         test.assertEqual(self.tree(reviewed[-1]), self.tree(head), "delivered content was not the reviewed one")
         # A kept worktree with the same content may still be the judged checkout; the report names which one it is.
-        delivered = re.search(r"(?:Delivered|Reviewed against \w+): .+ at (\w+)", report).group(1)
+        delivered = re.search(r"(?:Delivered|Judged against \w+): .+ at (\w+)", report).group(1)
         test.assertEqual(self.tree(delivered), self.tree(head), "what the report calls delivered is not here")
         for commit in re.findall(r"run record sha256:\w+ at (\w+)", report):
             test.assertEqual(self.tree(commit), self.tree(head), f"claim run at {commit} is not the delivered content")

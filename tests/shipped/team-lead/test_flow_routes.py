@@ -240,7 +240,7 @@ class Review(Routes):
         self.ok(env, "done", "review")
         report = self.finish(env)
         self.assertIn("F1 upheld, reported and not fixed here", report)
-        self.assertIn("Reviewed against ", report)
+        self.assertIn("Judged against ", report)
         self.finished(env, report)
 
     def test_a_fix_made_here_is_looked_at_again(self):
@@ -312,7 +312,7 @@ class Review(Routes):
         env.git("worktree", "remove", "--force", str(work))
         self.ok(env, "done", "substantiate", "--source", "calc.py:2", *named)
         self.ok(env, "done", "verify", "--source", "calc.py:1", *named)
-        self.assertIn("Reviewed against", self.ok(env, "done", "report", "--met", "a: seen", *named))
+        self.assertIn("Judged against", self.ok(env, "done", "report", "--met", "a: seen", *named))
 
 
 ISSUE = "https://example.invalid/issues/7"

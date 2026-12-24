@@ -484,21 +484,28 @@ def accepted_ever(record):
     return {**kept, **now}
 
 
-def looks(record):
-    """[(the commit the diff began at, the commit reviewed, the ticket's own files)] of the accepted returns' reviews."""
-    began = {e["id"]: e["start"] for e in record.logged("brief") if e.get("ticket")}
-    return [(base, seen["reviewed"], event["changed"]) for events in accepted_ever(record).values() for event in events
-            for base, seen in zip([began[event["id"]], *(s["reviewed"] for s in event["reviews"])], event["reviews"])]
+def put(record, accept):
+    """[(the commit the range began at, the round)] of an accepted return's own reviews."""
+    began = next(e["start"] for e in reversed(record.logged("brief")) if e["id"] == accept["id"])
+    return list(zip([began, *(seen["reviewed"] for seen in accept["reviews"])], accept["reviews"]))
+
+
+def reviews(record):
+    """[(ticket, the commit its range began at, the round)] of every accepted return."""
+    return [(name, *row) for (_, name), events in accepted_ever(record).items() for event in events for row in put(record, event)]
 
 
 def brought(ctx, record, repo, head):
-    """The commits of accepted returns whose work is in `head`, under whatever name."""
+    """({commit of `head`: tickets whose work it brought under another name}, the commits of the returns in `head`)."""
     import flow_place
-    now, found = flow_place.blobs(ctx, record, repo, head), set()
-    for events in accepted_ever(record).values():
-        if missing(in_branch(ctx, repo, head, now, events)) is None:
-            found.update(c for e in events for c in e["commits"])
-    return found
+    now, brings, own = flow_place.blobs(ctx, record, repo, head), {}, set()
+    for (_, name), events in accepted_ever(record).items():
+        rows = in_branch(ctx, repo, head, now, events)
+        for at in {row.at for row in rows if row.at and not row.inside}:
+            brings.setdefault(at, []).append(name)
+        if missing(rows) is None:
+            own.update(c for e in events for c in e["commits"])
+    return brings, own
 
 
 def unplaced(row):
@@ -580,8 +587,8 @@ def ticket_note(record, ticket, latest, found, where):
         said.append(f"as said with --delivered: {where}")
     said += [f"return {latest['id']} at {latest['commit'][:12]}",
              f"commits {some(c[:12] for c in latest['commits'])}, files {some(latest['changed'])}"]
-    for seen in latest["reviews"]:
-        said += review.told(record, seen, seen["reviewed"][:12], ruled)
+    for base, seen in put(record, latest):
+        said += review.told(record, seen, f"{base[:12]}..{seen['reviewed'][:12]}", ruled)
     if not latest["reviews"]:
         said.append("no review of its own")
     if latest["why"]:
