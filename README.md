@@ -31,15 +31,15 @@ $ mifal flow done retro --smooth "both diffs and the four run records" --met "di
 …
 Report: orders over 100 get 10% off
 …
-Claim discount: passed, `python3 test_cart.py`, run record sha256:2e0c8754… at baf4170d148d
-Review: self-review of 3c282a4fa967
+Claim discount: passed, `python3 test_cart.py`, run record sha256:856f4227… at e5e979464e51
+Review: self-review of e059f8cfd317..f454ae21d3b6, the whole
 Standards: no findings (cart.py and test_cart.py, 2 lines each)
 Spec (request.md): 1 finding
-- F1 upheld (fix commit baf4170d148d; …): cart.py:2 | total(100.01) | returns 90.009, not a money amount; ruling: a price has two decimals
+- F1 upheld (fix commit e5e979464e51; …): cart.py:2 | total(100.01) | returns 90.009, not a money amount; ruling: a price has two decimals
 …
 No interview: the request stated the behaviour: "Orders over 100 get 10% off." (…)
 Retrospective: smooth, examined: both diffs and the four run records
-Flow proves files, digests and order, not that anyone read or thought, or that a fix mends its finding.
+Flow proves files, digests and order, not that anyone read or thought, or that a fix mends its finding; a range says what was put before a reviewer, not what they read.
 ```
 
 This is real output from a throwaway repository, shortened where you see `…`. A script typed the commands, so it shows what the program refuses, not how an agent behaves.
@@ -166,16 +166,22 @@ The installer also installs Herdr if it is missing, with Homebrew or, after aski
 
 ## What is not proven yet
 
-**Alpha**, version 0.7.0. Tests on GitHub's macOS and Linux machines cover the installer and the checks. By hand, this version has not been checked yet.
+**Alpha**, version 0.7.0. Tests on GitHub's macOS and Linux machines cover the installer and the checks. Real agents also ran four builds on Linux before the release. Each got a person's request and was told where Mifal's rules are, and each result passed a test the agent never saw:
+
+- **A feature, with Claude Code sub-agents.** The agent did not point out a gap between the person's notes and the request.
+- **A bug fix, with Claude Code sub-agents.** The review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.
+- **Three tickets built by a team, with Claude Code sub-agents.** Its lead pointed out what the person's notes left out, which the feature run had not. The build took 27 minutes and 11 helpers, and exposed two bugs in Mifal, both fixed in this version. The hidden test was corrected once, because it asked for something the request never said.
+- **A typo fix, with Codex.** The agent called `mifal flow` 13 times, where the target was four.
+
+What remains open:
 
 - **Nothing forces an agent to follow it.** Mifal gives the agent its rules and a program that refuses. An agent that never runs the program is not stopped, so look for the report.
 - **Evidence is not understanding.** `mifal flow` checks files, commits and order. It cannot tell whether a review was careful.
-- **The last live check was mixed.** On older code (0.2.4), on one Mac, all five agents finished a small brief, but Pi and OpenCode started editing before they should, and some sessions never received Mifal's rules.
+- **Much is untried with a real agent.** That covers Matt's interview, because the person was away in all four builds. It also covers Macs, Herdr, the routes other than build and debug, and whether an agent loads Mifal's rules by itself. For Droid, Pi and OpenCode, only the installed files and commands were checked.
+- **The older live check was mixed.** On 0.2.4, on one Mac, all five agents finished a small brief, but Pi and OpenCode started editing before they should, and some sessions never received Mifal's rules.
 - **There is no sandbox.** Agents run with the permissions you give them. The automatic lead loop for Herdr is experimental and tested only with fake agents.
 
-<!-- live-runs-0.7.0: the result of ticket 09 goes here, one line per run. Until then no 0.7.0 agent run is claimed. -->
-
-[docs/TRUST.md](docs/TRUST.md) has the whole list, with the versions and models that were tried.
+[docs/TRUST.md](docs/TRUST.md) has the whole list, with the versions and models of the older check.
 
 ## More
 

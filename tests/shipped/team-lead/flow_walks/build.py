@@ -822,7 +822,7 @@ def to_implement(env):
 
 SINGLE = (
     Stage("grilling", (), settled("- use plus | source: the request | cost: none | reversible: yes"), GRILLING,
-          ("grilling",)),
+          ("grilling", "domain-modeling")),
     Stage("branch", (), lambda env: ["branch", "no", "--reason", "one function"], BRANCH),
     Stage("implement", ("implement", "tdd"), to_implement, IMPLEMENT),
     Stage("review", ("code-review",), lambda env: ["done", "review", "--findings", findings(env)],

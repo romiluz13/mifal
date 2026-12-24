@@ -1,4 +1,5 @@
 """`flow brief` writes a brief that passes the checks, its return comes back through `flow accept`."""
+import itertools
 import re
 import shlex
 import subprocess
@@ -7,6 +8,7 @@ import unittest
 from pathlib import Path
 
 from flow_env import READ_ENTRY, Env, sha
+from flow_ticket_env import WORK, Tickets
 from paths import SCRIPTS
 
 sys.path.insert(0, str(SCRIPTS))
@@ -142,7 +144,7 @@ class Briefs(unittest.TestCase):
             with self.subTest(form=form):
                 env = Env()
                 self.addCleanup(env.close)
-                self.ok(env.flow(*START, *READ_ENTRY, "--read", "grilling"))
+                self.ok(env.flow(*START, *READ_ENTRY, "--read", "grilling,domain-modeling"))
                 self.ok(env.flow("done", "grilling", *flags(env)))
                 self.ok(env.flow("branch", "no", "--reason", "one function"))
                 for name in ("implement", "tdd"):
@@ -455,6 +457,74 @@ class Briefs(unittest.TestCase):
         plan.write_text("# Plan\nUse plus.\n")
         line = next(l for l in self.env.flow("accept", "2").stderr.splitlines() if "no design digest" in l)
         self.assertIn(f"fix: restore {plan} as it was grilled, then ", line)
+
+
+class GivenStart(unittest.TestCase):
+    """`--start` beside `--ticket`: the worker starts there, and the brief tells what that commit holds."""
+
+    def test_a_tickets_worker_starts_at_the_commit_the_lead_gives(self):
+        build = Tickets(self, count=2, after=((2, "01"),))
+        before = build.git("rev-parse", "HEAD")
+        build.ticket(1, 1)
+        for number, start, said in ((2, before, "the work of 01 was not in your start"),
+                                    (3, "HEAD", "its work was in your start")):
+            with self.subTest(start=start):
+                text = build.brief(number, "02", "--start", start).read_text()
+                commit = build.git("rev-parse", start)
+                self.assertIn(f"\nStart: {commit}\n", text)
+                self.assertIn(f"on your own branch, from {commit}", text)
+                self.assertIn(f"Blocked by: 01. When this brief was written, {said}.", text)
+                self.assertEqual(build.events("brief")[-1]["start"], commit)
+
+    def test_a_correction_tells_whether_the_given_start_holds_the_return_it_corrects(self):
+        build = Tickets(self, "implement-spec", count=1)
+        before = build.git("rev-parse", "HEAD")
+        build.ticket(7, 1, merge=False)
+        first = build.git("rev-parse", "task-7")
+        returned = f"This corrects return 7 ({build.brief_path(7)}), accepted at {first}, which is "
+        lacks = " Read that return before you build on it."
+        cases = [("7.2", before, "not in the branch and not in your start." + lacks),
+                 ("7.3", first, "not in the branch, but in your start: keep that work under yours.")]
+        for number, start, said in cases:
+            self.assertIn(returned + said, build.brief(number, "01", "--start", start).read_text())
+        build.merge(7)
+        for number, start, said in (("7.4", before, "in the branch, but not in your start." + lacks),
+                                    ("7.5", "HEAD", "in the branch and in your start.")):
+            self.assertIn(returned + said, build.brief(number, "01", "--start", start).read_text())
+
+    def test_a_correction_of_a_return_never_accepted_claims_nothing_of_the_given_start(self):
+        build = Tickets(self, "implement-spec", count=1)
+        build.brief(7, "01")
+        build.work(7, 1)
+        text = build.brief("7.2", "01", "--start", "task-7").read_text()
+        self.assertIn(f"This corrects return 7 ({build.brief_path(7)}), which was never accepted. flow cannot tell "
+                      "whether your start holds its work: read that return, and look.", text)
+        self.assertIn(f"\nStart: {build.git('rev-parse', 'task-7')}\n", text)
+
+
+class FlagPairs(unittest.TestCase):
+    def test_no_two_flags_of_brief_meet_in_a_traceback(self):
+        build = Tickets(self, count=2)
+        before = build.git("rev-parse", "HEAD")
+        build.ticket(1, 1)
+        said = build.env.write("said.md", "You may install the linter today.\n")
+        flags = {"start": before, "ticket": "02", "plan": str(build.plan), "request": str(said), "end": "HEAD", "of": "1",
+                 "seams": "the command", "screen": "the list", "ring": "herdr:lead",
+                 "granted": ("install", "--quote", "You may install the linter", "--source", str(said))}
+        words = {name: [f"--{name}", *([value] if isinstance(value, str) else value)] for name, value in flags.items()}
+        numbers = itertools.count(20)
+        written = 0
+        for role in ROLES:
+            for number in ("1.", "") if role == "implementer" else ("",):
+                for one, other in itertools.combinations(words, 2):
+                    with self.subTest(role=role, correction=bool(number), flags=(one, other)):
+                        done = build.flow("brief", f"{number}{next(numbers)}", "--role", role, *WORK, *words[one],
+                                          *words[other])
+                        self.assertNotIn("Traceback", done.stderr)
+                        self.assertIn(done.returncode, (0, 1))
+                        self.assertEqual(done.returncode == 1, "refused: " in done.stderr, done.stderr)
+                        written += done.returncode == 0
+        self.assertGreater(written, 40)
 
 
 if __name__ == "__main__":

@@ -47,8 +47,20 @@ The lead is an agent too, so Mifal trusts it no further than its evidence. The G
 
 ## What is not proven yet
 
-The installer, update, uninstall, doctor and validator are covered by tests, and the test suite runs on GitHub's macOS and Linux machines. By hand, this version has not been checked yet.
+The installer, update, uninstall, doctor and validator are covered by tests, and for this release GitHub's macOS and Linux machines run the whole test suite. Real agents ran four builds on Linux, in a prepared home, on commits before the release. Each got a person's request and was told where Mifal's rules are. Each result passed a test the agent never saw. The maintainer keeps the records, not this repository:
 
+- **A feature, with Claude Code sub-agents.** The agent did not point out a gap between the person's notes and the request.
+- **A bug fix, with Claude Code sub-agents.** The review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.
+- **Three tickets built by a team of Claude Code sub-agents.** Its lead pointed out what the person's notes left out, which the feature run had not. The build took 27 minutes and 11 helpers, among them a griller and one judge who saw the screen in pictures. The upheld findings of the first review were fixed, and two were rejected with a reason. The second look's one finding was left and is named in the report. The run exposed two bugs in Mifal, both fixed in this version. The hidden test first asked for name before count in a row, which the request never said, and was corrected.
+- **A typo fix, with Codex 0.180.0.** The agent called `mifal flow` 13 times, where the target was four.
+
+Four builds are not a measure of reliability. These parts of 0.7.0 were not tried with a real agent, or are limits of the design:
+
+- **Matt's interview with a person did not run.** In all four builds the person was away.
+- **No agent ran on a Mac.** For Droid, Pi and OpenCode, only the installed files and commands were checked.
+- **Loading the rules is unproven.** The prompt named the installed rules, so the builds do not show that Claude Code or Codex loads them by itself.
+- **Five routes are untried:** research, plan, review, triage and wayfinder. So is the review due at two thirds of the tickets: the team used `implement-spec`, which reviews once at the end.
+- **Herdr is untried with this version,** in its panes and in Herdr Desktop.
 - **The lead loop is experimental.** The Herdr adapter and the lead loop under `~/.agents/mifal/tools/` are tested with fake agents; before 0.3.0 an installed copy could not import the loop's `lead`, `wake`, `preflight` and `resume` modules; they import now, which a test checks, but the loop has not been run end to end on an installed copy.
 - **There is no sandbox or isolation between agents.** Worktrees are a Guide rule, not enforced; recovery from a stuck worker is one budgeted resume action that the lead runs, not a watchdog.
 - **Several Homes per agent and the linked Codex key are new and not live-checked.** `--home` installs one Guide into every named Home, and a linked Codex Home is served through a marked `developer_instructions` key in its own `config.toml`; both are proven in disposable Homes by the tests, not by a live session. A Home with its own `SessionStart` hook is served only once that hook is gone, Herdr's own hook excepted: Mifal never edits or runs a hook.
@@ -57,9 +69,9 @@ The installer, update, uninstall, doctor and validator are covered by tests, and
 
 ## The recorded live check
 
-Mifal is agent-agnostic: it detects the five agent families on your machine (Claude Code, Codex, Droid, Pi and OpenCode) and gives each one it can wire the same Guide and the same skills, one Home or several per agent. `mifal doctor` reports what it wired. What agents then did with it was checked once.
+Mifal is agent-agnostic: it detects the five agent families on your machine (Claude Code, Codex, Droid, Pi and OpenCode) and gives each one it can wire the same Guide and the same skills, one Home or several per agent. `mifal doctor` reports what it wired. What all five families then did with it was checked once, on older code.
 
-One live check is recorded: one Mac on 2026-10-25, run on the 0.2.4 code before this release's changes; the session records are kept by the maintainer, not in this repository. Each row of that record is one agent version and one model, checked at four levels:
+That live check is recorded: one Mac on 2026-10-25, run on the 0.2.4 code; the session records are kept by the maintainer, not in this repository. Each row of that record is one agent version and one model, checked at four levels:
 
 - **L1**: a first session that quotes the Guide and names Mifal's skills.
 - **L2**: the method working alone. The agent shows its route and checklist and asks "Full workflow or cut?" before editing, which was the entry gate at the time.

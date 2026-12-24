@@ -60,15 +60,15 @@
 …
 <span class="yes">Report:</span> orders over 100 get 10% off
 …
-Claim discount: passed, `python3 test_cart.py`, run record sha256:2e0c8754… at baf4170d148d
-Review: self-review of 3c282a4fa967
+Claim discount: passed, `python3 test_cart.py`, run record sha256:856f4227… at e5e979464e51
+Review: self-review of e059f8cfd317..f454ae21d3b6, the whole
 Standards: no findings (cart.py and test_cart.py, 2 lines each)
 Spec (request.md): 1 finding
-- F1 upheld (fix commit baf4170d148d; …): cart.py:2 | total(100.01) | returns 90.009, not a money amount; ruling: a price has two decimals
+- F1 upheld (fix commit e5e979464e51; …): cart.py:2 | total(100.01) | returns 90.009, not a money amount; ruling: a price has two decimals
 …
 No interview: the request stated the behaviour: "Orders over 100 get 10% off." (…)
 Retrospective: smooth, examined: both diffs and the four run records
-Flow proves files, digests and order, not that anyone read or thought, or that a fix mends its finding.</pre>
+Flow proves files, digests and order, not that anyone read or thought, or that a fix mends its finding; a range says what was put before a reviewer, not what they read.</pre>
 </div>
 </div>
 </section>
@@ -242,9 +242,14 @@ F5  Herdr's script writes outside the Manifest,
       <p>Then open one of your agents in a project and ask for engineering work as you normally would. For a team, start inside Herdr and ask for one.</p>
       <h3>What is not proven yet</h3>
       <ul class="facts">
-        <li><b>Mifal is alpha.</b> Tests on GitHub's macOS and Linux machines cover the installer and the checks. By hand, this version has not been checked yet.</li>
+        <li><b>Mifal is alpha.</b> Tests on GitHub's macOS and Linux machines cover the installer and the checks. Real agents also ran four builds on Linux. Each was told where Mifal's rules are, and each result passed a test the agent never saw.</li>
+        <li><b>A feature, with Claude Code sub-agents.</b> The agent did not point out a gap between the person's notes and the request.</li>
+        <li><b>A bug fix, with Claude Code sub-agents.</b> The review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.</li>
+        <li><b>Three tickets built by a team, with Claude Code sub-agents.</b> Its lead pointed out what the person's notes left out, which the feature run had not. The build took 27 minutes and 11 helpers, and exposed two bugs in Mifal, both fixed in this version. The hidden test was corrected once, because it asked for something the request never said.</li>
+        <li><b>A typo fix, with Codex.</b> The agent called <code>mifal flow</code> 13 times, where the target was four.</li>
+        <li><b>Much is untried with a real agent.</b> That covers Matt's interview, because the person was away in all four builds. It also covers Macs, Herdr, the routes other than build and debug, and whether an agent loads Mifal's rules by itself. For Droid, Pi and OpenCode, only the installed files and commands were checked.</li>
         <li><b>Nothing forces an agent to follow it.</b> An agent that never runs the program is not stopped, so look for the report.</li>
-        <li><b>The last live check was mixed.</b> On older code (0.2.4), on one Mac, all five agents finished a small brief, but Pi and OpenCode started editing before they should, and some sessions never received Mifal's rules.</li>
+        <li><b>The older live check was mixed.</b> On 0.2.4, on one Mac, all five agents finished a small brief, but Pi and OpenCode started editing before they should, and some sessions never received Mifal's rules.</li>
         <li><b>There is no sandbox.</b> Agents run with the permissions you give them. The automatic lead loop for Herdr is experimental and tested only with fake agents.</li>
         <li><b>Uninstall keeps your edits.</b> <code>mifal uninstall</code> removes what Mifal wrote and you did not change. It may leave backups, and it leaves Herdr.</li>
       </ul>

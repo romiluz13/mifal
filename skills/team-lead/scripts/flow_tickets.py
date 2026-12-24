@@ -47,10 +47,11 @@ def names(paths):
             for p, m in number.items()}
 
 
-def lives(record):
-    """Each ticket the build has or had, with its own events and its drop: a name taken again is another ticket."""
+def lives(record, until=None):
+    """Each ticket the build has or had, with its own events and its drop: a name taken again is another ticket.
+    `until`: as it was after that many events."""
     found = []
-    for event in record.events():
+    for event in record.events()[:until]:
         kind, name = event.get("event"), event.get("ticket")
         if kind == "evidence" and event.get("step") == "to-tickets":
             found = [{"ticket": t, "events": [], "dropped": None} for t in event.get("tickets", [])]
@@ -283,11 +284,42 @@ def milestone(record):
     return (len(done), len(known)) if len(done) >= need else None
 
 
+RULING = "`Ruling: ID | VERDICT | WHY`, and when upheld `| COMMIT` that fixes it or `| TICKET` that takes it"
+
+
+def is_whole(brief):
+    """Whether a brief event is of the review of the whole branch, briefed while tickets were built."""
+    return brief["role"] == "reviewer" and not brief.get("of") and "start" in brief
+
+
+def awaited(record):
+    """The ID of the last whole-branch review briefed for the plan in force, while its return is not accepted, or None."""
+    last = None
+    for event in record.events():
+        kind = event.get("event")
+        if kind == "brief" and is_whole(event):
+            last = event["id"]
+        elif kind == "accept" and event["id"] == last or kind == "evidence" and event.get("step") == "to-tickets":
+            last = None
+    return last
+
+
+def takers(record, before):
+    """The tickets that can still take a finding of the review `before`: those accepted before it was briefed cannot."""
+    rows, found = record.events(), []
+    for name in tickets(record):
+        last = next((e for e in reversed(rows) if e in accepts(record, name) + briefs(record, name)), None)
+        if last is None or last["event"] == "brief" or rows.index(last) > rows.index(before):
+            found.append(name)
+    return found
+
+
 def milestone_lines(ctx, record, lacking):
-    """(what is due, the command that briefs it), or None."""
-    reached = milestone(record)
+    """(what is due, the command that briefs it), or what the one briefed still owes, or None."""
+    reached, waits = milestone(record), awaited(record)
     if not reached:
-        return None
+        return ("", f"Whole-branch review {waits}: under the findings in its file write a line on each, {RULING}; then "
+                + ctx.command(f"accept {waits}")) if waits else None
     out = [n for n in accepted(record) if lacking.get(n)]
     return (f"The whole-branch review is due, {reached[0]} of {reached[1]} tickets are accepted"
             + (f"; merge {', '.join(out)} here first" if out else "") + ". ",
@@ -390,9 +422,14 @@ def commands(ctx, record):
     owed = "Every ticket built by its brief and accepted"
     if all(row[2] == "accepted" for row in rows):
         from flow_kinds import implement
-        owed, flags = implement.hint(ctx, record)
+        files, lacking = implement.due(ctx, record)
+        owed = implement.owes(record)
         owed = owed[0].upper() + owed[1:]
-        lines.append(ctx.command(f"done implement {flags}"))
+        close = ctx.command(f"done implement {implement.flags_of(files)}")
+        if not lines:
+            return f"{due}{owed}. Tickets: {said}", [*implement.in_turn(lacking, close),
+                                                     *([review] if review else [])]
+        lines.append(close)
     elif not lines and not unsure and waiting:
         lines.append(f"wait for the return of {both(waiting)}; `accept` checks one once it is written"
                      + (f"; {both(held)} {'are' if len(held) > 1 else 'is'} blocked until then" if held else ""))
@@ -480,16 +517,18 @@ def missing(rows):
     return next((row for row in rows if not row.inside and (row.same or not row.at)), None)
 
 
-def accepted_ever(record):
-    """{(plan, ticket name): its accepted returns} over every route of the record, without the plans `back` ended."""
+def accepted_ever(record, whole=False):
+    """{(plan, ticket name): its accepted returns} over every route of the record, without the plans `back` ended;
+    `whole`, the whole-branch reviews with rulings by the ID of their brief, those of ended plans too."""
     kept, now, plan = {}, {}, 0
     for event in record.events():
         kind = event.get("event")
-        if kind == "accept" and event.get("ticket"):
-            now.setdefault((plan, event["ticket"]), []).append(event)
+        name = event.get("ticket") or (event["id"] if kind == "accept" and "reviews" in event else None)
+        if kind == "accept" and name and whole != bool(event.get("ticket")):
+            now.setdefault((plan, name), []).append(event)
         elif kind == "route":
             kept, now = {**kept, **now}, {}
-        elif kind == "back" and "to-tickets" in event.get("undone", ()):
+        elif kind == "back" and "to-tickets" in event.get("undone", ()) and not whole:
             now = {}
         elif kind == "evidence" and event.get("step") == "to-tickets":
             plan += 1
@@ -512,6 +551,23 @@ def reviews(record):
     return [(name, *row) for (_, name), events in accepted_ever(record).items() for event in events for row in put(record, event)]
 
 
+def whole_reviews(record):
+    """The accepted return of each whole-branch review whose findings were ruled as it was accepted."""
+    return [events[-1] for events in accepted_ever(record, whole=True).values()]
+
+
+def given(record, accept, name):
+    """The ticket the ruling accepted in `accept` gave a finding to, and what became of that very ticket since."""
+    rows = record.events()
+    at = rows.index(accept) + 1
+    end = next((n for n in range(at, len(rows)) if rows[n].get("event") == "reopened" and rows[n]["step"] == "to-tickets"),
+               len(rows))
+    place = max(n for n, life in enumerate(lives(record, at)) if life["ticket"]["ticket"] == name)
+    ended = next((e for e in rows[end:] if e.get("event") in ("back", "route")), {})
+    return f"given to ticket {name}" + (", which was dropped" if lives(record, end)[place]["dropped"] else
+                                        ", whose plan was taken back" if ended.get("event") == "back" else "")
+
+
 def told_reviews(record, accept):
     """The words of the report on an accepted return's own reviews."""
     from flow_kinds import review
@@ -520,6 +576,7 @@ def told_reviews(record, accept):
     def ruled(finding):
         ruling = rulings[finding["id"]]
         return (f"{ruling['id']} {ruling['verdict']}" + (f" (fix commit {ruling['fix'][:12]})" if ruling["fix"] else "")
+                + (f" ({given(record, accept, ruling['taker'])})" if ruling.get("taker") else "")
                 + f": {finding['where']} | {finding['trigger']} | {finding['consequence']}; ruling: {ruling['why']}")
 
     return [line for base, seen in put(record, accept)
@@ -527,11 +584,16 @@ def told_reviews(record, accept):
 
 
 def earlier_lines(record):
-    """The accepted returns with reviews that no closed step tells of, as after a change of route."""
+    """The accepted returns with reviews that no closed step tells of: a ticket's after a change of route, and each
+    whole-branch review."""
     told = {(name, number) for name, number, _ in (record.evidence().get(record.work_step()) or {}).get("tickets", [])}
-    return [f"Ticket {name}: return {event['id']} at {event['commit'][:12]}; " + "; ".join(told_reviews(record, event))
+    rows = [f"Ticket {name}: return {event['id']} at {event['commit'][:12]}; " + "; ".join(told_reviews(record, event))
             for (_, name), events in accepted_ever(record).items() for event in events
             if event["reviews"] and (name, event["id"]) not in told]
+    rows += [f"Whole-branch review {event['id']}: " + "; ".join(told_reviews(record, event))
+             for event in whole_reviews(record)]
+    waits = awaited(record)
+    return rows + [f"Whole-branch review {waits} was briefed, and no return of it was accepted"] * bool(waits)
 
 
 def brought(ctx, record, repo, head):
@@ -608,7 +670,8 @@ def delivered(ctx, record, repo, head, where, rules):
         notes.append(f"Ticket {event['ticket']} was dropped after building began: {event['reason']} ({event['source']}); "
                      + "; ".join(left_by(ctx, record, life, repo, head)))
     if builder(record) == "implement" and milestone(record):
-        notes.append("the whole-branch review due at two thirds of the tickets was not briefed through flow")
+        notes.append("the whole-branch review due at two thirds of the tickets of the plan in force was not briefed through "
+                     "flow")
     return rows, notes
 
 

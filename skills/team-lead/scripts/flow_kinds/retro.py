@@ -89,7 +89,7 @@ def met(ctx, record, repo, head, values, rules, fix):
         loose, lay = loose_in_run(ctx, record, run), flow_place.exempt(record, repo)
         rules.check("met-loose", not loose - lay,
                     f"{evidence} ran with {', '.join(sorted(loose - lay)[:3])} in no commit",
-                    "commit it, then run again: " + implement.run_hint(ctx, record, review.unused(record, "claim")))
+                    "commit it, then run again: " + implement.run_hint(ctx, record, implement.unused(record, "claim")))
         if loose & lay:
             lying[name] = sorted(loose & lay)
         found[name] = (f"run record sha256:{records.sha256_file(target)} at {run['before']['head'][:12]} | {target}", False)

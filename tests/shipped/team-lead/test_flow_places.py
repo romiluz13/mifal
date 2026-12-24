@@ -154,11 +154,12 @@ class FixLineTests(FlowCase):
     def test_the_run_command_from_a_folder_below_the_root(self):
         env = self.env()
         self.ok(self.stated(env))
+        self.have(env, "implement", "tdd")
         below = env.repo / "below"
         below.mkdir()
         shown = self.ok(env.flow(cwd=below))
         out = shown.split("run --out ")[1].split()[0]
-        self.assertEqual(out, str(env.repo / ".mifal" / "NAME.json"))
+        self.assertEqual(out, str(env.repo / ".mifal" / "red.json"))
 
     def test_a_skill_that_changed_since_its_read(self):
         env = self.env()
@@ -196,7 +197,8 @@ class ViewTests(FlowCase):
         below.mkdir()
         shown = self.ok(env.flow(cwd=below))
         self.assertLessEqual(len(shown.encode("utf-8")), 1500)
-        command = next(line for line in shown.splitlines() if line.startswith("Next: "))
+        self.assertRegex(shown, r"(?m)^Next: .* -- COMMAND$")
+        command = next(line for line in shown.splitlines() if line.startswith("then: "))
         self.assertIn(str(env.repo / ".mifal" / "check.json"), command)
 
 

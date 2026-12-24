@@ -383,7 +383,7 @@ class Interviews(Truth):
                 env = self.env()
                 self.start(env, "plan")
                 self.ok(env, "done", "inspect", "--source", "calc.py:1")
-                self.have(env, "grilling")
+                self.have(env, "grilling", "domain-modeling")
                 notes = self.note(env, "d.md", "- use plus | source: x | cost: none | reversible: yes\n")
                 plan = env.plan()
                 self.ok(env, "done", "resolve", *{
@@ -474,6 +474,50 @@ class Procedures(Truth):
         self.ok(env, "done", "reproduce", "--red", env.run("bug", *BUG))
         self.owed(env, ("grilling",), *self.guessed(env), "--hard-to-reverse", "yes", *self.human(env))
 
+    def test_a_build_or_a_plan_in_a_repository_owes_grill_with_docs(self):
+        for route, step in (("build", "grilling"), ("plan", "resolve")):
+            for form in ("quote", "griller"):
+                with self.subTest(route=route, form=form):
+                    env = self.env()
+                    self.start(env, route)
+                    if route == "plan":
+                        self.ok(env, "done", "inspect", "--source", "calc.py:1")
+                    self.assertIn("Next: ", self.ok(env))
+                    self.assertRegex(self.ok(env), r"(?m)^Skills if you interview: grill-with-docs\n"
+                                                    r"Evidence: the interview \(grilling and domain-modeling read, with a griller too\): ")
+                    if form == "quote":
+                        self.owed(env, self.BOTH, "done", step, *self.human(env))
+                        continue
+                    plan = env.plan()
+                    plan.write_text(plan.read_text().replace("Human-grilled: grill-me s1", "Griller: sha256:" + "0" * 64))
+                    for name in self.BOTH:
+                        self.no(env, f"needs the read of {name}", "done", step, "--plan", str(plan))
+                        self.have(env, name)
+                    self.assertNotIn("needs the read", self.flow(env, "done", step, "--plan", str(plan)).stderr)
+
+    def test_no_interview_owes_nothing_more(self):
+        for form in ("plan", "settled"):
+            with self.subTest(form=form):
+                env = self.env()
+                self.start(env, "build")
+                notes = self.note(env, "d.md", "- use plus | source: x | cost: none | reversible: yes\n")
+                self.have(env, *["grilling"] * (form == "settled"))
+                self.ok(env, "done", "grilling", *(["--plan", str(env.plan())] if form == "plan" else
+                                                   ["--self-settled", notes, "--away", "on a flight"]))
+
+    def test_outside_git_grilling_alone_is_enough(self):
+        env = self.env()
+        folder = env.tmp / "no-git"
+        folder.mkdir()
+        named = ("--record", str(folder / "flow.md"))
+        self.ok(env, "start", "plan", "--goal", "g", "--done", "a: b", "--read", "engineering-workflow,ask-matt", *named,
+                cwd=folder)
+        self.ok(env, "done", "inspect", "--source", WEB, *named, cwd=folder)
+        self.assertIn("load grilling", self.ok(env, *named, cwd=folder))
+        self.ok(env, "load", "grilling", "--have", *named, cwd=folder)
+        self.assertIn("done resolve --quote", self.ok(env, *named, cwd=folder))
+        self.ok(env, "done", "resolve", *self.human(env), *named, cwd=folder)
+
     def test_a_triage_that_grills(self):
         env = self.env()
         self.start(env, "triage")
@@ -533,7 +577,7 @@ class ToldByKind(Truth):
                 if closed:
                     self.ok(env, "done", "review", "--findings", self.read(env, file="again.md"))
                 self.ok(env, "route", "build", "--reason", "now make it")
-                self.have(env, "grilling")
+                self.have(env, "grilling", "domain-modeling")
                 self.ok(env, "done", "grilling", *self.human(env))
                 self.ok(env, "branch", "no", "--reason", "one line")
                 self.have(env, "implement", "tdd")

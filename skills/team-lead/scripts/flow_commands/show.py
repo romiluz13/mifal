@@ -7,7 +7,7 @@ import flow_kinds
 import flow_place
 import flow_record as records
 import flow_request
-from flow_kinds import review
+from flow_kinds import grilling, review
 
 NAME = "show"
 ORDER = 0
@@ -60,7 +60,9 @@ def next_commands(ctx, record, step, row):
     loads = ["Next: " + ctx.command(f"load {name}") for name in record.missing_reads(row)]
     if hasattr(kind, "commands"):
         owed, commands = kind.commands(ctx, record)
-        return owed, loads or commands
+        # Whoever reads the bodies works on without asking flow again, so where the first run goes is said with them.
+        runs = ["then: " + line.split(": ", 1)[1] for line in commands if " run --out " in line]
+        return owed, loads + runs[:1] if loads else commands
     if kind is None:
         return f"{row.evidence}: this version of flow cannot close this step", loads or ["Next: " + ctx.command()]
     owed, flags = kind.hint(ctx, record)
@@ -97,6 +99,8 @@ def view(ctx, record, moved=""):
     owed, tail = next_commands(ctx, record, step, row)
     needed = record.needed_reads(row)
     optional = [n for n, _, _ in row.skills if n in records.GRILLING_SKILLS] if row else []
+    if optional and grilling.in_repository(record):
+        optional = ["grill-with-docs"]
     missing = record.missing_reads(row) if row else []
     if needed:
         how = ". `load NAME` prints one; add --have if your skill tool already returned it" if missing else ""

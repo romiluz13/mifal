@@ -175,39 +175,49 @@ def seams_line(ctx, record, said):
             "wait for that answer before the first test.")
 
 
-def blocked_how(ctx, record, ticket):
-    """The ticket's own `Blocked by` line, and how those tickets stood when the brief was written."""
-    line, found, whole = flow_tickets.blockers(ctx, record, ticket["ticket"], flow_tickets.unmerged(ctx, record))
+def blocked_how(ctx, record, ticket, given):
+    """The ticket's own `Blocked by` line, and how those tickets stood when the brief was written: in the branch, or in
+    the start the lead gave."""
+    line, found, whole = flow_tickets.blockers(ctx, record, ticket["ticket"], flow_tickets.unmerged(ctx, record, head=given))
+    place = "your start" if given else "the branch"
     if not line:
         return []
     said = [f"{name} was {how}" for name, how, _ in found if how.startswith("dropped")]
     left = [name for name, how, holds in found if holds and how.startswith("not ")]
+    if given:
+        lacks = [name for name, how, _ in found if how == "not merged"]
+        said += [f"the work of {' and '.join(lacks)} was not in your start"] * bool(lacks)
+        left = [name for name in left if name not in lacks]
     if left:
-        said.append(" and ".join(f"{name} was {how}" for name, how, _ in found if name in left)
-                    + f", so {'its' if len(left) == 1 else 'their'} work is not in your start")
-    for start, words in (("flow did", "flow did not find the work of {} whole in the branch"),
-                         ("flow could", "flow could not tell whether the work of {} was in the branch")):
+        whose = "its" if len(left) == 1 else "their"
+        said.append(" and ".join(f"{name} was {how}" for name, how, _ in found if name in left) + (
+            f", so flow did not look for {whose} work in your start" if given else f", so {whose} work is not in your start"))
+    for start, words in (("flow did", f"flow did not find the work of {{}} whole in {place}"),
+                         ("flow could", f"flow could not tell whether the work of {{}} was in {place}")):
         unsure = [name for name, how, _ in found if how.startswith(start)]
         if unsure:
             said.append(words.format(" and ".join(unsure)) + ": look for it in your start")
     if found and not said:
-        said.append(f"{'its' if len(found) == 1 else 'their'} work was in the branch")
+        said.append(f"{'its' if len(found) == 1 else 'their'} work was in {place}")
     return [f"Blocked by: {line.rstrip('.')}." + (f" When this brief was written, {'; '.join(said)}." if said else "")
             + ("" if whole else " flow could not read all of that line: check it before you start.")]
 
 
-def corrects_how(record, earlier, holds, others):
+def corrects_how(ctx, record, earlier, holds, others, start, given):
     """What a correction corrects, whether it starts with that work in it, and the other returns before it."""
     if not earlier:
         return []
     said = f"This corrects return {earlier['id']} ({brief_path(record, earlier['id'])}), "
     if not earlier.get("commit"):
-        said += ("which was never accepted. Its work is not in your start: read that return, and begin from the "
-                 "commit it names if it names one.")
+        said += ("which was never accepted. " + (
+            "flow cannot tell whether your start holds its work: read that return, and look." if given else
+            "Its work is not in your start: read that return, and begin from the commit it names if it names one."))
     else:
-        said += f"accepted at {earlier['commit']}, which is " + (
-            "in the branch and in your start." if holds else
-            "not in the branch. You start from it: keep that work under yours.")
+        held = ctx.ancestor(ctx.worktree(), earlier["commit"], start)
+        said += f"accepted at {earlier['commit']}, which is {'' if holds else 'not '}in the branch" + (
+            " and in your start." if holds and held else
+            ", but in your start: keep that work under yours." if held else
+            f"{', but' if holds else ' and'} not in your start. Read that return before you build on it.")
     taken = {e["id"] for e in record.logged("accept")}
     for other in others:
         path = brief_path(record, other)
@@ -217,7 +227,7 @@ def corrects_how(record, earlier, holds, others):
     return [said]
 
 
-def ticket_how(ctx, record, number, ticket, start, holds):
+def ticket_how(ctx, record, number, ticket, start, holds, given):
     """What only a ticket's worker needs: the ticket, how it is proven and, by builder, its review or its merge."""
     folder = brief_path(record, number).with_suffix("")
     run = ctx.validator_command(f"run --out {shlex.quote(str(record.runs(number) / 'NAME.json'))} -- COMMAND")
@@ -231,7 +241,7 @@ def ticket_how(ctx, record, number, ticket, start, holds):
            "command passing after it, and the repository's own check at your final commit with nothing left uncommitted. "
            "Name them on the Red run, Green run and Check run lines. When the ticket changes no behaviour, replace the "
            "first two lines with `- No behaviour: WHY`."]
-    how[1:1] = blocked_how(ctx, record, ticket)
+    how[1:1] = blocked_how(ctx, record, ticket, given)
     if flow_tickets.builder(record) == "implement":
         how.append(f"Run code-review's two fresh sub-agents on your commits and write what they found to {folder}/"
                    f"findings.md: {flow_proof.FORM}. Under them add your ruling on each finding: `Ruling: F1 | upheld | WHY "
@@ -401,9 +411,11 @@ def run(ctx, args):
     if args.start:
         start = commit(ctx, args.start)
         rules.check("brief-start", start, f"--start {args.start} is no commit here", fix)
-    elif ticket:
+        rules.stop()
+    given = start
+    if ticket:
         earlier, holds, others = flow_tickets.corrected(ctx, record, args.number, ticket["ticket"])
-        start = ctx.head() if holds or not earlier.get("commit") else earlier["commit"]
+        start = given or (ctx.head() if holds or not earlier.get("commit") else earlier["commit"])
         rules.check("brief-start", start, "a ticket's worker starts at a commit; stand in the integration checkout", fix)
     if args.role == "reviewer":
         worker = next((e for e in record.logged("brief") if e["id"] == args.of), {})
@@ -434,16 +446,17 @@ def run(ctx, args):
         how += flow_request.griller_how(record)
     if args.role == "reviewer" and flow_request.last_review(ctx, record, args.of):
         how += flow_request.reviewer_how(record, spec.decided(record, "spec"))
+    whole = args.role == "reviewer" and not args.of and record.current()[0] == flow_tickets.builder(record) == "implement"
     screen = (args.screen or "").strip()
     if args.role == "implementer" and not screen:
         screen = flow_screen.inherited(record, args.number, ticket)
     selected = procedures(ctx, record, args.role, screen)
-    proof = ()
+    proof = briefs.FILED if whole else ()
     if args.role == "implementer":
         how.append(seams_line(ctx, record, args.seams))
     if ticket:
-        how += corrects_how(record, earlier, holds, others) + ticket_how(
-            ctx, record, args.number, ticket, start, ctx.ancestor(ctx.worktree(), start, "HEAD"))
+        how += corrects_how(ctx, record, earlier, holds, others, start, given) + ticket_how(
+            ctx, record, args.number, ticket, start, ctx.ancestor(ctx.worktree(), start, "HEAD"), given)
         how += [WAITS] * waits_for_human(ctx, record, ticket)
         proof = briefs.PROOF + (briefs.REVIEWED if flow_tickets.builder(record) == "implement" else ())
     elif args.role == "implementer" and any(p.endswith("/code-review/SKILL.md") for p in selected):
@@ -485,6 +498,7 @@ def run(ctx, args):
     record.log(event="brief", id=args.number, role=args.role, owner=owner, plan=str(plan) if plan else None, of=args.of,
                agreed=[len(agreed.splitlines()), ctx.vc.lines_digest(agreed.splitlines())],
                **({"ticket": ticket["ticket"], "digest": ticket["digest"], "start": start} if ticket else {}),
+               **({"start": start} if whole else {}),
                **({"screen": screen} if screen else {}), at=records.log_stamp(records.now()))
     flow_request.keep(copy)
     record.write()

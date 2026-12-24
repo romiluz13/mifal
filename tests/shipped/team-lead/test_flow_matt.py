@@ -1,9 +1,11 @@
 """Matt's interview, two review axes and retrospective stay whole on the build route."""
 import json
+import os
+import re
 import unittest
 
 from flow_env import sha
-from flow_ticket_env import WORK, Workers
+from flow_ticket_env import WORK, Workers, typed
 from test_flow_claims import START
 from test_flow_close import BODIES, Closing, subprocess_gate
 
@@ -75,7 +77,7 @@ class Interview(Closing):
             self.assertIn("load grilling", refused.stderr)
 
     def test_the_report_repeats_the_words_that_confirmed_the_understanding(self):
-        env = self.grilling("grilling")
+        env = self.grilling("grilling", "domain-modeling")
         self.assertIn("shared understanding", self.ok(env.flow()))
         chat = env.out / "chat.md"
         chat.write_text(self.SAID + "\n")
@@ -87,7 +89,7 @@ class Interview(Closing):
             self.assertNotIn(absent, report)
 
     def test_words_from_no_file_are_repeated_as_words_flow_could_not_check(self):
-        env = self.grilling("grilling")
+        env = self.grilling("grilling", "domain-modeling")
         self.ok(env.flow("done", "grilling", "--quote", "start", "--source", "chat"))
         self.assertIn('Interview closed on these words of the human, as the agent recorded them: "start" (chat); flow '
                       "could not check the source", self.closed(env))
@@ -113,6 +115,34 @@ class Interview(Closing):
         self.assertNotIn("No interview", report)
         self.assertIn("Human-grilled: grill-me s1 | https://example.invalid/s1", report)
 
+    def test_a_build_on_a_plan_an_agent_grilled_says_so_and_names_that_brief_where_it_is(self):
+        for beside, dotted in ((False, False), (True, False), (False, True)):
+            with self.subTest(beside=beside, dotted=dotted):
+                env = self.grilling("grilling", "domain-modeling")
+                plan, folder = env.plan(), env.record.parent
+                if beside:
+                    plan = plan.rename(folder / "plan.md")
+                self.ok(env.flow("brief", "1", "--role", "griller", "--plan", str(plan), *WORK))
+                task = Workers(env).fill(1, {})
+                task.write_text(task.read_text().replace("<the plan you grilled>", str(plan))
+                                .replace("<what design-digest prints>", env.design_digest(plan).replace("sha256:", ""))
+                                .replace("<empty, when no question is left>", "empty"))
+                self.ok(env.flow("accept", "1"))
+                named = "tasks/1.md" if beside else os.path.relpath(task, plan.parent) if dotted else task
+                self.assertEqual(str(named).startswith(".."), dotted)
+                plan.write_text("".join(f"Griller: sha256:{sha(task)} | {named}\n"
+                                        if line.startswith("Human-grilled:") else line
+                                        for line in plan.read_text().splitlines(True)))
+                self.ok(env.flow("done", "grilling", "--plan", str(plan)))
+                report = self.closed(env)
+                done = self.done_record(env).with_suffix("")
+                self.assertTrue((done / "tasks" / "1.md").is_file())
+                self.assertIn(f"\nAnother agent grilled the accepted plan "
+                              f"{done / 'plan.md' if beside else plan}; its brief and return: {done / 'tasks' / '1.md'}\n",
+                              report)
+                self.assertNotIn(str(task), report)
+                self.assertNotIn("No interview", report)
+
     def test_the_stated_form_is_offered_only_while_it_can_close_grilling(self):
         env = self.grilling("grilling")
         self.assertNotIn("--stated", env.flow("done", "grilling").stderr)
@@ -122,8 +152,27 @@ class Interview(Closing):
 
     def test_an_accepted_plan_needs_no_second_interview(self):
         env = self.grilling(team=True)
-        self.assertIn("done grilling --plan FILE", self.ok(env.flow(*self.named)))
         self.ok(env.flow("done", "grilling", "--plan", str(env.plan()), *self.named))
+
+    def test_a_team_that_runs_each_printed_line_closes_grilling_without_a_refusal(self):
+        env = self.grilling(team=True)
+        plan = env.plan()
+        text = re.sub(r"(?m)^Human-grilled: .*\n", "", plan.read_text())
+        plan.write_text(text)
+        self.ok(env.flow("brief", "1", "--role", "griller", "--plan", str(plan), *WORK, *self.named))
+        crew = Workers(env)
+        crew.brief_path = lambda number: env.out / "tasks" / f"{number}.md"
+        path = crew.fill(1, {})
+        form = path.read_text().replace("<the plan you grilled>", str(plan)).replace("<empty, when no question is left>", "empty")
+        path.write_text(form.replace("<what design-digest prints>", env.design_digest(plan).split(":")[-1]))
+        self.ok(env.flow("accept", "1", *self.named))
+        plan.write_text(text + f"Griller: sha256:{sha(path)} | {path}\n")
+        ran = []
+        while "step: grilling" in (said := self.ok(env.flow(*self.named))):
+            line = next(row for row in said.splitlines() if row.startswith("Next: "))
+            ran.append([str(plan) if word == "FILE" else word for word in typed(line)])
+            self.ok(env.flow(*ran[-1]))
+        self.assertEqual([argv[:2] for argv in ran], [["load", "grilling"], ["load", "domain-modeling"], ["done", "grilling"]])
 
     def test_a_record_that_settled_its_decisions_before_this_rule_still_closes(self):
         env = self.grilling("grilling")

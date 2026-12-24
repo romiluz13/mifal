@@ -29,7 +29,7 @@ def commands(ctx, record):
 def met(ctx, record, values, rules, fix):
     """retro.met without a delivered commit to hold a run to: a passing run made since the record began."""
     owed, found = retro.claims(record), {}
-    again = "run it again: " + implement.run_hint(ctx, record, review.unused(record, "claim"))
+    again = "run it again: " + implement.run_hint(ctx, record, implement.unused(record, "claim"))
     document = flow_document.path(record)
     holder = ctx.worktree(document.parent) if document else None
     for value in values or []:
