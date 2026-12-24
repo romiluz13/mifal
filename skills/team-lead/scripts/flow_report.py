@@ -160,7 +160,9 @@ def ending(record):
     lines = interview_lines(record) + flow_words.lines(record)
     for note in [n for e in record.evidence().values() for n in e.get("notes", [])]:
         lines.append(note[0].upper() + note[1:])
-    return lines
+    lines += [quote for step, e in record.evidence().items() if step not in ("retro", "report")
+              for quote in e.get("quotes", [])]
+    return lines + flow_screen.report_lines(record)
 
 
 # The kinds whose steps the report names one by one; the others have lines of their own.
@@ -170,7 +172,7 @@ LIMIT = "Flow proves files, digests and order, not that anyone read or thought"
 
 def plain_report(ctx, record, closing):
     """The report of a route that delivers no code."""
-    lines = [f"Report: {record.goal()}", *flow_document.report(record)]
+    lines = [f"Report: {record.goal()}", *flow_request.report_lines(record), *flow_document.report(record)]
     lines += unreviewed_lines(ctx, record) + claim_lines(ctx, closing) + step_lines(record) + ending(record)
     last = record.steps()[-1]
     lines += [f"Next, if {when}: {skill}" for when, skill in last.offers]
@@ -222,8 +224,6 @@ def report(ctx, record):
     lines += unreviewed_lines(ctx, record)
     lines += claim_lines(ctx, retro) + step_lines(record) + review_lines(ctx, record, repo, head)
     lines += ending(record)
-    lines += [quote for e in evidence.values() if e is not retro for quote in e.get("quotes", [])]
-    lines += flow_screen.report_lines(record)
     checked = record.work()["covers"].split()[-1]
     if not ctx.ancestor(repo, checked, head):
         step = record.work_step() or "review"

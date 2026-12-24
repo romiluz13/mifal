@@ -105,7 +105,7 @@ def last_review(record, of):
     import flow_tickets
     step = record.current()[0]
     whole = not of and len(flow_tickets.accepted(record)) == len(flow_tickets.tickets(record))
-    return step == "review" or (step == "implement" and whole)
+    return step == "review" or (step == record.work_step() and whole)
 
 
 def spec_line(record, pinned, shown=str):

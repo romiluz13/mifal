@@ -657,7 +657,7 @@ class Turns(Routes):
         env.write("plans/spec.md", "the spec\n")
         env.write("plans/01.md", "ticket\n")
         self.ok(env, "branch", "yes", "--spec", "plans/spec.md", "--tickets", "plans/index.md",
-                "--builder", "implement")
+                "--builder", "implement", "--request", "none: this test needs none")
         self.have(env, "to-spec")
         self.ok(env, "done", "to-spec")
         self.have(env, "to-tickets")

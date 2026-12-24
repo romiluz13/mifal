@@ -48,7 +48,7 @@ def collect(ctx, record, args, rules):
                 f"this fix is held by {flags} alone", ctx.command(f"done regression {flags}"))
     rules.stop()
     repo = flow_place.place(ctx, record)
-    head, files = ctx.head(repo), []
+    head, files, quotes = ctx.head(repo), [], []
     held = "reviewed" if "review" in record.evidence() else "delivered"
     for name, before in wanted.items():
         target, digest, run = reproduce.fresh(ctx, record, name, getattr(args, name), rules, again)
@@ -63,8 +63,10 @@ def collect(ctx, record, args, rules):
         rules.check("regression-loose", not loose, f"--{name} ran with {', '.join(sorted(loose)[:3])} in no commit",
                     "commit or ignore it, then " + again)
         files.append([target, digest])
+        quotes += implement.quotes(ctx, {f"regression {name}": (target, run)})
     rules.stop()
     return {"kind": NAME, "names": list(wanted), "files": files, "runs": [d for _, d in files], "head": head,
+            "quotes": quotes,
             "covers": f"{' and '.join(wanted)} passed at {head[:12]}"}
 
 

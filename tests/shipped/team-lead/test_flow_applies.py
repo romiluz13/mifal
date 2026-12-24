@@ -2,6 +2,7 @@
 import re
 import unittest
 
+import test_flow_routes as routes
 from flow_env import READ_ENTRY
 from test_flow_claims import START
 from test_flow_close import BODIES, Closing, subprocess_gate
@@ -77,6 +78,23 @@ class Applies(Closing):
         self.ok(env.flow("done", "review", "--findings", self.findings(env)))
         self.closed(env)
 
+    def test_a_ddd_build_goes_back_and_changes_its_route_and_still_closes(self):
+        env = self.started(*DDD, read=",ddd,ddd-scope,implement,tdd,code-review,retro,writing-for-agents")
+        self.have(env, "ddd-ground")
+        self.ok(env.flow("done", "implement", *env.implemented()))
+        self.have(env, "ddd-verify")
+        self.ok(env.flow("done", "review", "--findings", self.findings(env)))
+        self.ok(env.flow("back", "implement", "--reason", "the check was the wrong one"))
+        self.ok(env.flow("done", "implement", "--no-behaviour", "nothing changed", "--check", env.check_run("again")))
+        self.ok(env.flow("route", "review", "--base", "HEAD~1", "--reason", "somebody else goes on"))
+        self.ok(env.flow("done", "inspect", "--file", str(env.plan())))
+        self.ok(env.flow("done", "review", "--findings", self.findings(env, name="new.md")))
+        self.ok(env.flow("done", "substantiate", "--source", "calc.py"))
+        self.ok(env.flow("done", "verify", "--run", env.check_run("last")))
+        self.ok(env.flow("done", "report", "--met", "sum: compared"))
+        gate = subprocess_gate(env, self.done_record(env))
+        self.assertEqual(gate.returncode, 0, gate.stderr)
+
     def test_neither_is_taken_as_printed(self):
         env = self.env()
         for flag in ("--ux", "--ddd"):
@@ -84,6 +102,38 @@ class Applies(Closing):
                 with self.subTest(flag=flag, value=value):
                     refused = env.flow(*START, *SMALL, flag, value, *READ_ENTRY)
                     self.assertIn(f"{flag} needs \"applies: WHY\" or \"n/a: WHY\"", refused.stderr)
+
+
+class EveryRoute(unittest.TestCase):
+    """The full walk of each route, with both disciplines on and no body loaded but the ones the view names."""
+    WALKS = ((routes.Documents, "test_research_from_start_to_finished"),
+             (routes.Documents, "test_plan_from_start_to_finished_with_one_accepted_plan"),
+             (routes.Debug, "test_a_fix_from_start_to_finished_with_no_grilled_plan"),
+             (routes.Review, "test_from_start_to_finished_with_a_finding_reported_and_not_fixed"),
+             (routes.Triage, "test_from_start_to_finished_with_a_bug_confirmed"),
+             (routes.Wayfinder, "test_charting_from_start_to_finished"),
+             (routes.Wayfinder, "test_working_a_ticket_from_start_to_finished"))
+
+    def test_each_route_closes_with_both_disciplines(self):
+        for base, name in self.WALKS:
+            class Applying(base):
+                def start(self, env, route, *extra, **kw):
+                    return super().start(env, route, *extra, *UX, *DDD, "--read", "ddd,ddd-scope,ux-acceptance", **kw)
+
+                def read(self, env):
+                    for owed in re.findall(r"(ddd-\w+) \(to read\)", env.flow().stdout):
+                        env.flow("load", owed, "--have")
+
+                def ok(self, env, *args, **kw):
+                    self.read(env)
+                    return super().ok(env, *args, **kw)
+
+                def no(self, env, *args, **kw):
+                    self.read(env)
+                    return super().no(env, *args, **kw)
+
+            with self.subTest(name):
+                Applying(name).debug()
 
 
 if __name__ == "__main__":

@@ -132,6 +132,7 @@ def close(ctx, record, form, value, rules, fix):
         target, run = run_of_step(ctx, record, value, rules)
         digest = records.sha256_file(target)
         return {"kind": NAME, "form": form, "files": [[str(target), digest]], "runs": [digest],
+                "quotes": implement.quotes(ctx, {step: (target, run)}),
                 "covers": f"a run that {run['outcome']}: {' '.join(run['argv'])[:200]}"}
     if form == "source":
         found = exists(ctx, value.strip())

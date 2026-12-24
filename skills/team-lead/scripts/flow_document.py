@@ -117,7 +117,7 @@ def commands(ctx, record):
     held, seen = now(record), review.rounds(record)
     if held is None:
         return "the document, which is not there", ["Next: " + ctx.command(f"back {step(record)} --reason \"WHY\"")]
-    form = review.FORMAT.replace("<commit>", f"sha256:{held}")
+    form = review.form(ctx, record).replace("<commit>", f"sha256:{held}")
     if not review.looked(record):
         return f"a findings file on {typed(ctx, record)}: {form}", \
             ["Next: " + ctx.command("done review --findings FILE"),

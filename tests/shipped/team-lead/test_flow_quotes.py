@@ -3,6 +3,8 @@ beside the run, and nothing refuses it. One line at the review of a fix asks whe
 import sys
 import unittest
 
+import test_flow_routes as routes
+from flow_routes import digest
 from flow_ticket_env import Tickets
 from test_flow_close import Closing, subprocess_gate
 
@@ -54,6 +56,50 @@ class Quotes(Closing):
         self.assertIn(quote, build.events("accept")[-1]["quotes"][0])
 
 
+class OtherRoutes(unittest.TestCase):
+    PRINTS = [sys.executable, "-c", "print('1 skipped in 0.02s')"]
+    QUOTE = "the only test summary flow knows in it says: 1 skipped in 0.02s"
+
+    def walk(self, base):
+        walk = type("Walk", (base,), {})()
+        self.addCleanup(walk.doCleanups)
+        return walk, walk.env()
+
+    def test_a_documents_check_and_claim_are_quoted(self):
+        walk, env = self.walk(routes.Documents)
+        result = walk.researched(env)
+        walk.ok(env, "done", "review", "--findings", walk.findings(env, reviewed=digest(result)))
+        said = walk.ok(env, "done", "verify", "--run", env.run("same", *self.PRINTS))
+        self.assertRegex(said, rf"(?m)^The verify run, .*: {self.QUOTE}\. {ADVICE}$")
+        report = walk.ok(env, "done", "report", "--met", "sum: " + env.run("claim", *self.PRINTS))
+        self.assertRegex(report, rf"(?m)^The verify run, .*: {self.QUOTE}$")
+        self.assertRegex(report, rf"(?m)^Claim sum: passed, .*; {self.QUOTE}$")
+        walk.finished(env, report)
+
+    def test_a_fixs_check_and_its_regression_are_quoted(self):
+        walk, env = self.walk(routes.Debug)
+        walk.diagnosed(env)
+        walk.have(env, "tdd")
+        env.write("test_add.py", "from calc import add\nassert add(2, 3) == 5\nprint('1 skipped in 0.02s')\n")
+        test = [sys.executable, "-B", "test_add.py"]
+        red = env.run("red", *test)
+        env.fix_code()
+        green = env.run("green", *test)
+        env.commit("fix")
+        said = walk.ok(env, "done", "diagnose", "--loop", env.run("loop", *routes.BUG), "--red", red, "--green", green,
+                       "--check", env.run("check", *self.PRINTS), "--cause", "1")
+        for name in ("green", "check"):
+            self.assertRegex(said, rf"(?m)^The {name} run, .*: {self.QUOTE}\. {ADVICE}$")
+        walk.have(env, "code-review")
+        walk.ok(env, "done", "review", "--findings", walk.findings(env))
+        said = walk.ok(env, "done", "regression", *walk.again(env))
+        self.assertRegex(said, rf"(?m)^The regression green run, .*: {self.QUOTE}\. {ADVICE}$")
+        walk.have(env, "retro", "writing-for-agents")
+        report = walk.ok(env, "done", "retro", "--smooth", "the diff", "--met", "sum: compared")
+        self.assertEqual(report.count(self.QUOTE), 3)
+        walk.finished(env, report)
+
+
 class SameShape(Closing):
     LINE = "Look for the same cause elsewhere in this repository, and say in the findings file where you looked"
 
@@ -66,6 +112,13 @@ class SameShape(Closing):
         env.commit("F1")
         self.assertIn(self.LINE, self.ok(env.flow("rule", "F1", "upheld", "real", "--fix", "HEAD")))
         self.assertIn(self.LINE, self.ok(env.flow()))
+
+    def test_a_debug_is_the_review_of_a_fix_from_its_first_look(self):
+        walk, env = OtherRoutes.walk(self, routes.Debug)
+        walk.fixed(env)
+        self.assertIn(self.LINE, walk.ok(env))
+        walk.ok(env, "findings", walk.findings(env))
+        self.assertNotIn(self.LINE, walk.ok(env))
 
 
 if __name__ == "__main__":

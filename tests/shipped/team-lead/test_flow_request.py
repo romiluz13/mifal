@@ -4,7 +4,9 @@ import json
 import re
 import unittest
 
+import test_flow_routes as routes
 from flow_env import READ_ENTRY
+from flow_routes import digest
 from flow_ticket_env import WORK, Tickets, typed
 from test_flow_claims import START
 from test_flow_close import BODIES, Closing, subprocess_gate
@@ -136,6 +138,63 @@ class Saved(Closing):
         env.commit("F1")
         self.ok(env.flow("rule", "F1", "upheld", "real", "--fix", "HEAD"))
         self.ok(env.flow("findings", self.findings(env, name="again.md", source="the diff since")))
+
+    def test_a_review_taken_back_names_the_request_again_and_the_branch_does_not_ask_for_it_again(self):
+        env = self.at_branch("--request", "{out}/message.md")
+        self.ok(env.flow("branch", "no", "--reason", "one function"))
+        self.ok(env.flow("done", "implement", *env.implemented()))
+        self.ok(env.flow("done", "review", "--findings", self.findings(env, source=".mifal/request/message.md")))
+        self.ok(env.flow("back", "review", "--reason", "it read half of it"))
+        refused = env.flow("findings", self.findings(env, name="again.md", source="the plan"))
+        self.assertIn("the review does not say it read message.md of the human's request", refused.stderr)
+        self.assertNotIn("--request", self.ok(env.flow("back", "branch", "--reason", "it is more than one session")))
+        self.ok(env.flow(*self.YES))
+
+
+class OtherRoutes(unittest.TestCase):
+    """The other routes may be given a request; none is asked for."""
+
+    def walk(self, base, start):
+        class Asked(base):
+            def start(self, env, route, *extra, **kw):
+                (env.out / "message.md").write_text(MESSAGE)
+                return start(super().start, self, env, route, *extra, "--request", str(env.out / "message.md"))
+
+        walk = Asked()
+        self.addCleanup(walk.doCleanups)
+        return walk, walk.env()
+
+    def test_a_document_is_held_to_the_request_a_build_was_started_with(self):
+        def turned(start, walk, env, route, *extra):
+            start(env, "build", *extra)
+            return walk.ok(env, "route", route, "--reason", "nobody knows how plus works")
+
+        walk, env = self.walk(routes.Documents, turned)
+        result = walk.researched(env)
+        line = "Spec: .mifal/request/message.md"
+        self.assertIn(f"'{line}'", walk.ok(env))
+        found = walk.findings(env, reviewed=digest(result))
+        walk.no(env, f"write '{line}'", "done", "review", "--findings", found)
+        with open(found, encoding="utf-8") as file:
+            text = file.read()
+        with open(found, "w", encoding="utf-8") as file:
+            file.write(re.sub("(?m)^Spec: .*$", line, text))
+        walk.ok(env, "done", "review", "--findings", found)
+        walk.ok(env, "done", "verify", "--source", "https://example.invalid/reference")
+        report = walk.ok(env, "done", "report", "--met", routes.WORDS)
+        self.assertRegex(report, r"(?m)^Request, as the agent saved it: \S+/message\.md \(2 lines\)$")
+        walk.finished(env, report)
+
+    def test_the_last_reviewer_of_a_fix_gets_the_request(self):
+        walk, env = self.walk(routes.Debug, lambda start, walk, *args: start(*args))
+        walk.diagnosed(env)
+        walk.have(env, "tdd")
+        flags = walk.fixing(env)
+        walk.have(env, "code-review")
+        walk.ok(env, "brief", "7", "--role", "reviewer", *WORK)
+        brief = (env.repo / ".mifal" / "tasks" / "7.md").read_text()
+        self.assertIn(f"`Spec: {env.repo}/.mifal/request/message.md`", brief)
+        self.assertIn("'Spec: .mifal/request/message.md'", walk.ok(env, "done", "diagnose", *flags))
 
 
 class Walk(unittest.TestCase):

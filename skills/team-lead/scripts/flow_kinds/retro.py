@@ -103,6 +103,14 @@ def add_checks(record, evidence, stamp):
         record.add("Check", f"{name} | passed | {'stated by the agent: ' * stated}{text} at:{stamp}")
 
 
+def quoted(ctx, evidence):
+    """{claim: what its run printed} where `quiet_summaries` has something to quote."""
+    # Taken now: closing moves the saved output away from the path its run record holds.
+    runs = {name: text.rpartition(" | ")[2] for name, (text, stated) in evidence.items() if not stated}
+    quotes = {name: ctx.vc.quiet_summaries(ctx.vc.complete_run_record(Path(path))) for name, path in runs.items()}
+    return {name: quote for name, quote in quotes.items() if quote}
+
+
 def check_pr(ctx, record, args, rules, fix):
     rules.check("pr-url", args.pr is None or records.filled(args.pr), "--pr needs the pull request", fix)
     if args.pr is not None:
@@ -172,11 +180,8 @@ def collect(ctx, record, args, rules):
     stamp = records.stamp(records.now())
     record.add("Check", f"retro | passed | {pin} at:{stamp}")
     add_checks(record, evidence, stamp)
-    # Taken now: closing moves the saved output away from the path its run record holds.
-    runs = {name: text.rpartition(" | ")[2] for name, (text, stated) in evidence.items() if not stated}
-    quotes = {name: ctx.vc.quiet_summaries(ctx.vc.complete_run_record(Path(path))) for name, path in runs.items()}
     return {"kind": NAME, "files": [[str(target), records.sha256_file(target)]], "smooth": args.smooth,
-            "quotes": {name: quote for name, quote in quotes.items() if quote},
+            "quotes": quoted(ctx, evidence),
             "candidates": found, "examined": examined, "met": {n: list(v) for n, v in evidence.items()},
             "lying": lying, "pr": args.pr, "head": head, "repo": str(repo), "covers": f"commit {head}"}
 

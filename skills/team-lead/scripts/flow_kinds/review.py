@@ -22,6 +22,8 @@ FORMAT = ("'Reviewed: <commit>', 'Reviewer: self' or their name, 'Spec: PATH' or
           "'## Standards' and '## Spec', each with a '- F1 | where, or missing | trigger, rule, smell or spec line | "
           "consequence' line per finding, or one 'none: <what was examined>'")
 
+SAME_CAUSE = ". Look for the same cause elsewhere in this repository, and say in the findings file where you looked"
+
 
 def add_arguments(parser):
     parser.add_argument("--findings", help="review: the findings file, when nothing in it is still to be ruled")
@@ -251,7 +253,7 @@ def receive(ctx, record, path, rules):
     if rules.check("findings-spec", no_spec(said["spec"]) is None or not (pinned or line),
                    f"the record {'pins a spec' if pinned else 'holds a request'}, so '## Spec' is owed; write "
                    f"'{line or 'Spec: ' + pinned}'", fix) and line:
-        lost = flow_request.unnamed(record, [said["spec"], *(e.get("spec", "") for e in rounds(record))])
+        lost = flow_request.unnamed(record, [said["spec"], *(e.get("spec", "") for e in looked(record))])
         rules.check("findings-request", not lost, f"the review does not say it read {lost} of the human's request; read "
                     f"it, then write '{line}'", fix)
     rules.check("findings-reviewer", records.filled(reviewer), "the findings file needs a 'Reviewer:' line", fix)
@@ -364,7 +366,7 @@ def owes_fix(record, ruling):
 
 def judge_rulings(ctx, record, rules):
     """Every finding is ruled and every upheld one names a fix; needs no Git."""
-    if not rules.check("review-findings", bool(rounds(record)), f"review needs findings first ({FORMAT})",
+    if not rules.check("review-findings", bool(rounds(record)), f"review needs findings first ({form(ctx, record)})",
                        ctx.command("done review --findings FILE")):
         return
     rulings = record.rulings()
@@ -411,7 +413,7 @@ def judge(ctx, record, repo, head, no_rereview, rules):
 
 
 def hint(ctx, record):
-    return f"a findings file: {FORMAT}", "--findings FILE"
+    return f"a findings file: {form(ctx, record)}", "--findings FILE"
 
 
 def finding_commands(ctx, record, seen):
@@ -452,6 +454,8 @@ def commands(ctx, record):
     if not looked(record):
         if flow_request.files(record):
             owed += ". An ask of the request that is missing or changed is a Spec finding, in the human's words"
+        if record.route() == "debug" and path_is_solo(record):
+            owed += SAME_CAUSE
         if check:
             owed += f". The code changed after implement's check: {implement.run_hint(ctx, record, name)}"
         return owed, ["Next: " + ctx.command("done review --findings FILE" + check),
@@ -468,7 +472,7 @@ def commands(ctx, record):
     owed = (f"a look at the fixes (a findings file on the diff since {seen[-1]['reviewed'][:12]}) and the check at "
             f"the new commit: {implement.run_hint(ctx, record, name)}")
     if path_is_solo(record):
-        owed += ". Look for the same cause elsewhere in this repository, and say in the findings file where you looked"
+        owed += SAME_CAUSE
     lines = ["Next: " + ctx.command("findings FILE")]
     if path_is_solo(record):
         lines.append("or, without a second look: " + ctx.command(f"done review --no-rereview \"WHY\" --check {after}"))

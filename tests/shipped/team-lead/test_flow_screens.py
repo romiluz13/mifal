@@ -2,7 +2,8 @@
 import re
 import unittest
 
-from flow_ticket_env import WORK, Tickets
+import test_flow_routes as routes
+from flow_ticket_env import WORK, Tickets, Workers
 
 SCREEN = "applies: the list of open orders"
 
@@ -105,6 +106,30 @@ class Screens(unittest.TestCase):
                             (("--role", "implementer", "--screen", "WHAT"), "stand for your own words"),
                             (("--role", "implementer", "--screen", " "), "--screen needs one non-empty line")):
             build.refused(says, "brief", "10", *flags, *WORK)
+
+    def test_a_fix_with_a_screen_is_judged_and_reported_as_a_build_is(self):
+        walk = type("Walk", (routes.Debug,), {})()
+        self.addCleanup(walk.doCleanups)
+        env = walk.env()
+        walk.start(env, "debug")
+        walk.have(env, "diagnosing-bugs", "implement", "tdd")
+        walk.ok(env, "done", "reproduce", "--red", env.run("bug", *routes.BUG))
+        walk.ok(env, *walk.guessed(env), "--hard-to-reverse", "yes", "--plan", str(env.plan()))
+        flags = walk.fixing(env)
+        walk.ok(env, "brief", "7", "--role", "implementer", *WORK, "--screen", "a page")
+        worker = Workers(env)
+        worker.fill(7, {})
+        walk.no(env, "no word of who judged it", "accept", "7")
+        worker.brief_path(7).write_text(worker.brief_path(7).read_text() + "- Judge: none: no browser here\n")
+        walk.ok(env, "accept", "7")
+        walk.ok(env, "done", "diagnose", *flags)
+        walk.have(env, "code-review")
+        walk.ok(env, "done", "review", "--findings", walk.findings(env))
+        walk.ok(env, "done", "regression", *walk.again(env))
+        walk.have(env, "retro", "writing-for-agents")
+        report = walk.ok(env, "done", "retro", "--smooth", "the diff", "--met", "sum: compared")
+        self.assertRegex(report, "(?m)^Screen, a page: return 7 says nobody judged it: no browser here$")
+        walk.finished(env, report)
 
 
 if __name__ == "__main__":

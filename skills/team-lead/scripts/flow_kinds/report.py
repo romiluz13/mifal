@@ -68,6 +68,7 @@ def collect(ctx, record, args, rules):
     rules.stop()
     retro.add_checks(record, found, records.stamp(records.now()))
     return {"kind": NAME, "files": [], "met": {n: list(v) for n, v in found.items()}, "lying": lying, "pr": args.pr,
+            "quotes": retro.quoted(ctx, found),
             "smooth": None, "head": head, "repo": str(repo) if repo else None,
             "covers": f"commit {head}" if head else "the claims"}
 

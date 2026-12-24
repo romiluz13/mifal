@@ -33,7 +33,8 @@ GRILLING_SKILLS = {"grill-with-docs", "grill-me", "grilling", "domain-modeling"}
 UX = "ux-acceptance"
 # What a record owes from its start when the line says 'applies:', and the DDD body the gate asks for in each step's phase.
 APPLIES_AT_START = {"UX": (UX,), "DDD": ("ddd", "ddd-scope")}
-STEP_DDD = {"to-spec": "ddd-ground", "to-tickets": "ddd-ground", "implement": "ddd-ground", "review": "ddd-verify"}
+STEP_DDD = {"to-spec": "ddd-ground", "to-tickets": "ddd-ground", "implement": "ddd-ground", "review": "ddd-verify",
+            "retro": "ddd-verify"}
 
 
 # A word flow prints where the caller's own words belong; typed as printed it is not evidence.
@@ -604,16 +605,26 @@ class Record:
         return found
 
     def needed_reads(self, row):
-        """The bodies `done` on this step needs: the row's, one of an alternative, none for grilling."""
-        if row is None:
+        """The bodies `done` on this step needs: the row's and DDD's."""
+        return [*self.own_reads(row), *self.ddd_reads(row)] if row else []
+
+    def ddd_reads(self, row):
+        """What the gate asks for in the step's phase, and in the report's at the last step, which has no reads."""
+        if not self.applies("DDD"):
             return []
+        if self.route() == "build":
+            return [STEP_DDD[row.step]] if row.step in STEP_DDD else []
+        phases = [re.match("[a-z]+", row.step).group(), *["report"] * (row.step == self.steps()[-1].step)]
+        names = [self.ctx.vc.DDD_PHASE_SKILL.get(phase) for phase in phases]
+        return [n for n in dict.fromkeys(names) if n and n not in APPLIES_AT_START["DDD"]]
+
+    def own_reads(self, row):
+        """The row's bodies, one of an alternative, none for grilling."""
         names = [name for name, _, only in row.skills
                  if only is None and name not in GRILLING_SKILLS]
         if "implement-spec" in names:
             names = [n for n in names if n not in ("implement", "implement-spec") or n == self.builder()]
             names = list(dict.fromkeys(["implement", *names]))
-        if self.applies("DDD") and row.step in STEP_DDD:
-            names.append(STEP_DDD[row.step])
         return names
 
     def missing_reads(self, row):
@@ -675,7 +686,7 @@ class Record:
         """
         self.tick_cuts()
         step, row = self.current()
-        ready = row is not None and self.needed_reads(row) and not self.missing_reads(row)
+        ready = row is not None and self.own_reads(row) and not self.missing_reads(row)
         phase = {"scope": "scope", "grilling": "context grilling", "branch": "context branch",
                  "to-spec": "plan to-spec", "to-tickets": "plan to-tickets"}.get(step)
         if step == "implement":
