@@ -76,9 +76,10 @@ class TheGateIsLoggedTests(StepFixture):
     def test_the_gate_before_every_dispatch_review_and_acceptance_is_taught_with_its_check_line(self):
         lead = prose(TEAM_LEAD)
         self.assertIn("Gate before every dispatch, review and acceptance.", lead)
-        self.assertIn("--gate entry|review|accept", lead)
-        self.assertIn("brief <brief> --matt", lead)
-        self.assertIn(CHECK_FORM, prose(RECORD_CARD))
+        self.assertIn("For a record kept by hand, the entry's record card has the commands.", lead)
+        card = prose(RECORD_CARD)
+        for needle in (CHECK_FORM, "--gate entry", "--gate review", "--gate accept", "--matt"):
+            self.assertIn(needle, card)
 
     def test_the_taught_check_line_is_one_the_gate_holds_a_late_read_against(self):
         line = taught(RECORD_CARD, "Check: start").replace("<step>", "implement").replace(

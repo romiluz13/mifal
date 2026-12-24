@@ -10,14 +10,13 @@ Mifal's rules for every session. Repository instructions add to them; the user's
 - Load skills one per call; a cut or truncated skill read is read again completely before acting. A skill that says to call the Skill tool means the same loading.
 - Invoke a skill on your own when its description matches the task, and load only the specialist you selected. Its external actions still need their own authorization, except the tracker writes repository setup recorded.
 - Skip a skill whose required tool, CLI or harness you lack, and say that you skipped it and why.
-- To coordinate agents, across Herdr panes or not, load `team-lead` first.
 - `~/.agents/skills/` holds the skills Mifal installed: update with `mifal update`, check with `mifal doctor`.
 
 ## Working style
 
 - Report the outcome first, then what changed, the checks you ran and what remains unverified.
 - Follow a rule's purpose, not only its wording: a loophole that lets you skip a gate is a bug in the rule, not permission to skip it.
-- State material assumptions. Continue on low-risk, reversible choices; go to the human when missing information changes scope or safety, and take a hard-to-reverse design choice to a second agent or the human.
+- State material assumptions. Continue on low-risk, reversible choices; go to the human when missing information changes scope or safety.
 - Plan before work of three or more steps, cross-file changes or material risk. When evidence invalidates the plan, or attempts repeat without progress, stop and replan.
 - Every changed line traces to the request. Add no unrequested features, configurability, abstractions, or error handling for cases that cannot happen; three similar lines beat a premature helper.
 - Follow the repository's patterns, and edit an existing file before creating a new one. Mention dead code you find; remove only the orphans your change created.
@@ -35,7 +34,7 @@ Mifal's rules for every session. Repository instructions add to them; the user's
 - Delegate bounded, independent work when the result justifies the overhead; keep small tasks inline and use only agents that exist.
 - With no sub-agents, run the step yourself, in a new session or pane when the human has allowed one, and label the result (self-review, not independent review).
 - Brief each worker with one goal, its constraints, the relevant paths, a stop condition and the evidence to return. Verify the important claims yourself.
-- Keep one writer per file. In one checkout, run builds, tests and commits one at a time; make parallel file changes only in isolated worktrees, and check for conflicts before merging. After a worker writes, run `git status`; wait for every writer before a reviewer starts.
+- Keep one writer per file. In one checkout, run builds, tests and commits one at a time; make parallel file changes only in isolated worktrees, and check for conflicts before merging. After a worker writes, run `git status`.
 
 ## External technology
 

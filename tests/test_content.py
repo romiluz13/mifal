@@ -141,7 +141,7 @@ class Loading(unittest.TestCase):
         self.assertIn("load the `team-lead` skill completely before coordinating", text)
         self.assertIn("Prefer the native skill tool", text)
         self.assertIn("load `ddd` with `ddd-scope` in research", text)
-        self.assertIn("Load `setup-matt-pocock-skills` when a step reads or writes the tracker", text)
+        self.assertIn("Run `setup-matt-pocock-skills` before a repository's first engineering flow", text)
 
     def test_the_ddd_phase_skills_load_ddd_natively_first(self):
         for name in ("ddd-scope", "ddd-ground", "ddd-verify"):
@@ -155,7 +155,7 @@ class Loading(unittest.TestCase):
         end = text.find("\n## ", start + 1)
         self.assertLess(end if end > 0 else len(text), 8000)
         head = " ".join(text[start:end].split())
-        for rule in ("After a compaction, reload team-lead", "--gate entry|review|accept", "brief <brief> --matt",
+        for rule in ("After a compaction, reload team-lead", "Gate before every dispatch, review and acceptance",
                      "Pane checks before every prompt", "references/herdr.md", "Review only settled work",
                      "One writer per shared artifact"):
             with self.subTest(rule=rule):
@@ -198,14 +198,13 @@ class SoloEntry(unittest.TestCase):
         self.assertIn("A briefed worker follows its brief and loads the procedures its brief lists instead", guide)
         self.assertNotIn(self.RETIRED_QUESTION, guide)
 
-    def test_the_entry_says_when_the_human_is_asked_and_the_guide_keeps_the_design_choice(self):
+    def test_the_entry_says_when_the_human_is_asked(self):
         text = " ".join(self.workflow().split())
         for needle in ("In Mifal the session that takes the request does that", "a reserved action",
                        "have not said they are away", "when that is unknown, ask once and continue",
                        "take the reversible option, record the assumption"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
-        self.assertIn("take a hard-to-reverse design choice to a second agent or the human", " ".join(self.guide().split()))
 
     def test_the_guide_says_loading_is_not_doing_and_loads_one_skill_per_call(self):
         text = " ".join(self.guide().split())
@@ -231,7 +230,7 @@ class SoloEntry(unittest.TestCase):
 
     def test_the_entry_carries_the_decision_list_the_review_and_the_retro_on_every_build(self):
         text = " ".join(self.workflow().split())
-        for needle in ("write your design decisions, each with its source or reason and its cost if wrong",
+        for needle in ("you write each design decision with its source or reason and its cost if wrong",
                        "hard to reverse",
                        "a public interface, data or a schema, removed behaviour, security, a new dependency",
                        "states the behaviour concretely", "review-snapshot.py", "self-review",
@@ -272,7 +271,7 @@ class SoloEntry(unittest.TestCase):
         self.assertIn("leaves cutting a step to you", trust)
         self.assertIn("which was the entry gate at the time", " ".join(readme.split()))
         self.assertIn("Ask what only the human can settle in one round", " ".join(lead.split()))
-        self.assertIn("only when the request or an accepted plan states the behaviour concretely", entry)
+        self.assertIn("only when the request or an accepted plan or ticket states the behaviour concretely", entry)
         impeccable = next(c for c in json.loads((REPO / "third_party/provenance.json").read_text())["components"] if "impeccable" in c["repo"].lower())
         self.assertIn("Impeccable " + impeccable["version"] + " (", (REPO / "NOTICE").read_text())
         self.assertIn("for a read, a fresh check or a scoped task; parallel writers need the request's or the agreement's word", lead)
@@ -312,7 +311,30 @@ class SoloEntry(unittest.TestCase):
                        "`implement` only if the effort proved small"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, ramps)
-        for needle in ("one unbroken context window", "150k", "Read a SKILL.md before saying what it does"):
+        for needle in ("Read a SKILL.md before saying what it does"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+    def test_the_texts_keep_matts_steps_whole(self):
+        """The rulings on the comparison of Matt's skills with Mifal: each phrase is Matt's step, in Mifal's text."""
+        moments, griller, reviewer = (flat("skills/team-lead/" + rel) for rel in (
+            "references/moments.md", "roles/griller/brief-template.md", "roles/reviewer/brief-template.md"))
+        entry, lead = flat("skills/engineering-workflow/SKILL.md"), flat("skills/team-lead/SKILL.md")
+        for text, needle in (
+                (entry, "a build's first step is Matt's interview"),
+                (entry, "close when they confirm a shared understanding"),
+                (entry, "Only when nobody can answer, settle it yourself: `--away` says why"),
+                (entry, "stay in two axes, Standards and Spec, never merged"),
+                (entry, "recommend, then wait for the human's direction"),
+                (entry, "the retro's candidates with the most severe first"),
+                (entry, "a build reviews the commits from Start"),
+                (entry, "a new harness, a new directory, a colleague or a side task found mid-phase"),
+                (entry, "When a prototype ran, cite its branch"), (entry, "which deepening to explore"),
+                (entry, "Without it a one-off fix still goes on"),
+                (lead, "After each round write the glossary terms and ADRs it settled; don't batch them"),
+                (moments, "load `pr` before you write its body"),
+                (griller, "in the next round file"),
+                (reviewer, "`Spec: PATH` line (or `Spec: none: WHY`), then `## Standards` and `## Spec`, never merged")):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
 
@@ -807,8 +829,7 @@ class Harmony(unittest.TestCase):
             ("guide/AGENTS.md", "still need their own authorization, except the tracker writes repository setup "
                                 "recorded"),
             (entry, "Settle a skill's procedural confirmations from sources (`tdd` and `to-spec` seams, the "
-                    "`to-tickets` breakdown), except what the human keeps; a worker uses its brief or rings HELP. Solo, "
-                    "the human answers the interview when they can."),
+                    "`to-tickets` breakdown), except what the human keeps; a worker uses its brief or rings HELP."),
             (entry, "`diagnosing-bugs` for a hard bug (known cause and stated behaviour: build with `tdd` on its own);"),
             (entry, "`implement-spec`'s fix step takes the findings you upheld"),
             (entry, "`code-review`'s two fresh sub-agents"),

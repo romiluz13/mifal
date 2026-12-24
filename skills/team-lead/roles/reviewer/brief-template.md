@@ -17,7 +17,7 @@ dispatching.)
 
 ## Outcome
 
-The named change is reviewed against the named standard; findings are filed
+The named change is reviewed against the repository's standards and its spec; findings are filed
 with severity, location, and fix direction, and coverage is stated.
 
 ## Done means
@@ -35,7 +35,10 @@ You are a bounded worker: follow this brief's phase; do not restart the parent w
 A read made after the work began cannot establish that a procedure was followed, so load each procedure the
 brief names before its work. After a compaction, load them again. A `Loaded:` line records the sha256 of the body you read (`validate_contracts.py
 read <path>` prints it).
-Give each finding an id (F1, F2, ...) and keep the id on every later round.
+Give each finding an id (F1, F2, ...), unique across the file, and keep the id on every later round. The findings
+file has a `Spec: PATH` line (or `Spec: none: WHY`), then `## Standards` and `## Spec`, never merged or reranked; a
+section without findings says `none: WHAT WAS EXAMINED`. A Standards finding names the rule or smell it breaks, a Spec
+finding the spec line it misses.
 
 ## Reserved
 

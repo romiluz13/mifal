@@ -159,7 +159,8 @@ goes for sign-off.
 To close: compare the original request and accepted plan with the record's `Done means`, open findings, evidence and
 active teammates. Closing the last step runs the whole-mission accept check (by hand: `--gate accept`); an accepted worker
 return cannot close omitted product scope. Keep required blockers incomplete; only the final Report item follows
-acceptance. Then clean up what you created. Report the outcome; what was verified and how, apart from what's unexecuted;
+acceptance. When the work goes up as a pull request, load `pr` before you
+write its body. Then clean up what you created. Report the outcome; what was verified and how, apart from what's unexecuted;
 the evidence you inspected; decisions taken on the human's behalf. Confirm who is finished, holding or handing over, so
 the closing can't restart old work, and thank a continuing teammate for something specific.
 

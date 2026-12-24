@@ -427,7 +427,7 @@ class Limits(Wiring):
         self.harness_fakes("codex")
         rules = self.home / RULES["codex"]
         rules.parent.mkdir()
-        rules.write_text("x" * 22000 + "\n")
+        rules.write_text("x" * 24500 + "\n")
         result = self.install()
         size = len(rules.read_bytes())
         self.assertTrue(29492 <= size <= 32768, size)

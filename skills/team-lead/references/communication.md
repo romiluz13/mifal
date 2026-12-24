@@ -55,7 +55,7 @@ milestones); the role sets it.
 
 **Grilling.** `flow brief ID --role griller --plan FILE` carries the round format. Rounds, normally two or three, live in
 `tasks/<id>/round-<k>.md` and your replies in `answers-<k>.md`; the files are authoritative. When the cap is reached with
-questions open, brief a new griller on them. You write the `GLOSSARY.md` entries and ADRs it lists. The griller's empty
+questions open, brief a new griller on them. The round files list the terms and ADRs for you to write. The griller's empty
 frontier makes a plan ready; it is not the human's acceptance.
 <!-- scar: 2026-10-16 — management research #1 and #9: a misread goal surfaces late; a restated goal and a premortem at dispatch are cheap -->
 

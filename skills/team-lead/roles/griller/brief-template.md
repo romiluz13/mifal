@@ -38,7 +38,8 @@ numbered questions, each with your recommended answer, worded so "yes" accepts i
 answers in `tasks/$task/answers-<k>.md`; recompute the frontier from the answers until it is empty. The files are
 authoritative and a ring only points at one; never ring ROUND, and never type into another member's composer.
 Facts are yours to find: read the real files, and ask the lead only for decisions. Write no `GLOSSARY.md` or ADR:
-list each settled term and ADR-worthy decision in your Result. Plan-readiness is not the human's acceptance.
+list each term and ADR-worthy decision an answer settled in the next round file, and all of them in your
+Result, so the lead writes them as they happen. Plan-readiness is not the human's acceptance.
 On an empty frontier run `validate_contracts.py design-digest <plan>` and fill the `Plan path:`,
 `Design digest:` and `Frontier:` lines of your receipt.
 
