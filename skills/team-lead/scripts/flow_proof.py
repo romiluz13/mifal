@@ -244,7 +244,7 @@ def collect(ctx, record, before, brief, latest, handed, rules):
         seen = reviews(ctx, record, brief, before, repo, start, commit, own, values, rules, fix)
         rules.stop()
     kept = [keep(record, brief, p) for p in (*(target for target, _ in loaded.values()), *seen.files)]
-    return {"commit": commit, "commits": own, "changed": changed, "runs": list(digests.values()),
+    return {"quotes": implement.quotes(ctx, loaded),
+            "commit": commit, "commits": own, "changed": changed, "runs": list(digests.values()),
             "why": why[0] if why else "", "reviews": seen.rounds, "rulings": seen.rulings, "notes": seen.notes,
-            "quotes": implement.quotes(ctx, loaded),
             "files": [[str(p), records.sha256_file(p)] for p in (brief, *kept)]}

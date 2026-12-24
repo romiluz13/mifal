@@ -124,6 +124,15 @@ def ticket_of(ctx, record, args, rules, fix):
     return known[name]
 
 
+WAITS = ("This ticket waits for the human: do what needs nothing of theirs, and put the rest into one `wizard` script that "
+         "they run.")
+
+
+def waits_for_human(ctx, ticket):
+    line = flow_tickets.blocked_line(ctx, ticket["path"]) if ticket else ""
+    return bool(re.search(r"\bhumans?\b(?!-)", line, re.I))
+
+
 SEAMS = re.compile(r"(?mi)^\s*(?:[-*]\s+)?(?:\*\*)?Seams?(?: under test)?:(?:\*\*)?[ \t]*(\S.*?)[ \t]*$")
 
 
@@ -170,15 +179,6 @@ def blocked_how(ctx, record, ticket):
     said = " and ".join(f"{name} was {why}" for name, why in left)
     return [f"Blocked by: {line.rstrip('.')}. When this brief was written, {said}, so "
             f"{'its' if len(left) == 1 else 'their'} work is not in your start."]
-
-
-WAITS = ("This ticket waits for the human: do what needs nothing of theirs, and put the rest into one `wizard` script that "
-         "they run.")
-
-
-def waits_for_human(ctx, ticket):
-    line = flow_tickets.blocked_line(ctx, ticket["path"]) if ticket else ""
-    return bool(re.search(r"\bhumans?\b(?!-)", line, re.I))
 
 
 def corrects_how(record, earlier, holds):
