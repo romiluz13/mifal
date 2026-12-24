@@ -94,8 +94,8 @@ direction is cheap there.
    `--how` the workspace, the files to read and when, and the specialists that apply, saying why a relevant one is left
    out. Could a strong engineer holding only this message do it right?
 2. **Reserved.** What the human reserves beyond the entry's list goes under `## Reserved` in `state.md`, and `flow brief`
-   adds it to every worker's list. An allowed action needs a line there that quotes the human's grant,
-   `Granted: WHAT | "QUOTE" | SOURCE`; anything else stays human-reserved.
+   adds it to every worker's list. Each brief that uses a grant quotes it,
+   `--granted "WHAT" --quote "WORDS" --source FILE`; anything else stays human-reserved.
 3. **Record, then send.** A task line in `state.md` (why this teammate, owner, return path, dispatch time, deadline)
    goes in before the prompt. With several teammates, prepare every brief, then dispatch.
 4. **Sub-agents.** The prompt names the brief file; a procedure's own sub-agents take its inline prompt instead. One

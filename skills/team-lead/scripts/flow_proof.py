@@ -197,7 +197,7 @@ def collect(ctx, record, before, brief, latest, handed, rules):
     name, number = before["ticket"], before["id"]
     accept = ctx.command(f"accept {number}")
     fix = f"the worker corrects the return in {records.tilde(brief)}, then {accept}"
-    out = brief.with_suffix("") / "NEW-NAME.json"
+    out = record.runs(number) / "NEW-NAME.json"
     again = f"the worker runs it again ({ctx.validator_command(f'run --out {shlex.quote(str(out))} -- COMMAND')}), then {accept}"
     repo = ctx.worktree()
     rules.check("needs-git", repo is not None, "a ticket is accepted from a checkout of its repository", accept)
@@ -242,8 +242,9 @@ def collect(ctx, record, before, brief, latest, handed, rules):
                  + ", then " + again))
     implement.judge(ctx, record, loaded, Path(check["repo"]).resolve(), rules, [start, commit],
                     since=records.log_time(before["at"]), again=again)
+    ran = Path(check["repo"]).resolve()
     rules.check("check-current", check["after"]["head"] == commit
-                and check["before"]["snapshotSha256"] == check["after"]["snapshotSha256"],
+                and flow_place.seen(ctx, record, ran, check["before"]) == flow_place.seen(ctx, record, ran, check["after"]),
                 "the content changed during the Check run", again)
     loose = sorted(retro.loose_in_run(ctx, record, check))
     rules.check("ticket-loose", not loose, f"the Check run saw {', '.join(loose[:3])} in no commit",

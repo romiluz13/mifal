@@ -21,13 +21,15 @@ def branch(ctx, repo):
         return ""
 
 
-def record_folder(ctx, record):
-    """The record's own folder (or file) as its worktree names it, which is never the work; None outside Git."""
-    root = ctx.worktree(record.path.parent)
-    if root is None:
+def record_folder(ctx, record, repo):
+    """The record's own folder (or file) as its worktree names it, which is never the work; None when the repository
+    judged, `repo`, is another one. A checkout that is gone names no repository, so its runs keep the rule."""
+    path = record.path.resolve()
+    root = ctx.worktree(path.parent)
+    if root is None or ctx.common_dir(repo) not in (None, ctx.common_dir(root)):
         return None
-    inside = record.path.parent.relative_to(root)
-    return (record.path.relative_to(root) if str(inside) == "." else inside).as_posix()
+    inside = path.parent.relative_to(root)
+    return (path.relative_to(root) if str(inside) == "." else inside).as_posix()
 
 
 def outside(name, folder):
@@ -37,7 +39,7 @@ def outside(name, folder):
 def seen(ctx, record, repo, state):
     """What a run's `before` or `after` saw of the work. The whole-index digest is left out, because it covers the
     record's folder too; every staged path outside it is still listed."""
-    folder = record_folder(ctx, record)
+    folder = record_folder(ctx, record, repo)
     named = {}
     for path, found in state["explicitFiles"].items():
         for name, identity in found["files"].items() if found["kind"] == "directory" else [("", found)]:
@@ -50,7 +52,7 @@ def seen(ctx, record, repo, state):
 def blobs(ctx, record, repo, commit):
     """{path: mode and object id} of what `commit` holds, the record's folder left out."""
     listed = ctx.tool.git(repo, "ls-tree", "-r", "-z", "--full-tree", commit)
-    folder, found = record_folder(ctx, record), {}
+    folder, found = record_folder(ctx, record, repo), {}
     for row in listed.split(b"\0"):
         if row:
             meta, name = row.split(b"\t", 1)
@@ -75,7 +77,7 @@ def content(ctx, record, repo, commit):
 def differing(ctx, record, repo, old, new):
     """The paths, the record's folder aside, that differ between two commits or trees."""
     listed = ctx.tool.git(repo, "diff-tree", "-r", "-z", "--name-only", "--no-renames", old, new).split(b"\0")
-    folder = record_folder(ctx, record)
+    folder = record_folder(ctx, record, repo)
     return [os.fsdecode(n) for n in listed if n and outside(os.fsdecode(n), folder)]
 
 
@@ -140,7 +142,7 @@ def work_missing(ctx, record, repo, head):
 
 def left_out(ctx, record, repo, head):
     """Tracked files in the record's own folder that differ from Start: delivered, and outside every comparison."""
-    folder = record_folder(ctx, record)
+    folder = record_folder(ctx, record, repo)
     try:
         listed = ctx.tool.git(repo, "diff-tree", "-r", "-z", "--name-only", "--no-renames",
                               record.evidence()["implement"]["trees"][0], head)
@@ -187,7 +189,7 @@ def checkout(ctx, repo):
 
 def loose_now(ctx, record, repo):
     head = ctx.head(repo)
-    folder = record_folder(ctx, record)
+    folder = record_folder(ctx, record, repo)
     found = implement.loose_files(ctx, record, repo, head) if head else []
     return [n for n in found if outside(n, folder)]
 
@@ -306,7 +308,7 @@ def exempt(record, repo):
 
 def loose(ctx, record, repo, head):
     """(loose files that hold the review open, loose files only to be named)."""
-    folder = record_folder(ctx, record)
+    folder = record_folder(ctx, record, repo)
     found = [n for n in implement.loose_files(ctx, record, repo, head) if outside(n, folder)]
     lay = exempt(record, repo)
     return [n for n in found if n not in lay], [n for n in found if n in lay]

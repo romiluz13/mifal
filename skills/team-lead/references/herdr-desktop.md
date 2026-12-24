@@ -1,6 +1,6 @@
 # Leading from Herdr Desktop
 
-Read with [herdr](herdr.md) when `HC_TERMINAL_ID` is set. Desktop's terminals run in herdr-core, a server separate from
+Read with [herdr](herdr.md). Desktop's terminals run in herdr-core, a server separate from
 the TUI's: `herdr agent list` there shows none of them. Load the `herdr-core` skill and follow `hc --skill`, the manual
 of the installed `hc`, for syntax. The duties in herdr.md and [herdr-watch](herdr-watch.md) still hold; the commands
 change:
@@ -19,7 +19,7 @@ change:
 - **Dispatch.** After the teammate boots, read its screen, then send the brief. herdr.md's chain still gates and stamps:
   end it after the stamp, without its last line, read the screen, and then `hc send`. For a teammate that reports no status, `hc wait <role>` returns only
   at its timeout, so bound each wait (`--timeout 10`) and read between them.
-- **Doorbell.** Pass `--ring "$HC_TERMINAL_ID"` to `flow brief`, so that your address and not the teammate's own stands
+- **Doorbell.** Pass `--ring "hc:$HC_TERMINAL_ID"` to `flow brief`, so your address, not the teammate's own, stands
   in the brief. Reports reach you as your next input; treat each as a teammate's
   claim and read the actual result before accepting it.
 - **Wait.** `hc wait --children any --timeout <seconds>` returns the next news or a check-in at the timeout, which is not

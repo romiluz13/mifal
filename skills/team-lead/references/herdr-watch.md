@@ -2,6 +2,9 @@
 
 [herdr](herdr.md) covers the launch, the dispatch and the first stop. Open the section here whose moment came.
 
+The commands here are the TUI's. When both `HC_TERMINAL_ID` and `HERDR_ENV` are set, the command at the top of herdr.md
+tells which Herdr your pane belongs to; run it again after a restart, because the lead may have moved to the other.
+
 ## Deadlines
 
 Herdr reports no activity time, so an assignment's age is now minus the dispatch time you recorded. Record a deadline

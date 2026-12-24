@@ -365,7 +365,7 @@ class SoloEntry(unittest.TestCase):
         "parse ids from the JSON, never predict them.",
         "Preserve the requested account, provider, model and effort.",
         "Pass a flag that skips approvals only when you run that way too and the human's grant allows it.",
-        "Pass `--ring <your pane's name>` to `flow brief` for every worker that returns something. It writes into"
+        "Pass `--ring herdr:<your pane's name>` to `flow brief` for every worker that returns something. It writes into"
         " the brief how and when to ring you, from [ring](ring.md); for a brief kept by hand, copy that text in "
         "with an editor.",
         "**Before every prompt:** the pane is the teammate's, it is `idle` or `done`, no question or approval is "
@@ -443,7 +443,7 @@ class SoloEntry(unittest.TestCase):
         " end it after the stamp, without its last line, read the screen, and then `hc send`. For a teammate that"
         " reports no status, `hc wait <role>` returns only at its timeout, so bound each wait (`--timeout 10`) "
         "and read between them.",
-        "Pass `--ring \"$HC_TERMINAL_ID\"` to `flow brief`, so that your address and not the teammate's own stands "
+        "Pass `--ring \"hc:$HC_TERMINAL_ID\"` to `flow brief`, so your address, not the teammate's own, stands "
         "in the brief.",
         "`hc wait --children any --timeout <seconds>` returns the next news or a check-in at the timeout, which "
         "is not a failure.",
@@ -455,6 +455,8 @@ class SoloEntry(unittest.TestCase):
         "speak the TUI's socket; in Desktop they do nothing.",
     )
     HERDR_WATCH = (  # each whole rule of the later moments; explanations are free to change
+        "When both `HC_TERMINAL_ID` and `HERDR_ENV` are set, the command at the top of herdr.md tells which Herdr your "
+        "pane belongs to; run it again after a restart, because the lead may have moved to the other.",
         "A teammate that's still `working` past the time you expected, or is in `unknown`, isn't evidence of "
         "anything yet. Read a small window, then work out which it is:",
         "- **Progressing slowly:** extend the wait once, with a new limit.",
@@ -547,8 +549,8 @@ class SoloEntry(unittest.TestCase):
                  "What they reserve goes under `## Reserved` in `state.md`, the other answers in "
                  "`agreement.md`"),
                 (MOMENTS_MD,
-                 "An approval, login, trust or permission choice belongs to the human unless a `Granted:` line"
-                 " under `## Reserved` in `state.md` covers that class of action. A question about the task "
+                 "An approval, login, trust or permission choice belongs to the human unless the "
+                 "grant quoted in that teammate's brief covers it. A question about the task "
                  "within your authority is yours to answer; the others are the human's."),
                 (MOMENTS_MD,
                  "For a Claude Code worker, sub-agents included, also run `validate_contracts.py loads-proof "
@@ -576,7 +578,8 @@ class SoloEntry(unittest.TestCase):
 
     def test_no_text_or_fixture_sends_what_the_human_reserves_to_the_agreement(self):
         memory = flat(TEAM_LEAD + "references/team-memory.md")
-        self.assertIn("- `## Reserved`: what the human reserves beyond the entry's list, and quoted `Granted:` lines.", memory)
+        self.assertIn("- `## Reserved`: what the human reserves beyond the entry's list; a grant goes with its brief, not here. "
+                      "`flow brief` copies every section headed Reserved.", memory)
         self.assertNotRegex(memory, r"reserved vs|[Rr]eserved for the human vs|recorded in `agreement\.md`")
         good = REPO / TEAM_LEAD / "scripts/fixtures/record/good"
         reserved = (good / "state.md").read_text(encoding="utf-8").split("\n## Reserved\n")[1].split("\n## ")[0]
@@ -586,9 +589,10 @@ class SoloEntry(unittest.TestCase):
     def test_which_herdr_is_checked_in_order_and_desktop_reads_its_own_page(self):
         text = flat(HERDR_MD)
         order = [text.index(words) for words in (
-            "First, check which Herdr you're inside, in this order",
-            '1. `test -n "${HC_TERMINAL_ID:-}"`: Herdr Desktop.', "read [herdr-desktop](herdr-desktop.md) now too",
-            '2. `test "${HERDR_ENV:-}" = 1`: a herdr TUI pane.', "If neither is set, say so")]
+            "First, check which Herdr you're inside. `HC_TERMINAL_ID` means Herdr Desktop, `HERDR_ENV=1` a herdr TUI pane.",
+            "With both set, the program nearest to your shell decides:",
+            "`herdr-core`: Herdr Desktop.", "Read [herdr-desktop](herdr-desktop.md) now too",
+            "`herdr`: a TUI pane.", "If neither is set, say so")]
         self.assertEqual(order, sorted(order))
 
     def test_the_next_ticket_gets_a_fresh_context_and_a_correction_keeps_its_session(self):
@@ -625,7 +629,7 @@ class SoloEntry(unittest.TestCase):
         lead = flat(SKILL_MD)
         self.assertIn("What the human reserves beyond the entry's list goes under `## Reserved` in `state.md`, and `flow "
                       "brief` adds it to every worker's list.", lead)
-        self.assertIn('`Granted: WHAT | "QUOTE" | SOURCE`; anything else stays human-reserved', lead)
+        self.assertIn('Each brief that uses a grant quotes it, `--granted "WHAT" --quote "WORDS" --source FILE`; anything else stays human-reserved', lead)
         self.assertIn("What the human reserves beyond the entry's list is not kept here: it goes under `## Reserved` in "
                       "`state.md`", section(TEAM_LEAD + "references/team-memory.md", "agreement.md"))
 

@@ -12,12 +12,13 @@ mandatory schema, and they are checked by review, not by the validator.
 
 | Artifact | Holds | Writer |
 |----------|-------|--------|
-| `state.md` | `## Waiting on you` first, then mission with a pass/fail finish condition, `## Reserved` (what the human adds to the entry's list, and quoted grants), authority boundary, roster (member, pane, agent kind, session id, role), active work (owner, latitude, expected time, return path), progress log, first resume action | Lead |
+| `state.md` | `## Waiting on you` first, then mission with a pass/fail finish condition, `## Reserved` (what the human adds to the entry's list), authority boundary, roster (member, pane, agent kind, session id, role), active work (owner, latitude, expected time, return path), progress log, first resume action | Lead |
 | `agreement.md` | How this team works: channel, doorbell format, latitude words, brief additions, definition of done, what is authorized with the Consult matrix, record root. **Versioned** (v1, v2, …); retros diff it; scars noted as comments | Lead (authority boundary changes only with the human) |
 | `people/<member>.md` | Capacity ledger: strengths, tool ledger, one development target, recognition with evidence | Lead |
 | `lessons.md` | "When <trigger>, do <rule>" plus the incident it came from | Lead (members propose via receipts) |
 | `decisions.md` | Decision · why · evidence · who challenged it · what would reopen it | Lead |
 | `tasks/<id>.md` | The [brief](brief.md) plus the member's [receipt](receipt.md); sidecars in `tasks/<id>/` | Lead writes the brief; the owning member appends the return |
+| `runs/` | Run records, when Git does not ignore the team's folder; flow makes it with an ignore rule of its own and names it in every `run --out` it prints | Whoever ran the command |
 
 ## Rules
 

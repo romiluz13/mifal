@@ -101,7 +101,7 @@ def met(ctx, record, repo, head, values, rules, fix):
 
 def loose_in_run(ctx, record, run):
     """What lay in no commit when the run began."""
-    seen, folder = run["before"], flow_place.record_folder(ctx, record)
+    seen, folder = run["before"], flow_place.record_folder(ctx, record, Path(run["repo"]))
     names = {n for key in ("workingTreePaths", "indexPaths", "untrackedPaths") for n in seen.get(key, [])}
     return {n for n in names - set(record.at_start().get("untracked", {})) if flow_place.outside(n, folder)}
 

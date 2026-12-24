@@ -22,16 +22,16 @@ def add_arguments(parser):
 
 
 def run_hint(ctx, record, name):
-    """The command that makes a run record beside the record, short when typed at the worktree's root."""
-    out = record.path.parent / f"{name}.json"
+    """The command that makes a run record of this record's, short when typed at the worktree's root."""
+    out = record.runs() / f"{name}.json"
     return ctx.validator_command(f"run --out {ctx.typed(out)} -- COMMAND")
 
 
 def hint(ctx, record):
     if record.branch() == "yes":
         return (f"the repository's check on the merged tickets: {run_hint(ctx, record, 'NAME')}",
-                f"--check {ctx.typed(record.path.parent / 'check.json')}")
-    flags = " ".join(f"--{n} {ctx.typed(record.path.parent / (n + '.json'))}" for n in ("red", "green", "check"))
+                f"--check {ctx.typed(record.runs() / 'check.json')}")
+    flags = " ".join(f"--{n} {ctx.typed(record.runs() / (n + '.json'))}" for n in ("red", "green", "check"))
     return (f"a failing then a passing run of one command (record each, a new file every time: "
             f"{run_hint(ctx, record, 'NAME')}), then the repository's check after the commit", flags)
 
@@ -56,6 +56,7 @@ def load(ctx, path, label, rules, fix):
 
 def judge(ctx, record, loaded, repo, rules, trees, since=None, again=None):
     """What holds at `done` and still holds at every later gate; a ticket's runs are newer than `since`, its brief."""
+    import flow_place
     again = again or run_hint(ctx, record, "NEW-NAME")
     opened = since or record.opened("implement")
     for name, (_, run) in loaded.items():
@@ -72,7 +73,8 @@ def judge(ctx, record, loaded, repo, rules, trees, since=None, again=None):
                     "--red and --green are different commands", again)
         rules.check("red-first", records.log_time(red["endedAt"]) <= records.log_time(green["startedAt"]),
                     "--green ran before --red ended", again)
-        rules.check("red-other-content", red["before"]["snapshotSha256"] != green["before"]["snapshotSha256"],
+        rules.check("red-other-content", flow_place.seen(ctx, record, repo, red["before"])
+                    != flow_place.seen(ctx, record, repo, green["before"]),
                     "--red and --green ran on the same content, so the change did not make it pass", again)
     check = loaded["check"][1]
     rules.check("check-passes", check["outcome"] == "passed", f"--check {check['outcome']}; it must pass", again)
@@ -195,7 +197,7 @@ def close(ctx, record, wanted, why, rules, again, delivered=None):
     trees = trees_of(ctx, record, repo, loaded["check"][1]["before"]["head"])
     judge(ctx, record, loaded, repo, rules, trees)
     clean = ctx.tool.snapshot(repo, head, ["."])
-    folder = flow_place.record_folder(ctx, record)
+    folder = flow_place.record_folder(ctx, record, repo)
     dirty = [n for n in {*clean["workingTreePaths"], *clean["indexPaths"]} if flow_place.outside(n, folder)]
     rules.check("check-clean", not dirty,
                 "tracked files hold uncommitted changes", "commit them, then " + again)

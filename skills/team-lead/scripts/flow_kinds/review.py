@@ -42,9 +42,9 @@ def since(record):
 
 
 def unused(record, name):
-    """A file name beside the record that nothing holds yet."""
-    n = 1
-    while (record.path.parent / f"{name}{n if n > 1 else ''}.json").exists():
+    """A name among the record's runs that nothing holds yet."""
+    n, folder = 1, record.runs()
+    while (folder / f"{name}{n if n > 1 else ''}.json").exists():
         n += 1
     return f"{name}{n if n > 1 else ''}"
 
@@ -368,7 +368,7 @@ def commands(ctx, record):
         return f"commit or ignore first: nobody can review the uncommitted {', '.join(loose[:5])}", \
             ["Next: " + ctx.command()]
     name = unused(record, "after")
-    after = ctx.typed(record.path.parent / f"{name}.json")
+    after = ctx.typed(record.runs() / f"{name}.json")
     now = flow_place.content(ctx, record, repo, head)
     check = "" if now == record.evidence()["implement"]["content"] else f" --check {after}"
     if not seen:

@@ -6,8 +6,10 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from flow_env import READ_ENTRY, Env
+from flow_ticket_env import EVERY, Tickets
 from paths import SCRIPTS
 
 START = ["start", "build", "--goal", "add returns the sum", "--done", "sum: python3 test_calc.py"]
@@ -38,46 +40,87 @@ class LeadCase(unittest.TestCase):
         return text.split(f"\n## {name}\n", 1)[1].split("\n## ", 1)[0]
 
 
-class ReservedTests(LeadCase):
+class ReservedCase(LeadCase):
     DEFAULT = "Pushing, publishing, deploying, merging to a main branch, messaging anyone outside the team,"
 
-    def reserve(self, *lines):
+    def reserve(self, text, heading="## Reserved"):
         self.state.write_text(self.state.read_text(encoding="utf-8").replace(
-            "\n## Workflow\n", "\n## Reserved\n" + "\n".join(lines) + "\n\n## Workflow\n", 1), encoding="utf-8")
+            "\n## Workflow\n", f"\n{heading}\n{text}\n\n## Workflow\n", 1), encoding="utf-8")
 
-    def test_what_the_human_reserves_adds_to_the_default_list(self):
-        self.reserve("- Changing a member's model.", "- Any new dependency.")
-        self.ok(self.brief())
-        said = self.section("Reserved")
-        for line in (self.DEFAULT, "- Changing a member's model.", "- Any new dependency."):
-            self.assertIn(line, said)
-        self.assertIn("\n\nThe human also reserves, on the same terms:\n- Changing", said)
+    def refused(self, says, *extra):
+        refused = self.brief(*extra)
+        self.assertEqual(refused.returncode, 1, refused.stdout)
+        self.assertIn(says, refused.stderr)
+        self.assertFalse((self.state.parent / "tasks" / "7.md").exists())
 
-    def test_a_grant_qualifies_the_list_in_the_humans_words(self):
-        self.reserve("- Any new dependency.", '- Granted: push agent/x to origin | "you may push agent/x" | ../request.md')
-        self.env.write("request.md", "make add return the sum. Yes, you may push agent/x.\n")
+
+class ReservedTests(ReservedCase):
+    def test_what_the_human_reserves_adds_to_the_default_list_as_it_stands(self):
+        self.reserve("- Changing a member's model,\n  also for one task.\n<!-- - An old one.\n- Another. -->\n- Any new dependency.")
         self.ok(self.brief())
         said = self.section("Reserved")
         self.assertIn(self.DEFAULT, said)
-        self.assertIn('The human granted this and nothing beyond it: push agent/x to origin, in the words "you may push '
-                      f'agent/x" ({self.env.repo / "request.md"}).', said)
+        self.assertIn("\n\nThe human also reserves, on the same terms:\n- Changing a member's model,\n  also for one task.\n", said)
         self.assertIn("- Any new dependency.", said)
-        self.assertNotIn("Granted:", said)
+        self.assertNotIn("old one", said)
+        self.assertNotIn("Another", said)
 
-    def test_a_grant_without_the_humans_words_writes_no_brief(self):
-        self.env.write("request.md", "make add return the sum\n")
-        for line in ("Granted: push agent/x", 'Granted: push agent/x | "you may" |',
-                     "Granted: push agent/x | you may | the chat",
-                     'Granted: push agent/x | "you may push it" | ../request.md', 'Granted: WHAT | "QUOTE" | SOURCE',
-                     f'Granted: push agent/x | "you may push it" | {self.state}'):
+    def test_every_section_that_begins_with_reserved_is_copied(self):
+        self.reserve("- The first.")
+        self.reserve("- The second.", "## Reserved by the human")
+        self.reserve("- The third.", "### reserved: money")
+        self.reserve("- Not a reservation.", "## Unreserved")
+        self.ok(self.brief())
+        said = self.section("Reserved")
+        for line in ("- The first.", "- The second.", "- The third."):
+            self.assertEqual(said.count(line), 1, said)
+        self.assertIn("Reserved by the human:\n- The second.", said)
+        self.assertNotIn("Not a reservation", said)
+
+    def test_a_line_that_speaks_of_a_grant_writes_no_brief(self):
+        for line in ('- Granted: push to main | "push whatever" | ../request.md', '- granted: push', "**Granted:** push",
+                     "1. Granted: push", "+ Granted: push", "> Granted: push", "Granted : push", "```\nGranted: push\n```",
+                     "- The human grants a push."):
             with self.subTest(line=line):
                 before = self.state.read_text(encoding="utf-8")
                 self.reserve(line)
-                refused = self.brief()
-                self.assertEqual(refused.returncode, 1, refused.stdout)
-                self.assertIn('Granted: WHAT | "QUOTE" | SOURCE', refused.stderr)
-                self.assertFalse((self.state.parent / "tasks" / "7.md").exists())
+                self.refused('--granted "WHAT" --quote "WORDS" --source FILE')
                 self.state.write_text(before, encoding="utf-8")
+
+    def test_a_comment_that_never_closes_hides_no_reservation(self):
+        self.reserve("- The first.\n<!-- a note\n- The second.")
+        self.refused("a comment that never closes")
+
+
+class GrantTests(ReservedCase):
+    """A grant comes with the one brief that uses it, and its words are the limit."""
+
+    def setUp(self):
+        super().setUp()
+        self.source = self.env.write("the notes/said", "make add return the sum. Yes, you may push agent/x.\n")
+
+    def grant(self, what="push agent/x to origin", words="you may push agent/x", source="the notes/said"):
+        return ["--granted", what, "--quote", words, "--source", source]
+
+    def test_a_grant_reaches_its_brief_in_the_humans_words_and_no_other(self):
+        self.reserve("- Any new dependency.")
+        self.ok(self.brief(*self.grant(), *self.grant("deploy", "make add return the sum")))
+        said = self.section("Reserved")
+        self.assertIn(self.DEFAULT, said)
+        self.assertIn("- Any new dependency.", said)
+        self.assertIn(f'- push agent/x to origin: "you may push agent/x" ({self.source})', said)
+        self.assertIn(f'- deploy: "make add return the sum" ({self.source})', said)
+        self.assertIn("The quoted words are the limit, whatever stands before them.", said)
+        self.ok(self.brief(number="8"))
+        self.assertNotIn("push agent/x", self.section("Reserved", "8"))
+
+    def test_a_grant_without_its_words_in_a_file_writes_no_brief(self):
+        for grant in (self.grant(words="push whatever"), self.grant(words='""'), self.grant(words=" "), self.grant(words="."),
+                      self.grant(what=""), self.grant(source="the chat"), self.grant(source=str(self.state)),
+                      self.grant("WHAT", "WORDS", "FILE"), self.grant()[:4], self.grant()[2:], self.grant("push\n- deploy"),
+                      self.grant() + ["--granted", "deploy"]):
+            with self.subTest(grant=grant):
+                self.refused('--granted "WHAT" --quote "WORDS" --source FILE', *grant)
 
 
 class LatitudeTests(LeadCase):
@@ -107,8 +150,7 @@ class LatitudeTests(LeadCase):
 
 class RingTests(LeadCase):
     """The ring is run as a worker gets it: copied out of the written brief and typed into bash."""
-    TUI = {"HC_TERMINAL_ID": ""}
-    DESKTOP = {"HC_TERMINAL_ID": "t4"}
+    BOTH = {"HC_TERMINAL_ID": "t1", "HERDR_ENV": "1"}  # herdr's TUI, started inside a herdr-core terminal, passes on both
 
     def typed(self, commands):
         """Each program `commands` reach through bash, with its arguments, one call a line."""
@@ -137,21 +179,21 @@ class RingTests(LeadCase):
         return re.findall(r"`((?:herdr|hc|python3) [^`]+)`", self.section("How to ring", number))
 
     def test_the_ring_reaches_the_lead_on_the_tui(self):
-        self.ok(self.brief("--ring", "boss", env=self.TUI))
+        self.ok(self.brief("--ring", "herdr:w8:p1", env=self.BOTH))
         path = self.state.parent / "tasks" / "7.md"
         self.assertEqual(self.typed(self.commands()), [
-            "['herdr', 'agent', 'wait', 'boss', '--until', 'idle', '--until', 'done', '--timeout', '60000']",
-            f"['guard_send', 'boss', 'DONE 7 {path}']"])
+            "['herdr', 'agent', 'wait', 'w8:p1', '--until', 'idle', '--until', 'done', '--timeout', '60000']",
+            f"['guard_send', 'w8:p1', 'DONE 7 {path}']"])
         said = self.section("How to ring")
         self.assertIn(f"first write the full report to `{path}`", said)
         self.assertIn("`HELD 7 <approval needed>`", said)
         self.assertNotIn("hc ", said)
 
     def test_the_ring_reaches_the_lead_in_desktop_by_its_address(self):
-        self.ok(self.brief("--ring", "t4", number="7.2", env=self.DESKTOP))
+        self.ok(self.brief("--ring", "hc:vps/t4", number="7.2", env={"HC_TERMINAL_ID": "", "HERDR_ENV": "1"}))
         path = self.state.parent / "tasks" / "7.2.md"
         self.assertEqual(self.typed(self.commands("7.2")), [
-            "['hc', 'read', '--lines', '0', 't4']", f"['hc', 'send', 't4', 'DONE 7.2 {path}']"])
+            "['hc', 'read', '--lines', '0', 'vps/t4']", f"['hc', 'send', 'vps/t4', 'DONE 7.2 {path}']"])
         said = self.section("How to ring", "7.2")
         self.assertIn("`$HC_TERMINAL_ID` in your own shell is yours", said)
         self.assertNotIn("herdr agent", said)
@@ -159,10 +201,45 @@ class RingTests(LeadCase):
     def test_a_name_a_shell_could_run_or_split_writes_no_brief(self):
         for name in ("", "two words", "$(touch owned)", "`touch owned`", "a;b", '"x"', "-x", "$HC_TERMINAL_ID"):
             with self.subTest(name=name):
-                refused = self.brief(f"--ring={name}", env=self.TUI)
+                refused = self.brief(f"--ring=herdr:{name}")
                 self.assertEqual(refused.returncode, 1, refused.stderr)
                 self.assertIn("--ring needs", refused.stderr)
                 self.assertFalse((self.state.parent / "tasks" / "7.md").exists())
+
+    def test_flow_asks_for_the_channel_and_never_guesses_it(self):
+        for env in (self.BOTH, {"HC_TERMINAL_ID": "", "HERDR_ENV": "1"}, {"HC_TERMINAL_ID": "t1", "HERDR_ENV": ""}):
+            for name in ("boss", "t4", "w8:p1", "vps/t4", ":t4", "tmux:0"):
+                with self.subTest(env=env, name=name):
+                    refused = self.brief("--ring", name, env=env)
+                    self.assertEqual(refused.returncode, 1, refused.stderr)
+                    self.assertIn("--ring herdr:PANE", refused.stderr)
+                    self.assertIn("--ring hc:ADDRESS", refused.stderr)
+
+    def test_the_ring_names_the_return_of_a_team_whose_path_a_shell_would_change(self):
+        self.state = self.env.repo / 'it\'s-a$HOME"b\\c' / "state.md"
+        self.team = ["--record", str(self.state)]
+        self.env.flow("stop", "--reason", "the fixture moves", "--record", str(self.env.repo / ".team" / "state.md"))
+        self.ok(self.env.flow(*START, *STATED, *READ_ENTRY, *self.team))
+        for name in ("implement", "tdd"):
+            self.ok(self.env.flow("load", name, "--have", *self.team))
+        for channel, last in (("herdr:boss", "['guard_send', 'boss', "), ("hc:t4", "['hc', 'send', 't4', ")):
+            with self.subTest(channel=channel):
+                number = "7" if channel == "herdr:boss" else "8"
+                self.ok(self.brief("--ring", channel, number=number))
+                path = self.state.parent / "tasks" / f"{number}.md"
+                self.assertEqual(self.typed(self.commands(number))[-1], last + repr(f"DONE {number} {path}") + "]")
+
+    def test_a_path_that_no_quoting_carries_writes_no_brief(self):
+        for folder in ("a`b", "a\nb"):
+            with self.subTest(folder=folder):
+                self.state = self.env.repo / folder / "state.md"
+                self.team = ["--record", str(self.state)]
+                self.ok(self.env.flow(*START, *STATED, *READ_ENTRY, *self.team))
+                for name in ("implement", "tdd"):
+                    self.ok(self.env.flow("load", name, "--have", *self.team))
+                refused = self.brief()
+                self.assertEqual(refused.returncode, 1, refused.stdout)
+                self.assertIn("a backtick or a control character in its path", refused.stderr)
 
     def test_a_brief_without_a_lead_to_ring_says_nothing_of_it(self):
         self.ok(self.brief())
@@ -250,6 +327,149 @@ class RecordFolderTests(unittest.TestCase):
                 closed = env.flow(*done)
                 self.assertEqual(closed.returncode, code, closed.stderr)
                 self.assertEqual(self.CHANGED in closed.stderr, bool(code))
+
+
+    def test_a_folder_of_the_same_name_in_another_repository_is_work(self):
+        for loose, code in ((None, 0), ("src/new.py", 1)):
+            with self.subTest(loose=loose):
+                env = Env()
+                self.addCleanup(env.close)
+                other = env.tmp / "other"
+                subprocess.run(["git", "init", "-q", str(other)], check=True, env=env.environment)
+                named = ["--record", str(other / "src" / "state.md")]
+                env.write("src/app.py", "from calc import add\n")
+                env.commit()
+                for args in ([*START, *STATED, *READ_ENTRY], ["load", "implement", "--have"], ["load", "tdd", "--have"]):
+                    self.assertEqual(env.flow(*args, *named).returncode, 0)
+                red = env.check_run("red")
+                env.fix_code()
+                green = env.check_run("green")
+                env.commit()
+                if loose:
+                    env.write(loose, "not committed\n")
+                closed = env.flow("done", "implement", "--red", red, "--green", green, "--check", env.check_run(), *named)
+                self.assertEqual(closed.returncode, code, closed.stderr)
+                self.assertEqual("src/new.py" in closed.stderr, bool(loose), closed.stderr)
+
+    def test_red_and_green_that_differ_only_in_the_records_folder_prove_nothing(self):
+        env, done = self.proven(".team/state.md")
+        probe = [sys.executable, "-B", "-c", "import os, sys; sys.exit(not os.path.exists('.team/ok'))"]
+        for flag, wanted in (("--red", 1), ("--green", 0)):
+            out = env.out / f"probe{flag}.json"
+            if not wanted:
+                env.write(".team/ok", "")
+            ran = subprocess.run([sys.executable, "-B", str(env.scripts / "validate_contracts.py"), "run", "--out", str(out),
+                                  "--", *probe], cwd=env.repo, env=env.environment, capture_output=True, text=True)
+            self.assertEqual(ran.returncode, wanted, ran.stderr)
+            done[done.index(flag) + 1] = str(out)
+        refused = env.flow(*done)
+        self.assertEqual(refused.returncode, 1, refused.stdout)
+        self.assertIn("ran on the same content", refused.stderr)
+
+    def test_each_list_of_a_run_counts_outside_the_records_folder_and_only_there(self):
+        sys.path.insert(0, str(SCRIPTS))
+        self.addCleanup(sys.path.remove, str(SCRIPTS))
+        import flow_place
+        ctx = SimpleNamespace(worktree=lambda repo: Path("/r"), common_dir=lambda repo: "/r/.git")
+        record = SimpleNamespace(path=Path("/r/.team/state.md"))
+        lists = ("workingTreePaths", "indexPaths", "indexWorktreeDifferPaths", "untrackedPaths")
+        empty = {"head": "a", "files": {}, "explicitFiles": {}, **{key: [] for key in lists}}
+        was = flow_place.seen(ctx, record, Path("/r"), empty)
+        for key in lists:
+            with self.subTest(key=key):
+                self.assertNotEqual(flow_place.seen(ctx, record, Path("/r"), {**empty, key: ["calc.py"]}), was)
+                self.assertEqual(flow_place.seen(ctx, record, Path("/r"), {**empty, key: [".team/state.md"]}), was)
+
+
+class TeamRunsTests(LeadCase):
+    """A team's folder that Git sees keeps its run records where the run wrapper takes them."""
+
+    def printed(self, text):
+        return re.findall(r"run --out (\S+)", text)
+
+    def test_every_printed_run_lies_in_runs_and_the_wrapper_takes_it(self):
+        env = self.env
+        status = self.ok(env.flow(*self.team))
+        self.assertIn(".team/runs/NAME.json", self.printed(status))
+        for name in ("red", "green", "check"):
+            self.assertIn(f"--{name} .team/runs/{name}.json", status)
+        self.assertEqual((self.state.parent / "runs" / ".gitignore").read_text(encoding="utf-8"), "*\n")
+
+        def ran(name, code=0):
+            out = f".team/runs/{name}.json"
+            done = subprocess.run([sys.executable, "-B", str(env.scripts / "validate_contracts.py"), "run", "--out", out, "--",
+                                   sys.executable, "-B", "test_calc.py"], cwd=env.repo, env=env.environment,
+                                  capture_output=True, text=True)
+            self.assertEqual(done.returncode, code, done.stderr)
+            return out
+        red = ran("red", 1)
+        env.fix_code()
+        green = ran("green")
+        env.git("add", "calc.py")
+        env.git("commit", "-qm", "fix")
+        refused = env.flow("done", "implement", "--red", red, "--green", red, "--check", green, *self.team)
+        self.assertEqual({p for p in self.printed(refused.stderr)}, {".team/runs/NEW-NAME.json"}, refused.stderr)
+        said = self.ok(env.flow("done", "implement", "--red", red, "--green", green, "--check", ran("check"), *self.team))
+        self.assertNotIn("runs", env.git("status", "--porcelain", "-uall"))
+        for path in self.printed(said):
+            self.assertTrue(path.startswith(".team/runs/"), said)
+
+    def test_a_ticket_worker_in_the_leads_checkout_records_its_runs_there_while_the_lead_writes(self):
+        build = Tickets(self, "implement-spec", count=1, team=True)
+        env = build.env
+        env.write(".gitignore", "__pycache__/\n")
+        env.git("add", ".gitignore")
+        env.git("commit", "-qm", "git sees the team's folder")
+        text = build.brief(7, "01").read_text(encoding="utf-8")
+        runs = build.record.parent / "runs" / "7"
+        self.assertEqual(set(self.printed(text)), {str(runs / "NAME.json")})
+        build.run = lambda number, name, argv, repo: self.recorded(env, runs / f"{name}.json", argv)
+        proof = build.build(7, 1, env.repo)
+        busy = [sys.executable, "-B", "-c", EVERY[0] + "; open('.team/note.md', 'w')"]
+        proof["Check run"] = self.recorded(env, runs / "busy.json", busy)
+        build.fill(7, proof)
+        build.ok("accept", "7")
+
+    def recorded(self, env, path, argv):
+        done = subprocess.run([sys.executable, "-B", str(env.scripts / "validate_contracts.py"), "run", "--out", str(path),
+                               "--", *argv], cwd=env.repo, env=env.environment, capture_output=True, text=True)
+        self.assertTrue(path.is_file() and path.stat().st_size, done.stderr)
+        return path
+
+    def test_a_folder_git_ignores_and_a_solo_record_stay_as_they_are(self):
+        for folder, record in ((".team", ["--record", ".team/state.md"]), (".mifal", [])):
+            with self.subTest(folder=folder):
+                env = Env()
+                self.addCleanup(env.close)
+                env.write(".git/info/exclude", ".team/\n")
+                self.assertEqual(self.printed(self.ok(env.flow(*START, *STATED, *READ_ENTRY, *record))), [f"{folder}/NAME.json"])
+                self.assertFalse((env.repo / folder / "runs").exists())
+
+    def test_a_runs_folder_of_someone_else_gets_no_ignore_rule(self):
+        env = Env()
+        self.addCleanup(env.close)
+        kept = env.write(".team/runs/theirs.md", "kept\n")
+        self.ok(env.flow(*START, *STATED, *READ_ENTRY, "--record", ".team/state.md"))
+        self.assertEqual([p.name for p in kept.parent.iterdir()], ["theirs.md"])
+
+
+class StartInAFullFolderTests(unittest.TestCase):
+    def test_start_says_once_that_a_folder_with_tracked_files_is_no_longer_work(self):
+        env = Env()
+        self.addCleanup(env.close)
+        note = "all of docs/ now counts as the record's and not as work"
+        started = env.flow(*START, *STATED, *READ_ENTRY, "--record", "docs/state.md")
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertIn(note, started.stdout)
+        self.assertIn("--record docs/record/state.md", started.stdout)
+        self.assertNotIn(note, env.flow("--record", "docs/state.md").stdout)
+        own = Env()
+        self.addCleanup(own.close)
+        for record in ("docs/record/state.md", "state.md"):
+            with self.subTest(record=record):
+                said = own.flow(*START, *STATED, *READ_ENTRY, "--record", record)
+                self.assertEqual(said.returncode, 0, said.stderr)
+                self.assertNotIn("counts as the record's", said.stdout)
 
 
 class PathTests(LeadCase):

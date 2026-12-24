@@ -6,8 +6,11 @@ the gate cannot drift apart.
 They do not show that an agent follows the text.
 """
 import hashlib
+import os
 from pathlib import Path
 import re
+import shlex
+import shutil
 import string
 import subprocess
 import sys
@@ -352,7 +355,7 @@ class DoorbellTeachingTests(unittest.TestCase):
         parts = dict(re.findall(r"(?ms)^## (.+?)\n\n(.*?)(?=^## |\Z)", RING.read_text(encoding="utf-8")))
         self.assertEqual(list(parts), ["Every ring", "herdr TUI", "Herdr Desktop"])
         filled = {name: " ".join(string.Template(part).safe_substitute(
-            lead="boss", task="7", **{"return": "/team/tasks/7.md"}).split()) for name, part in parts.items()}
+            lead="boss", task="7", line="'DONE 7 /team/tasks/7.md'", **{"return": "/team/tasks/7.md"}).split()) for name, part in parts.items()}
         for part, rule in (
                 ("Every ring", "first write the full report to `/team/tasks/7.md`. Then show a short summary in your own "
                                "chat, derived from the receipt: task, result, decisive checks, blockers, path. Then ring "
@@ -361,7 +364,7 @@ class DoorbellTeachingTests(unittest.TestCase):
                 ("Every ring", "The file counts, the ring is a hint: a ring that was sent is never sent again."),
                 ("herdr TUI", "Ring in the foreground and never as a background task: `herdr agent wait boss --until idle "
                               "--until done --timeout 60000`, check that the pane is still the lead's, then `python3 "
-                              "~/.agents/mifal/tools/herdr_adapter/guard_send.py boss \"DONE 7 /team/tasks/7.md\"`."),
+                              "~/.agents/mifal/tools/herdr_adapter/guard_send.py boss 'DONE 7 /team/tasks/7.md'`."),
                 ("herdr TUI", "If the wait times out or the guard refuses, leave the lead's input alone and do the whole "
                               "step again every 2 minutes for up to 30 minutes, then note the last refusal in the return "
                               "and stop: the file is enough."),
@@ -369,11 +372,29 @@ class DoorbellTeachingTests(unittest.TestCase):
                               "empty. After `send_uncertain`, never send it again. Never send to a busy lead."),
                 ("Herdr Desktop", "`$HC_TERMINAL_ID` in your own shell is yours and would ring yourself. Look first, "
                                   "`hc read --lines 0 boss`; when no question or draft is open there, `hc send boss "
-                                  "\"DONE 7 /team/tasks/7.md\"`."),
+                                  "'DONE 7 /team/tasks/7.md'`."),
                 ("Herdr Desktop", "Otherwise leave the lead's input alone and look again every 2 minutes for up to 30 "
                                   "minutes, then note it in the return and stop: the file is enough.")):
             with self.subTest(part=part, rule=rule[:50]):
                 self.assertIn(rule, filled[part])
+
+    def test_the_page_tells_a_nested_lead_which_herdr_is_nearest_to_the_shell(self):
+        command = re.search(r"(?m)^\s*(p=\$\$.*)$", HERDR.read_text(encoding="utf-8")).group(1)
+        core, app = "herdr-core", "/Applications/Herdr.app/Contents/MacOS/herdr-core"
+        for chain, nearest in ((["zsh", "claude", "zsh", "herdr", "herdr", "zsh", core, "systemd"], "herdr"),
+                               (["bash", core, "bash", "herdr", "systemd"], core), (["bash", app, "launchd"], core),
+                               (["bash", "tmux", "/srv/herdr/claude", "systemd"], "")):
+            for shell in filter(shutil.which, ("sh", "bash", "zsh")):
+                with self.subTest(chain=chain, shell=shell), tempfile.TemporaryDirectory() as folder:
+                    stub = Path(folder) / "ps"
+                    stub.write_text("#!/bin/sh\necho \"$2 $4\" >> \"$0.log\"\nn=$(grep -c \"^$2\" \"$0.log\")\ncase $2 in\n"
+                                    f"ppid=) test $n -lt {len(chain)} && echo \"   $((900 - n))\" || echo '   0';;\n"
+                                    "comm=) printf '%s\\n' " + " ".join(map(shlex.quote, chain)) + " | sed -n \"${n}p\";;\nesac\n",
+                                    encoding="utf-8")
+                    stub.chmod(0o755)
+                    done = subprocess.run([shell, "-c", command], capture_output=True, text=True, timeout=30,
+                                          env={**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}"})
+                    self.assertEqual((done.stdout.strip(), done.stderr), (nearest, ""))
 
     def test_no_page_asks_a_lead_to_pass_the_ring_through_shell_quotes(self):
         for page in (HERDR, HERDR.with_name("herdr-desktop.md"), HERDR.with_name("herdr-watch.md")):

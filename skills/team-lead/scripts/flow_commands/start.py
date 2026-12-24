@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import shlex
 
 import flow_record as records
 from flow_commands import show
@@ -139,4 +140,9 @@ def run(ctx, args):
         raise records.Refused(record.refusals(errors, "correct it, then " + fix))
     record.write()
     print(show.view(ctx, record))
+    folder = path.parent.relative_to(root).as_posix() if root and path.parent.is_relative_to(root) else "."
+    if folder != "." and ctx.tool.git(root, "ls-files", "-z", "--", f":(top,literal){folder}"):
+        own = shlex.quote(ctx.typed(path.parent / "record" / path.name))
+        print(f"{folder}/ holds tracked files, and all of {folder}/ now counts as the record's and not as work. To keep it "
+              f"as work: {ctx.command('stop --reason WHY')}, then start again with --record {own}")
     return 0

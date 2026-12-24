@@ -21,10 +21,9 @@ condition.
 
 **When:** a teammate is waiting on an approval or a question.
 
-An approval, login, trust or permission choice belongs to the human unless a `Granted:` line under `## Reserved` in
-`state.md` covers that class of action. A question about the task within your authority is yours to answer; the others
-are the human's. Escalate with the command,
-the pane, scope, reversibility and your recommendation; hold that teammate and keep the rest working. A teammate that calls a task infeasible has given you a hypothesis: ask for the attempt and its
+An approval, login, trust or permission choice belongs to the human unless the grant quoted in that teammate's
+brief covers it. A question about the task within your authority is yours to answer; the others are the human's.
+Escalate with the command, the pane, scope, reversibility and your recommendation; hold that teammate and keep the rest working. A teammate that calls a task infeasible has given you a hypothesis: ask for the attempt and its
 evidence before you drop the task.
 
 For a missing capability that needs a durable new specialist, read [recruitment](../recruitment/README.md). Hiring is

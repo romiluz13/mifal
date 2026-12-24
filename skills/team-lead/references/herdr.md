@@ -3,13 +3,15 @@
 What the first dispatch and the first stop need; the list at the end says where the later moments are. Load the
 `herdr` skill when you need a command this page doesn't show, and trust the installed CLI's help over both.
 
-First, check which Herdr you're inside, in this order; a herdr-core started from a TUI pane can pass `HERDR_ENV` on:
+First, check which Herdr you're inside. `HC_TERMINAL_ID` means Herdr Desktop, `HERDR_ENV=1` a herdr TUI pane. With both
+set, the program nearest to your shell decides:
 
-1. `test -n "${HC_TERMINAL_ID:-}"`: Herdr Desktop. The TUI can't see its terminals: read
-   [herdr-desktop](herdr-desktop.md) now too, because the duties here hold and the commands change.
-2. `test "${HERDR_ENV:-}" = 1`: a herdr TUI pane. Use this page.
+    p=$$; while [ $p -gt 1 ]; do ps -o comm= -p $p; p=$(($(ps -o ppid= -p $p))); done | grep -m1 -oE 'herdr(-core)?$'
 
-If neither is set, say so and lead through whatever other channel is authorized. Don't drive a Herdr session from
+- `herdr-core`: Herdr Desktop. Read [herdr-desktop](herdr-desktop.md) now too: the duties here hold, the commands change.
+- `herdr`: a TUI pane. Use this page.
+
+If neither is set, say so and lead through another authorized channel. Don't drive a Herdr session from
 outside it, except through `hc` after the user's yes (`herdr-core`).
 
 ## Know who's on the team
@@ -52,7 +54,7 @@ needs its own.
 
 ## The ring
 
-Pass `--ring <your pane's name>` to `flow brief` for every worker that returns something. It writes into the brief how
+Pass `--ring herdr:<your pane's name>` to `flow brief` for every worker that returns something. It writes into the brief how
 and when to ring you, from [ring](ring.md); for a brief kept by hand, copy that text in with an editor.
 
 In a Claude Code builder's brief, add one line: check `git diff --stat` after the first edit to each file and before

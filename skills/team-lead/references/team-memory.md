@@ -59,8 +59,8 @@ Keep it scannable:
   single word "nothing". Seeing an item again never resets its age or starts
   another escalation.
 - Mission and the finish condition (stated so it can pass or fail).
-- `## Reserved`: what the human reserves beyond the entry's list, and quoted `Granted:` lines. `flow brief` reads it.
-  What is authorized without asking is in `agreement.md`.
+- `## Reserved`: what the human reserves beyond the entry's list; a grant goes with its brief, not here. `flow brief`
+  copies every section headed Reserved. What is authorized without asking is in `agreement.md`.
 - Roster: member, pane, agent kind, session id, role, current ownership.
 - Active work: outcome, owner, latitude, dispatch time and deadline, return path.
 - Progress log: append-only one-liners with evidence, pruned at milestones.

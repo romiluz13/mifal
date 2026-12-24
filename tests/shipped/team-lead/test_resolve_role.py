@@ -130,7 +130,7 @@ class ReservedSectionTests(unittest.TestCase):
                                              capture_output=True, text=True, timeout=30)
                     self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
         skill = " ".join((ROLES.parent / "SKILL.md").read_text().split())
-        self.assertIn("An allowed action needs a line there that quotes the human's grant, `Granted: WHAT | \"QUOTE\" | SOURCE`; "
+        self.assertIn("Each brief that uses a grant quotes it, `--granted \"WHAT\" --quote \"WORDS\" --source FILE`; "
                       "anything else stays human-reserved", skill)
 
 

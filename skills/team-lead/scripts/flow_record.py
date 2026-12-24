@@ -300,6 +300,26 @@ class Record:
     def __init__(self, ctx, path, text):
         self.ctx, self.path, self.text = ctx, path, text
 
+    def runs(self, number=None):
+        """The folder of this record's run records, or of ticket brief `number`'s: beside the record, or, where Git
+        would see them there, `runs/` with an ignore rule of its own, because `run` refuses an output Git sees."""
+        folder = self.path.resolve().parent
+        beside = folder / "tasks" / number if number else folder
+        root = self.ctx.worktree(folder)
+        if root is None:
+            return beside
+        try:
+            self.ctx.tool.git(root, "check-ignore", "-q", "--", str(folder / "NAME.json"))
+            return beside
+        except (OSError, ValueError):
+            made = folder / "runs"
+        if not made.exists():
+            made.mkdir()
+            (made / ".gitignore").write_text("*\n", encoding="utf-8")
+        if number and (made / ".gitignore").is_file():
+            (made / number).mkdir(exist_ok=True)
+        return made / number if number else made
+
     # ------------------------------------------------------------ sections
 
     def _span(self, heading):
