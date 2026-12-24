@@ -3,7 +3,9 @@ one, and then either a look at the fixes with a passing check, or the solo state
 from __future__ import annotations
 
 import json
+import os
 import re
+import shlex
 from pathlib import Path
 
 import flow_place
@@ -153,7 +155,7 @@ def told(record, seen, name, line):
             if why is not None:
                 lines.append(f"Spec: not reviewed, the findings file says there is no spec: {why}")
                 continue
-            label = f"Spec ({seen['spec']})"
+            label = f"Spec ({seen['spec']}" + (f"; the record pins {seen['pinned']})" if seen.get("pinned") else ")")
         lines.append(f"{label}: " + (count(found) if found else f"no findings ({seen['scopes'][axis]})"))
         lines += map(line, found)
     return lines
@@ -200,14 +202,14 @@ def dropped(ctx, record, repo, head):
 
 
 def receive(ctx, record, path, rules):
-    """Judge a findings file against the tree it speaks of and log it as a round."""
+    """Judge a findings file against the commit it speaks of and log it as a round; returns what to tell, or ''."""
     fix = ctx.command("done review --findings FILE")
     target = (ctx.cwd / path).resolve()
     repo = flow_place.place(ctx, record)
     head = ctx.head(repo)
     if not rules.check("findings-file", target.is_file() and "|" not in str(target),
                        f"{records.tilde(target)} is not a findings file ({FORMAT})", fix):
-        return
+        return ""
     said = parse(target.read_text(encoding="utf-8"))
     reviewed, reviewer, found = said["reviewed"], said["reviewer"], said["findings"]
     lacks = fault(said)
@@ -219,9 +221,14 @@ def receive(ctx, record, path, rules):
     rules.check("findings-team", path_is_solo(record) or not is_self(record, reviewer),
                 "in a team the reviewer is not the Executor", fix)
     commit = ctx.commit(repo, reviewed)
-    seen = flow_place.content(ctx, record, repo, head)
-    rules.check("findings-commit", flow_place.content(ctx, record, repo, commit) == seen,
-                f"the file says it reviewed {reviewed[:12] or 'no commit'}, and the tree is at {(head or '')[:12]}", fix)
+    seen = flow_place.content(ctx, record, repo, commit)
+    current = seen == flow_place.content(ctx, record, repo, head)
+    # A fix made before the file was handed over is no reason to lose the finding: the close asks for a look at it.
+    rules.check("findings-commit", current or commit and ctx.ancestor(repo, commit, head),
+                f"the file says it reviewed {reviewed[:12] or 'no commit'}, and the tree is at {(head or '')[:12]}",
+                f"stand on it: git -C {shlex.quote(str(repo))} switch --detach {commit[:12]}, then "
+                f"{ctx.command('findings FILE')}, then come back: git -C {shlex.quote(str(repo))} switch -"
+                if commit else fix)
     missing_work(ctx, record, repo, head, rules)
     loose, _ = flow_place.loose(ctx, record, repo, head)
     rules.check("findings-clean", not loose, f"the findings did not see the uncommitted work in {', '.join(loose[:3])}",
@@ -234,35 +241,43 @@ def receive(ctx, record, path, rules):
     rules.check("findings-fresh", opened is not None and target.stat().st_mtime > opened.timestamp() - 1,
                 "the findings file is older than the review step", "review again, then " + fix)
     if rules.lines:
-        return
+        return ""
     # Flow pins its own copy: the next round may reuse the name, and a worktree may go.
     kept, n = record.path.parent / "review-1.md", 1
     while kept.exists() and kept.read_bytes() != target.read_bytes():
         n += 1
         kept = record.path.parent / f"review-{n}.md"
     kept.write_bytes(target.read_bytes())
+    named = os.path.realpath(ctx.cwd / os.path.expanduser(said["spec"]))
+    beside = pinned if pinned and named != os.path.realpath(pinned) else ""
     record.log(event="findings", file=str(kept), sha256=records.sha256_file(kept), reviewed=commit, reviewer=reviewer,
-               spec=said["spec"], findings=found, scopes=said["scopes"], content=seen)
+               spec=said["spec"], findings=found, scopes=said["scopes"], content=seen,
+               **({"pinned": beside} if beside else {}))
+    return "" if current else f"Received: the file reviewed {commit[:12]}; the tree moved on to {head[:12]}."
 
 
 def keep(ctx, record, path, rules):
     """Receive a findings file and write the record, so no later refusal or file can lose what it holds."""
-    receive(ctx, record, path, rules)
+    moved_on = receive(ctx, record, path, rules)
     rules.stop()
     errors = record.gate()
     if errors:
         raise records.Refused(record.refusals(errors))
     record.write()
+    if moved_on:
+        print(moved_on)
 
 
 def take(ctx, record, args, rules):
     """`done --findings FILE` receives as `findings FILE` does, before anything can refuse the close. The file
-    received last, given again with the command flow printed, is the same round."""
+    received last, given again with the command flow printed, is the same round. Returns whether it wrote."""
     if args.findings is None:
-        return
+        return False
     target, seen = (ctx.cwd / args.findings).resolve(), rounds(record)
-    if not (seen and target.is_file() and records.sha256_file(target) == seen[-1]["sha256"]):
-        keep(ctx, record, args.findings, rules)
+    if seen and target.is_file() and records.sha256_file(target) == seen[-1]["sha256"]:
+        return False
+    keep(ctx, record, args.findings, rules)
+    return True
 
 
 def path_is_solo(record):

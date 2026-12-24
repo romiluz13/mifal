@@ -108,7 +108,8 @@ class Interview(Closing):
         plan = env.plan()
         self.ok(env.flow("done", "grilling", "--plan", str(plan)))
         report = self.closed(env)
-        self.assertIn(f"No interview: an accepted plan stood for it: {plan}", report)
+        self.assertIn(f"Interview held before this record, as the accepted plan says: {plan}", report)
+        self.assertNotIn("No interview", report)
         self.assertIn("Human-grilled: grill-me s1 | https://example.invalid/s1", report)
 
     def test_the_stated_form_is_offered_only_while_it_can_close_grilling(self):
@@ -205,7 +206,8 @@ class Axes(Closing):
         env = self.built()
         self.ok(env.flow("findings", self.findings(env, source="none-of-these.md")))
 
-    def test_the_spec_the_record_pins_cannot_be_called_missing(self):
+    def pinned(self):
+        """A build of several sessions at its review, and the spec its record pins."""
         env = self.env()
         self.ok(env.flow(*START, *READ))
         self.ok(env.flow("done", "grilling", "--plan", str(env.plan())))
@@ -219,6 +221,20 @@ class Axes(Closing):
         self.have(env, "to-tickets")
         self.ok(env.flow("done", "to-tickets", "--ticket", str(ticket)))
         self.ok(env.flow("done", "implement", *env.implemented()))
+        return env, spec
+
+    def test_another_spec_than_the_pinned_one_is_reported_beside_it(self):
+        for said, other in (("n/a: nobody wrote one", True), ("PINNED", False), ("../out/spec.md", False)):
+            with self.subTest(said):
+                env, spec = self.pinned()
+                self.ok(env.flow("done", "review", "--findings", self.findings(env, source=said.replace("PINNED", str(
+                    spec)))))
+                report = self.ok(self.finish(env))
+                self.assertEqual(f"Spec ({said}; the record pins {spec}): no findings" in report, other, report)
+                self.assertEqual("the record pins" in report, other, report)
+
+    def test_the_spec_the_record_pins_cannot_be_called_missing(self):
+        env, spec = self.pinned()
         refused = self.give(env, "Reviewed: HEAD\nReviewer: self\nSpec: none: nobody wrote one\n"
                                  "## Standards\nnone: the diff\n")
         self.assertEqual(refused.returncode, 1)
@@ -252,6 +268,46 @@ class Axes(Closing):
                 self.ok(env.flow("rule", "S1", "later", "next ticket"))
                 self.ok(env.flow("done", "review"))
                 self.assertIn("- S1 later, not fixed", self.ok(self.finish(env)))
+
+    def test_a_finding_fixed_before_its_file_was_handed_over_is_not_lost(self):
+        for command in (["done", "review", "--findings"], ["findings"]):
+            with self.subTest(command=command):
+                env = self.built()
+                first, seen = self.findings(env, SMELL), env.git("rev-parse", "HEAD")
+                env.write("calc.py", "def add(first, second):\n    return first + second\n")
+                env.commit("name them")
+                head = env.git("rev-parse", "HEAD")
+                self.assertIn(f"reviewed {seen[:12]}; the tree moved on to {head[:12]}",
+                              env.flow(*command, first).stdout)
+                clean = self.findings(env, name="clean.md")
+                check = env.check_run("after")
+                self.assertIn("S1 has no ruling",
+                              env.flow("done", "review", "--findings", clean, "--check", check).stderr)
+                self.ok(env.flow("rule", "S1", "upheld", "true", "--fix", head))
+                self.ok(env.flow("done", "review", "--check", check))
+                self.assertIn(f"S1 upheld (fix commit {head[:12]}",
+                              self.ok(env.flow("done", "retro", "--smooth", "d", "--met", "sum: seen")))
+
+    def test_a_clean_file_on_an_earlier_commit_does_not_close_the_later_one(self):
+        env = self.built()
+        clean = self.findings(env)
+        env.write("calc.py", "def add(a, b):\n    return b + a\n")
+        env.commit("more")
+        refused = env.flow("done", "review", "--findings", clean, "--check", env.check_run("after"))
+        self.assertIn("are ones nobody reviewed", refused.stderr)
+
+    def test_a_file_on_a_commit_outside_the_history_names_the_commit_to_stand_on(self):
+        env = self.built()
+        first, seen = self.findings(env, SMELL), env.git("rev-parse", "HEAD")
+        env.write("calc.py", "def add(first, second):\n    return first + second\n")
+        env.git("commit", "-qa", "--amend", "-m", "fix, renamed")
+        refused = env.flow("findings", first)
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn(f"switch --detach {seen[:12]}", refused.stderr)
+        env.git("switch", "-q", "--detach", seen)
+        self.ok(env.flow("findings", first))
+        env.git("switch", "-q", "-")
+        self.assertIn("rule S1 VERDICT", self.ok(env.flow()))
 
     def test_the_same_findings_file_given_again_is_one_round(self):
         env = self.built()

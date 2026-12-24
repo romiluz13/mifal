@@ -96,7 +96,7 @@ class Review(Closing):
         env = self.built()
         self.assertIn("review needs findings", env.flow("done", "review").stderr)
 
-    def test_a_findings_file_about_another_commit_is_refused(self):
+    def test_a_findings_file_about_another_commit_does_not_close(self):
         env = self.built()
         path = self.findings(env)
         env.write("calc.py", "def add(a, b):\n    return b + a\n")

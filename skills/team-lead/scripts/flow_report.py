@@ -33,7 +33,10 @@ def interview_lines(record):
         path = Path(entry["files"][0][0])
         rows, _, _ = record.ctx.vc.scan_markdown(path.read_text(encoding="utf-8"))
         by = [row.shown.strip() for row in rows if re.match(r"(Human-grilled|Griller):", row.shown, re.I)]
-        return [f"No interview: an accepted plan stood for it: {records.tilde(path)} ({'; '.join(by)})"]
+        opening = "Interview held before this record, as the accepted plan says" \
+            if any(line.lower().startswith("human-grilled") for line in by) else \
+            "No interview: an accepted plan stood for it"
+        return [f"{opening}: {records.tilde(path)} ({'; '.join(by)})"]
     said, _, where = re.sub(r"^(human|n/a: stated):", "", entry["covers"]).strip().rpartition(" | ")
     opening = "Interview closed on these words of the human, as the agent recorded them" if form == "quote" else \
         "No interview: the request stated the behaviour"
