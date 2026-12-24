@@ -145,7 +145,7 @@ class Walker:
             for body in stage.read if stage.good or stage.cases else ():
                 self.attempt(Case("step-reads", f"{body} not read", f"needs the read of {body}",
                                   lambda e: ["done", stage.step]), f"{label}: {body} not read")
-            for body in stage.read:
+            for body in (*stage.have, *stage.read):
                 self.command(["load", body, "--have"], label)
             self.follow(label, ["done", stage.step])
             for case in (*generic(stage, env), *stage.cases):

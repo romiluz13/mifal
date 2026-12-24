@@ -23,7 +23,7 @@ GRILLING_SKILLS = {"grill-with-docs", "grill-me", "grilling", "domain-modeling"}
 
 
 # A word flow prints where the caller's own words belong; typed as printed it is not evidence.
-PLACEHOLDERS = {"WHY", "FILE", "WORDS", "WHERE", "SCOPE", "URL", "COMMIT", "VERDICT", "CLAIM", "EVIDENCE",
+PLACEHOLDERS = {"WHY", "FILE", "PATH", "WORDS", "WHERE", "SCOPE", "URL", "COMMIT", "VERDICT", "CLAIM", "EVIDENCE",
                 "CHECK", "GOAL", "NAME", "WHO", "WHERE THE WORK IS"}
 
 

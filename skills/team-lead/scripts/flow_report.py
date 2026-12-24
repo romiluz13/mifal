@@ -21,28 +21,37 @@ def decisions(record):
     return [line[2:].strip() for line in text.splitlines() if line.startswith("- ")]
 
 
+def interview_lines(record):
+    """What stood for the interview: the human's confirmation, or that there was none and what was decided instead."""
+    entry = record.evidence().get("grilling", {})
+    if entry.get("form") == "quote":
+        words, _, where = entry["covers"].partition(":")[2].strip().rpartition(" | ")
+        return [f"Interview: the human confirmed a shared understanding: \"{words}\" ({records.tilde(where)})"]
+    if entry.get("form") != "self_settled":
+        return []
+    why = f", because {entry['away'].strip()}" if entry.get("away") else "; the record does not say why"
+    return [f"No interview: the agent settled its own decisions{why}", "Decisions taken for you (self-settled):",
+            *[f"- {d}" for d in decisions(record)]]
+
+
 def review_lines(ctx, record, repo, head):
-    lines = []
-    for seen in review.rounds(record):
-        who = "self-review" if review.is_self(record, seen["reviewer"]) else \
-            f"review by {seen['reviewer']}, as its findings file says"
-        lines.append(f"Review: {who} of {seen['reviewed'][:12]}"
-                     + (f", no findings ({seen['scope']})" if seen["scope"] else f", {len(seen['findings'])} finding(s)"))
     rulings = record.rulings()
     delivered = flow_place.blobs(ctx, record, repo, head)
     closed_at = {}
     for entry in review.closes(record):
         for name, took in entry.get("rulings", {}).items():
             closed_at.setdefault((name, *took), entry["head"])
-    for found in (f for e in review.rounds(record) for f in e["findings"]):
+
+    def ruled(found):
         ruling = rulings[found["id"]]
         line = f"- {found['id']} {ruling['verdict']}"
         if ruling["verdict"] == "upheld":
             line += f" (fix commit {ruling['fix'][:12]}"
             path = found["where"].split(":")[0]
-            line += {True: f"; {path} changed between the reviewed commit and the fix",
-                     False: f"; nothing between the reviewed commit and the fix changes {path}",
-                     None: f"; flow cannot tell whether it touches '{found['where']}'"}[ruling["touches"]]
+            if path.casefold() != "missing":
+                line += {True: f"; {path} changed between the reviewed commit and the fix",
+                         False: f"; nothing between the reviewed commit and the fix changes {path}",
+                         None: f"; flow cannot tell whether it touches '{found['where']}'"}[ruling["touches"]]
             line += f"; reviewed at {closed_at[(found['id'], *review.taken(ruling))][:12]}"
             if not ctx.ancestor(repo, ruling["fix"], head):
                 line += "; that commit is not in the delivered history"
@@ -51,7 +60,10 @@ def review_lines(ctx, record, repo, head):
             line += ")"
         elif ruling["verdict"] == "later":
             line += ", not fixed"
-        lines.append(f"{line}: {found['trigger']}; {ruling['why']}")
+        return f"{line}: {found['trigger']}; {ruling['why']}"
+
+    lines = [line for seen in review.rounds(record)
+             for line in review.told(record, seen, seen["reviewed"][:12], ruled)]
     for entry in review.closes(record):
         if entry.get("skipped"):
             lines.append(f"No re-review of the fixes at {entry['head'][:12]}: {entry['skipped']} "
@@ -114,16 +126,20 @@ def report(ctx, record):
             lines.append(f"Claim {name}: passed, `{command_of(ctx, path)}`, {proof}"
                          + (f"; ran with {listed(beside)} in no commit" if beside else ""))
     lines += review_lines(ctx, record, repo, head)
-    taken = decisions(record)
-    if taken:
-        lines += ["Decisions taken for you (self-settled):", *[f"- {d}" for d in taken]]
+    lines += interview_lines(record)
     for note in [n for e in evidence.values() for n in e.get("notes", [])]:
         lines.append(note[0].upper() + note[1:])
     checked = evidence["implement"]["covers"].split()[-1]
     if not ctx.ancestor(repo, checked, head):
         lines.append(f"The commit implement checked, {checked[:12]}, is not in the delivered history.")
-    lines.append(f"Retrospective: smooth, examined: {retro['smooth']}" if retro["smooth"] else
-                 f"Retrospective: {records.tilde(retro['files'][0][0])}")
+    if retro["smooth"]:
+        lines.append(f"Retrospective: smooth, examined: {retro['smooth']}")
+    else:
+        found = retro["candidates"]
+        lines.append(f"Retrospective, {records.tilde(retro['files'][0][0])}: " + (
+            "what would make the next session better, most severe first as the retro orders it:" if found else
+            f"no candidates ({retro['examined']})"))
+        lines += ["- " + " | ".join(c) for c in found]
     if retro["pr"]:
         lines.append(f"Pull request: {retro['pr']}")
     lines.append("Flow proves files, digests and order, not that anyone read or thought, or that a fix mends its finding.")

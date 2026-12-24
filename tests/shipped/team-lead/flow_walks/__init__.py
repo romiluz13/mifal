@@ -16,3 +16,4 @@ class Stage(NamedTuple):
     read: tuple
     good: Callable
     cases: tuple = ()
+    have: tuple = ()  # bodies only some evidence of the step needs; a case holds their refusal

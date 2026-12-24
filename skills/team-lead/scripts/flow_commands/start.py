@@ -16,7 +16,7 @@ def add_arguments(parser):
     parser.add_argument("route", help="the Ask Matt route; this version runs build")
     parser.add_argument("--goal", default="", help="what the task delivers, one line")
     parser.add_argument("--done", action="append", default=[], help="one 'CLAIM: CHECK' (repeat)")
-    parser.add_argument("--single", help="a one-session build, and why it needs no spec or tickets")
+    parser.add_argument("--single", help="with --stated: why the build fits one session, with no spec or tickets")
     parser.add_argument("--stated", help="the request's words stating the behaviour (with --single)")
     parser.add_argument("--source", help="where --stated was said")
     parser.add_argument("--read", action="append", default=[],
@@ -80,6 +80,9 @@ def run(ctx, args):
     rules.check("stated-single", args.stated is None or args.single is not None,
                 "--stated is for a small build, which --single declares", ctx.command(
                     example + ' --single WHY --stated "WORDS" --source WHERE'))
+    rules.check("single-stated", args.single is None or args.stated is not None,
+                "--single goes with --stated; any other build chooses one session or more after grilling",
+                ctx.command(example) + ", then, once grilling closes, " + ctx.command('branch no --reason "WHY"'))
     rules.check("grilling-source", args.stated is None or (args.source or "").strip(), "--stated needs --source",
                 ctx.command(example + ' --single WHY --stated "WORDS" --source WHERE'))
     rules.stop()

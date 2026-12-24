@@ -2,7 +2,7 @@
 import sys
 import unittest
 
-from flow_env import READ_ENTRY
+from flow_env import READ_ENTRY, review_text
 from test_flow_claims import START, Case
 
 BODIES = "implement,tdd,code-review,retro,writing-for-agents"
@@ -20,11 +20,9 @@ class Closing(Case):
         self.ok(env.flow("done", "implement", *env.implemented()))
         return env
 
-    def findings(self, env, *lines, name="findings.md", reviewer="self"):
-        body = "\n".join([f"Reviewed: {env.git('rev-parse', 'HEAD')}", f"Reviewer: {reviewer}",
-                          *(lines or ["none: the diff of calc.py"])]) + "\n"
+    def findings(self, env, *lines, name="findings.md", **said):
         path = env.out / name
-        path.write_text(body, encoding="utf-8")
+        path.write_text(review_text(env.git("rev-parse", "HEAD"), *lines, **said), encoding="utf-8")
         return str(path)
 
     def reviewed(self, env=None):
@@ -160,10 +158,11 @@ class Review(Closing):
 class Report(Closing):
     def test_self_settled_decisions_are_listed_with_their_cost(self):
         env = self.env()
-        self.ok(env.flow(*START, "--single", "s", "--read", "engineering-workflow,ask-matt," + BODIES))
+        self.ok(env.flow(*START, "--read", "engineering-workflow,ask-matt,grilling," + BODIES))
         decisions = env.out / "decisions.md"
         decisions.write_text("- use plus | source: request | cost: one line to undo | reversible: yes\n")
-        self.ok(env.flow("done", "grilling", "--self-settled", str(decisions)))
+        self.ok(env.flow("done", "grilling", "--self-settled", str(decisions), "--away", "nobody is here"))
+        self.ok(env.flow("branch", "no", "--reason", "one function"))
         self.ok(env.flow("done", "implement", *env.implemented()))
         self.ok(env.flow("done", "review", "--findings", self.findings(env)))
         self.assertIn("use plus | source: request | cost: one line to undo", self.ok(self.finish(env)))
@@ -225,7 +224,7 @@ class Team(Closing):
         refused = a.flow("done", "retro", "--smooth", "d", "--met", f"sum: {check}", *self.named)
         self.assertIn("in a team the retro is a report", refused.stderr)
         retro = a.out / "retro.md"
-        retro.write_text("## Sources\n- the records\n## Findings\n- none\n")
+        retro.write_text("## Sources\n- the records\n## Findings\nnone: the run records\n")
         self.ok(a.flow("done", "retro", "--retro", str(retro), "--met", f"sum: {check}", *self.named))
         gate = subprocess_gate(a, self.record)
         self.assertEqual(gate.returncode, 0, gate.stderr)

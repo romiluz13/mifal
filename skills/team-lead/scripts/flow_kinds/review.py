@@ -12,8 +12,10 @@ from flow_kinds import implement
 NAME = "review"
 FLAGS = ("findings", "no_rereview", "check")
 VERDICTS = ("upheld", "rejected", "later")
-FORMAT = ("'Reviewed: <commit>', 'Reviewer: self' or their name, then a '- F1 | where | trigger | consequence' line "
-          "each, or one 'none: <what was examined>' line")
+AXES = ("Standards", "Spec")
+FORMAT = ("'Reviewed: <commit>', 'Reviewer: self' or their name, 'Spec: PATH' or 'Spec: none: WHY', then "
+          "'## Standards' and '## Spec', each with a '- F1 | where, or missing | trigger, rule, smell or spec line | "
+          "consequence' line per finding, or one 'none: <what was examined>'")
 
 
 def add_arguments(parser):
@@ -80,25 +82,87 @@ def is_self(record, reviewer):
 
 
 def parse(text):
-    """(commit, reviewer, findings, scope, stray lines) of a findings file."""
-    heads, found, scope, stray = {}, [], "", []
+    """What a findings file says: reviewed, reviewer, spec, findings, scopes ({axis: what a 'none:' line examined})
+    and stray lines. A line under neither axis, as every line once was, has no axis: '' in scopes."""
+    heads, found, scopes, stray, axis = {}, [], {}, [], ""
     for line in (line.strip() for line in text.splitlines()):
+        if line.startswith("## "):
+            axis = next((a for a in AXES if a.casefold() == line[3:].strip().casefold()), "")
         if not line or line.startswith("#"):
             continue
         key, sep, value = line.partition(":")
-        if sep and key in ("Reviewed", "Reviewer") and key not in heads:
+        if sep and key in ("Reviewed", "Reviewer", "Spec") and key not in heads:
             heads[key] = value.strip()
         elif sep and key.casefold() == "none" and records.filled(value):
-            scope = value.strip()
+            scopes[axis] = value.strip()
         elif line.startswith("- "):
             parts = [p.strip() for p in line[2:].split("|")]
             if len(parts) == 4 and all(parts) and " " not in parts[0]:
-                found.append(dict(zip(("id", "where", "trigger", "consequence"), parts)))
+                found.append({**dict(zip(("id", "where", "trigger", "consequence"), parts)),
+                              **({"axis": axis} if axis else {})})
             else:
                 stray.append(line)
         else:
             stray.append(line)
-    return heads.get("Reviewed", ""), heads.get("Reviewer", ""), found, scope, stray
+    return {"reviewed": heads.get("Reviewed", ""), "reviewer": heads.get("Reviewer", ""), "spec": heads.get("Spec", ""),
+            "findings": found, "scopes": scopes, "stray": stray}
+
+
+def no_spec(spec):
+    """Why there is no spec, '' when a 'Spec: none' does not say, or None when `spec` names one."""
+    word, _, why = spec.partition(":")
+    return why.strip() if word.strip().casefold() == "none" else None
+
+
+def fault(said):
+    """The first thing that keeps a parsed findings file from being a review on both axes, or ''."""
+    loose = next((f["id"] for f in said["findings"] if "axis" not in f), "")
+    if not loose and "" in said["scopes"]:
+        loose = f"'none: {said['scopes']['']}'"
+    why = no_spec(said["spec"])
+    if said["stray"]:
+        return f"unjudged line '{said['stray'][0][:40]}'"
+    if not records.filled(said["spec"]):
+        return "it has no 'Spec:' line with what the change was held to"
+    if why is not None and not records.filled(why):
+        return "'Spec: none' does not say why there is no spec"
+    if loose:
+        return f"{loose} is under neither '## Standards' nor '## Spec'"
+    for axis in AXES:
+        found, none = any(f["axis"] == axis for f in said["findings"]), axis in said["scopes"]
+        if axis == "Spec" and why is not None:
+            if found:
+                return "it names no spec, so '## Spec' can hold no finding"
+        elif found == none:
+            return f"'## {axis}' holds " + ("both findings and a 'none:' line" if found else
+                                            "neither a finding nor a 'none:' line")
+    return ""
+
+
+def told(record, seen, name, line):
+    """The report's lines on one round: each axis with its own count and `line(finding)` for each; never one list."""
+    def count(found):
+        return f"{len(found)} finding{'s' * (len(found) != 1)}"
+
+    who = "self-review" if is_self(record, seen["reviewer"]) else \
+        f"review by {seen['reviewer']}, as its findings file says"
+    head = f"Review: {who} of {name}"
+    if "spec" not in seen:
+        # Received before the axes were asked for.
+        what = f"no findings ({seen['scope']})" if seen["scope"] else count(seen["findings"])
+        return [f"{head}, {what}, in one list and not by axis", *map(line, seen["findings"])]
+    lines = [head]
+    for axis in AXES:
+        found, label = [f for f in seen["findings"] if f["axis"] == axis], axis
+        if axis == "Spec":
+            why = no_spec(seen["spec"])
+            if why is not None:
+                lines.append(f"Spec: not reviewed, there is no spec: {why}")
+                continue
+            label = f"Spec ({seen['spec']})"
+        lines.append(f"{label}: " + (count(found) if found else f"no findings ({seen['scopes'][axis]})"))
+        lines += map(line, found)
+    return lines
 
 
 def missing_work(ctx, record, repo, head, rules):
@@ -150,9 +214,10 @@ def receive(ctx, record, path, rules):
     if not rules.check("findings-file", target.is_file() and "|" not in str(target),
                        f"{records.tilde(target)} is not a findings file ({FORMAT})", fix):
         return None
-    reviewed, reviewer, found, scope, stray = parse(target.read_text(encoding="utf-8"))
-    rules.check("findings-format", not stray and bool(found) != bool(scope),
-                f"the findings file needs {FORMAT}" + (f"; unjudged line '{stray[0][:40]}'" if stray else ""), fix)
+    said = parse(target.read_text(encoding="utf-8"))
+    reviewed, reviewer, found = said["reviewed"], said["reviewer"], said["findings"]
+    lacks = fault(said)
+    rules.check("findings-format", not lacks, f"{lacks}; the findings file needs {FORMAT}", fix)
     rules.check("findings-reviewer", records.filled(reviewer), "the findings file needs a 'Reviewer:' line", fix)
     rules.check("findings-team", path_is_solo(record) or not is_self(record, reviewer),
                 "in a team the reviewer is not the Executor", fix)
@@ -180,7 +245,7 @@ def receive(ctx, record, path, rules):
         kept = record.path.parent / f"review-{n}.md"
     kept.write_bytes(target.read_bytes())
     entry = {"event": "findings", "file": str(kept), "sha256": records.sha256_file(kept), "reviewed": commit,
-             "reviewer": reviewer, "findings": found, "scope": scope, "content": seen}
+             "reviewer": reviewer, "spec": said["spec"], "findings": found, "scopes": said["scopes"], "content": seen}
     record.log(**entry)
     return entry
 
@@ -384,11 +449,12 @@ def verify(ctx, record, entry, rules):
     fix = "restore the findings and run records, or " + ctx.command()
     for seen in rounds(record):
         try:
-            reviewed, reviewer, found, scope, stray = parse(Path(seen["file"]).read_text(encoding="utf-8"))
+            said = parse(Path(seen["file"]).read_text(encoding="utf-8"))
         except (OSError, UnicodeError):
             continue
-        same = (found, reviewer, scope) == (seen["findings"], seen["reviewer"], seen["scope"])
-        rules.check("review-log", same and not stray and seen["reviewed"].startswith(reviewed),
+        logged = {"spec": "", "scopes": {"": seen["scope"]} if seen.get("scope") else {}, **seen}
+        same = all(said[key] == logged[key] for key in ("findings", "reviewer", "spec", "scopes"))
+        rules.check("review-log", same and not said["stray"] and seen["reviewed"].startswith(said["reviewed"]),
                     "the log does not say what the findings file says", fix)
     if not rules.check("review-shape", entry["files"][:len(rounds(record))]
                        == [[e["file"], e["sha256"]] for e in rounds(record)],
