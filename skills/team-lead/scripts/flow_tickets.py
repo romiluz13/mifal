@@ -180,7 +180,7 @@ def commands(ctx, record):
     if not left:
         from flow_kinds import implement
         owed, flags = implement.hint(ctx, record)
-        return f"{due}{owed}. Tickets: {said}", ["Next: " + ctx.command(f"done implement {flags}"), *extra]
+        return f"{due}{owed[0].upper()}{owed[1:]}. Tickets: {said}", ["Next: " + ctx.command(f"done implement {flags}"), *extra]
     waiting = [t for t in left if t[1] == "waits"]
     ready = [t for t in left if t[1] != "waits"]
     # With `implement` one ticket is built at a time; `implement-spec` builds every ready one.
@@ -188,7 +188,7 @@ def commands(ctx, record):
     lines = [way_on(ctx, record, *t) for t in first]
     if first[0][1] == "changed":
         lines.insert(1, ctx.command(f'accept {first[0][2]} --still "WHY"') + "  (when that return covers it as it is now)")
-    return (f"{due}every ticket built by its brief and accepted. Tickets: {said}",
+    return (f"{due}Every ticket built by its brief and accepted. Tickets: {said}",
             ["Next: " + lines[0], *("or: " + line for line in lines[1:2]), *extra])
 
 
