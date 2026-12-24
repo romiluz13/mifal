@@ -11,7 +11,7 @@ from flow_kinds import implement
 HUMAN_ROUTES = ("triage", "wayfinder")
 # A commit of everything Git does not ignore, made through an index of its own.
 CARRY = ('"$(export GIT_INDEX_FILE="$(mktemp -u)"; git read-tree HEAD && '
-         "git add -A -- . ':(exclude,glob)**/.env*' && "
+         "git add -A -- :/ ':(top,exclude,glob)**/.env*' && "
          'git commit-tree -p HEAD -m \'for review\' "$(git write-tree)"; rm -f "$GIT_INDEX_FILE")"')
 
 

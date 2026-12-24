@@ -1128,6 +1128,23 @@ class BackTests(unittest.TestCase):
         self.assertNotIn("whole-branch review is due", build.ok())
         build.refused("the current step is implement", "ticket", "01", "--dropped", "--reason", "x", "--source", "y")
 
+    def test_the_due_review_counts_the_accepts_of_the_plan_in_force(self):
+        build = Tickets(self)
+        build.ticket(7, 1)
+        build.ticket(8, 2)
+        self.assertIn("whole-branch review is due", build.ok())
+        build.ok("back", "to-tickets", *self.WHY)
+        build.ok(*build.closes_tickets())
+        self.assertNotIn("whole-branch review is due", build.ok())
+        build.commit_index()
+        for number, n in ((9, 1), (10, 2)):
+            self.assertNotIn("whole-branch review is due", build.ok())
+            build.brief(number, f"0{n}")
+            build.work(number, n, value=n * 10)
+            build.ok("accept", str(number))
+            build.merge(number)
+        self.assertIn("2 of 3 tickets are accepted", build.ok())
+
     def test_what_belongs_to_implement_sends_back_to_it_once_it_closed(self):
         build = Tickets(self, "implement-spec", count=2)
         build.ticket(7, 1)

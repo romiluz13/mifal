@@ -3,6 +3,7 @@ import subprocess
 import sys
 import unittest
 
+from flow_env import READ_ENTRY
 from flow_routes import BUG, SAID, digest
 from flow_ticket_env import Tickets
 from test_flow_route_truth import ISSUE, WEB, WORDS, Truth
@@ -377,6 +378,121 @@ class Procedures(Truth):
         self.owed(env, self.BOTH, *resolve, "grilling", *self.human(env))
 
 
+class ToldByContent(Truth):
+    """Review 78.3: what each look saw, by its content, and each round in the words of its own kind."""
+
+    look = Looked.look
+
+    def document(self, env, text="# Doc\nplus\n", name="doc.md"):
+        """A research from its sources to its document, before the review."""
+        self.ok(env, "done", "source", "--source", WEB)
+        self.have(env, "research")
+        self.ok(env, "done", "investigate", "--file", self.note(env, "notes.md", "notes\n"))
+        env.write(name, text)
+        self.ok(env, "done", "synthesize", "--file", name)
+        self.have(env, "code-review")
+
+    def read(self, env, name="doc.md", *lines, file="read.md"):
+        return self.findings(env, *lines, reviewed=digest(env.repo / name), name=file)
+
+    def test_a_base_after_the_fix_does_not_hide_it_in_the_file_a_later_commit_touches(self):
+        env = self.env()
+        self.diagnosed(env)
+        env.fix_code()
+        env.commit("fix")
+        made = self.short(env)
+        env.write("calc.py", (env.repo / "calc.py").read_text() + "# a word\n")
+        env.commit("a word")
+        self.assertRegex(self.look(env, made), rf"not reviewed here: calc\.py \(commit {made}\)")
+
+    def test_a_record_that_began_as_a_review_keeps_asking_from_its_base(self):
+        env = self.env()
+        first = self.short(env)
+        env.write("neg.py", "def neg(a):\n    return -a\n")
+        env.commit("before the record")
+        self.start(env, "review", "--base", first)
+        self.ok(env, "route", "research", "--reason", "a question first")
+        self.document(env)
+        self.ok(env, "done", "review", "--findings", self.read(env))
+        self.ok(env, "done", "verify", "--source", "test_calc.py:1")
+        self.assertIn("not reviewed here: neg.py", self.ok(env, "done", "report", "--met", WORDS))
+
+    def test_a_document_round_is_told_as_one_after_a_route_to_code(self):
+        for closed in (True, False):
+            with self.subTest(closed=closed):
+                env = self.env()
+                self.start(env, "research")
+                self.document(env)
+                self.ok(env, "findings", self.read(env, "doc.md", "- F1 | doc.md:2 | wrong word | unclear"))
+                env.write("doc.md", "# Doc\nminus\n")
+                self.ok(env, "rule", "F1", "upheld", "yes", "--fix", "doc.md")
+                fixed = digest(env.repo / "doc.md")[:12]
+                if closed:
+                    self.ok(env, "done", "review", "--findings", self.read(env, file="again.md"))
+                self.ok(env, "route", "build", "--reason", "now make it")
+                self.have(env, "grilling")
+                self.ok(env, "done", "grilling", *self.human(env))
+                self.ok(env, "branch", "no", "--reason", "one line")
+                self.have(env, "implement", "tdd")
+                self.ok(env, "done", "implement", *env.implemented())
+                self.have(env, "code-review")
+                self.assertNotIn(fixed, self.ok(env))
+                self.ok(env, "done", "review", "--findings", self.findings(env, name="code.md"))
+                self.have(env, "retro", "writing-for-agents")
+                report = self.ok(env, "done", "retro", "--smooth", "it", "--met", WORDS)
+                self.assertIn(f"- F1 upheld (fixed in the document as sha256:{fixed}): doc.md:2", report)
+                self.assertNotIn(f"fix commit {fixed}", report)
+                self.assertEqual("in a review that never closed" in report, not closed, report)
+
+    def test_a_code_round_is_told_as_one_after_a_route_to_a_document(self):
+        env = self.env()
+        self.built(env)
+        self.have(env, "code-review")
+        self.ok(env, "findings", self.findings(env, "- F1 | calc.py:1 | breaks on text | data loss"))
+        made = self.short(env)
+        self.ok(env, "route", "review", "--base", "HEAD~1", "--reason", "only look")
+        self.ok(env, "route", "research", "--reason", "a question first")
+        self.document(env)
+        self.assertIn("F1", self.no(env, "was found in code", "rule", "F1", "upheld", "yes", "--fix", "doc.md"))
+        self.ok(env, "rule", "F1", "upheld", "yes")
+        self.ok(env, "done", "review", "--findings", self.read(env))
+        self.ok(env, "done", "verify", "--source", "test_calc.py:1")
+        report = self.ok(env, "done", "report", "--met", WORDS)
+        self.assertIn(f"of {made}, in a review that never closed, since the route changed", report)
+        self.assertIn("- F1 upheld, reported and not fixed here: calc.py:1", report)
+        self.assertNotIn(f"sha256:{made}", report)
+        self.assertRegex(report, rf"not reviewed here: calc\.py \(commit {made}\)")
+
+    def test_the_printed_copy_is_whole_from_a_subfolder(self):
+        env = self.env()
+        env.write("sub/a.py", "a = 1\n")
+        env.commit("sub")
+        env.write("sub/a.py", "a = 2\n")
+        env.write("new.py", "new = 1\n")
+        env.write("sub/.env.local", "x\n")
+        env.write(".env", "x\n")
+        refused = env.flow("start", "review", "--base", "HEAD", "--goal", "g", "--done", "sum: read", *READ_ENTRY,
+                           cwd=env.repo / "sub").stderr
+        copy = refused[refused.index("git worktree add"):].split(", and start there")[0]
+        subprocess.run(["bash", "-c", copy], cwd=env.repo / "sub", check=True, capture_output=True, env=env.environment)
+        made = env.git("-C", f"{env.repo}-review", "show", "--name-only", "--format=", "HEAD").split()
+        self.assertEqual(sorted(made), ["new.py", "sub/a.py"])
+
+    def test_a_review_alone_speaks_of_no_implement(self):
+        env = self.env()
+        env.write("neg.py", "def neg(a):\n    return -a\n")
+        env.commit("neg")
+        self.start(env, "review", "--base", "HEAD~1")
+        self.ok(env, "done", "inspect", "--source", "calc.py:1")
+        self.have(env, "code-review")
+        env.write("neg.py", "def neg(a):\n    return 0 - a\n")
+        env.commit("more")
+        # The findings are received before the close is refused.
+        said = self.ok(env) + self.flow(env, "done", "review", "--findings", self.findings(env)).stderr
+        self.assertNotIn("implement's", said)
+        self.assertEqual(said.count("since this review began"), 2)
+
+
 class TicketsLooked(unittest.TestCase):
     """A build of several tickets: each return on a branch of its own, the whole branch under one review."""
 
@@ -410,6 +526,30 @@ class TicketsLooked(unittest.TestCase):
 
     def test_what_a_worker_committed_after_its_return_is_named(self):
         self.assertRegex(self.squashed("implement", late=True), r"On another branch .*not reviewed here: after\.py \(commit ")
+
+    def test_tickets_reviewed_one_by_one_are_told_so_by_the_report_and_by_route(self):
+        for builder in ("implement", "implement-spec"):
+            with self.subTest(builder):
+                build = Tickets(self, builder, count=2)
+                build.env.write("chat.md", "The human: drop the last look\n")
+                build.env.commit("chat")
+                build.ticket(7, 1)
+                build.ticket(8, 2)
+                build.ok("done", "implement", "--check", build.integration_check())
+                alone = builder == "implement-spec"
+                refused = build.refused("would end with it while", "route", "research", "--reason", "a question")
+                self.assertRegex(refused, r"nobody reviewed [^:(]*t1\.py" if alone else
+                                 r"review saw [^:(]*t1\.py[^:(]* ticket by ticket, not as a whole")
+                self.assertEqual("ticket by ticket" in refused, not alone, refused)
+                self.assertIn("route review --base", refused)
+                build.ok("cut", "review", "--quote", "drop the last look", "--source", "chat.md")
+                build.have("retro", "writing-for-agents")
+                report = build.ok("done", "retro", "--smooth", "tasks/7.md and tasks/8.md", "--met",
+                                  f"all: {build.integration_check()}")
+                code = next(line for line in report.splitlines() if "t1.py, " in line and "since the start" in line)
+                self.assertEqual("not reviewed here" in code, alone, code)
+                self.assertEqual("reviewed ticket by ticket, not as a whole" in code, not alone, code)
+
 
 
 if __name__ == "__main__":

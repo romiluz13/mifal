@@ -50,41 +50,55 @@ def interview(record, step, entry):
 
 
 def review_lines(ctx, record, repo, head):
-    rulings = record.rulings()
-    delivered = flow_place.blobs(ctx, record, repo, head)
+    """Every round of every route, each told by what it looked at: a commit, or a document's digest."""
+    rulings, left = record.rulings(), review.left_open(record)
+    delivered = flow_place.blobs(ctx, record, repo, head) if repo and head else {}
     closed_at = {}
     for entry in review.closes(record):
         for name, took in entry.get("rulings", {}).items():
             closed_at.setdefault((name, *took), entry["head"])
 
-    def ruled(found):
-        ruling = rulings[found["id"]]
-        line = ""
-        if ruling["verdict"] == "upheld" and not ruling.get("fix"):
-            line += ", reported and not fixed here"
-        elif ruling["verdict"] == "upheld":
-            line += f" (fix commit {ruling['fix'][:12]}"
-            path = found["where"].split(":")[0]
-            if path.casefold() != "missing":
-                line += {True: f"; {path} changed between the reviewed commit and the fix",
-                         False: f"; nothing between the reviewed commit and the fix changes {path}",
-                         None: f"; flow cannot tell whether it touches '{found['where']}'"}[ruling["touches"]]
-            line += f"; reviewed at {closed_at[(found['id'], *review.taken(ruling))][:12]}"
+    def fixed(found, ruling):
+        line = f" (fix commit {ruling['fix'][:12]}"
+        path = found["where"].split(":")[0]
+        if path.casefold() != "missing":
+            line += {True: f"; {path} changed between the reviewed commit and the fix",
+                     False: f"; nothing between the reviewed commit and the fix changes {path}",
+                     None: f"; flow cannot tell whether it touches '{found['where']}'"}[ruling["touches"]]
+        closed = closed_at.get((found["id"], *review.taken(ruling)))
+        line += f"; reviewed at {closed[:12]}" if closed else "; no review closed on it"
+        if repo and head:
             if not ctx.ancestor(repo, ruling["fix"], head):
                 line += "; that commit is not in the delivered history"
             if undone_here(ctx, record, repo, found, ruling, delivered):
                 line += "; undone: what it changed reads as it did when the finding was made"
-            line += ")"
-        elif ruling["verdict"] == "later":
-            line += ", not fixed"
-        return review.told_finding(found, ruling, line)
+        return line + ")"
 
-    lines = [line for seen in review.rounds(record)
-             for line in review.told(record, seen, seen["reviewed"][:12], ruled)]
+    def ruled(document):
+        def line(found):
+            ruling = rulings.get(found["id"])
+            if ruling is None:
+                return f"- {found['id']}, never ruled: {found['where']} | {found['trigger']} | {found['consequence']}"
+            how = ", not fixed" if ruling["verdict"] == "later" else ""
+            if ruling["verdict"] == "upheld":
+                how = ", reported and not fixed here" if not ruling.get("fix") else \
+                    f" (fixed in the document as sha256:{ruling['fix'][:12]})" if document else fixed(found, ruling)
+            return review.told_finding(found, ruling, how)
+        return line
+
+    lines = []
+    for seen in review.rounds(record):
+        document = review.on_document(seen)
+        name = "sha256:" * document + seen["reviewed"][:12]
+        if seen in left:
+            name += ", in a review that never closed, since the route changed"
+        lines += review.told(record, seen, name, ruled(document))
     for entry in review.closes(record):
-        if entry.get("skipped"):
+        if entry.get("skipped") and entry.get("repo"):
             lines.append(f"No re-review of the fixes at {entry['head'][:12]}: {entry['skipped']} "
                          f"(changed and not looked at again: {', '.join(entry['unseen'])})")
+        elif entry.get("skipped"):
+            lines.append(f"No re-review of the document as fixed: {entry['skipped']}")
     return lines
 
 
@@ -145,6 +159,7 @@ def unreviewed_lines(ctx, record):
     lines = [f"{what}: {listed(list(dict.fromkeys(n for _, files in left[key] for n in files)))} "
              f"({commit_names([c for c, _ in left[key]])})"
              for key, what in (("delivered", "Committed since the start and not reviewed here"),
+                               ("tickets", "Committed since the start and reviewed ticket by ticket, not as a whole"),
                                ("elsewhere", "On another branch or worktree since the start, by this task or "
                                              "another, not reviewed here")) if left[key]]
     return lines + [f"In no commit and not reviewed here, in {records.tilde(folder)}: {listed(files)}"
@@ -169,7 +184,9 @@ LIMIT = "Flow proves files, digests and order, not that anyone read or thought"
 
 def plain_report(ctx, record, closing):
     """The report of a route that delivers no code."""
-    lines = [f"Report: {record.goal()}", *flow_document.report(record)]
+    repo = flow_place.repository(ctx, record)
+    lines = [f"Report: {record.goal()}", *flow_document.report(record),
+             *review_lines(ctx, record, repo, ctx.head(repo) if repo else None)]
     lines += unreviewed_lines(ctx, record) + claim_lines(ctx, closing) + step_lines(record) + ending(record)
     last = record.steps()[-1]
     lines += [f"Next, if {when}: {skill}" for when, skill in last.offers]
