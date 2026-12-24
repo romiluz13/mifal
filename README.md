@@ -20,7 +20,7 @@ $ mifal flow done review
 refused: F1 has no ruling (…) | fix: mifal flow rule F1 VERDICT "WHY"
 ```
 
-F1 was a real fault: a total of 90.009. It was fixed, reviewed again and tested again, and then the task could close:
+F1 was a real fault: an order of 100.01 came out at 90.009. It was fixed, reviewed again and tested again, and then the task could close:
 
 ```text
 $ mifal flow done retro --smooth "both diffs and the four run records" --met "discount: .mifal/after.json"
@@ -39,7 +39,7 @@ This is real output from a throwaway repository, shortened where you see `…`. 
 
 ## Matt's skills are the line
 
-Mifal ships 26 of Matt Pocock's skills and follows his own map of them, `ask-matt`. Solid arrows are his flow. Dotted lines are skills Mifal offers at a step when their condition comes up.
+Mifal ships 26 of Matt Pocock's skills and follows his own map of them, `ask-matt`. Solid arrows are the path your agent follows. Dotted lines are skills it is offered at a step when their condition comes up.
 
 ```mermaid
 flowchart TB
@@ -162,7 +162,7 @@ The installer also installs Herdr if it is missing, with Homebrew or, after aski
 - **Nothing forces an agent to follow it.** Mifal gives the agent its rules and a program that refuses. An agent that never runs the program is not stopped, so look for the report.
 - **Evidence is not understanding.** `mifal flow` checks files, commits and order. It cannot tell whether a review was careful.
 - **The last live check was mixed.** On older code (0.2.4), on one Mac, all five agents finished a small brief, but Pi and OpenCode started editing before they should, and some sessions never received Mifal's rules.
-- **There is no sandbox.** Agents run with the permissions you give them. The unattended Herdr loop is experimental and tested only with fake agents.
+- **There is no sandbox.** Agents run with the permissions you give them. The automatic lead loop for Herdr is experimental and tested only with fake agents.
 
 <!-- live-runs-0.7.0: the result of ticket 09 goes here, one line per run. Until then no 0.7.0 agent run is claimed. -->
 
