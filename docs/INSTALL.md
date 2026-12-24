@@ -204,18 +204,20 @@ An install made by 0.2.x kept one Home per agent. The next install or update rew
 
 ## Go back to an older release
 
-There is no rollback command. On Linux you can go back to 0.6.0 and no further, because older releases refuse Linux.
+There is no rollback command: you uninstall, then install the older release. On Linux you can go back to 0.6.0 and no further, because older releases refuse Linux.
 
 1. Run `mifal uninstall`. It keeps your edits and your own skills.
 2. Clone the older release tag: `git clone --branch v0.6.0 https://github.com/romiluz13/mifal.git`.
 3. Run `./install.sh` from that clone, with `--harness` for each agent you want wired.
+
+Your own text and skills stay through all three steps. In a rules file, Mifal's block may end up below your own text where it stood above it before, because uninstall takes the block out and the next install adds it at the end.
 
 **OpenCode after going back to 0.2.3.** Uninstall removes the `~/.config/opencode/AGENTS.md` Mifal created; if it holds your own lines, only Mifal's block is taken out. What 0.2.3 does next depends on your files:
 
 - If `~/.claude/CLAUDE.md` exists and `~/.config/opencode/AGENTS.md` does not, it skips OpenCode, which then reads the `CLAUDE.md`.
 - Otherwise it writes its block into `~/.config/opencode/AGENTS.md`, which OpenCode reads first.
 
-**Do not install an older clone over a newer install.**
+**Uninstall first.** An older clone does not go over a newer install:
 
 - `./install.sh` from a clone of 0.3.0 or later refuses, changes nothing and names both versions, even while an interrupted install is pending. Use `mifal update`, install from a newer clone, or run `mifal uninstall` first if you want the older version.
 - A clone of 0.2.3 or earlier has no such check and installs its older version over the newer one. Use `mifal update` instead.
