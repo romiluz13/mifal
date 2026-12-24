@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from flow_env import READ_ENTRY, sha
+from flow_env import READ_ENTRY, review_text, sha
 from flow_ticket_env import CLEAN, WORK, Workers
 from flow_walks import Case, Stage
 
@@ -62,6 +62,7 @@ START = (
     Case("single", "empty --single", "--single needs one line of why", lambda env: start(env, "--single", " ")),
     Case("stated-single", "--stated without --single", "--stated is for a small build",
          lambda env: start(env, *said(env))),
+    Case("single-stated", "--single without --stated", "after grilling", lambda env: start(env, *ONE)),
     Case("grilling-source", "--stated without --source", "--stated needs --source",
          lambda env: start(env, *ONE, "--stated", "words")),
     Case("gate", "stated words the source does not hold", "does not contain the quote",
@@ -89,7 +90,7 @@ def team(env):
 
 
 def settled(line):
-    return lambda env: ["done", "grilling", "--self-settled", decisions(env, line)]
+    return lambda env: ["done", "grilling", "--self-settled", decisions(env, line), "--away", "nobody is here"]
 
 
 GRILLING = (
@@ -107,7 +108,14 @@ GRILLING = (
     Case("human-form", "a placeholder for the words", "needs the human's words and where",
          d("grilling", "--quote", "<words>", "--source", "chat")),
     Case("settled-team", "self-settled on a team record", "a solo record's",
-         lambda env: ["done", "grilling", "--self-settled", decisions(env), "--record", team(env)]),
+         lambda env: ["done", "grilling", "--self-settled", decisions(env), "--away", "nobody is here", "--record",
+                      team(env)]),
+    Case("settled-away", "no reason for skipping the interview", "why nobody can answer",
+         lambda env: ["done", "grilling", "--self-settled", decisions(env)]),
+    Case("settled-away", "a printed reason", "why nobody can answer",
+         lambda env: ["done", "grilling", "--self-settled", decisions(env), "--away", "WHY"]),
+    Case("grilling-away", "a reason beside an accepted plan", "--away goes with --self-settled",
+         lambda env: ["done", "grilling", "--plan", str(env.plan()), "--away", "nobody is here"]),
     Case("stated-single", "a stated request on a build not declared small", "which start declares",
          lambda env: ["done", "grilling", "--stated", "make add return the sum", "--source",
                       str(env.repo / "request.md")]),
@@ -429,10 +437,9 @@ REVIEW = (
 )
 
 
-def findings(env, *lines, name="findings.md", reviewer="self", commit=None, age=0):
+def findings(env, *lines, name="findings.md", commit=None, age=0, **said):
     path = env.out / name
-    head = [f"Reviewed: {commit or env.git('rev-parse', 'HEAD')}"] + ([f"Reviewer: {reviewer}"] if reviewer else [])
-    path.write_text("\n".join([*head, *(lines or ["none: the diff of calc.py"])]) + "\n", encoding="utf-8")
+    path.write_text(review_text(commit or env.git("rev-parse", "HEAD"), *lines, **said), encoding="utf-8")
     if age:
         import os
         os.utime(path, (path.stat().st_mtime - age,) * 2)
@@ -492,6 +499,8 @@ REVIEW_CLOSE = (
     Case("findings-file", "no findings file", "is not a findings file", d("review", "--findings", "none.md")),
     Case("findings-format", "a line that is no finding", "unjudged line",
          lambda env: ["done", "review", "--findings", findings(env, F1, "also bad")]),
+    Case("findings-format", "one list, with no axis", "no 'Spec:' line", lambda env: ["findings", put(
+        env, "flat.md", f"Reviewed: {env.git('rev-parse', 'HEAD')}\nReviewer: self\nnone: the diff\n")]),
     Case("findings-reviewer", "no reviewer named", "needs a 'Reviewer:' line", review(reviewer="")),
     Case("findings-commit", "a review of another snapshot", "says it reviewed",
          review(commit="0" * 40)),
@@ -541,7 +550,7 @@ REVIEW_CLOSE = (
 
 def reports(env, *flags, met=True, age=3600):
     path = env.out / "retro.md"
-    path.write_text("## Sources\n- the run records\n## Findings\n- none\n", encoding="utf-8")
+    path.write_text("## Sources\n- the run records\n## Findings\nnone: the run records\n", encoding="utf-8")
     import os
     os.utime(path, (path.stat().st_mtime - age,) * 2)
     claim = ["--met", "sum: it passed"] if met else []
@@ -586,6 +595,8 @@ RETRO = (
          lambda env: reports(env), None),
     Case("gate", "a report with no findings section", "Retro evidence needs", lambda env: ["done", "retro", "--retro",
          put(env, "retro.md", "## Sources\n- x\n"), "--met", "sum: x"]),
+    Case("retro-candidates", "a finding in prose", "the unjudged line 'it was slow'", lambda env: ["done", "retro",
+         "--retro", put(env, "retro.md", "## Sources\n- x\n## Findings\nit was slow\n"), "--met", "sum: x"]),
     Case("delivered-loose", "a lesson left uncommitted", "nobody looked at the uncommitted",
          lambda env: smooth(env, "--met", "sum: x"), lambda env: env.write("LESSONS.md", "x\n")),
     Case("delivered-reviewed", "a commit after the review", "the review is not finished",
@@ -715,6 +726,8 @@ RETURN = (
     case("ticket-loose", "a check over a loose file", "saw loose.py in no commit", returned(1, swap=loose)),
     case("ticket-review", "no review of its own", "ticket 01 has no review of its own", returned(1, drop=("Findings",))),
     case("ticket-findings", "a line that is no finding", "unjudged line", returned(1, F1, "also bad")),
+    case("ticket-spec", "a ticket reviewed against no spec", "the ticket is the spec",
+         returned(1, source="none: nobody wrote one")),
     case("ticket-reviewer", "reviewed by who built it", "by fresh agents", returned(1, reviewer="implementer-1")),
     case("ticket-reviewed", "a review of the commit before the work", "which is no commit of this ticket",
          returned(1, commit=base)),
@@ -746,6 +759,8 @@ MERGED = (
 )
 
 AFTER = (
+    Case("findings-spec", "no spec named beside a pinned one", "the record pins a spec",
+         lambda env: ["findings", findings(env, source="none: nobody wrote one", name="none.md")]),
     Case("impl-tickets", "a ticket edited out of the evidence", "does not cover every ticket", d("review"),
          lambda env: env.log_edit("implement", tickets=[])),
     Case("impl-accept", "a return the log does not hold", "holds no accepted return 9", d("review"),
@@ -790,7 +805,8 @@ def to_implement(env):
 
 
 SINGLE = (
-    Stage("grilling", (), lambda env: ["done", "grilling", "--self-settled", decisions(env)], GRILLING),
+    Stage("grilling", (), settled("- use plus | source: the request | cost: none | reversible: yes"), GRILLING,
+          ("grilling",)),
     Stage("branch", (), lambda env: ["branch", "no", "--reason", "one function"], BRANCH),
     Stage("implement", ("implement", "tdd"), to_implement, IMPLEMENT),
     Stage("review", ("code-review",), lambda env: ["done", "review", "--findings", findings(env)],
@@ -798,9 +814,17 @@ SINGLE = (
     Stage("retro", ("retro", "writing-for-agents"), None, RETRO),
 )
 
-def multi(builder, spec=(), listed=(), *cases):
+UNREAD = (
+    Case("grilling-read", "an interview without its procedure", "needs the read of grilling",
+         lambda env: ["done", "grilling", "--quote", "make add return the sum", "--source", str(env.repo / "request.md")]),
+    Case("grilling-read", "no interview, its procedure unread", "needs the read of grilling",
+         settled("- use plus | source: the request | cost: none | reversible: yes")),
+)
+
+
+def multi(builder, grilled=(), spec=(), listed=(), *cases):
     return (
-        Stage("grilling", (), lambda env: ["done", "grilling", "--plan", str(env.plan())]),
+        Stage("grilling", (), lambda env: ["done", "grilling", "--plan", str(env.plan())], grilled),
         Stage("branch", (), lambda env: ["branch", "yes", "--spec", str(env.out / "spec.md"), "--tickets",
                                          str(env.out / "tickets.md"), "--builder", builder]),
         Stage("to-spec", ("to-spec",), lambda env: ["done", "to-spec", "--spec", spec_file(env)], spec),
@@ -810,7 +834,7 @@ def multi(builder, spec=(), listed=(), *cases):
 
 PATHS = {
     "single": (lambda env: start(env), START, SINGLE),
-    "tickets": (lambda env: start(env), (), multi("implement", SPEC, TICKETS, BRIEFING, RETURN, MERGED, AFTER, CLOSING)),
+    "tickets": (lambda env: start(env), (), multi("implement", UNREAD, SPEC, TICKETS, BRIEFING, RETURN, MERGED, AFTER, CLOSING)),
     "whole spec": (lambda env: start(env), (), multi("implement-spec")),
     "stated": (lambda env: start(env, *ONE, *said(env)), (), SINGLE[2:]),
 }

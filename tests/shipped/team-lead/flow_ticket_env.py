@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from flow_env import READ_ENTRY, Env, sha
+from flow_env import READ_ENTRY, Env, review_text, sha
 
 GOAL = ["start", "build", "--goal", "three functions", "--done", "all: run every test"]
 WORK = ["--goal", "build the ticket", "--done", "it works: its test", "--stop", "Stop after two failed attempts."]
@@ -19,9 +19,11 @@ CLEAN = "none: the whole diff"
 FORM = "\n## Return — your receipt\n"
 
 
-def findings_text(commit, reviewer, *lines):
-    """The one place these tests write the form of a findings file (`flow_kinds/review.py` reads it)."""
-    return "\n".join([f"Reviewed: {commit}", f"Reviewer: {reviewer}", *(lines or [CLEAN])]) + "\n"
+def findings_text(commit, *lines, spec=(), **said):
+    """A ticket's findings file: `lines` under Standards, `spec` under Spec, then the worker's rulings."""
+    rulings = [line for line in lines if line.startswith("Ruling:")]
+    return review_text(commit, *(line for line in lines if line not in rulings), spec=spec,
+                       **{"reviewer": "fresh sub-agents", "source": "the ticket", **said}) + "".join(f"{r}\n" for r in rulings)
 
 
 class Workers:
@@ -76,9 +78,9 @@ class Workers:
     def check(self, number, repo, name="check"):
         return self.run(number, name, [sys.executable, "-B", "-c", *EVERY], repo)
 
-    def findings(self, number, repo, *lines, reviewer="fresh sub-agents", commit=None, name="findings.md"):
+    def findings(self, number, repo, *lines, commit=None, name="findings.md", **said):
         path = self.brief_path(number).with_suffix("") / name
-        path.write_text(findings_text(commit or self.git("rev-parse", "HEAD", repo=repo), reviewer, *lines))
+        path.write_text(findings_text(commit or self.git("rev-parse", "HEAD", repo=repo), *lines, **said))
         return path
 
     def fill(self, number, proof, status="passed"):
@@ -112,7 +114,7 @@ class Workers:
 
     def whole_review(self):
         path = self.env.out / "whole.md"
-        path.write_text(findings_text(self.git("rev-parse", "HEAD"), "another agent"))
+        path.write_text(findings_text(self.git("rev-parse", "HEAD"), reviewer="another agent", source="spec.md"))
         return path
 
     def integration_run(self, path):

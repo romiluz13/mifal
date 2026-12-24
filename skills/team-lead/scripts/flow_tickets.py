@@ -389,7 +389,7 @@ def delivered(ctx, record, repo, head, where, rules):
                     + ctx.command('done implement --check CHECK --delivered "WHERE THE WORK IS"') + ")")
         latest = accepts(record, name)[-1]
         rows.append([name, latest["id"], latest["commit"]])
-        notes.append(ticket_note(ticket, latest, found, where if absent else None))
+        notes.append(ticket_note(record, ticket, latest, found, where if absent else None))
     for name, event in dropped(record).items():
         left = {e["id"]: e for e in accepts(record, name)}.values()
         notes.append(f"Ticket {name} was dropped after building began: {event['reason']} ({event['source']})"
@@ -400,8 +400,16 @@ def delivered(ctx, record, repo, head, where, rules):
     return rows, notes
 
 
-def ticket_note(ticket, latest, found, where):
+def ticket_note(record, ticket, latest, found, where):
     """One line on a ticket for the report: what flow saw of it, and what it only was told."""
+    from flow_kinds import review
+    rulings = {ruling["id"]: ruling for ruling in latest["rulings"]}
+
+    def ruled(finding):
+        ruling = rulings[finding["id"]]
+        return (f"{ruling['id']} {ruling['verdict']}" + (f" (fix commit {ruling['fix'][:12]})" if ruling["fix"] else "")
+                + f": {ruling['why']}")
+
     before = [n for _, _, same in found for n in same]
     said = [f"these files read here as before it: {some(before)}"] if before else []
     if where:
@@ -409,13 +417,9 @@ def ticket_note(ticket, latest, found, where):
     said += [f"return {latest['id']} at {latest['commit'][:12]}",
              f"made {some(c[:12] for c in latest['commits'])}, files {some(latest['changed'])}"]
     for seen in latest["reviews"]:
-        said.append(f"reviewed by {seen['reviewer']} at {seen['reviewed'][:12]}, as the findings file says, "
-                    + (f"{seen['found']} finding(s)" if seen["found"] else f"no findings ({seen['scope']})"))
+        said += review.told(record, seen, seen["reviewed"][:12], ruled)
     if not latest["reviews"]:
         said.append("no review of its own")
-    for ruling in latest["rulings"]:
-        said.append(f"{ruling['id']} {ruling['verdict']}" + (f" (fix commit {ruling['fix'][:12]})" if ruling["fix"] else "")
-                    + f": {ruling['why']}")
     if latest["why"]:
         said.append(f"no behaviour: {latest['why']}")
     if latest.get("still"):

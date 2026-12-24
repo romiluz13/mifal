@@ -11,7 +11,7 @@ import sys
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from flow_env import Env
+from flow_env import Env, review_text
 from test_flow_close import BODIES, subprocess_gate
 
 GOAL = ["start", "build", "--goal", "add returns the sum", "--done", "sum: python3 test_calc.py",
@@ -105,8 +105,7 @@ class Build:
         self.n += 1
         target = self.folder / "findings.md" if path is None else path
         reviewer = "reviewer-1" if self.team else "self"
-        target.write_text("\n".join([f"Reviewed: {self.git('rev-parse', 'HEAD')}", f"Reviewer: {reviewer}",
-                                     *(lines or ["none: the diff"])]) + "\n", encoding="utf-8")
+        target.write_text(review_text(self.git("rev-parse", "HEAD"), *lines, reviewer=reviewer), encoding="utf-8")
         return str(target)
 
     def implement(self):
@@ -274,7 +273,7 @@ class Build:
 
     def retro(self):
         path = self.folder / "retro.md"
-        path.write_text("## Sources\n- the run records\n## Findings\n- none\n", encoding="utf-8")
+        path.write_text("## Sources\n- the run records\n## Findings\nnone: the run records\n", encoding="utf-8")
         return str(path)
 
     def fix_again(self):

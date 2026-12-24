@@ -122,13 +122,14 @@ class Briefs(unittest.TestCase):
     def test_every_way_grilling_closes_reaches_the_implementers_brief(self):
         settled = "- use plus | source: the request | cost: none | reversible: yes\n"
         forms = {"human": lambda env: ["--quote", "make add return the sum", "--source", str(env.repo / "request.md")],
-                 "self-settled": lambda env: ["--self-settled", str(env.write("../out/settled.md", settled))],
+                 "self-settled": lambda env: ["--self-settled", str(env.write("../out/settled.md", settled)),
+                                               "--away", "nobody is here"],
                  "accepted": lambda env: ["--plan", str(env.plan())]}
         for form, flags in forms.items():
             with self.subTest(form=form):
                 env = Env()
                 self.addCleanup(env.close)
-                self.ok(env.flow(*START, *READ_ENTRY))
+                self.ok(env.flow(*START, *READ_ENTRY, "--read", "grilling"))
                 self.ok(env.flow("done", "grilling", *flags(env)))
                 self.ok(env.flow("branch", "no", "--reason", "one function"))
                 for name in ("implement", "tdd"):

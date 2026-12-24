@@ -2,6 +2,7 @@
 the evidence for each Done means claim and the pull request, if the work goes up as one."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import flow_place
@@ -11,11 +12,14 @@ from flow_kinds import implement, review
 
 NAME = "retro"
 FLAGS = ("retro", "smooth", "met", "pr")
+FORMAT = ("a '- C1 | category | finding | change' line per candidate, most severe first, or one "
+          "'none: <what was examined>'")
+SCOPE = "the session log you read and the categories you looked at"
 
 
 def add_arguments(parser):
-    parser.add_argument("--retro", help="retro: the report, with '## Sources' and '## Findings'")
-    parser.add_argument("--smooth", help="retro, solo only: what a smooth session's retro examined")
+    parser.add_argument("--retro", help="retro: the report: '## Sources', and '## Findings' with " + FORMAT)
+    parser.add_argument("--smooth", help="retro, solo only, one line: " + SCOPE)
     parser.add_argument("--met", action="append", help="'CLAIM: EVIDENCE' (repeat): a passing run record, or words")
     parser.add_argument("--pr", help="the pull request the work goes up as")
 
@@ -25,12 +29,23 @@ def claims(record):
     return dict((name.strip(), check.strip()) for name, _, check in (line.partition(":") for line in lines))
 
 
-def hint(ctx, record):
+def hint(ctx, record, report=False):
     wanted = " ".join(f"--met \"{n}: EVIDENCE\"" for n in claims(record))
-    how = "--smooth \"SCOPE\"" if review.path_is_solo(record) else "--retro FILE"
-    sources = ", its sources naming each ticket's return or session log" if flow_tickets.tickets(record) else ""
-    return (f"the retro{sources} (--retro FILE, or solo --smooth \"SCOPE\"), and for each claim a passing run record or your "
-            "words (--met); with a pull request, also --pr URL", f"{how} {wanted}")
+    how = "--smooth \"SCOPE\"" if review.path_is_solo(record) and not report else "--retro FILE"
+    sources = ", naming each ticket's return or session log," if flow_tickets.tickets(record) else ""
+    return (f"the retro: --retro FILE with '## Sources'{sources} and '## Findings' ({FORMAT}), or, solo and smooth, --smooth "
+            f"\"SCOPE\" ({SCOPE}); and for each claim a passing run record or your words (--met); with a pull request, "
+            "also --pr URL", f"{how} {wanted}")
+
+
+def candidates(ctx, body):
+    """(candidates in the retro's order, what was examined when there are none, why the Findings hold neither or '')."""
+    [held] = [text for heading, text in ctx.vc.sections(body, 2) if re.match(r"findings(\W|$)", heading.lower())]
+    lines = (line.strip() for line in held.splitlines())
+    found, examined, lacks = records.rows([line for line in lines if line and not line.startswith("#")], "candidate")
+    ids = [c[0] for c in found]
+    twice = next((i for i in ids if ids.count(i) > 1), "")
+    return found, examined, lacks or (f"holds {twice} twice" if twice else "")
 
 
 def commands(ctx, record):
@@ -103,11 +118,11 @@ def collect(ctx, record, args, rules):
     head = ctx.head(repo)
     review.missing_work(ctx, record, repo, head, rules)
     rules.stop()
-    found = review.stale(ctx, record)
-    if found:
-        review.not_finished(ctx, record, found, rules)
+    unseen = review.stale(ctx, record)
+    if unseen:
+        review.not_finished(ctx, record, unseen, rules)
     rules.stop()
-    fix = ctx.command("done retro " + hint(ctx, record)[1])
+    fix = ctx.command("done retro " + hint(ctx, record, args.retro is not None)[1])
     solo = review.path_is_solo(record)
     rules.check("retro-one", (args.retro is None) != (args.smooth is None),
                 "retro needs exactly one of --retro FILE and --smooth \"SCOPE\"", fix)
@@ -120,7 +135,7 @@ def collect(ctx, record, args, rules):
                     ctx.command("load pr"))
     evidence, lying = met(ctx, record, repo, head, args.met, rules, fix)
     rules.stop()
-    opened = record.first_opened("retro")
+    opened, found, examined = record.first_opened("retro"), [], ""
     if args.retro is not None:
         target = (ctx.cwd / args.retro).resolve()
         rules.check("retro-file", target.is_file() and "|" not in str(target), f"{args.retro} is not a file", fix)
@@ -140,19 +155,24 @@ def collect(ctx, record, args, rules):
         rules.stop()
         target.write_text(text, encoding="utf-8")
     pin = f"sha256:{records.sha256_file(target)} | {target}"
-    _, faults, _ = ctx.vc.workflow_evidence(pin, record.path, ctx.vc.regular_text, "Retro", ("Sources", "Findings"),
+    body, faults, _ = ctx.vc.workflow_evidence(pin, record.path, ctx.vc.regular_text, "Retro", ("Sources", "Findings"),
                                             suffixed=True)
     for fault in faults:
         rules.check("retro-report", False, fault, fix)
     rules.stop()
+    if args.retro is not None:
+        found, examined, lacks = candidates(ctx, body)
+        rules.check("retro-candidates", not lacks, f"'## Findings' {lacks}; it needs {FORMAT}; notes go "
+                    "under another heading", fix)
+        rules.stop()
     record.set("Retro", pin)
     stamp = records.stamp(records.now())
     record.add("Check", f"retro | passed | {pin} at:{stamp}")
     for name, (text, stated) in evidence.items():
         record.add("Check", f"{name} | passed | {'stated by the agent: ' * stated}{text} at:{stamp}")
     return {"kind": NAME, "files": [[str(target), records.sha256_file(target)]], "smooth": args.smooth,
-            "met": {n: list(v) for n, v in evidence.items()}, "lying": lying, "pr": args.pr, "head": head, "repo": str(repo),
-            "covers": f"commit {head}"}
+            "candidates": found, "examined": examined, "met": {n: list(v) for n, v in evidence.items()},
+            "lying": lying, "pr": args.pr, "head": head, "repo": str(repo), "covers": f"commit {head}"}
 
 
 def verify(ctx, record, entry, rules):

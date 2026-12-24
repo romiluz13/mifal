@@ -305,11 +305,24 @@ class AcceptTests(unittest.TestCase):
         judged(F1, "Ruling: F1 | maybe | it fails", says="the verdict is")
         judged(F1, "Ruling: F1 | rejected | it is by design", says="came after the review")
         judged(F1, upheld, "also bad", says="unjudged line")
+        judged(F1, upheld, spec=["also bad"], says="'## Spec' holds the unjudged line")
+        judged(F1, upheld, source="", says="no 'Spec:' line")
+        judged(F1, upheld, source="none: nobody wrote one", says="the ticket is the spec")
         judged(F1, upheld, reviewer="self", says="fresh agents")
         judged(F1, upheld, reviewer="implementer-7", says="fresh agents")
         judged(F1, upheld, commit="0" * 40, says="reviewed")
-        judged(F1, F2, upheld, later)
-        self.assertEqual([r["verdict"] for r in build.events("accept")[0]["rulings"]], ["upheld", "later"])
+        judged(F1, upheld, later, spec=[F2])
+        accepted = build.events("accept")[0]
+        self.assertEqual([r["verdict"] for r in accepted["rulings"]], ["upheld", "later"])
+        self.assertEqual([(f["id"], f["axis"]) for f in accepted["reviews"][0]["findings"]],
+                         [("F1", "Standards"), ("F2", "Spec")])
+
+    def test_a_findings_file_with_no_axis_is_no_review(self):
+        build, repo, proof = self.briefed()
+        path = build.findings(7, repo, F1, "Ruling: F1 | later | its own ticket")
+        path.write_text("".join(line for line in path.read_text().splitlines(True) if line[:3] != "## " and line[:5] != "none:"))
+        build.fill(7, {**proof, "Findings": path})
+        self.assertIn("under neither '## Standards' nor '## Spec'", build.refused("findings.md", "accept", "7"))
 
     def test_a_second_look_is_a_second_findings_line(self):
         build, repo, proof = self.briefed()
@@ -474,8 +487,8 @@ class CloseTests(unittest.TestCase):
         build.refused("each ticket brings its own", *self.done(build), "--no-behaviour", "x")
         out = build.ok(*self.done(build))
         self.assertIn("Ticket 03: return 9 at ", out)
-        self.assertIn("reviewed by fresh sub-agents", out)
-        self.assertIn("F1 later: its own ticket", out)
+        self.assertIn("review by fresh sub-agents", out)
+        self.assertIn("Standards: 1 finding; F1 later: its own ticket; Spec (the ticket): no findings (", out)
         self.assertIn("step: review", out)
         entry = [e for e in build.events("evidence") if e["step"] == "implement"][0]
         self.assertEqual(entry["repo"].replace("././../", f"{build.env.repo}/").rstrip("/"), str(build.env.repo))
@@ -541,7 +554,7 @@ class CloseTests(unittest.TestCase):
         report = build.env.out / "retro.md"
 
         def retro(*sources):
-            report.write_text("## Sources\n" + "\n".join(sources) + "\n## Findings\n- none\n")
+            report.write_text("## Sources\n" + "\n".join(sources) + "\n## Findings\nnone: the session logs\n")
             return ["done", "retro", "--retro", str(report), *met]
 
         self.assertIn("ticket", next(l for l in build.ok().splitlines() if l.startswith("Evidence: ")))
@@ -770,9 +783,11 @@ class BriefWordsTests(unittest.TestCase):
         text = build.brief(7, "01").read_text()
         self.assertIn("Reviewed: <commit>", text)
         self.assertNotIn("Reviewer: self", text)
+        self.assertNotIn("Spec: none", text)
+        self.assertIn("'## Standards' and '## Spec'", text)
         build.work(7, 1)
         build.findings(7, build.env.tmp / "wt-7", "no finding line at all")
-        self.assertNotIn("Reviewer: self", build.refused("findings.md needs ", "accept", "7"))
+        self.assertNotIn("Reviewer: self", build.refused("findings.md: ", "accept", "7"))
 
     def test_a_whole_spec_worker_learns_who_does_the_last_step_of_implement(self):
         said = "The last step of `implement`, its code review, is done once for the whole spec, not by you"

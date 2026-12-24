@@ -16,8 +16,9 @@ from flow_kinds import implement, retro, review
 RUNS = {"check": "Check run", "red": "Red run", "green": "Green run"}
 
 
-# A ticket's reviewer is never its worker, so the form it is given does not offer `self`.
-FORM = review.FORMAT.replace("'Reviewer: self' or their name", "'Reviewer: ' and who they were")
+# A ticket's reviewer is never its worker, and the ticket is its spec, so the form it is given offers neither way out.
+FORM = review.FORMAT.replace("'Reviewer: self' or their name", "'Reviewer: ' and who they were") \
+    .replace("'Spec: PATH' or 'Spec: none: WHY'", "'Spec: PATH' of the ticket")
 
 
 class Reviews(NamedTuple):
@@ -124,9 +125,12 @@ def reviews(ctx, record, brief, said_before, repo, start, commit, own, values, r
         lines = target.read_text(encoding="utf-8").splitlines()
         mine = [m.group(1) for m in (re.match(r"\s*(?:- )?Ruling:\s*(.+)$", line) for line in lines) if m]
         rest = [line for line in lines if not re.match(r"\s*(?:- )?Ruling:", line)]
-        reviewed, reviewer, found, scope, stray = review.parse("\n".join(rest))
-        rules.check("ticket-findings", not stray and bool(found) != bool(scope), f"{target.name} needs {FORM}"
-                    + (f"; unjudged line '{stray[0][:40]}'" if stray else ""), fix)
+        told = review.parse("\n".join(rest))
+        reviewed, reviewer, found = told["reviewed"], told["reviewer"], told["findings"]
+        rules.check("ticket-spec", review.no_spec(told["spec"]) is None, f"{target.name}: the ticket is the spec, so "
+                    "'## Spec' is owed; write 'Spec: ' and the ticket's path", fix)
+        lacks = review.fault(told)
+        rules.check("ticket-findings", not lacks, f"{target.name}: {lacks}; it needs {FORM}", fix)
         rules.check("ticket-reviewer", records.filled(reviewer) and reviewer.strip().casefold()
                     not in ("self", said_before["owner"].casefold()),
                     f"{target.name}: a ticket is reviewed by fresh agents, not by who built it", fix)
@@ -154,7 +158,8 @@ def reviews(ctx, record, brief, said_before, repo, start, commit, own, values, r
             ruled.append({**ruling, "trigger": item["trigger"]})
         rules.check("ticket-ruling-known", not rulings, f"a ruling names no finding: {', '.join(rulings)}", fix)
         files.append(target)
-        rounds.append({"reviewer": reviewer, "reviewed": seen, "found": len(found), "scope": scope})
+        rounds.append({"reviewer": reviewer, "reviewed": seen, "spec": told["spec"], "findings": found,
+                       "scopes": told["scopes"]})
         last = seen
     if last and not rules.lines and flow_place.content(ctx, record, repo, last) != flow_place.content(ctx, record, repo, commit):
         fixes = {r["fix"] for r in ruled}
