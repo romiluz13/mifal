@@ -193,7 +193,8 @@ class WalkTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         scripts = Path(temp.name) / "scripts"
         shutil.copytree(SCRIPTS, scripts, ignore=shutil.ignore_patterns("__pycache__"))
-        shutil.copytree(SCRIPTS.parent / "roles", Path(temp.name) / "roles")
+        for name in ("roles", "references"):
+            shutil.copytree(SCRIPTS.parent / name, Path(temp.name) / name)
         record = scripts / "flow_record.py"
         source = record.read_text(encoding="utf-8")
         mark = "    def check(self, rid, ok, fault, fix):\n"
