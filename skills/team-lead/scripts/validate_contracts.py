@@ -1584,8 +1584,9 @@ def log_text(content):
 
 
 def session_loads(log, bodies):
-    """({resolved body: [(time, how)]}, [compaction time], [(time, prompt text)]) from a Claude Code session log, for
-    its own agent. A load is a complete body load.
+    """({resolved body: [(time, how)]}, [compaction time], [(time, prompt text)], openings) from a Claude Code session
+    log, for its own agent. A load is a complete body load; `openings` are a subagent's own [(time, what it read or
+    ran)], or None in a session's log.
     A Skill call counts when the harness injected the body under the skill's folder, a Read when its result covers
     every line from the first, `validate_contracts.py read` when its printed footer names the body, and any other
     shell output when it holds the whole current text of one of `bodies` ({path: text}). In a session's log the events
@@ -1600,7 +1601,7 @@ def session_loads(log, bodies):
         if isinstance(row, dict):
             rows.append(row)
     talk = [row for row in rows if row.get("type") in ("user", "assistant")]
-    agents = {row.get("agentId") for row in talk}
+    agents = {row["agentId"] if isinstance(row.get("agentId"), str) else None for row in talk}
     own = len(agents) == 1 and None not in agents and all(row.get("isSidechain") for row in talk)
     if not own:
         rows = [row for row in rows if not row.get("isSidechain")]
@@ -1609,10 +1610,10 @@ def session_loads(log, bodies):
         if row.get("type") == "assistant":
             for block in (row.get("message") or {}).get("content") or []:
                 if isinstance(block, dict) and block.get("type") == "tool_use":
-                    uses[block.get("id")] = (log_time(row.get("timestamp")), block.get("name"))
+                    uses[block.get("id")] = (log_time(row.get("timestamp")), block.get("name"), block.get("input"))
     if not uses:
         raise ValueError("the log records no tool calls, so it is not a Claude Code session log (.jsonl)")
-    loads, compactions, prompts = {}, [], []
+    loads, compactions, prompts, openings = {}, [], [], []
     for row in rows:
         if row.get("type") == "system" and row.get("subtype") == "compact_boundary":
             compactions.append(log_time(row.get("timestamp")))
@@ -1636,6 +1637,8 @@ def session_loads(log, bodies):
             use = uses.get(block.get("tool_use_id"))
             if not use:
                 continue
+            if use[0] and use[1] in ("Read", "Bash") and isinstance(use[2], dict):
+                openings.append((use[0], str(use[2].get("file_path") or use[2].get("command") or "")))
             result = row.get("toolUseResult")
             file = result.get("file") if use[1] == "Read" and isinstance(result, dict) else None
             if (isinstance(file, dict) and file.get("filePath") and file.get("startLine") == 1
@@ -1650,7 +1653,7 @@ def session_loads(log, bodies):
                 for body, whole in bodies.items():
                     if whole.strip() and whole.strip() in output:
                         loads.setdefault(body, []).append((use[0], "shell output"))
-    return loads, [c for c in compactions if c], [p for p in prompts if p[0]]
+    return loads, [c for c in compactions if c], [p for p in prompts if p[0]], openings if own else None
 
 
 def names_brief(prompt, cwd, brief):
@@ -1676,7 +1679,7 @@ def load_proof(text, record, log):
             bodies[body] = regular_text(body)
         except (OSError, UnicodeError):
             continue
-    loads, compactions, prompts = session_loads(log, bodies)
+    loads, compactions, prompts, openings = session_loads(log, bodies)
     _, portion = split_returns(text)[-1]
     claims = {}
     for value in re.findall(r"(?mi)^\s*(?:- )?Loaded:\s*(.+)$", workflow_text(portion)):
@@ -1690,6 +1693,11 @@ def load_proof(text, record, log):
     if not any(when <= work and names_brief(prompt, cwd, brief) for when, prompt, cwd in prompts):
         return [f"this log never received {brief.name}: no prompt in it names the brief before the work began, so it "
                 "is not the worker's session"], []
+    # A message may name a brief only to say that another agent has it.
+    if openings is not None and not any(when <= work and re.search(rf"(?<![\w.-]){re.escape(brief.name)}(?![\w-])", what)
+                                        for when, what in openings):
+        return [f"this sub-agent never opened {brief.name} itself before the work began, so nothing shows the brief "
+                "was its own"], []
     cutoff = max((c for c in compactions if c <= work), default=None)
     errors, proofs = [], []
     for body in selected:
@@ -2450,69 +2458,65 @@ def execute_run(args):
             temporary.unlink()
 
 
-ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
-UNITTEST_RE = re.compile(r"^Ran (\d+) tests? in [\d.]+s\n\n(\w.*)$", re.M)
-PYTEST_RE = re.compile(r"^(?:=+ )?((?:\d+ [a-z ]+, )*\d+ [a-z ]+) in [\d.]+s(?: \([\d:]+\))?(?: =+)?$", re.M)
-JEST_RE = re.compile(r"^Tests: +((?:\d+ [a-z ]+, )*)\d+ total$", re.M)
-VITEST_RE = re.compile(r"^ *Tests +(\d+ [a-z ]+(?: \| \d+ [a-z ]+)*) \(\d+\)$", re.M)
-NO_TEST_FILE_RE = re.compile(r"^No test(?: file)?s found, exiting with code 0$", re.M)  # jest, vitest
-NODE_RE = re.compile(r"^(?:\u2139|#) tests (\d+)\n(?:(?:\u2139|#) (?:suites|pass|fail|cancelled) \d+\n)+"
-                     r"(?:\u2139|#) skipped (\d+)$", re.M)
-CARGO_RE = re.compile(r"^test result: \w+\. (\d+) passed; (\d+) failed; \d+ ignored; (\d+) measured;", re.M)
-GO_RE = re.compile(r"^ok\s+\S+\s+(?:\(cached\)|[\d.]+s)", re.M)  # the same line for a pass and for a skip
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[mK]")
+# What flow knows of test runners: the summary each prints, and whether such a summary reports no test that ran.
+TEST_SUMMARIES = {
+    "unittest": (r"^Ran (\d+) tests? in [\d.]+s\n\n(\w+)(?: \((?:skipped=(\d+))?.*\))?$",
+                 lambda ran, result, skipped: result == "OK" and int(skipped or 0) >= int(ran)),
+    "pytest": (r"^(?:=+ )?((?:\d+ [a-z ]+, )*\d+ [a-z ]+) in [\d.]+s(?: \([\d:]+\))?(?: =+)?$",
+               lambda counts: "skipped" in summary_words(counts)
+               and summary_words(counts) <= {"skipped", "deselected", "warning", "warnings"}),
+    "jest": (r"^Tests: +((?:\d+ [a-z ]+, )*)\d+ total$", lambda counts: summary_words(counts) <= {"skipped", "todo"}),
+    "vitest": (r"^ *Tests +(\d+ [a-z ]+(?: \| \d+ [a-z ]+)*) \(\d+\)$",
+               lambda counts: summary_words(counts) <= {"skipped", "todo"}),
+    "jest or vitest": (r"^No test(?: file)?s found, exiting with code 0$", lambda: True),
+    "node": (r"^(?:\u2139|#) tests (\d+)\n(?:(?:\u2139|#) (?:suites|pass|fail|cancelled) \d+\n)+"
+             r"(?:\u2139|#) skipped (\d+)$", lambda tests, skipped: tests == skipped),
+    "cargo": (r"^test result: \w+\. (\d+) passed; (\d+) failed; \d+ ignored; (\d+) measured;.*$",
+              lambda *counts: not any(int(count) for count in counts)),
+    # go prints the same line for a pass and for a skip.
+    "go": (r"^ok[ \t]+\S+[ \t]+(?:\(cached\)|[\d.]+s).*$", lambda: False),
+}
+# Past this much saved output flow says nothing: it is read again at every later gate.
+SUMMARY_BYTES = 4_000_000
 
 
-def unittest_ran(output):
-    """For each unittest summary in `output`, whether a test ran. `Ran 1 test`, `OK (skipped=1)` is printed both for
-    one skipped test and for a skipped class beside a test that passed, so the marks above it decide; with -q there
-    are none, and the run counts as one that ran."""
-    ran, start = [], 0
-    for summary in UNITTEST_RE.finditer(output):
-        lines = [line for line in output[start:summary.start()].splitlines() if line.strip("- ")]
-        start = summary.end()
-        found = re.search(r"\bskipped=(\d+)", summary[2])
-        skipped = int(found[1]) if found else 0
-        named = [line for line in lines if re.search(r"(?:^| \.\.\. )skipped (['\"]).*\1$", line)]
-        only_skips = bool(lines) and (lines[-1] == "s" * skipped or len(named) == skipped) and not any(
-            re.match(r"[sxu]*\.", line) or re.search(r"(?:^|\s)(?:ok|expected failure)$", line) for line in lines)
-        ran.append(int(summary[1]) > 0 and not (summary[2].startswith("OK") and skipped >= int(summary[1])
-                                                and only_skips))
-    return ran
+def summary_words(counts):
+    return {word.strip() for word in re.findall(r"\d+ ([a-z ]+)", counts)}
 
 
-def tests_ran(output):
-    """For each test summary in `output` of a runner known here, whether a test ran, or may have."""
-    def results(counts):
-        return {word.strip() for word in re.findall(r"\d+ ([a-z ]+)", counts)}
-
-    ran = unittest_ran(output)
-    for counts in PYTEST_RE.findall(output):
-        ran.append("skipped" not in results(counts) or
-                   not results(counts) <= {"skipped", "deselected", "warning", "warnings"})
-    ran += [not results(counts) <= {"skipped", "todo"} for counts in JEST_RE.findall(output) + VITEST_RE.findall(output)]
-    ran += [tests != skipped for tests, skipped in NODE_RE.findall(output)]
-    ran += [any(int(count) for count in counts) for counts in CARGO_RE.findall(output)]
-    ran += [False for _ in NO_TEST_FILE_RE.findall(output)] + [True for _ in GO_RE.findall(output)]
-    return ran
+def test_summaries(output):
+    """[(the summary on one line, whether it reports no test that ran)] of the runners known here, in `output`."""
+    found = []
+    for pattern, quiet in TEST_SUMMARIES.values():
+        for match in re.finditer(pattern, output, re.M):
+            lines = [" ".join(line.strip("=\u2139# ").split()) for line in match[0].splitlines()]
+            found.append((", ".join(filter(None, lines)), quiet(*match.groups())))
+    return found
 
 
-def every_test_skipped(record):
-    """"every test was skipped" when the saved output of a passed run (a `complete_run_record`) says that no test ran,
-    or "". Only a summary known here counts, so another runner's output, or a saved stream that is gone or changed,
-    says nothing."""
+def quiet_summaries(record):
+    """A quote of the test summaries in a passed run's saved output (a `complete_run_record`) when each one known here
+    reports no test that ran, or "". It says what was printed, not what happened: another runner may have run tests."""
     if record["outcome"] != "passed":
         return ""
-    ran = []
+    found, left = [], SUMMARY_BYTES
     for stream in (record["stdout"], record["stderr"]):
         try:
             with regular_stream(Path(stream["path"])) as source:
-                data = source.read()
+                data = source.read(left + 1)
         except OSError:
             return ""
-        if hashlib.sha256(data).hexdigest() != stream["sha256"]:
+        left -= len(data)
+        if left < 0 or hashlib.sha256(data).hexdigest() != stream["sha256"]:
             return ""
-        ran += tests_ran(ANSI_RE.sub("", data.decode("utf-8", errors="replace").replace("\r\n", "\n")))
-    return "every test was skipped" if ran and not any(ran) else ""
+        found += test_summaries(re.sub(r"\r\n?", "\n", ANSI_RE.sub("", data.decode("utf-8", errors="replace"))))
+    if not found or not all(quiet for _, quiet in found):
+        return ""
+    said = list(dict.fromkeys(text for text, _ in found))
+    more = [f"and {len(said) - 3} more"] if len(said) > 3 else []
+    return ("the only test summary flow knows in it says: " if len(found) == 1 else
+            "the test summaries flow knows in it say: ") + " / ".join(said[:3] + more)
 
 
 CLAIM_RE = re.compile(r"^-\s*(?P<claim>[^:]+?):\s*(?P<status>passed|failed|untested)\b")

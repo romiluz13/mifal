@@ -512,8 +512,9 @@ a Read of every line, `validate_contracts.py read`, or shell output holding the
 whole body. A `Loaded:` time before that load is refused. A sub-agent has a
 log of its own, `subagents/agent-<id>.jsonl` in the folder named after the
 session that launched it: pass that one, since the session's own log leaves
-sub-agents out. A message that gives a sub-agent its next task counts as a
-prompt there. Locate the log yourself from the worker's pane, session id or
+sub-agents out. There a message that gives an idle sub-agent its next task
+counts as a prompt, one that reaches it while it works does not, and the
+sub-agent must have opened the brief itself before that Check. Locate the log yourself from the worker's pane, session id or
 agent id; a worker that can write files could write a log too, so this raises
 the cost of a false claim rather than authenticating one. Other harnesses have
 no adapter yet.
