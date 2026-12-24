@@ -1,6 +1,7 @@
 """`brief`: write a worker's brief from the record; refuse to write one the brief check would refuse."""
 from __future__ import annotations
 
+import os
 import re
 import shlex
 from pathlib import Path
@@ -29,6 +30,8 @@ def add_arguments(parser):
     parser.add_argument("--how", action="append", default=[],
                         help="workspace, seam, files to read, machine limits (repeat)")
     parser.add_argument("--owner", help="who does it; default: ROLE-ID")
+    parser.add_argument("--latitude", help=f"{', '.join(briefs.LATITUDES)}; default: the role's")
+    parser.add_argument("--ring", metavar="NAME", help="who the worker rings: your pane's name, or in Herdr Desktop your address")
     parser.add_argument("--start", help="the commit the worker starts at; default: the record's")
     parser.add_argument("--plan", help="griller: the plan to grill")
     parser.add_argument("--ticket", help="implementer, in a build of several tickets: the ticket's name or file")
@@ -206,6 +209,34 @@ def ticket_how(ctx, record, number, ticket, start, holds):
     return how
 
 
+GRANT = 'Granted: WHAT | "QUOTE" | SOURCE'
+
+
+def reserved_more(ctx, record, rules):
+    """What `## Reserved` of the record adds under the role's list: the human's own reservations, then their grants."""
+    more, granted = [], []
+    for line in record.section("Reserved"):
+        said = re.match(r"\s*(?:[-*]\s+)?Granted:\s*(.*)", line)
+        if not said:
+            more.append(line)
+            continue
+        what, _, rest = said.group(1).partition(" | ")
+        quote, _, source = (part.strip() for part in rest.rpartition(" | "))
+        fix = f"write the line as `{GRANT}` with the human's words, then the same command"
+        whole = (all(map(ctx.vc.workflow_value, (what, quote, source))) and re.fullmatch(r'["\u201c].+["\u201d]', quote)
+                 and f"Granted: {said.group(1).strip()}" != GRANT)
+        if not rules.check("brief-grant", whole, f"'{show.clip(line.strip(), 80)}' under ## Reserved is no whole grant", fix):
+            continue
+        target = ctx.vc.workflow_path(source.split("#", 1)[0], record.path).resolve()
+        problem = ("the record is no source for a grant" if target == record.path.resolve() else
+                   ctx.vc.cut_source_problem(quote, source, record.path, ctx.vc.regular_text, "Granted"))
+        rules.check("brief-grant", not problem, problem, fix)
+        granted.append(f"The human granted this and nothing beyond it: {what.strip()}, in the words {quote} "
+                       f"({target if target.is_file() else source}).")
+    own = "\n".join(more).strip()
+    return "\n\n".join(filter(None, [own and "The human also reserves, on the same terms:\n" + own, "\n".join(granted)]))
+
+
 def run(ctx, args):
     record = ctx.open_record()
     held = record.gate()
@@ -216,6 +247,11 @@ def run(ctx, args):
     rules.check("brief-id", re.fullmatch(r"[0-9]+(\.[0-9]+)?", args.number),
                 "a brief's ID is a task number such as 7, or 7.2 for its correction", fix)
     rules.check("brief-role", args.role in briefs.ROLES, f"--role is one of {', '.join(briefs.ROLES)}", fix)
+    rules.check("brief-latitude", args.latitude in (None, *briefs.LATITUDES),
+                f"--latitude is one of {', '.join(briefs.LATITUDES)}", fix)
+    rules.check("brief-ring", args.ring is None or re.fullmatch(r"[A-Za-z0-9][\w.:/@-]*", args.ring),
+                "--ring needs one plain name, because the worker types it into a shell: your pane's name, or your "
+                "address in Herdr Desktop", fix)
     claims = [tuple(p.strip() for p in c.partition(":")) for c in args.done]
     rules.check("brief-done", all(sep and "\n" not in name + check and ctx.vc.workflow_value(name)
                                   and ctx.vc.workflow_value(check) for name, sep, check in claims)
@@ -241,6 +277,7 @@ def run(ctx, args):
     rules.check("brief-seams", args.role == "implementer" or args.seams is None, "--seams is the implementer's", fix)
     rules.check("brief-of", args.of is None or brief_path(record, args.of).is_file(),
                 f"flow wrote no brief {args.of}", fix)
+    reserved = reserved_more(ctx, record, rules)
     ticket = ticket_of(ctx, record, args, rules, fix)
     start = end = None
     if args.start:
@@ -284,13 +321,17 @@ def run(ctx, args):
         how.append("Run code-review's two fresh sub-agents on your diff, write their findings and your ruling on "
                    "each to a file beside this brief and name it under Evidence; if you cannot start sub-agents, "
                    "say so there.")
-    template = Path(ctx.vc.__file__).resolve().parent.parent / "roles" / args.role / "brief-template.md"
-    reserved = "\n".join(record.section("Reserved")).strip()
+    skill = Path(ctx.vc.__file__).resolve().parent.parent
+    template = skill / "roles" / args.role / "brief-template.md"
+    ring = args.ring and briefs.ring((skill / "references" / "ring.md").read_text(encoding="utf-8"),
+                                     bool(os.environ.get("HC_TERMINAL_ID")),
+                                     {"lead": args.ring, "task": args.number, "return": str(path)})
     text = briefs.render(template.read_text(encoding="utf-8"), {
         "number": args.number, "role": args.role, "owner": owner, "path": str(path), "goal": goal,
         "title": show.clip(goal, 60), "why": args.why or f"This task serves: {record.goal()}",
         "claims": [(name, check) for name, _, check in claims], "stop": args.stop.strip(),
-        "least": args.least_sure, "how": how, "reserved": reserved, "procedures": selected, "worker": args.of,
+        "latitude": args.latitude, "least": args.least_sure, "how": how, "reserved": reserved, "ring": ring,
+        "procedures": selected, "worker": args.of,
         "proof": proof,
         "self_check": ctx.validator_command(f"receipt {shlex.quote(str(path))} --matt"),
         "workflow": workflow_lines(ctx, record, args.role, owner, goal, start),
@@ -316,6 +357,6 @@ def run(ctx, args):
     record.write()
     if args.role == "implementer" and not ticket and flow_tickets.tickets(record):
         print("This brief names no --ticket, so accepting it closes none.")
-    print(f"Wrote {records.tilde(path)}. Hand it to the worker unchanged, then: "
+    print(f"Wrote {path}. Hand it to the worker unchanged, then: "
           f"{ctx.command('accept ' + args.number)}")
     return 0

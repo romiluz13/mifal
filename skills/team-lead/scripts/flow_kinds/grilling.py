@@ -24,11 +24,12 @@ def add_arguments(parser):
 
 
 def hint(ctx, record):
-    return ("the interview: ask in rounds until the human confirms a shared understanding, in their words (--quote "
-            "\"WORDS\" --source WHERE); or an accepted plan (--plan FILE); or, solo with nobody to answer, your "
-            "decisions (--self-settled FILE --away \"WHY\", a line each: - decision | source: X | cost: Y | "
-            "reversible: yes)",
-            "--plan FILE" if is_team(record.path) else "--quote \"WORDS\" --source WHERE")
+    owed = ("the interview: ask in rounds until the human confirms a shared understanding, in their words (--quote "
+            "\"WORDS\" --source WHERE); or an accepted plan (--plan FILE)")
+    if is_team(record.path):
+        return owed, "--plan FILE"
+    return (owed + "; or, solo with nobody to answer, your decisions (--self-settled FILE --away \"WHY\", a line each: "
+            "- decision | source: X | cost: Y | reversible: yes)", "--quote \"WORDS\" --source WHERE")
 
 
 def commands(ctx, record):
@@ -137,8 +138,11 @@ def close(ctx, record, name, value, source, rules, fix=None):
     files = []
     said = None
     if name == "stated":
+        again = records.START_EXAMPLE + ' --single WHY --stated "WORDS" --source WHERE'
         rules.check("stated-single", record.branch() == "no", "--stated is for a small build, which start declares",
-                    command("--plan FILE"))
+                    ctx.command('stop --reason "WHY"') + ", then "
+                    + (f"{ctx.prog} {again} --record NEW-PATH" if ctx.named else ctx.command(again))
+                    + "; or, to interview the human: " + ctx.command('done grilling --quote "WORDS" --source WHERE'))
     if name == "self_settled":
         rules.check("settled-team", not is_team(record.path), "self-settled grilling is a solo record's",
                     command("--plan FILE"))

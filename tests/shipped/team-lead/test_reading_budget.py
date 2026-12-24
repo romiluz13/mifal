@@ -66,17 +66,17 @@ def pointers(path):
 @unittest.skipUnless(GUIDE.is_file(), "an installed Pool has no Guide beside it")
 class ReadingBudgetTests(unittest.TestCase):
     def flow_output(self):
-        """What flow prints to a lead from `start` to its first brief, the griller's, with an installed user's paths:
-        where this checkout and the temporary folder stand is no part of what a lead reads."""
+        """What flow prints to a lead, on the team's record, from `start` to its first brief, the griller's, with an
+        installed user's paths: where this checkout and the temporary folder stand is no part of what a lead reads."""
         env = Env()
         self.addCleanup(env.close)
         printed = []
-        plan = env.plan()
+        plan, record = env.plan(), ["--record", str(env.repo / ".team" / "state.md")]
         for args in (["start", "build", "--goal", "add returns the sum", "--done", "sum: python3 test_calc.py",
                       *READ_ENTRY], [],
                      ["brief", "1", "--role", "griller", "--goal", "settle the plan", "--done", "findings: the rounds",
                       "--stop", "Stop after three rounds.", "--plan", str(plan)]):
-            done = env.flow(*args)
+            done = env.flow(*args, *record)
             self.assertEqual(done.returncode, 0, done.stderr)
             printed.append(done.stdout)
         text = "".join(printed)
