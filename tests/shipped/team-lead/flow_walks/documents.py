@@ -19,6 +19,14 @@ def early_run(env):
     return ["done", "investigate", "--run", run]
 
 
+def run_before_back(env):
+    run = env.run("seen", *PASS)
+    for words in (["load", "research", "--have"], ["done", "investigate", "--run", run],
+                  ["back", "investigate", "--reason", "again"]):
+        result = env.flow(*words)
+        assert result.returncode == 0, result.stderr
+
+
 FILE = (
     Case("file-one", "empty evidence", "exactly one of --file", d("investigate")),
     Case("file-one", "two at once", "exactly one of --file", d("investigate", "--source", "calc.py:1", "--file", "x")),
@@ -56,9 +64,11 @@ FILE = (
     Case("back-scope", "back to the goal", "which a record keeps", lambda env: ["back", "scope", "--reason", "x"]),
     Case("route-reason", "a route with no reason", "route needs --reason", lambda env: ["route", "plan"]),
     Case("route-same", "the same route", "already research", lambda env: ["route", "research", "--reason", "x"]),
-    Case("file-used", "history counted again", "already closed step source",
+    Case("file-used", "history of another route", "already closed step source",
          lambda env: ["done", "source", "--source", "calc.py:1"],
-         lambda env: env.flow("back", "source", "--reason", "again")),
+         lambda env: [env.flow("route", route, "--reason", "x") for route in ("plan", "research")]),
+    Case("run-used", "a run given again after back", "already served another step",
+         lambda env: ["done", "investigate", "--run", ".mifal/seen.json"], run_before_back),
 )
 
 DOCUMENT = (
@@ -121,10 +131,24 @@ AFTER = (
     Case("review-looked", "a look from before the review was taken back", "so it is history", d("review"),
          lambda env: env.flow("back", "review", "--reason", "again")),
 )
+
+
+def older_document(env):
+    """A passing run, then a second look at the document as it was changed."""
+    argv = met(env, PASS)
+    env.write(DOC, "add returns the sum of two\n")
+    for words in (["findings", look(env, name="again.md")], ["done", "review"],
+                  ["done", "verify", "--source", "calc.py:2"]):
+        result = env.flow(*words)
+        assert result.returncode == 0, result.stderr
+    return argv
+
+
 CLOSE = report(
     Case("met-passed", "a failing run for a claim", "did not pass", lambda env: met(env, BUG)),
     Case("met-fresh", "a run from before the record", "ran before this record began",
          lambda env: met(env, PASS, early=True)),
+    Case("met-document", "a run on an older document", "the document changed after", older_document),
     Case("met-missing", "a run record that is not there", "there is no run record",
          d("report", "--met", "sum: none.json")),
     Case("pr-read", "a pull request with pr unread", "needs the read of pr",

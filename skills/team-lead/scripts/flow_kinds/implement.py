@@ -19,14 +19,22 @@ def add_arguments(parser):
     parser.add_argument("--no-behaviour", help="implement: why there is no behaviour (docs, config, renames)")
 
 
+def free(record, name):
+    """`name` for a run record beside the record, numbered when a step was already closed on the file of that name."""
+    held, n = {digest for entry in record.logged("evidence") for _, digest in entry.get("files", [])}, 1
+    while records.digest_or_none(record.path.parent / f"{name}{n if n > 1 else ''}.json") in held:
+        n += 1
+    return f"{name}{n if n > 1 else ''}.json"
+
+
 def run_hint(ctx, record, name):
     """The command that makes a run record beside the record, short when typed at the worktree's root."""
-    out = record.path.parent / f"{name}.json"
+    out = record.path.parent / free(record, name)
     return ctx.validator_command(f"run --out {ctx.typed(out)} -- COMMAND")
 
 
 def hint(ctx, record):
-    flags = " ".join(f"--{n} {ctx.typed(record.path.parent / (n + '.json'))}" for n in ("red", "green", "check"))
+    flags = " ".join(f"--{n} {ctx.typed(record.path.parent / free(record, n))}" for n in ("red", "green", "check"))
     return (f"a failing then a passing run of one command (record each, a new file every time: "
             f"{run_hint(ctx, record, 'NAME')}), then the repository's check after the commit", flags)
 

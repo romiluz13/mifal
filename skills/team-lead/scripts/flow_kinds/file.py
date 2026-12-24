@@ -47,6 +47,21 @@ def used(record):
     return {e.get("proof"): e["step"] for e in record.logged("evidence") if e.get("proof")}
 
 
+def served(record, proof, step):
+    """(the step `proof` closed, whether `step` may close on it again): it may when this same step was reopened and
+    the route is still the one it was closed on."""
+    was, closed, here = None, False, False
+    for event in record.events():
+        kind = event.get("event")
+        if kind == "evidence" and event.get("proof") == proof:
+            was, closed, here = event["step"], True, True
+        elif kind == "reopened" and event["step"] == was:
+            closed = False
+        elif kind == "route" and not closed:
+            here = False
+    return was, was == step and here
+
+
 def exists(ctx, source):
     """The file `PATH[:LINE][#ANCHOR]` names, a web address as it is, or None."""
     if re.fullmatch(r"https?://[^\s/]+\S*", source):
@@ -103,14 +118,16 @@ def close(ctx, record, form, value, rules, fix):
                     f"{records.tilde(target)} is not a non-empty file", fix)
         rules.stop()
         proof = records.sha256_file(target)
-    rules.check("file-used", proof not in used(record),
-                f"this already closed step {used(record).get(proof)}, so it does not show what step {step} did", fix)
+    was, again = served(record, proof, step)
+    rules.check("file-used", was is None or again, f"this already closed step {was}, so it does not show what step "
+                f"{step} did", f"give what step {step} itself found: {fix}")
     rules.stop()
+    notes = [f"{step}: the same {form} as before, given again after the step was reopened"] if again else []
     if form == "source":
-        return {"kind": NAME, "form": form, "files": [], "proof": proof, "covers": proof}
+        return {"kind": NAME, "form": form, "files": [], "proof": proof, "notes": notes, "covers": proof}
     kept = records.keep(record, target, step)
     return {"kind": NAME, "form": form, "files": [[str(kept), proof]], "proof": proof, "original": str(target),
-            "covers": str(target)}
+            "notes": notes, "covers": str(target)}
 
 
 def verify(ctx, record, entry, rules):

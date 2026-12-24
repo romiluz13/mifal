@@ -1,6 +1,7 @@
 """The report step of a route that ends without a retro: the evidence for each Done means claim."""
 from __future__ import annotations
 
+import flow_document
 import flow_place
 import flow_record as records
 from flow_kinds import implement, retro, review
@@ -26,6 +27,7 @@ def commands(ctx, record):
 def met(ctx, record, values, rules, fix):
     """retro.met without a delivered commit to hold a run to: a passing run made since the record began."""
     owed, found = retro.claims(record), {}
+    again = "run it again: " + implement.run_hint(ctx, record, review.unused(record, "claim"))
     for value in values or []:
         name, evidence, target = retro.met_value(ctx, value, owed, found, rules, fix)
         if target is None:
@@ -36,6 +38,8 @@ def met(ctx, record, values, rules, fix):
             rules.check("met-passed", run["outcome"] == "passed", f"{evidence} did not pass", fix)
             rules.check("met-fresh", records.log_time(run["startedAt"]) > records.log_time(record.at_start()["at"]),
                         f"{evidence} ran before this record began", fix)
+            rules.check("met-document", not flow_document.changed_since(record, records.log_time(run["startedAt"])),
+                        f"the document changed after {evidence} ran, so it says nothing of the one delivered", again)
             found[name] = (f"run record sha256:{records.sha256_file(target)} at {run['before']['head'][:12]} | {target}",
                            False)
     for name in owed:

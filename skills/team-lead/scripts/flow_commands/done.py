@@ -11,9 +11,10 @@ from flow_kinds import review
 NAME = "done"
 ORDER = 2
 HELP = "close the current step on its evidence"
-OPTIONS = ("Ask Matt's five, first yes wins: the next step needs this session: continue; its context is disposable: "
-           "clear; the work travels, or a side task forks off: handoff; it can run unattended: subagent; else: compact. "
-           "To record another: --boundary OPTION --reason \"WHY\" with `done`")
+FIVE = ("Ask Matt's five, first yes wins: the next step needs this session, or room for it is left in the window: "
+        "continue; its context is disposable: clear; the work travels, or a side task forks off: handoff; it can run "
+        "unattended: subagent; else: compact")
+OPTIONS = FIVE + ". To record another: --boundary OPTION --reason \"WHY\" with `done`"
 BOUNDARIES = ("continue", "clear", "handoff", "subagent", "compact")
 
 
@@ -25,6 +26,13 @@ def add_arguments(parser):
                         help="judge the checkout you stand in from now on; alone, only that")
     for kind in flow_kinds.load().values():
         kind.add_arguments(parser)
+
+
+def ends_phase(record, step):
+    """Whether one of Ask Matt's phases ends with `step`: the interview with its spec and tickets, the change, the
+    review. The interview of a build whose branch is still open ends with `branch no`."""
+    return step in ("to-tickets", "implement", "diagnose", "review") or (record.route(), step) == ("plan", "plan") \
+        or step == "grilling" and record.branch() == "no"
 
 
 def run(ctx, args):
@@ -86,7 +94,8 @@ def run(ctx, args):
     record.write()
     if moved:
         print(moved)
-    print(f"Closed {step}. Boundary: {boundary}" + (f", the default. {OPTIONS}." if args.boundary is None else "."))
+    choice = "." if args.boundary else ", the default." + f" {OPTIONS}." * ends_phase(record, step)
+    print(f"Closed {step}. Boundary: {boundary}{choice}")
     for note in [*entry.get("notes", []), *entry.get("tell", [])]:
         print(note)
     print(show.view(ctx, record))

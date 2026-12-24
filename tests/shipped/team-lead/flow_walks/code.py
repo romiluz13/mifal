@@ -6,6 +6,7 @@ from flow_env import READ_ENTRY, sha
 from flow_walks import Case, Stage
 from flow_walks.shared import BUG, GOAL, PASS, d, findings, human, put, report, source, start
 
+RIGHT = ["--cause", "1"]
 TEST = [sys.executable, "-B", "test_add.py"]
 
 # ------------------------------------------------------------ debug
@@ -25,7 +26,8 @@ def fixed(env, *leave_out):
     env.fix_code()
     green = env.run("green", *TEST)
     env.commit("fix")
-    flags = {"--loop": env.run("loop", *BUG), "--red": red, "--green": green, "--check": env.run("check", *PASS)}
+    flags = {"--loop": env.run("loop", *BUG), "--red": red, "--green": green,
+             "--check": env.run("check", *PASS), "--cause": "1"}
     return [word for flag, value in flags.items() if flag not in leave_out for word in (flag, value)]
 
 
@@ -106,11 +108,19 @@ DEBUG = (
         Case("loop-other-content", "a loop on the content the bug was seen on", "so no change made it pass",
              diagnose(unchanged)),
         Case("only-why", "the printed reason", "--diagnosis-only needs your reason",
-             d("diagnose", "--diagnosis-only", "WHY")),
+             d("diagnose", "--diagnosis-only", "WHY", *RIGHT)),
+        Case("diagnose-cause", "a fix with no cause named", "names what turned out right",
+             diagnose(lambda env: fixed(env, "--cause"))),
+        Case("diagnose-cause", "the printed number", "names what turned out right",
+             d("diagnose", "--diagnosis-only", "x", "--cause", "NUMBER")),
+        Case("diagnose-cause", "a cause nobody ranked", "names what turned out right",
+             d("diagnose", "--diagnosis-only", "x", "--cause", "4")),
         Case("only-alone", "nothing fixed, with a fix", "cannot go with evidence of a fix",
              diagnose(lambda env: [*fixed(env), "--diagnosis-only", "x"])),
         Case("only-unchanged", "nothing fixed, with a changed file", "this is more than a diagnosis",
-             d("diagnose", "--diagnosis-only", "x"), lambda env: env.fix_code()),
+             d("diagnose", "--diagnosis-only", "x", *RIGHT), lambda env: env.fix_code()),
+        Case("only-unchanged", "nothing fixed, with a committed fix", "this is more than a diagnosis",
+             d("diagnose", "--diagnosis-only", "x", *RIGHT), lambda env: fixed(env)),
     )),
 )
 
@@ -130,6 +140,8 @@ AFTER = (
         Case("review-findings", "empty evidence", "needs findings first", d("review")),
         Case("findings-clean", "uncommitted work", "did not see the uncommitted",
              lambda env: ["done", "review", "--findings", findings(env)], lambda env: env.write("new.py", "x = 1\n")),
+        Case("route-code", "the fix taken out by another route", "while nobody reviewed it",
+             lambda env: ["route", "research", "--reason", "only a question"]),
         Case("file-changed", "the loop's run record changed", "diagnose evidence changed", d("review"),
              lambda env: (env.repo / ".mifal" / "loop.json").write_text("{}")),
     )),
@@ -171,11 +183,18 @@ def review(env, *flags):
     return ["start", "review", *GOAL, *(flags or ("--base", "base")), *READ_ENTRY]
 
 
+def new_file(env):
+    env.write("new.py", "x = 1\n")
+    return []
+
+
 REVIEW_START = (
     Case("route-base", "a review of nothing named", "with --base", lambda env: review(env)[:-4] + READ_ENTRY),
     Case("base-commit", "a base that is no commit", "is no commit", lambda env: review(env, "--base", "nowhere")),
     Case("base-differs", "a base that is the same content", "nothing to review",
          lambda env: review(env, "--base", "HEAD")),
+    Case("base-differs", "new files a stash copy leaves out", "a copy made with git stash leaves such files out",
+         lambda env: [*review(env, "--base", "HEAD"), *new_file(env)]),
     Case("single-build", "a small build's flag", "are a build's",
          lambda env: [*review(env), "--single", "one line"]),
 )

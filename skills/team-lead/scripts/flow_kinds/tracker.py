@@ -9,8 +9,9 @@ import flow_words
 from flow_kinds import file
 
 NAME = "tracker"
-FLAGS = ("tracker", "note", "state", "type", "quote", "source", "away")
+FLAGS = ("tracker", "note", "state", "category", "type", "quote", "source", "away")
 STATES = ("ready-for-agent", "ready-for-human", "needs-info", "needs-triage", "wontfix")
+CATEGORIES = ("bug", "enhancement")
 TYPES = ("research", "prototype", "grilling", "task")
 # The tickets the wayfinder skill resolves with the human in the session.
 HUMAN_TYPES = ("prototype", "grilling")
@@ -33,6 +34,7 @@ def add_arguments(parser):
                                                            "file that exists; again for each one")
     parser.add_argument("--note", help="triage, wayfinder: what it says, in one line")
     parser.add_argument("--state", help="triage outcome: " + ", ".join(STATES))
+    parser.add_argument("--category", help="triage outcome: " + " or ".join(CATEGORIES))
     parser.add_argument("--type", help="wayfinder resolve: the ticket's type, " + ", ".join(TYPES))
 
 
@@ -47,7 +49,7 @@ def asks(record):
 def flags(record):
     """The flags this step takes, as they are typed."""
     step = record.current()[0]
-    return "--tracker ISSUE" + ' --note "WHAT"' * asks(record)[1] + " --state STATE" * (step == "outcome") \
+    return "--tracker ISSUE" + ' --note "WHAT"' * asks(record)[1] + " --state STATE --category CATEGORY" * (step == "outcome") \
         + " --type TYPE" * (step == "resolve") + ' --quote "WORDS" --source WHERE' * (step == "recommend")
 
 
@@ -64,9 +66,11 @@ def hint(ctx, record):
                  "needs-triage")
     if step == "outcome" and waiting(record):
         return "the issue, left at needs-triage: nobody gave direction. ISSUE is a web address, #N or a file", \
-            "--tracker ISSUE --state needs-triage"
+            "--tracker ISSUE --state needs-triage --category CATEGORY"
     if step == "outcome":
-        owed += f" (--state {', '.join(STATES)}; wontfix also needs the human's --quote \"WORDS\" --source WHERE)"
+        owed += (f" (--state {', '.join(STATES)}; wontfix also needs the human's --quote \"WORDS\" --source "
+                 f"WHERE; --category {' or '.join(CATEGORIES)}). A rejected enhancement is first written to .out-of-scope/ "
+                 "and linked from the comment")
     if step == "resolve":
         owed += (f" (--type {', '.join(TYPES)}; {' and '.join(HUMAN_TYPES)} also need the human's --quote \"WORDS\" "
                  "--source WHERE)")
@@ -99,8 +103,10 @@ def collect(ctx, record, args, rules):
                 f"--state is one of {', '.join(STATES)}, at outcome", fix)
     rules.check("tracker-undirected", step != "outcome" or not waiting(record) or args.state == "needs-triage",
                 f"nobody gave this issue its direction ({waiting(record)}), so it stays needs-triage",
-                ctx.command("done outcome --tracker ISSUE --state needs-triage") + "; or, once the human directs: "
-                + ctx.command("back recommend --reason \"WHY\""))
+                ctx.command("done outcome --tracker ISSUE --state needs-triage --category CATEGORY")
+                + "; or, once the human directs: " + ctx.command("back recommend --reason \"WHY\""))
+    rules.check("tracker-category", args.category in CATEGORIES if step == "outcome" else args.category is None,
+                f"--category is {' or '.join(CATEGORIES)}, at outcome", fix)
     rules.check("tracker-type", args.type in TYPES if step == "resolve" else args.type is None,
                 f"--type is one of {', '.join(TYPES)}, at resolve", fix)
     rules.stop()
@@ -123,7 +129,8 @@ def collect(ctx, record, args, rules):
     words = flow_words.heard(ctx, record, args.quote, args.source, rules,
                              fix.replace("STATE", "wontfix").replace("TYPE", args.type or "")
                              + ' --quote "WORDS" --source WHERE' * (step != "recommend"), asked) if asked else None
-    said = " | ".join(filter(None, [", ".join(records.tilde(p) for p in found), args.state or args.type, note]))
+    said = " | ".join(filter(None, [", ".join(records.tilde(p) for p in found), args.state or args.type, args.category,
+                                    note]))
     served = file.used(record).get(said)
     rules.check("tracker-used", served is None, f"the same words already closed step {served}, so they do not show "
                 f"what step {step} did", f"say what is there now: {ctx.command(f'done {step} {flags(record)}')}"

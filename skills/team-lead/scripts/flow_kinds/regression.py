@@ -33,7 +33,8 @@ def hint(ctx, record):
     while any((record.path.parent / f"{name}{n}.json").exists() for name in runs):
         n += 1
     what = " and ".join({"loop": "the bug's command (loop)", "green": "the regression test (green)"}[k] for k in runs)
-    return (f"{what} passing at the reviewed content, each run again: {implement.run_hint(ctx, record, f'NAME{n}')}",
+    at = "the reviewed content" if "review" in record.evidence() else "the content as committed, its review cut"
+    return (f"{what} passing at {at}, each run again: {implement.run_hint(ctx, record, f'NAME{n}')}",
             " ".join(f"--{name} {ctx.typed(record.path.parent / f'{name}{n}.json')}" for name in runs))
 
 
@@ -48,6 +49,7 @@ def collect(ctx, record, args, rules):
     rules.stop()
     repo = flow_place.place(ctx, record)
     head, files = ctx.head(repo), []
+    held = "reviewed" if "review" in record.evidence() else "delivered"
     for name, before in wanted.items():
         target, digest, run = reproduce.fresh(ctx, record, name, getattr(args, name), rules, again)
         rules.check("regression-same", before is None or reproduce.command(run) == reproduce.command(before),
@@ -55,7 +57,7 @@ def collect(ctx, record, args, rules):
         rules.check("regression-passes", run["outcome"] == "passed", f"--{name} {run['outcome']}; it must pass", again)
         rules.check("regression-content", run["before"]["head"] == run["after"]["head"]
                     and flow_place.content(ctx, record, repo, run["before"]["head"])
-                    == flow_place.content(ctx, record, repo, head), f"--{name} did not run on the reviewed content",
+                    == flow_place.content(ctx, record, repo, head), f"--{name} did not run on the {held} content",
                     again)
         loose = retro.loose_in_run(ctx, record, run) - flow_place.exempt(record, repo)
         rules.check("regression-loose", not loose, f"--{name} ran with {', '.join(sorted(loose)[:3])} in no commit",

@@ -16,8 +16,10 @@ def add_arguments(parser):
 
 
 def hint(ctx, record):
-    return (f"one command that fails on this bug, recorded: {implement.run_hint(ctx, record, 'bug')}",
-            f"--red {ctx.typed(record.path.parent / 'bug.json')}")
+    return (f"one command that fails on this bug, recorded: {implement.run_hint(ctx, record, 'bug')} (with no such "
+            "command: stop, say what you tried and ask the human for access, a captured artifact or leave to add "
+            "instrumentation; do not go on without it)",
+            f"--red {ctx.typed(record.path.parent / implement.free(record, 'bug'))}")
 
 
 def command(run):

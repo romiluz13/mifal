@@ -32,7 +32,7 @@ def tracked(step, *flags, says="needs --tracker"):
     return Case("tracker-needed", f"{step} on words", says, d(step, *flags))
 
 
-OUTCOME = ["done", "outcome", "--tracker", ISSUE + "#c2", "--state"]
+OUTCOME = ["done", "outcome", "--tracker", ISSUE + "#c2", "--category", "bug", "--state"]
 VERIFY = ["done", "verify-claim", "--claim"]
 RECOMMEND = ["done", "recommend", "--tracker", ISSUE, "--note", "a bug, ready-for-agent"]
 
@@ -88,6 +88,8 @@ TRIAGE = (
     )),
     Stage("outcome", (), lambda env: [*OUTCOME, "ready-for-agent"], (
         Case("tracker-state", "the printed state", "--state is one of", lambda env: [*OUTCOME, "STATE"]),
+        Case("tracker-category", "an outcome with no category", "--category is bug or enhancement",
+             lambda env: [*OUTCOME[:4], "--state", "ready-for-agent"]),
         Case("tracker-undirected", "ready with no direction", "so it stays needs-triage",
              lambda env: [*OUTCOME, "ready-for-agent"], undirected),
         Case("words-needed", "a request closed with no words", "needs the human's own words",

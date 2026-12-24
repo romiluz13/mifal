@@ -9,30 +9,48 @@ import flow_record as records
 from flow_kinds import implement, reproduce
 
 NAME = "diagnose"
-FLAGS = ("loop", "red", "green", "no_seam", "check", "diagnosis_only")
+FLAGS = ("loop", "red", "green", "no_seam", "check", "diagnosis_only", "cause")
 ONLY = "n/a: diagnosis-only: "
+CAUSE = " --cause NUMBER"
 
 
 def add_arguments(parser):
     parser.add_argument("--loop", help="debug: a run record of the command that reproduced the bug, now passing")
     parser.add_argument("--no-seam", help="diagnose: why no test at a good seam can hold the fix")
     parser.add_argument("--diagnosis-only", help="diagnose: why nothing is fixed here")
+    parser.add_argument("--cause", help="diagnose: the number of the ranked hypothesis that was right, or 'none: WHAT' "
+                                        "it was instead")
 
 
 def names(ctx, record, *wanted):
-    return " ".join(f"--{n} {ctx.typed(record.path.parent / (n + '.json'))}" for n in wanted)
+    return " ".join(f"--{n} {ctx.typed(record.path.parent / implement.free(record, n))}" for n in wanted) + CAUSE
+
+
+def cause(record, value, rules, fix):
+    """The hypothesis that turned out right, in the words of the ranked list or, when it was none of them, new ones."""
+    ranked = (record.evidence().get("hypothesis") or {}).get("ranked") or []
+    value = (value or "").strip()
+    word, _, what = value.partition(":")
+    if re.fullmatch(r"[1-9][0-9]?", value) and int(value) <= len(ranked):
+        return "Cause found: " + ranked[int(value) - 1]
+    rules.check("diagnose-cause", word.strip().casefold() == "none" and records.filled(what) and "\n" not in what,
+                f"--cause names what turned out right: a number from 1 to {len(ranked)} in your ranked list, or "
+                "'none: WHAT' when it was none of them" if ranked else "--cause names what turned out right: 'none: WHAT', "
+                "since nothing was ranked", fix)
+    return f"Cause found{', none of the ranked' * bool(ranked)}: {what.strip()}"
 
 
 def commands(ctx, record):
     owed = (f"runs, each a new file ({implement.run_hint(ctx, record, 'NAME')}): the bug's command passing (loop), a "
             "regression test failing then passing (red, green), and the repository's check after the commit. If the "
-            "test is the bug's command, leave --loop out")
+            "test is the bug's command, leave --loop out. --cause is the number of the ranked hypothesis that was right, "
+            "or 'none: WHAT'; the commit message says it too")
     read = "tdd" in record.read_names()
     lines = ["Next: " + ctx.command("done diagnose " + names(ctx, record, "loop", "red", "green", "check"))] if read \
         else ["Next: " + ctx.command("load tdd") + " (before the regression test)"]
     lines.append("or, with no test possible: " + ctx.command(
         "done diagnose " + names(ctx, record, "loop", "check") + " --no-seam \"WHY\""))
-    lines.append("or, fixing nothing: " + ctx.command("done diagnose --diagnosis-only \"WHY\""))
+    lines.append("or, fixing nothing: " + ctx.command("done diagnose --diagnosis-only \"WHY\"" + CAUSE))
     return owed, lines
 
 
@@ -47,16 +65,17 @@ def probes(ctx, record, repo, trees):
         shown = ctx.tool.git(repo, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U0",
                              *trees, "--", f":(top,literal){name}")
         added = (line for line in shown.split(b"\n") if line.startswith(b"+") and not line.startswith(b"+++ "))
-        if any(re.search(rb"\[DEBUG-\w+\]", line) for line in added):
+        if any(re.search(rb"\[DEBUG-(?!\.\.\.\])", line) for line in added):
             found.append(name)
     return found
 
 
-def only(ctx, record, why, rules):
-    """A diagnosis delivers no code, so the checkout must read as it did at the start."""
+def only(ctx, record, why, found, rules):
+    """A diagnosis delivers no code: this checkout reads as it did at the start. What was committed elsewhere since
+    then the report names."""
     repo = ctx.worktree()
     rules.check("only-why", records.filled(why) and "\n" not in why, "--diagnosis-only needs your reason",
-                ctx.command("done diagnose --diagnosis-only \"WHY\""))
+                ctx.command("done diagnose --diagnosis-only \"WHY\"" + CAUSE))
     rules.check("only-git", repo is not None and ctx.head(repo) is not None, "a diagnosis is closed in its repository",
                 ctx.command())
     rules.stop()
@@ -70,32 +89,35 @@ def only(ctx, record, why, rules):
     else:
         trees = implement.trees_of(ctx, record, repo, head)
         changed += ["what was committed since the start"] if not trees or trees[0] != trees[1] else []
-    away = "" if start.startswith("sha256:") else \
-        f"; or, if that is not yours, stand in a checkout of the start: git worktree add --detach FOLDER {start[:12]}"
+    look = "" if start.startswith("sha256:") else \
+        "; or, if that is committed and not yours to fix: " \
+        + ctx.command(f"route review --base {start[:12]} --reason \"WHY\"")
     rules.check("only-unchanged", not changed, f"the repository changed since the start ({', '.join(changed[:5])}), so "
                 "this is more than a diagnosis", "take your probes out, or close it as a fix: "
-                + ctx.command("done diagnose --loop FILE --red FILE --green FILE --check FILE") + away)
+                + ctx.command("done diagnose --loop FILE --red FILE --green FILE --check FILE" + CAUSE) + look)
     rules.stop()
     record.set("Retro", ONLY + why.strip())
     record.set_checklist(record.step_names(), set(record.evidence()))
-    return {"kind": NAME, "only": why.strip(), "files": [], "repo": str(repo),
-            "covers": f"No code was changed: {why.strip()}"}
+    return {"kind": NAME, "only": why.strip(), "cause": found, "files": [], "repo": str(repo),
+            "covers": f"diagnosis only: {records.tilde(repo)} at {head[:12]} reads as at the start; {why.strip()}"}
 
 
 def collect(ctx, record, args, rules):
-    fixes = [n for n in FLAGS[:-1] if getattr(args, n) is not None]
+    fixes = [n for n in FLAGS[:-2] if getattr(args, n) is not None]
     again = implement.run_hint(ctx, record, "NEW-NAME")
-    fix = ctx.command("done diagnose --loop FILE --red FILE --green FILE --check FILE")
+    fix = ctx.command("done diagnose --loop FILE --red FILE --green FILE --check FILE" + CAUSE)
     if args.diagnosis_only is not None:
         rules.check("only-alone", not fixes, "--diagnosis-only cannot go with evidence of a fix", fix)
+        found = cause(record, args.cause, rules, ctx.command("done diagnose --diagnosis-only \"WHY\"" + CAUSE))
         rules.stop()
-        return only(ctx, record, args.diagnosis_only, rules)
+        return only(ctx, record, args.diagnosis_only, found, rules)
     why = (args.no_seam or "").strip()
     rules.check("diagnose-test", bool(args.red and args.green) if args.no_seam is None else
                 records.filled(why) and args.red is args.green is None,
                 "the fix needs a regression test, --red then --green, or --no-seam with your reason", fix)
     rules.check("diagnose-check", bool(args.check), "the fix needs --check, the repository's own check after the commit",
                 fix)
+    found = cause(record, args.cause, rules, fix)
     rules.stop()
     loaded = {n: implement.load(ctx, getattr(args, n), n, rules, again)
               for n in ("check", "loop", "red", "green") if getattr(args, n) is not None}
@@ -124,7 +146,8 @@ def collect(ctx, record, args, rules):
     if why:
         entry["notes"].append(f"no regression test holds the fix: {why}; improve-codebase-architecture looks for the "
                               "missing seam")
-    return {**entry, "kind": NAME, "covers": entry["covers"]}
+    return {**entry, "kind": NAME, "cause": found, "covers": entry["covers"],
+            "tell": [f"Say it in the commit or pull request message too. {found}"]}
 
 
 def verify(ctx, record, entry, rules):

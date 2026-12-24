@@ -101,6 +101,8 @@ def step_lines(record):
     """What each step that owes no code was closed on, and by whom that is known."""
     lines = []
     for step, entry in record.evidence().items():
+        if entry.get("cause"):
+            lines.append(entry["cause"])
         if entry["kind"] not in STATED or step == record.work_step() and not entry.get("only"):
             continue
         lines.append(f"Step {step}: {entry['covers']}" + (f" ({flow_words.NOTE})" if entry["kind"] == "tracker" else ""))
@@ -108,6 +110,45 @@ def step_lines(record):
             lines += [f"Smallest failing case: `{entry['minimised']}`", "Hypotheses, as ranked before testing:",
                       *[f"- {guess}" for guess in entry["ranked"]]]
     return lines
+
+
+def unreviewed_lines(ctx, record, repo=None, head=None):
+    """What differs from Start and no code review of this record saw; `repo` and `head` are the code judged, if any."""
+    if repo is not None:
+        if "review" in record.evidence():
+            return []
+        start, files = record.value("Start"), flow_place.differing(ctx, record, repo, record.work()["trees"][0], head)
+        commits = [] if start.startswith("sha256:") else \
+            ctx.tool.git(repo, "rev-list", f"{start}..{head}").decode().split()
+        return [f"Committed and not reviewed here: {listed(files)} ({commit_names(commits or [head])})"] if files else []
+    repo = flow_place.repository(ctx, record)
+    if repo is None:
+        return []
+    document, lines, names, commits = reviewed_document(ctx, record), [], [], []
+    settled = set()
+    for commit, files in flow_place.made_since(ctx, record, repo):
+        if document and document[0] in files and not settled:
+            settled = {document[0]} if flow_document.committed(ctx, repo, commit, *document) else {""}
+        left = [n for n in files if n not in settled]
+        names += [n for n in left if n not in names]
+        commits += [commit] if left else []
+    if names:
+        lines.append(f"Committed since the start and not reviewed here: {listed(names)} ({commit_names(commits)})")
+    loose = [n for n in flow_place.loose_now(ctx, record, repo) if not document or n != document[0]]
+    if loose:
+        lines.append(f"In no commit and not reviewed here: {listed(loose)}")
+    return lines
+
+
+def commit_names(commits):
+    return f"commit{'s' * (len(commits) > 1)} " + listed([c[:12] for c in commits])
+
+
+def reviewed_document(ctx, record):
+    """(the document's name in its checkout, its digest) when this record reviewed one, else None."""
+    target = flow_document.path(record)
+    root = ctx.worktree(target.parent) if target and target.parent.is_dir() and "review" in record.evidence() else None
+    return (target.relative_to(root).as_posix(), flow_document.now(record)) if root else None
 
 
 def ending(record):
@@ -129,7 +170,7 @@ LIMIT = "Flow proves files, digests and order, not that anyone read or thought"
 def plain_report(ctx, record, closing):
     """The report of a route that delivers no code."""
     lines = [f"Report: {record.goal()}", *flow_document.report(record)]
-    lines += claim_lines(ctx, closing) + step_lines(record) + ending(record)
+    lines += unreviewed_lines(ctx, record) + claim_lines(ctx, closing) + step_lines(record) + ending(record)
     last = record.steps()[-1]
     lines += [f"Next, if {when}: {skill}" for when, skill in last.offers]
     if last.boundary != "continue":
@@ -147,7 +188,9 @@ def report(ctx, record):
     repo = flow_place.place(ctx, record)
     head = retro["head"]
     name = flow_place.branch(ctx, repo)
-    made = "Delivered" if record.work_step() else f"Reviewed against {record.value('Start')[:12]}"
+    against = record.value("Start")[:12]
+    made = "Delivered" if record.work_step() else f"Reviewed against {against}" if "review" in evidence else \
+        f"Looked at against {against}, review cut by the human"
     lines = [f"Report: {record.goal()}",
              f"{made}: {records.tilde(repo)} at {head[:12]}" + (f" ({name})" if name else "")]
     other = flow_place.elsewhere(ctx, record)
@@ -171,6 +214,10 @@ def report(ctx, record):
     skipped = flow_place.left_out(ctx, record, repo, head)
     if skipped:
         lines.append(f"In the record's folder, delivered and not compared with the review: {listed(skipped)}")
+    left = record.work().get("left")
+    if left:
+        lines.append(f"Left out of this review, untracked in {records.tilde(left['folder'])}: {listed(left['files'])}")
+    lines += unreviewed_lines(ctx, record, repo, head)
     lines += claim_lines(ctx, retro) + step_lines(record) + review_lines(ctx, record, repo, head)
     lines += ending(record)
     checked = record.work()["covers"].split()[-1]

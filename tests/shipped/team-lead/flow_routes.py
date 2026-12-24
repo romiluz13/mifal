@@ -107,7 +107,8 @@ class Routes(unittest.TestCase):
         green = env.run("green" + label, *test)
         env.commit("fix")
         return ["--loop", env.run("loop" + label, *BUG), "--red", red, "--green", green,
-                "--check", env.run("check" + label, sys.executable, "-B", "-c", "import test_calc, test_add")]
+                "--check", env.run("check" + label, sys.executable, "-B", "-c", "import test_calc, test_add"),
+                "--cause", "1"]
 
     def fixed(self, env):
         self.diagnosed(env)

@@ -200,7 +200,8 @@ def receive(ctx, record, path, rules):
         n += 1
         kept = record.path.parent / f"review-{n}.md"
     kept.write_bytes(target.read_bytes())
-    entry = {"event": "findings", "file": str(kept), "sha256": records.sha256_file(kept), "reviewed": commit,
+    entry = {"event": "findings", "at": records.log_stamp(records.now()), "file": str(kept),
+             "sha256": records.sha256_file(kept), "reviewed": commit,
              "reviewer": reviewer, "findings": found, "scope": scope, "content": seen}
     record.log(**entry)
     return entry

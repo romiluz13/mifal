@@ -51,7 +51,7 @@ class Debug(Route):
 
     def follow(self, until=None):
         if '"step": "diagnose", "event": "evidence"' not in self.record.read_text():
-            self.flow("done", "diagnose", *self.implement(), *self.named(), ok=True)
+            self.flow("done", "diagnose", *self.implement(), "--cause", "1", *self.named(), ok=True)
         return super().follow(until)
 
 

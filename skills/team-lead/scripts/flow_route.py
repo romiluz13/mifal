@@ -9,6 +9,9 @@ import flow_record as records
 from flow_kinds import implement
 
 HUMAN_ROUTES = ("triage", "wayfinder")
+# A commit of everything Git does not ignore, made through an index of its own.
+CARRY = ('"$(export GIT_INDEX_FILE="$(mktemp -u)"; git read-tree HEAD && git add -A && '
+         'git commit-tree -p HEAD -m \'for review\' "$(git write-tree)"; rm -f "$GIT_INDEX_FILE")"')
 
 
 def add_arguments(parser):
@@ -44,12 +47,15 @@ def check(ctx, args, rules, fix):
         root, head = ctx.worktree(), ctx.head()
         base = ctx.commit(root, args.base) if root else None
         if rules.check("base-commit", base and head, f"--base '{args.base[:40]}' is no commit in this repository", again):
-            dirty = bool(uncommitted(ctx, root))
-            # A stash commit holds the person's changes and leaves their files alone.
-            copy = f"git worktree add --detach {shlex.quote(str(root) + '-review')} $(git stash create), and start there"
+            dirty, new = bool(uncommitted(ctx, root)), sorted(ctx.untracked(root))
+            # Either commit holds the person's changes and leaves their files, index and branch alone.
+            made = CARRY if new else "$(git stash create)"
+            copy = f"git worktree add --detach {shlex.quote(str(root) + '-review')} {made}, and start there"
+            named = ", ".join(new[:5]) + (f" and {len(new) - 5} more" if len(new) > 5 else "")
             rules.check("base-differs", ctx.tree(root, base) != ctx.tree(root, head),
                         f"nothing is committed between {args.base[:40]} and {head[:12]}, so there is nothing to review",
-                        f"the uncommitted changes: {copy}" if dirty else again)
+                        f"the untracked {named}: a copy made with git stash leaves such files out; this one carries "
+                        f"them: {copy}" if new else f"the uncommitted changes: {copy}" if dirty else again)
     rules.stop()
 
 
@@ -57,6 +63,21 @@ def uncommitted(ctx, root):
     """The tracked files that differ from the commit checked out."""
     seen = ctx.tool.snapshot(root, ctx.head(root), ["."])
     return sorted({*seen["workingTreePaths"], *seen["indexPaths"]})
+
+
+def left_out(ctx, root):
+    """{"folder", "files"} of the untracked files a stash copy at `root` was made without, or None."""
+    def git(*args):
+        return ctx.tool.git(root, *args).decode("utf-8", "replace").strip()
+
+    _, *parents = git("rev-list", "--parents", "--max-count=1", "HEAD").split()
+    if len(parents) != 2 or not git("show", "-s", "--format=%s", parents[1]).startswith("index on "):
+        return None
+    for folder, head in flow_place.worktrees(ctx, root):
+        if head == parents[0] and folder != root and folder.is_dir():
+            files = sorted(ctx.untracked(folder))
+            return {"folder": str(folder), "files": files} if files else None
+    return None
 
 
 def begin(ctx, record, args, lying=()):
@@ -71,7 +92,7 @@ def begin(ctx, record, args, lying=()):
         record.set("Start", base)
         folder = flow_place.record_folder(ctx, record)
         flow_place.standing(ctx, record, root, [ctx.tree(root, base), ctx.tree(root, ctx.head(root))],
-                            [n for n in lying if flow_place.outside(n, folder)])
+                            [n for n in lying if flow_place.outside(n, folder)], left_out(ctx, root))
 
 
 def stand_in(ctx, record):

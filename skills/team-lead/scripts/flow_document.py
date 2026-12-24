@@ -5,6 +5,7 @@ reopens it, as a commit does on a route that delivers code.
 """
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import flow_record as records
@@ -42,6 +43,26 @@ def stale(record):
         return None
     return "differs", f"{records.tilde(path(record))}, which " + ("changed" if now(record) else "is gone") \
         + f" since the review closed on sha256:{entry['content'][:12]}"
+
+
+def committed(ctx, repo, commit, name, digest):
+    """Whether `commit` holds the document `name` with this digest."""
+    try:
+        return hashlib.sha256(ctx.tool.git(repo, "cat-file", "blob", f"{commit}:{name}")).hexdigest() == digest
+    except (OSError, ValueError):
+        return False
+
+
+def changed_since(record, when):
+    """Whether the document was written, or flow saw it hold something else, after `when`."""
+    target, held = path(record), now(record)
+    if held is None:
+        return False
+    if target.stat().st_mtime > when.timestamp():
+        return True
+    seen = [(e.get("at"), e.get("proof") if e.get("step") == step(record) else e.get("fix") or
+             (e.get("reviewed") if e.get("event") == "findings" else None)) for e in record.events()]
+    return any(at and digest and digest != held and records.log_time(at) >= when for at, digest in seen)
 
 
 def seen_by(record, reviewed, rules, fix):

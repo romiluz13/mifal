@@ -46,8 +46,17 @@ def run(ctx, args):
     rules.check("route-reason", records.filled(args.reason) and "\n" not in args.reason, "route needs --reason, one line",
                 fix(args.route))
     rules.stop()
+    made = record.evidence().get(record.work_step()) or {}
+    first = record.at_start().get("first") or record.value("Start")
+    base = "COMMIT" if first.startswith("sha256:") else first[:12]
+    here = "go on with this build: " + look if was == "build" else fix("build")
+    rules.check("route-code", args.route in (*records.WORK_STEPS, "review") or not made.get("trees"),
+                f"{record.work_step()} closed on committed code, and a record of route {args.route} would end with it "
+                "while nobody reviewed it", f"{here}; or, only to look at it: "
+                + ctx.command(f'route review --base {base} --reason "WHY"')
+                + "; or " + ctx.command('stop --reason "WHY"'))
+    rules.stop()
     before, closed = {row.step: row for row in record.steps()}, record.evidence()
-    human = set(record.cuts())
     probe = records.Record(ctx, record.path, record.text)
     probe.unset("Route decision")
     probe.set("Route", args.route)
@@ -58,16 +67,15 @@ def run(ctx, args):
         kept = {name: entry for name, entry in kept.items() if name == "scope" and entry["kind"] == "start"}
     moved = [name for name in kept if name not in closed]
     late = flow_route.drop(ctx, record, [s for s in closed if s not in kept], True)
+    # The human's words were about other work.
+    uncut = [row.step for row in before.values() if record.is_cut(row.step)]
+    record.unset("Cut")
     record.unset("Route decision")
     record.set("Route", args.route)
     record.set("Start", record.at_start().get("first") or record.value("Start"))
     record.log(event="route", **{"from": was}, to=args.route, reason=args.reason.strip(), mode=args.mode,
-               at=records.log_stamp(records.now()))
+               uncut=uncut, at=records.log_stamp(records.now()))
     flow_route.begin(ctx, record, args)
-    names = [row.step for row in record.steps()]
-    for step in before:
-        if ctx.vc.step_key(step) in human and step not in names:
-            record.uncut(step)
     for name in moved:
         record.log(**{**kept[name], "step": name, "event": "evidence"})
     if record.goal_is_scope() and "scope" not in record.evidence():
@@ -81,5 +89,8 @@ def run(ctx, args):
     record.write()
     for write in late:
         write()
+    if uncut:
+        print(f"The cut of {', '.join(uncut)} was said on the {was} route, so it is dropped. If the human means it here "
+              "too: " + ctx.command(f'cut {uncut[0]} --quote "WORDS" --source WHERE'))
     print(show.view(ctx, record))
     return 0

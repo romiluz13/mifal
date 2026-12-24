@@ -121,7 +121,8 @@ class Debug(Routes):
         env.fix_code()
         green = env.run("green", *BUG)
         env.commit("fix")
-        self.ok(env, "done", "diagnose", "--red", red, "--green", green, "--check", env.run("check", *BUG))
+        self.ok(env, "done", "diagnose", "--red", red, "--green", green, "--check", env.run("check", *BUG),
+                "--cause", "1")
 
     def test_no_seam_is_said_and_offers_the_survey(self):
         env = self.env()
@@ -129,7 +130,7 @@ class Debug(Routes):
         env.fix_code()
         env.commit("fix")
         out = self.ok(env, "done", "diagnose", "--loop", env.run("loop", *BUG), "--no-seam", "two processes race",
-                      "--check", env.run("check", sys.executable, "-c", "pass"))
+                      "--check", env.run("check", sys.executable, "-c", "pass"), "--cause", "1")
         self.assertIn("improve-codebase-architecture", out)
         self.have(env, "code-review")
         self.ok(env, "done", "review", "--findings", self.findings(env))
@@ -139,7 +140,7 @@ class Debug(Routes):
     def test_a_diagnosis_with_no_fix_ends_there(self):
         env = self.env()
         self.diagnosed(env)
-        only = ["done", "diagnose", "--diagnosis-only", "the owner fixes it"]
+        only = ["done", "diagnose", "--diagnosis-only", "the owner fixes it", "--cause", "1"]
         env.fix_code()
         self.no(env, "calc.py", *only)
         env.commit("a fix")
@@ -149,7 +150,7 @@ class Debug(Routes):
         self.assertEqual(self.step(env), "report")
         report = self.ok(env, "done", "report", "--met", WORDS)
         self.assertIn("the owner fixes it", report)
-        self.assertIn("No code was changed", report)
+        self.assertIn("reads as at the start", report)
         self.finished(env, report)
 
     def test_a_commit_after_regression_is_looked_at_and_run_again(self):
@@ -188,7 +189,7 @@ class DebugByTheBook(Routes):
         small = env.run("small", sys.executable, "-B", "-c", "from calc import add; assert add(0, 1)")
         out = self.ok(env, *self.guessed(env)[:4], "--minimised", small, *easy)
         self.assertIn("Show the human", out)
-        self.ok(env, "done", "diagnose", "--diagnosis-only", "the owner fixes it")
+        self.ok(env, "done", "diagnose", "--diagnosis-only", "the owner fixes it", "--cause", "1")
         report = self.ok(env, "done", "report", "--met", WORDS)
         self.assertIn("assert add(0, 1)", report)
         self.assertNotIn("Show the human", report)
@@ -204,7 +205,7 @@ class DebugByTheBook(Routes):
         env.git("rm", "-q", "probe.py")
         env.write("notes.md", "grep for [DEBUG-...] when done\n")
         env.commit("take the probe out")
-        flags[-1] = env.run("check2", sys.executable, "-B", "-c", "import test_calc, test_add")
+        flags[flags.index("--check") + 1] = env.run("check2", sys.executable, "-B", "-c", "import test_calc, test_add")
         self.ok(env, "done", "diagnose", *flags)
 
 
@@ -353,7 +354,7 @@ class Triage(Routes):
         self.ok(env, *away, "--state", "needs-triage")
         self.ok(env, "done", "verify-claim", "--claim", "failed", "--source", "calc.py:1")
         self.ok(env, "done", "grill", "--no-grill", "nobody to ask")
-        out = ["done", "outcome", "--tracker", ISSUE, "--state"]
+        out = ["done", "outcome", "--tracker", ISSUE, "--category", "bug", "--state"]
         self.no(env, "needs-triage", *out, "ready-for-agent")
         self.no(env, "needs-triage", *out, "wontfix", *self.human(env))
         self.ok(env, *out, "needs-triage")
@@ -368,14 +369,15 @@ class Triage(Routes):
         self.ok(env, *self.RECOMMEND[:-1], "bug, ready", *self.human(env))
         self.ok(env, "done", "verify-claim", "--claim", "failed", "--source", "calc.py:1")
         self.ok(env, "done", "grill", "--no-grill", "clear")
-        self.ok(env, "done", "outcome", "--tracker", ISSUE, "--state", "ready-for-agent")
+        self.ok(env, "done", "outcome", "--tracker", ISSUE, "--state", "ready-for-agent", "--category", "bug")
 
     def test_from_start_to_finished_with_a_bug_confirmed(self):
         env = self.env()
         self.recommended(env)
         self.ok(env, "done", "verify-claim", "--claim", "confirmed", "--run", env.run("bug", *BUG))
         self.ok(env, "done", "grill", "--no-grill", "the steps say it all")
-        self.ok(env, "done", "outcome", "--state", "ready-for-agent", "--tracker", ISSUE + "#comment-1")
+        self.ok(env, "done", "outcome", "--state", "ready-for-agent", "--category", "bug", "--tracker",
+                ISSUE + "#comment-1")
         report = self.ok(env, "done", "report", "--met", "sum: the brief is posted")
         self.assertIn("ready-for-agent", report)
         self.assertIn("as the agent recorded it", report)
@@ -386,7 +388,7 @@ class Triage(Routes):
         self.recommended(env)
         self.ok(env, "done", "verify-claim", "--claim", "failed", "--source", "calc.py:1")
         self.ok(env, "done", "grill", *self.human(env))
-        out = ["done", "outcome", "--state", "wontfix", "--tracker", ISSUE]
+        out = ["done", "outcome", "--state", "wontfix", "--category", "bug", "--tracker", ISSUE]
         self.no(env, "--quote and --source", *out)
         self.no(env, "--quote and --source", *out, "--quote", "close it")
         self.no(env, "stand for", *out, "--quote", "WORDS", "--source", "WHERE")
@@ -603,7 +605,8 @@ class Turns(Routes):
         other.fix_code()
         green = other.run("green", *BUG)
         other.commit("fix")
-        self.ok(other, "done", "diagnose", "--red", red, "--green", green, "--check", other.run("check", *BUG))
+        self.ok(other, "done", "diagnose", "--red", red, "--green", green, "--check", other.run("check", *BUG),
+                "--cause", "none: a constant")
 
     def test_back_makes_the_step_and_the_later_ones_owe_new_evidence(self):
         env = self.env()

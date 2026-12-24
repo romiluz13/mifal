@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import flow_record as records
 from flow_commands import show
+from flow_commands.done import FIVE
 
 NAME = "branch"
 ORDER = 4
@@ -58,5 +59,7 @@ def run(ctx, args):
     if errors:
         raise records.Refused(record.refusals(errors))
     record.write()
+    if args.answer == "no":
+        print(f"The interview ends here. {FIVE}.")
     print(show.view(ctx, record))
     return 0

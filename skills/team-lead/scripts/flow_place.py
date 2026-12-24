@@ -88,13 +88,53 @@ def moves(record):
     return found
 
 
-def standing(ctx, record, repo, trees, lying):
+def worktrees(ctx, repo):
+    """[(folder, commit)] of every worktree of the repository; an unborn one has no commit and is left out."""
+    found, folder = [], None
+    for line in ctx.tool.git(repo, "worktree", "list", "--porcelain").split(b"\n"):
+        word, _, value = line.partition(b" ")
+        if word == b"worktree":
+            folder = Path(os.fsdecode(value))
+        elif word == b"HEAD" and value.strip(b"0"):
+            found.append((folder, value.decode()))
+    return found
+
+
+def repository(ctx, record):
+    """A checkout of the record's repository: the caller's, or the one that holds the record; None when neither is."""
+    if not (record.at_start().get("common") or record.opened_from(record.work_step()).get("common")):
+        return None
+    for repo in (ctx.worktree(), holder(ctx, record)):
+        rules = records.Rules()
+        if repo is not None:
+            implement.same_repository(ctx, record, repo, rules, "")
+            if not rules.lines:
+                return repo
+    return None
+
+
+def made_since(ctx, record, repo):
+    """[(commit, files)], newest first, of the commits made since the record began on any local branch or worktree."""
+    began, start = record.at_start(), record.at_start().get("first") or record.value("Start")
+    heads = [head for _, head in worktrees(ctx, repo)]
+    known = ["--not", start] if ctx.holds(repo, start) else []
+    since, folder, found = int(records.log_time(began["at"]).timestamp()), record_folder(ctx, record), []
+    for row in ctx.tool.git(repo, "rev-list", "--timestamp", "--branches", *heads, *known).decode().split("\n")[:-1]:
+        when, commit = row.split()
+        if int(when) >= since:
+            listed = ctx.tool.git(repo, "diff-tree", "-r", "-c", "-z", "--root", "--no-commit-id", "--name-only",
+                                  "--no-renames", commit).split(b"\0")
+            found.append((commit, [os.fsdecode(n) for n in listed if n and outside(os.fsdecode(n), folder)]))
+    return found
+
+
+def standing(ctx, record, repo, trees, lying, left=None):
     """The entry that stands for the work when no step of this record made it: what `repo` holds now, against
-    `trees[0]`. `lying` are the loose files that are the person's, not this task's."""
+    `trees[0]`. `lying` are the loose files that are the person's, not this task's; `left` as flow_route.left_out."""
     head = ctx.head(repo)
     record.log(event="work", at=records.log_stamp(records.now()), repo=str(repo), checkout=checkout(ctx, repo),
                branch=branch(ctx, repo), own=holder(ctx, record) == repo, trees=trees, content=content(ctx, record, repo, head),
-               changed=changes(ctx, record, repo, trees[0], head), loose=lying, covers=f"commit {head}")
+               changed=changes(ctx, record, repo, trees[0], head), loose=lying, left=left, covers=f"commit {head}")
 
 
 def work_changes(record):

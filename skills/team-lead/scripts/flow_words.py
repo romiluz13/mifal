@@ -74,5 +74,7 @@ def lines(record):
         if event.get("event") == "back":
             found.append(f"Went back to {event['to']}: {event['reason']}")
         elif event.get("event") == "route":
-            found.append(f"The route changed from {event['from']} to {event['to']}: {event['reason']}")
+            found.append(f"The route changed from {event['from']} to {event['to']}: {event['reason']}"
+                         + (f"; the human's cut of {', '.join(event['uncut'])} was said on the {event['from']} route and "
+                            "dropped" if event.get("uncut") else ""))
     return found
