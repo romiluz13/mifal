@@ -284,7 +284,7 @@ class TeamGrillingTests(unittest.TestCase):
         for record, offered in ([], True), (["--record", ".team/state.md"], False):
             with self.subTest(record=record):
                 view = env.flow(*START, *READ_ENTRY, *record, cwd=env.repo).stdout
-                self.assertIn("Evidence: the interview: ", view)
+                self.assertIn("Evidence: the interview (grilling and domain-modeling read, with a griller too): ask in rounds", view)
                 self.assertIn("an accepted plan (--plan FILE)", view)
                 self.assertEqual("--self-settled" in view, offered)
                 env.flow("stop", "--reason", "the fixture ends", *record)
@@ -452,7 +452,7 @@ class TeamRunsTests(LeadCase):
     def test_every_printed_run_lies_in_runs_and_the_wrapper_takes_it(self):
         env = self.env
         status = self.ok(env.flow(*self.team))
-        self.assertIn(".team/runs/NAME.json", self.printed(status))
+        self.assertEqual(self.printed(status), [".team/runs/red.json"])
         for name in ("red", "green", "check"):
             self.assertIn(f"--{name} .team/runs/{name}.json", status)
         self.assertEqual((self.state.parent / "runs" / ".gitignore").read_text(encoding="utf-8"), "*\n")
@@ -532,7 +532,9 @@ class TeamRunsTests(LeadCase):
                 env = Env()
                 self.addCleanup(env.close)
                 env.write(".git/info/exclude", ".team/\n")
-                self.assertEqual(self.printed(self.ok(env.flow(*START, *STATED, *READ_ENTRY, *record))), [f"{folder}/NAME.json"])
+                view = self.ok(env.flow(*START, *STATED, *READ_ENTRY, *record))
+                self.assertEqual(self.printed(view), [f"{folder}/red.json"])
+                self.assertRegex(view, r"(?m)^Next: .* load tdd.*\nthen: .* run --out \S+ -- COMMAND$")
                 self.assertFalse((env.repo / folder / "runs").exists())
 
     def test_a_runs_folder_of_someone_else_gets_no_ignore_rule(self):
@@ -548,7 +550,7 @@ class TeamRunsTests(LeadCase):
         rule = self.state.parent / "runs" / ".gitignore"
         for before in (rule.unlink, lambda: rule.write_text("")):
             before()
-            self.assertEqual(self.printed(self.ok(self.env.flow(*self.team))), [".team/runs/NAME.json"])
+            self.assertEqual(self.printed(self.ok(self.env.flow(*self.team))), [".team/runs/red.json"])
             self.assertEqual(rule.read_text(encoding="utf-8"), "*\n")
         self.recorded(self.env, self.state.parent / "runs" / "a.json", [sys.executable, "-c", ""])
 
@@ -589,7 +591,7 @@ class LateStatedTests(unittest.TestCase):
     def ways(self, *record):
         env = Env()
         self.addCleanup(env.close)
-        self.assertEqual(env.flow(*START, *READ_ENTRY, "--read", "grilling", *record).returncode, 0)
+        self.assertEqual(env.flow(*START, *READ_ENTRY, "--read", "grilling,domain-modeling", *record).returncode, 0)
         refused = env.flow("done", "grilling", "--stated", "make add return the sum", "--source", "request.md", *record)
         self.assertEqual(refused.returncode, 1, refused.stdout)
         small, human = refused.stderr.strip().split(" | fix: ", 1)[1].split("; or, to interview the human: ")

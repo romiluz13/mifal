@@ -60,7 +60,9 @@ def next_commands(ctx, record, step, row):
     loads = ["Next: " + ctx.command(f"load {name}") for name in record.missing_reads(row)]
     if hasattr(kind, "commands"):
         owed, commands = kind.commands(ctx, record)
-        return owed, loads or commands
+        # Whoever reads the bodies works on without asking flow again, so where the first run goes is said with them.
+        runs = ["then: " + line.split(": ", 1)[1] for line in commands if " run --out " in line]
+        return owed, loads + runs[:1] if loads else commands
     if kind is None:
         return f"{row.evidence}: this version of flow cannot close this step", loads or ["Next: " + ctx.command()]
     owed, flags = kind.hint(ctx, record)
