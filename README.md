@@ -112,7 +112,7 @@ His text ships word for word, except for one setting in 15 of the skills. If you
 - **`implement-spec` fixes the findings the lead agrees with.** Matt's version fixes every finding the review raised. In Mifal the lead first rules on each one, with a reason.
 - **A bug fix gets a code review.** Matt's bug route goes from the fix to the retro. Mifal puts `code-review` between them.
 - **`teach` is not included.** It teaches a person a topic, which is not engineering work.
-- **Mifal adds its own parts.** These are the checks in `mifal flow`, written briefs and returns ("receipts"), the team lead, and DDD, which checks the work against official documentation. DDD runs when you ask for it, or when the agent meets technology it cannot vouch for.
+- **Mifal adds its own parts.** These are the checks in `mifal flow`, written briefs and returns ("receipts"), the team lead, and DDD, which checks the work against official documentation. DDD runs when you ask for it, or when the agent meets unfamiliar technology.
 
 ## One agent, or a team with a lead
 
