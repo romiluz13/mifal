@@ -23,6 +23,15 @@ def decisions(entry):
     return [line[2:].strip() for line in text.splitlines() if line.startswith("- ")]
 
 
+def lies_now(record, path):
+    """Where `path` is: a file of the record's folder moved with it when the record closed, and the plan that names it
+    did not change."""
+    folder, kept = record.path.parent.parent, record.path.with_suffix("")
+    if path.exists() or record.path.parent.name != "done" or folder not in path.parents:
+        return path
+    return kept / path.relative_to(folder)
+
+
 def interview_lines(record):
     """How every interview of the record closed, in the words the record holds, and where there was none."""
     return [line for step, entry in flow_words.interviews(record) for line in interview(record, step, entry)]
@@ -39,11 +48,14 @@ def interview(record, step, entry):
     if form == "plan":
         path = Path(entry["files"][0][0])
         rows, _, _ = record.ctx.vc.scan_markdown(path.read_text(encoding="utf-8"))
-        by = [row.shown.strip() for row in rows if re.match(r"(Human-grilled|Griller):", row.shown, re.I)]
-        opening = f"Interview{at} held before this record, as the accepted plan says" \
-            if any(line.lower().startswith("human-grilled") for line in by) else \
-            f"No interview{at}: an accepted plan stood for it"
-        return [f"{opening}: {records.tilde(path)} ({'; '.join(by)})"]
+        human = [row.shown.strip() for row in rows if re.match(r"Human-grilled:", row.shown, re.I)]
+        tasks = [m.group(1) for m in (re.match(r"Griller:[^|]*\|\s*(.*\S)", row.shown, re.I) for row in rows) if m]
+        by = ", ".join(records.tilde(lies_now(record, record.ctx.vc.workflow_path(task, path))) for task in tasks)
+        if human:
+            return [f"Interview{at} held before this record, as the accepted plan says: {records.tilde(path)} "
+                    f"({'; '.join(human)})" + f"; another agent grilled it too: {by}" * bool(by)]
+        return [f"No human was interviewed{at}: another agent grilled the accepted plan {records.tilde(path)}; its brief "
+                f"and return: {by}"]
     said, _, where = re.sub(r"^(human|n/a: stated):", "", entry["covers"]).strip().rpartition(" | ")
     opening = f"Interview closed{at} on these words of the human, as the agent recorded them" \
         if form == "quote" else f"No interview{at}: the request stated the behaviour"
