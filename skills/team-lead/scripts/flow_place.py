@@ -82,17 +82,13 @@ def work_changes(record):
 
 def branch_files(ctx, record, repo, reviewed, fix):
     """The paths `differing` finds that the branch's own commits touch between the two, not what a merge brought in.
-    A merge counts for what it resolved itself, and its side is followed when it grew from the work."""
+    A merge counts for what it resolved itself, and its side is followed when it holds the work."""
     def commits(*args):
         return ctx.tool.git(repo, "rev-list", *args).decode().split("\n")[:-1]
 
     checked = record.evidence()["implement"]["covers"].split()[-1]
     starts = [c for c in dict.fromkeys((checked, reviewed)) if ctx.holds(repo, c)]
     after = {c for start in starts for c in commits("--ancestry-path", f"{start}..{fix}")}
-
-    def grew_from(start, tip):
-        line = commits("--first-parent", "--parents", f"{start}..{tip}")
-        return tip == start or bool(line) and line[-1].split()[1:2] == [start]
 
     own, tips, seen = set(), [fix], set()
     while tips:
@@ -104,9 +100,9 @@ def branch_files(ctx, record, repo, reviewed, fix):
             listed = ctx.tool.git(repo, "diff-tree", "-r", "-c", "-z", "--root", "--no-commit-id", "--name-only",
                                   "--no-renames", commit)
             own |= {os.fsdecode(n) for n in listed.split(b"\0") if n}
-            # Another ticket may start from a reviewed main too; only the merge ruled as the fix vouches for that.
-            tips += [p for p in parents[1:]
-                     if any(grew_from(start, p) for start in starts if commit == fix or start == checked)]
+            # Another ticket that started from a main holding the work looks the same to Git, so its files are counted
+            # too: a file too many in the report is better than one of the fix's own missing from it.
+            tips += [p for p in parents[1:] if p in after]
     return [n for n in differing(ctx, record, repo, reviewed, fix) if n in own]
 
 

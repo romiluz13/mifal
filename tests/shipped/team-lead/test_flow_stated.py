@@ -440,6 +440,21 @@ class Rulings(Work):
         env.git("merge", "-q", "--no-ff", "--no-edit", "task")
         self.assertEqual(self.before(env), ["own.txt"])
 
+    def test_w5_a_fix_branch_merged_into_main_before_the_commit_that_is_named(self):
+        env = self.found()
+        main_of(self, env)
+        self.ok(env.flow("findings", self.findings(env, F1.replace("F1", "F2"), reviewer="reviewer-1", name="main.md"),
+                         *self.named))
+        self.ok(env.flow("rule", "F2", "rejected", "it is fine", *self.named))
+        env.git("checkout", "-q", "-b", "fix-f1")
+        self.write_fix(env)
+        env.commit("fix F1")
+        env.git("checkout", "-q", "master")
+        env.git("merge", "-q", "--no-ff", "--no-edit", "fix-f1")
+        env.write("more.txt", "the second part\n")
+        env.commit("fix F1, second part")
+        self.assertEqual(self.before(env), ["own.txt"])
+
     def test_w5_unmerged_work_is_missed_although_another_ticket_is_there(self):
         env = self.found()
         env.git("merge", "-q", "--no-edit", "master")
