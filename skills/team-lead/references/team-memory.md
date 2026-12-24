@@ -76,9 +76,9 @@ propose changes; coordinate writes so nobody overwrites current state.
 vocabulary itself is fixed across projects by the
 [doorbell contract](contracts/doorbell.md); the agreement names this
 project's channel), the latitude words, this project's additions to the
-brief and return contract (the full templates live in
-[communication](communication.md)), the definition of done, and what's
-reserved for the human versus authorized without asking. It also names the team record's root (absolute path):
+brief and return contract (`flow brief` writes the full form), the definition of done, and what is
+authorized without asking. What the human reserves beyond the entry's list is not kept here: it goes under
+`## Reserved` in `state.md`, where `flow brief` reads it. It also names the team record's root (absolute path):
 record-internal paths resolve against that root, never the reader's
 worktree, while code paths resolve in the worktree the brief names. Team reflections
 propose changes to the **process** fields; apply them only within explicit

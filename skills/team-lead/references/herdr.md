@@ -383,8 +383,8 @@ hasn't changed. Accept work only after checking its evidence.
 `agent get` and a short `agent read`.
 
 - **Approval to run a command, edit, or access something:** this is
-  reserved for the human unless `agreement.md` pre-authorizes that exact
-  class of action. Send the human the command, the pane, whether it's in
+  reserved for the human unless a `Granted:` line under `## Reserved` in
+  `state.md` covers that exact class of action. Send the human the command, the pane, whether it's in
   scope, whether it can be reversed, and your recommendation. Leave that pane
   held and keep the rest of the team working.
 - **A question about the task:** answer it if the answer is within your

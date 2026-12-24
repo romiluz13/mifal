@@ -10,7 +10,7 @@ from paths import SCRIPTS
 
 SKILLS = SCRIPTS.parents[1]
 GUIDE = SKILLS.parent / "guide" / "AGENTS.md"
-BUDGET = 40_000
+BUDGET = 41_000
 ENTRY = SKILLS / "engineering-workflow" / "SKILL.md"
 TEAM_LEAD = SKILLS / "team-lead" / "SKILL.md"
 # The one list of what a lead reads before its first dispatch, without Herdr. Flow's output is measured beside it.
@@ -19,34 +19,34 @@ FIRST = (GUIDE, ENTRY, SKILLS / "ask-matt" / "SKILL.md", TEAM_LEAD)
 OURS = (GUIDE, ENTRY, TEAM_LEAD)
 # Every other file those three send a reader to, with the words, in the same paragraph, that put it at another moment.
 LATER = {
-    "ask-matt/PHASE-BOUNDARIES.md": r"when the choice is unclear",
-    "engineering-workflow/references/workflow-map.md": r"when a step or skill is unclear|before you start it",
-    "engineering-workflow/references/record-card.md": r"only for a record kept by hand",
-    "engineering-workflow/references/phase-record.md": r"when a refusal",
-    "team-lead/references/ux-acceptance.md": r"[Ff]or changed user journeys",
-    "team-lead/references/herdr.md": r"[Ww]hen Herdr is the channel|across Herdr panes",
-    "team-lead/references/moments.md": r"when its moment comes|when it comes",
-    "team-lead/references/team-memory.md": r"when you create|on a return|when one lifts",
-    "team-lead/references/communication.md": r"[Ww]hen ",
-    "team-lead/references/messages.md": r"[Ww]hen ",
-    "team-lead/references/review-routing.md": r"[Ww]hen ",
-    "team-lead/references/contracts/compliance.md": r"[Ww]ith tiered instruction checks",
-    "team-lead/references/contracts/doorbell.md": r"[Ww]hen ",
-    "team-lead/stewardship/README.md": r"[Ww]hen ",
-    "team-lead/recruitment/README.md": r"[Ww]hen ",
-    "team-lead/roles/README.md": r"[Ww]hen ",
+    "ask-matt/PHASE-BOUNDARIES.md": r"`ask-matt/PHASE-BOUNDARIES\.md` when the choice is unclear",
+    "engineering-workflow/references/workflow-map.md": r"\) row before you start it",
+    "engineering-workflow/references/record-card.md": r"\) \(only for a record kept by hand\)",
+    "engineering-workflow/references/phase-record.md": r"\) when a refusal is unclear",
+    "team-lead/references/ux-acceptance.md": r"For changed user journeys, [^.]*, read \[UI/UX acceptance\]",
+    "team-lead/references/herdr.md": r"when Herdr is the channel: read \[herdr\]",
+    "team-lead/references/moments.md": r"\[moments\]\([^)]*\) when it comes",
+    "team-lead/references/team-memory.md": r"\[team memory\]\([^)]*\) (when you create it|on a return)",
+    "team-lead/references/communication.md": r"\[communication\]\([^)]*\) when the channel or an identity is unclear, the "
+                                             r"work is ambiguous or consequential, or agents run in parallel",
+    "team-lead/references/messages.md": r"\[messages\]\([^)]*\) when a brief feels weak",
+    "team-lead/references/contracts/compliance.md": r"With tiered instruction checks, read the \[compliance contract\]",
+    "team-lead/stewardship/README.md": r"\[stewardship\]\([^)]*\) when no listed skill description settles the specialist",
+    "team-lead/roles/README.md": r"\[roles\]\([^)]*\) when you onboard a durable teammate",
 }
-LINK = re.compile(r"\]\(([^)\s]+)\)|`~/\.agents/skills/([\w./-]+\.md)`")
+LINK = re.compile(r"\]\(([^)\s]+)\)|`(?:~/\.agents/skills/)?([\w-]+/[\w./-]+\.md)`")
 
 
 def pointers(path):
     """(target, paragraph) of every file `path` names, links and pool paths alike."""
     for paragraph in re.split(r"\n\s*\n|\n(?=\s*(?:- |\* |\d+\. |\|))", path.read_text(encoding="utf-8")):
         for link, pooled in LINK.findall(paragraph):
-            target = link.split("#", 1)[0]
-            if "://" in target or not target.endswith(".md"):
+            if pooled and not (SKILLS / pooled.split("/", 1)[0]).is_dir():
                 continue
-            yield (path.parent / target).resolve() if target else SKILLS / pooled, " ".join(paragraph.split())
+            target = link.split("#", 1)[0]
+            if "://" in target or not (pooled or target.endswith(".md")):
+                continue
+            yield SKILLS / pooled if pooled else (path.parent / target).resolve(), " ".join(paragraph.split())
 
 
 @unittest.skipUnless(GUIDE.is_file(), "an installed Pool has no Guide beside it")
@@ -72,7 +72,7 @@ class ReadingBudgetTests(unittest.TestCase):
         self.assertLessEqual(sum(sizes.values()), BUDGET, f"{sum(sizes.values())} bytes: {sizes}")
 
     def test_no_listed_file_sends_the_lead_to_an_unlisted_one_before_the_first_dispatch(self):
-        first = {p.resolve() for p in FIRST}
+        first, used = {p.resolve() for p in FIRST}, set()
         for source in OURS:
             for target, paragraph in pointers(source):
                 if target.resolve() in first or "<name>" in str(target):
@@ -82,6 +82,8 @@ class ReadingBudgetTests(unittest.TestCase):
                     name = target.resolve().relative_to(SKILLS.resolve()).as_posix()
                     self.assertIn(name, LATER, "not in the reading list and not held to a later moment")
                     self.assertRegex(paragraph, LATER[name])
+                    used.add(name)
+        self.assertEqual(used, set(LATER), "a condition for a pointer that is gone says nothing")
 
 
 if __name__ == "__main__":

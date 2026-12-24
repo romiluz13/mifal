@@ -51,7 +51,7 @@ you put in it:
 State the target behavior positively. A prohibition pulls the forbidden behavior into the worker's context, so keep one
 only as a hard guardrail, paired with the positive target. The latitude levels are *Look* (investigate, change nothing),
 *Propose* (recommend, the lead decides), *Do & tell* (decide within these bounds, report) and *Own* (end to end, report at
-milestones); the role sets it.
+milestones); the role sets the default, and `flow brief --latitude` changes it for one brief.
 
 **Grilling.** `flow brief ID --role griller --plan FILE` carries the round format. Rounds, normally two or three, live in
 `tasks/<id>/round-<k>.md` and your replies in `answers-<k>.md`; the files are authoritative. When the cap is reached with

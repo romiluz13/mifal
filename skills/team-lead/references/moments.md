@@ -21,7 +21,7 @@ condition.
 
 **When:** a teammate is waiting on an approval or a question.
 
-An approval belongs to the human unless the agreement pre-authorizes that class of action. Escalate with the command,
+An approval belongs to the human unless a `Granted:` line under `## Reserved` in `state.md` covers that class of action. Escalate with the command,
 scope, reversibility and your recommendation; hold that teammate and keep the rest working. Answer questions within
 your authority. A teammate that calls a task infeasible has given you a hypothesis: ask for the attempt and its
 evidence before you drop the task.
