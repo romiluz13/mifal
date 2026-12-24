@@ -107,6 +107,20 @@ class RulesFiles(Sandbox):
         self.assertEqual(target.read_bytes(), held)
         self.assertIn("kept the Mifal block in ~/.codex/AGENTS.md", result.stdout)
 
+    def test_a_line_added_below_the_block_stays_its_own_line_after_uninstall(self):
+        for name, before, after in (("no final newline", "# Mine\n@~/notes/team.md", "# Mine\n@~/notes/team.md\nRun the tests.\n"),
+                                    ("a final newline", "# Mine\n", "# Mine\nRun the tests.\n"),
+                                    ("an empty file", "", "Run the tests.\n")):
+            with self.subTest(name):
+                path = self.home / ".claude/CLAUDE.md"
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(before)
+                self.install("--harness", "claude")
+                with path.open("a") as rules:
+                    rules.write("Run the tests.\n")
+                self.mifal("uninstall")
+                self.assertEqual(path.read_text(), after)
+
     def test_crlf_bytes_outside_the_block_survive_install_and_uninstall(self):
         rules = self.home / ".codex/AGENTS.md"
         rules.parent.mkdir(parents=True)
