@@ -66,7 +66,8 @@ def pointers(path):
 @unittest.skipUnless(GUIDE.is_file(), "an installed Pool has no Guide beside it")
 class ReadingBudgetTests(unittest.TestCase):
     def flow_output(self):
-        """What flow prints to a lead from `start` to its first brief, the griller's."""
+        """What flow prints to a lead from `start` to its first brief, the griller's, with an installed user's paths:
+        where this checkout and the temporary folder stand is no part of what a lead reads."""
         env = Env()
         self.addCleanup(env.close)
         printed = []
@@ -78,7 +79,11 @@ class ReadingBudgetTests(unittest.TestCase):
             done = env.flow(*args)
             self.assertEqual(done.returncode, 0, done.stderr)
             printed.append(done.stdout)
-        return len("".join(printed).encode("utf-8"))
+        text = "".join(printed)
+        for here, installed in ((SKILLS.parent, "~/.agents"), (env.tmp, "~/Dev")):
+            for path in sorted({str(here.resolve()), str(here)}, key=len, reverse=True):
+                text = text.replace(path, installed)
+        return len(text.encode("utf-8"))
 
     def test_the_reading_before_the_first_dispatch_fits_the_budget(self):
         sizes = {str(p.relative_to(SKILLS.parent)): p.stat().st_size for p in FIRST}
