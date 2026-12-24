@@ -58,6 +58,7 @@ def lines(record):
     found = [f"Cut by the human: {e['step']}: {shown(e['said'])}" for e in record.logged("cut")
              if record.is_cut(e["step"])]
     for step, entry in record.evidence().items():
+        entry = entry.get("grilled") or entry
         if entry.get("words"):
             found.append(f"The human at {step}: {shown(entry['words'])}")
         elif entry.get("form") == "quote":

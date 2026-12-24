@@ -100,7 +100,7 @@ def claim_lines(ctx, closing):
 def step_lines(record):
     """What each step that owes no code was closed on, and by whom that is known."""
     return [f"Step {step}: {entry['covers']}" + (f" ({flow_words.NOTE})" if entry["kind"] == "tracker" else "")
-            for step, entry in record.evidence().items()
+            for step, entry in record.evidence().items() if step != record.work_step() or entry.get("only")
             if entry["kind"] in ("file", "tracker", "verify-claim", "hypothesis", "reproduce", "diagnose", "regression")]
 
 

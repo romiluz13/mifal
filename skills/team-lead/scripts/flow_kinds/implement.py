@@ -13,9 +13,9 @@ FLAGS = ("red", "green", "check", "no_behaviour")
 
 
 def add_arguments(parser):
-    parser.add_argument("--red", help="implement: the run record of a test failing before the change")
-    parser.add_argument("--green", help="implement: the run record of the same command passing after it")
-    parser.add_argument("--check", help="implement: the run record of the repository's check after the commit")
+    parser.add_argument("--red", help="implement, debug: the run record of a test failing before the change")
+    parser.add_argument("--green", help="implement, debug: the run record of the same command passing after it")
+    parser.add_argument("--check", help="implement, diagnose: the run record of the repository's check after the commit")
     parser.add_argument("--no-behaviour", help="implement: why there is no behaviour (docs, config, renames)")
 
 
@@ -197,15 +197,18 @@ def prove(ctx, record, loaded, why, rules, again):
 
 
 def verify(ctx, record, entry, rules):
+    verify_runs(ctx, record, entry, rules, ["check"] if entry.get("why") else ["check", "green", "red"])
+
+
+def verify_runs(ctx, record, entry, rules, expected):
     fix = "restore the run records, or " + ctx.command()
-    expected = ["check"] if entry.get("why") else ["check", "green", "red"]
     paths = dict(zip(entry.get("names", []), (p for p, _ in entry.get("files", []))))
     if not rules.check("impl-shape", sorted(paths) == expected and len(entry.get("runs", [])) == len(expected),
-                       "the implement evidence lacks its run records", fix):
+                       f"the {entry['kind']} evidence lacks its run records", fix):
         return
     rules.check("impl-runs", entry["runs"] == [digest for _, digest in entry["files"]]
                 and len(set(entry["runs"])) == len(expected),
-                "the implement evidence does not list its run records' digests", fix)
+                f"the {entry['kind']} evidence does not list its run records' digests", fix)
     loaded = {name: load(ctx, target, name, rules, fix) for name, target in paths.items()}
     if all(loaded.values()):
         repo = Path(entry["repo"]).resolve()

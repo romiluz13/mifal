@@ -65,11 +65,28 @@ def is_team(path):
     return path.name == "state.md"
 
 
+def settle_line(record):
+    """The Grilling line after evidence was taken back or a step was cut: that of the last interview still closed."""
+    still = [e.get("grilled") or e for e in record.evidence().values()]
+    lines = [e["covers"] for e in still if e.get("kind") == NAME and e.get("form") != "none"]
+    if lines:
+        record.set("Grilling", lines[-1])
+    elif record.route() in ROUTES and not any(row.evidence == NAME and record.is_cut(row.step)
+                                              for row in record.steps()):
+        record.set("Grilling", UNSETTLED)
+    else:
+        record.unset("Grilling")
+
+
+def undo(ctx, record, entry):
+    settle_line(record)
+
+
 def closed_by(ctx, value):
     """The step that wrote this Grilling line."""
     record = ctx.record()
     return next((step for step, entry in (record.evidence() if record else {}).items()
-                 if entry.get("covers") == value), NAME)
+                 if (entry.get("grilled") or entry).get("covers") == value), NAME)
 
 
 def line_errors(ctx, path, value):

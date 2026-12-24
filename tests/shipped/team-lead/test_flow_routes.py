@@ -69,5 +69,106 @@ class Documents(Routes):
         self.finished(env, report)
 
 
+class Debug(Routes):
+    def test_a_fix_from_start_to_finished_with_no_grilled_plan(self):
+        env = self.env()
+        self.fixed(env)
+        self.assertNotIn("Grilling:", env.text())
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+        self.ok(env, "done", "regression", *self.again(env))
+        self.have(env, "retro", "writing-for-agents")
+        report = self.ok(env, "done", "retro", "--smooth", "the diff", "--met",
+                         f"sum: {env.repo / '.mifal' / 'loop2.json'}")
+        self.assertIn("easy to reverse, as the agent judged", report)
+        self.assertIn("Delivered: ", report)
+        self.finished(env, report)
+
+    def test_the_bug_is_seen_failing_before_anything_else(self):
+        env = self.env()
+        self.start(env, "debug")
+        self.have(env, "diagnosing-bugs")
+        self.no(env, "it must fail", "done", "reproduce", "--red", env.run("ok", sys.executable, "-c", "pass"))
+        self.no(env, "needs --red", "done", "reproduce")
+
+    def test_the_fix_is_asked_about_and_a_hard_one_is_not_the_agents_alone(self):
+        env = self.env()
+        self.start(env, "debug")
+        self.have(env, "diagnosing-bugs")
+        self.ok(env, "done", "reproduce", "--red", env.run("bug", *BUG))
+        self.assertIn("hard to reverse", self.ok(env))
+        why = ["done", "hypothesis", "--file", self.note(env, "h.md", "1. a constant\n"), "--hard-to-reverse"]
+        self.no(env, "is the fix you expect hard to reverse", *why[:-1])
+        self.no(env, "a griller or the human", *why, "yes")
+        self.no(env, "hard to reverse", *why, "maybe")
+        self.no(env, "does not contain the quote", *why, "yes", *self.human(env, "never said"))
+        self.ok(env, *why, "yes", *self.human(env))
+        self.assertIn("Grilling: human: ", env.text())
+        self.assertEqual(self.step(env), "diagnose")
+
+    def test_a_hard_fix_goes_on_with_a_grilled_plan(self):
+        env = self.env()
+        self.start(env, "debug")
+        self.have(env, "diagnosing-bugs")
+        self.ok(env, "done", "reproduce", "--red", env.run("bug", *BUG))
+        self.ok(env, "done", "hypothesis", "--file", self.note(env, "h.md", "1. a constant\n"),
+                "--hard-to-reverse", "yes", "--plan", str(env.plan()))
+        self.assertEqual(self.step(env), "diagnose")
+
+    def test_a_regression_test_that_is_the_reproduction_needs_no_second_run(self):
+        env = self.env()
+        self.diagnosed(env)
+        self.have(env, "tdd")
+        red = env.run("red", *BUG)
+        env.fix_code()
+        green = env.run("green", *BUG)
+        env.commit("fix")
+        self.ok(env, "done", "diagnose", "--red", red, "--green", green, "--check", env.run("check", *BUG))
+
+    def test_no_seam_is_said_and_offers_the_survey(self):
+        env = self.env()
+        self.diagnosed(env)
+        env.fix_code()
+        env.commit("fix")
+        out = self.ok(env, "done", "diagnose", "--loop", env.run("loop", *BUG), "--no-seam", "two processes race",
+                      "--check", env.run("check", sys.executable, "-c", "pass"))
+        self.assertIn("improve-codebase-architecture", out)
+        self.have(env, "code-review")
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+        self.ok(env, "done", "regression", "--loop", env.run("loop2", *BUG))
+        self.assertEqual(self.step(env), "retro")
+
+    def test_a_diagnosis_with_no_fix_ends_there(self):
+        env = self.env()
+        self.diagnosed(env)
+        only = ["done", "diagnose", "--diagnosis-only", "the owner fixes it"]
+        env.fix_code()
+        self.no(env, "calc.py", *only)
+        env.commit("a fix")
+        self.no(env, "calc.py", *only)
+        env.git("reset", "-q", "--hard", "HEAD~1")
+        self.ok(env, *only)
+        self.assertEqual(self.step(env), "report")
+        report = self.ok(env, "done", "report", "--met", WORDS)
+        self.assertIn("the owner fixes it", report)
+        self.assertIn("No code was changed", report)
+        self.finished(env, report)
+
+    def test_a_commit_after_regression_is_looked_at_and_run_again(self):
+        env = self.env()
+        self.fixed(env)
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+        self.ok(env, "done", "regression", *self.again(env))
+        env.write("LESSONS.md", "x\n")
+        env.commit("lesson")
+        self.assertIn("nobody looked at", self.ok(env))
+        self.ok(env, "findings", self.findings(env, name="again.md"))
+        self.ok(env, "done", "review", "--check", env.run("after", sys.executable, "-c", "pass"))
+        self.assertEqual(self.step(env), "regression")
+        self.no(env, "already served", "done", "regression", *["--loop", str(env.repo / ".mifal" / "loop2.json"),
+                                                               "--green", str(env.repo / ".mifal" / "green2.json")])
+        self.ok(env, "done", "regression", *self.again(env, "3"))
+        self.assertEqual(self.step(env), "retro")
+
+
 if __name__ == "__main__":
     unittest.main()

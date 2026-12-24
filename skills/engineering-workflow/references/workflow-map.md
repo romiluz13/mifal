@@ -122,7 +122,7 @@ Skills: `!` marks a body the gates require in the record, `(fix)` only at that p
 | build | no | retro | retro!, writing-for-agents! | retro | accept | continue | - | ask-matt: main flow step 4 |
 | debug | - | scope | - | file | entry | continue | no docs/agents/issue-tracker.md: setup-matt-pocock-skills; a message did not land: wait-what | factory: the entry route table |
 | debug | - | reproduce | diagnosing-bugs! | reproduce | entry | continue | - | ask-matt: On-ramps |
-| debug | - | hypothesis | diagnosing-bugs! | file | entry | continue | - | ask-matt: On-ramps |
+| debug | - | hypothesis | diagnosing-bugs! | hypothesis | entry | continue | - | ask-matt: On-ramps |
 | debug | - | diagnose | diagnosing-bugs!, tdd! (fix) | diagnose | entry | continue | no good seam locks the fix: improve-codebase-architecture; a step only the human can take: wizard; a new harness, directory or colleague: handoff; the shape of a module is the problem: codebase-design | ask-matt: On-ramps |
 | debug | - | review | code-review! | review | review | continue | the work goes up as a pull request: pr | factory: every behavioural fix is reviewed |
 | debug | - | regression | - | regression | review | continue | - | ask-matt: On-ramps |
