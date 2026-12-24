@@ -826,7 +826,8 @@ def multi(builder, grilled=(), spec=(), listed=(), *cases):
     return (
         Stage("grilling", (), lambda env: ["done", "grilling", "--plan", str(env.plan())], grilled),
         Stage("branch", (), lambda env: ["branch", "yes", "--spec", str(env.out / "spec.md"), "--tickets",
-                                         str(env.out / "tickets.md"), "--builder", builder]),
+                                         str(env.out / "tickets.md"), "--builder", builder,
+                                         "--request", "none: a fixture"]),
         Stage("to-spec", ("to-spec",), lambda env: ["done", "to-spec", "--spec", spec_file(env)], spec),
         Stage("to-tickets", ("to-tickets",), planned, listed),
         *ticket_stages(builder, *cases))

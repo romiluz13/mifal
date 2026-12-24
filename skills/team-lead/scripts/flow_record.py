@@ -23,6 +23,11 @@ START_EXAMPLE = 'start build --goal GOAL --done "CLAIM: CHECK" --read NAMES'
 TRACKER_STEPS = ("to-spec", "to-tickets")
 TRACKER = "docs/agents/issue-tracker.md"
 GRILLING_SKILLS = {"grill-with-docs", "grill-me", "grilling", "domain-modeling"}
+# The one body an agent reads by name that is no SKILL.md.
+UX = "ux-acceptance"
+# What a record owes from its start when the line says 'applies:', and the DDD body the gate asks for in each step's phase.
+APPLIES_AT_START = {"UX": (UX,), "DDD": ("ddd", "ddd-scope")}
+STEP_DDD = {"to-spec": "ddd-ground", "to-tickets": "ddd-ground", "implement": "ddd-ground", "review": "ddd-verify"}
 
 
 # A word flow prints where the caller's own words belong; typed as printed it is not evidence.
@@ -146,6 +151,13 @@ def _swap(text, folder, stored):
 def expanded(text, path):
     # A caller may name the record relatively, and the stored form is relative to the record's full folder.
     return _swap(text, Path(os.path.abspath(path)).parent, False)
+
+
+def placeless(value, path, folder):
+    """`value` as JSON with no trace of where the record lies: `path` is the record's, `folder` the one `value` names."""
+    folder = folder.parent if folder.name == "done" else folder
+    text = "- " + json.dumps(value, sort_keys=True)
+    return _swap(text.replace(json.dumps(f"/done/{path.stem}/")[1:-1], "/"), folder, True)
 
 
 class Context:
@@ -285,7 +297,8 @@ class Context:
         return f"python3 {shlex.quote(str(script))} {rest}"
 
     def skill_path(self, name):
-        return Path.home() / ".agents" / "skills" / name / "SKILL.md"
+        pool = Path.home() / ".agents" / "skills"
+        return pool / "team-lead" / "references" / f"{UX}.md" if name == UX else pool / name / "SKILL.md"
 
     def table(self):
         map_path = Path.home() / ".agents" / "skills"
@@ -445,6 +458,10 @@ class Record:
 
     # ------------------------------------------------------------ what the record says
 
+    def applies(self, key):
+        """Whether the record's `DDD` or `UX` line says 'applies:'."""
+        return self.value(key).lower().startswith("applies:")
+
     def is_flow(self):
         return self.value("Flow") == "1"
 
@@ -496,7 +513,7 @@ class Record:
             path = self.ctx.vc.workflow_path(target.strip(), self.path)
             proof = re.search(r"sha256:([0-9a-f]{64})", evidence)
             if proof and path.is_file() and sha256_file(path.resolve()) == proof.group(1):
-                found.add(path.parent.name)
+                found.add(path.parent.name if path.name == "SKILL.md" else path.stem)
         return found
 
     def needed_reads(self, row):
@@ -510,6 +527,8 @@ class Record:
                            "implement")
             names = [n for n in names if n not in ("implement", "implement-spec") or n == builder]
             names = list(dict.fromkeys(["implement", *names]))
+        if self.applies("DDD") and row.step in STEP_DDD:
+            names.append(STEP_DDD[row.step])
         return names
 
     def missing_reads(self, row):
@@ -553,6 +572,9 @@ class Record:
             phase = "retro" if ready else "review done, retro next"
         elif phase is None:
             phase = step
+        if phase.startswith("plan ") and self.applies("DDD") and STEP_DDD.get(step) in self.missing_reads(row):
+            # The gate wants ddd-ground read in any 'plan' phase.
+            phase = f"context next {step}"
         self.set("Phase", phase)
         self.set("Next gate", f"evidence for {step}" if step != "report" else "report")
         if ready:
@@ -599,8 +621,8 @@ class Record:
         fix = fix or f"repair {tilde(self.path)}, then {self.ctx.command()}"
         lines = []
         for error in errors:
-            stale = re.match(r"Loaded body changed: .*/([^/]+)/SKILL\.md", error)
-            repair = self.ctx.command(f"load {stale.group(1)}") if stale else fix
+            stale = re.match(rf"Loaded body changed: .*/(?:([^/]+)/SKILL|({UX}))\.md", error)
+            repair = self.ctx.command(f"load {stale.group(1) or stale.group(2)}") if stale else fix
             lines.append(error if error.startswith("refused: ") else f"refused: {error} | fix: {repair}")
         return lines
 

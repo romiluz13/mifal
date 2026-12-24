@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import hashlib
+import re
 
 import flow_record as records
+import flow_request
 from flow_commands import show
 from flow_kinds import grilling
 
@@ -22,8 +24,11 @@ def add_arguments(parser):
     parser.add_argument("--read", action="append", default=[],
                         help="the skill bodies you read before flow could run, comma separated")
     parser.add_argument("--executor", default="agent", help="who does the work")
-    parser.add_argument("--ddd", default="n/a: not selected at start")
-    parser.add_argument("--ux", default="n/a: no user-facing change stated at start")
+    parser.add_argument("--ddd", default="n/a: not selected at start",
+                        help="'applies: WHY' or 'n/a: WHY': whether unfamiliar technology needs its documentation checked")
+    parser.add_argument("--ux", default="n/a: no user-facing change stated at start",
+                        help="'applies: WHY' or 'n/a: WHY': whether a user journey or a screen changes")
+    flow_request.add_arguments(parser)
 
 
 def names(values):
@@ -69,7 +74,14 @@ def run(ctx, args):
     rules.check("executor", ctx.vc.workflow_value(args.executor) and not set("|:\n") & set(args.executor),
                 "--executor needs a plain name", fix)
     read = names(args.read)
-    for name in records.REQUIRED_AT_START:
+    required = list(records.REQUIRED_AT_START)
+    for key, value in (("DDD", args.ddd), ("UX", args.ux)):
+        said = re.fullmatch(r"(applies|n/a):\s*(.+)", value.strip(), re.I)
+        rules.check("applies-form", said and records.filled(said.group(2)),
+                    f'--{key.lower()} needs "applies: WHY" or "n/a: WHY"', fix)
+        if said and said.group(1).lower() == "applies":
+            required += records.APPLIES_AT_START[key]
+    for name in required:
         rules.check("start-reads", name in read, f"start needs the read of {name}",
                     f"read {name} in full and name it in --read; to print it: " + ctx.command(f"load {name}"))
     for name in read:
@@ -111,9 +123,11 @@ def run(ctx, args):
         record.record_read(name, "named at start by the agent", when)
     record.start_step("scope", when, "flow start")
     root = ctx.worktree()
-    record.log(event="start", at=records.log_stamp(when), untracked=ctx.untracked(root) if root else {},
+    record.log(event="start", request=None, at=records.log_stamp(when), untracked=ctx.untracked(root) if root else {},
                common=ctx.common_dir(root) if root else None,
                **({"files": ctx.untracked(root, staged=True)} if root and not head else {}))
+    copy = flow_request.take(ctx, record, args.request, rules, ctx.command(example + " --request FILE")) \
+        if args.request else None
     record.log(event="opened", step="scope", at=records.log_stamp(when))
     record.close("scope", {"kind": "start", "covers": "goal and done means"})
     record.advance()
@@ -137,6 +151,7 @@ def run(ctx, args):
             ignore.unlink()
             path.parent.rmdir()
         raise records.Refused(record.refusals(errors, "correct it, then " + fix))
+    flow_request.keep(copy)
     record.write()
     print(show.view(ctx, record))
     return 0

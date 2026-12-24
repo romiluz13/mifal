@@ -9,6 +9,7 @@ from pathlib import Path
 
 import flow_place
 import flow_record as records
+import flow_request
 from flow_kinds import review
 
 
@@ -110,6 +111,7 @@ def report(ctx, record):
     name = flow_place.branch(ctx, repo)
     lines = [f"Report: {record.goal()}",
              f"Delivered: {records.tilde(repo)} at {head[:12]}" + (f" ({name})" if name else "")]
+    lines += flow_request.report_lines(record)
     other = flow_place.elsewhere(ctx, record)
     if other:
         lines.append(f"The checkout flow was run from, {records.tilde(other)} at {ctx.head(other)[:12]}, holds "

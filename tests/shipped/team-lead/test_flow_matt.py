@@ -213,7 +213,7 @@ class Axes(Closing):
         self.ok(env.flow("done", "grilling", "--plan", str(env.plan())))
         spec, ticket = env.out / "spec.md", env.out / "one.md"
         self.ok(env.flow("branch", "yes", "--spec", str(spec), "--tickets", str(env.out / "t.md"), "--builder",
-                         "implement"))
+                         "implement", "--request", "none: a fixture"))
         spec.write_text("add returns the sum\n")
         ticket.write_text("build add\n")
         self.have(env, "to-spec")

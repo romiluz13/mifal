@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import flow_record as records
+import flow_request
 from flow_commands import show
 
 NAME = "branch"
@@ -16,6 +17,7 @@ def add_arguments(parser):
     parser.add_argument("--spec", help="yes: where the spec will be")
     parser.add_argument("--tickets", help="yes: where flow writes the tickets index")
     parser.add_argument("--builder", help="yes: implement or implement-spec")
+    flow_request.add_arguments(parser)
 
 
 def run(ctx, args):
@@ -28,7 +30,8 @@ def run(ctx, args):
     rules.check("branch-once", record.branch() is None, "the branch is already recorded", look)
     rules.check("branch-grilled", record.current()[0] == "branch", "the branch is chosen after grilling closes", look)
     rules.stop()
-    yes = ctx.command("branch yes --spec FILE --tickets FILE --builder implement")
+    owed = flow_request.owed(record)
+    yes = ctx.command("branch yes --spec FILE --tickets FILE --builder implement" + " --request FILE" * owed)
     no = ctx.command('branch no --reason "WHY"')
     rules.check("branch-answer", args.answer in ("yes", "no"), "the answer is yes or no", no)
     rules.stop()
@@ -46,9 +49,13 @@ def run(ctx, args):
                     and not set("|;\n") & set(args.spec + args.tickets), "yes needs --spec and --tickets", yes)
         rules.check("branch-builder", args.builder in BUILDERS, "yes needs --builder implement or implement-spec", yes)
         rules.check("placeholder", "FILE" not in (args.spec, args.tickets), "FILE stands for a path", yes)
+        rules.check("branch-request", args.request or not owed, "no request is saved, and a build with a spec needs the "
+                    "human's own words to compare it with, or --request \"none: WHY\"", yes)
         rules.stop()
         builder = args.builder
         value = f"multi-session: yes; spec: {(ctx.cwd / args.spec).resolve()}; tickets: {(ctx.cwd / args.tickets).resolve()}"
+    copy = flow_request.take(ctx, record, args.request, rules, yes if owed else yes + " --request FILE") \
+        if args.request else None
     record.set("Route decision", f"{value} at:{records.stamp(when)}")
     record.log(event="branch", answer=args.answer, builder=builder, at=records.log_stamp(when))
     record.set_checklist([*[r.step for r in record.steps()], "report"], set(record.evidence()))
@@ -56,6 +63,7 @@ def run(ctx, args):
     errors = record.gate()
     if errors:
         raise records.Refused(record.refusals(errors))
+    flow_request.keep(copy)
     record.write()
     print(show.view(ctx, record))
     return 0

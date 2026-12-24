@@ -64,7 +64,8 @@ class PlanTests(unittest.TestCase):
         build.ok("stop", "--reason", "another day")
         build.ok("start", "build", "--goal", "again", "--done", "all: run it", "--read", "engineering-workflow,ask-matt")
         build.ok("done", "grilling", "--plan", str(build.plan))
-        build.ok("branch", "yes", "--spec", str(build.spec), "--tickets", str(build.index), "--builder", "implement")
+        build.ok("branch", "yes", "--spec", str(build.spec), "--tickets", str(build.index), "--builder", "implement",
+                 "--request", "none: the plan is reused")
         build.have("to-spec")
         build.ok("done", "to-spec", *(["--published", "https://example.invalid/issues/100"] if build.published else []))
         build.have("to-tickets")

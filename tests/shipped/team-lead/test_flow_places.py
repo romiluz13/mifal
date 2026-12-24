@@ -142,7 +142,8 @@ class FixLineTests(FlowCase):
         ticket.write_text("ticket\n")
         index = env.out / "notes.txt"
         index.write_text("mine\n")
-        self.ok(env.flow("branch", "yes", "--spec", str(spec), "--tickets", str(index), "--builder", "implement"))
+        self.ok(env.flow("branch", "yes", "--spec", str(spec), "--tickets", str(index), "--builder", "implement",
+                         "--request", "none: a fixture"))
         self.have(env, "to-spec")
         self.ok(env.flow("done", "to-spec"))
         self.have(env, "to-tickets")

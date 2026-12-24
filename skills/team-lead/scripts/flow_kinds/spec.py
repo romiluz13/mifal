@@ -43,9 +43,10 @@ def addresses(values):
 
 def hint(ctx, record):
     flags = f"--spec {decided(record, 'spec') or 'FILE'}"
+    human = ". Say in it what only the human can set up (accounts, keys, dashboards), or that there is nothing"
     if ctx.tracker_is_local():
-        return "the spec file, pinned", flags
-    return "the spec file, pinned, and where it was published in the issue tracker", flags + " --published URL"
+        return "the spec file, pinned" + human, flags
+    return "the spec file, pinned, and where it was published in the issue tracker" + human, flags + " --published URL"
 
 
 def collect(ctx, record, args, rules):

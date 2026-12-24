@@ -10,6 +10,7 @@ from pathlib import Path
 
 import flow_place
 import flow_record as records
+import flow_request
 from flow_kinds import implement, spec
 
 NAME = "review"
@@ -24,6 +25,18 @@ FORMAT = ("'Reviewed: <commit>', 'Reviewer: self' or their name, 'Spec: PATH' or
 def add_arguments(parser):
     parser.add_argument("--findings", help="review: the findings file, when nothing in it is still to be ruled")
     parser.add_argument("--no-rereview", help="review, solo only: why nobody looked at the fixes again")
+
+
+def spec_owed(ctx, record):
+    """The 'Spec:' line this review owes when a request is saved, as typed from here, or ''."""
+    return flow_request.spec_line(record, spec.decided(record, "spec"), lambda path: str(path.relative_to(ctx.cwd))
+                                  if ctx.cwd == ctx.worktree() and ctx.cwd in path.parents else str(path))
+
+
+def form(ctx, record):
+    """What a findings file holds, with the line this record's request asks for."""
+    line = spec_owed(ctx, record)
+    return FORMAT.replace("'Spec: PATH' or 'Spec: none: WHY'", f"'{line}'") if line else FORMAT
 
 
 def rounds(record):
@@ -208,15 +221,19 @@ def receive(ctx, record, path, rules):
     repo = flow_place.place(ctx, record)
     head = ctx.head(repo)
     if not rules.check("findings-file", target.is_file() and "|" not in str(target),
-                       f"{records.tilde(target)} is not a findings file ({FORMAT})", fix):
+                       f"{records.tilde(target)} is not a findings file ({form(ctx, record)})", fix):
         return ""
     said = parse(target.read_text(encoding="utf-8"))
     reviewed, reviewer, found = said["reviewed"], said["reviewer"], said["findings"]
     lacks = fault(said)
-    rules.check("findings-format", not lacks, f"{lacks}; the findings file needs {FORMAT}", fix)
-    pinned = spec.decided(record, "spec")
-    rules.check("findings-spec", no_spec(said["spec"]) is None or not pinned,
-                f"the record pins a spec, so '## Spec' is owed; write 'Spec: {pinned}'", fix)
+    rules.check("findings-format", not lacks, f"{lacks}; the findings file needs {form(ctx, record)}", fix)
+    pinned, line = spec.decided(record, "spec"), spec_owed(ctx, record)
+    if rules.check("findings-spec", no_spec(said["spec"]) is None or not (pinned or line),
+                   f"the record {'pins a spec' if pinned else 'holds a request'}, so '## Spec' is owed; write "
+                   f"'{line or 'Spec: ' + pinned}'", fix) and line:
+        lost = flow_request.unnamed(record, [said["spec"], *(e.get("spec", "") for e in rounds(record))])
+        rules.check("findings-request", not lost, f"the review does not say it read {lost} of the human's request; read "
+                    f"it, then write '{line}'", fix)
     rules.check("findings-reviewer", records.filled(reviewer), "the findings file needs a 'Reviewer:' line", fix)
     rules.check("findings-team", path_is_solo(record) or not is_self(record, reviewer),
                 "in a team the reviewer is not the Executor", fix)
@@ -248,10 +265,11 @@ def receive(ctx, record, path, rules):
         n += 1
         kept = record.path.parent / f"review-{n}.md"
     kept.write_bytes(target.read_bytes())
-    named = os.path.realpath(ctx.cwd / os.path.expanduser(said["spec"]))
-    beside = pinned if pinned and named != os.path.realpath(pinned) else ""
+    named = {os.path.realpath(ctx.cwd / os.path.expanduser(part)) for part in (said["spec"], *said["spec"].split(", "))}
+    beside = pinned if pinned and os.path.realpath(pinned) not in named else ""
     record.log(event="findings", file=str(kept), sha256=records.sha256_file(kept), reviewed=commit, reviewer=reviewer,
                spec=said["spec"], findings=found, scopes=said["scopes"], content=seen,
+               folder=list(record.path.parent.parts),
                **({"pinned": beside} if beside else {}))
     return "" if current else f"Received: the file reviewed {commit[:12]}; the tree moved on to {head[:12]}."
 
@@ -356,7 +374,7 @@ def hint(ctx, record):
 
 def commands(ctx, record):
     """What the review owes now and the commands that move it."""
-    owed = f"a findings file: {FORMAT}. Findings are ruled one by one; upheld ones are fixed, then looked at again"
+    owed = f"a findings file: {form(ctx, record)}. Findings are ruled one by one; upheld ones are fixed, then looked at again"
     seen = rounds(record)
     absent = work_absent(ctx, record)
     if absent:
@@ -372,6 +390,8 @@ def commands(ctx, record):
     now = flow_place.content(ctx, record, repo, head)
     check = "" if now == record.evidence()["implement"]["content"] else f" --check {after}"
     if not seen:
+        if flow_request.files(record):
+            owed += ". An ask of the request that is missing or changed is a Spec finding, in the human's words"
         if check:
             owed += f". The code changed after implement's check: {implement.run_hint(ctx, record, name)}"
         return owed, ["Next: " + ctx.command("done review --findings FILE" + check),
@@ -482,7 +502,12 @@ def verify(ctx, record, entry, rules):
         except (OSError, UnicodeError):
             continue
         logged = {"spec": "", "scopes": {"": seen["scope"]} if seen.get("scope") else {}, **seen}
-        same = all(said[key] == logged[key] for key in ("findings", "reviewer", "spec", "scopes"))
+        # A close and a renamed project change the paths in the log, never those in the findings file.
+        here = record.path.parent
+        there = Path(*seen["folder"]) if "folder" in seen else here
+        keys = ("findings", "reviewer", "spec", "scopes")
+        same = records.placeless({k: said[k] for k in keys}, record.path, there) == \
+            records.placeless({k: logged[k] for k in keys}, record.path, here)
         rules.check("review-log", same and seen["reviewed"].startswith(said["reviewed"]),
                     "the log does not say what the findings file says", fix)
     if not rules.check("review-shape", entry["files"][:len(rounds(record))]

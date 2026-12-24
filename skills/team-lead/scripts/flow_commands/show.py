@@ -6,6 +6,7 @@ import re
 import flow_kinds
 import flow_place
 import flow_record as records
+import flow_request
 
 NAME = "show"
 ORDER = 0
@@ -44,7 +45,8 @@ def next_commands(ctx, record, step, row):
     if step == "branch":
         return ("Ask Matt's branch: one session, or a spec and tickets",
                 ["Next: " + ctx.command('branch no --reason "WHY"'),
-                 "or: " + ctx.command("branch yes --spec FILE --tickets FILE --builder implement")])
+                 "or: " + ctx.command("branch yes --spec FILE --tickets FILE --builder implement"
+                                     + " --request FILE" * flow_request.owed(record))])
     if step == "report":
         return "report the result", ["Next: " + ctx.command()]
     if step in records.TRACKER_STEPS and ctx.tracker_missing():

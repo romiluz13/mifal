@@ -131,8 +131,8 @@ READY = {}
 
 class Tickets(Workers):
     def __init__(self, test, builder="implement", count=3, upto="implement", team=False, name="repo",
-                 tracker=None, plan="Use the plus operator.", after=()):
-        key = (builder, count, upto, team, name, tracker, plan, after)
+                 tracker=None, plan="Use the plus operator.", after=(), request=("--request", "none: the ticket tests need none")):
+        key = (builder, count, upto, team, name, tracker, plan, after, request)
         ready = READY.get(key)
         if ready and not ready[0]["env"].tmp.exists():
             self.__dict__.update(copy.deepcopy(ready[0]), test=test)
@@ -142,14 +142,14 @@ class Tickets(Workers):
         super().__init__(Env(name=name), builder)
         self.test, self.count = test, count
         test.addCleanup(self.env.close)
-        self.prepare(upto, team, tracker, plan, dict(after))
+        self.prepare(upto, team, tracker, plan, dict(after), request)
         if key not in READY:
             kept = Path(tempfile.mkdtemp(prefix="flow-ready-"))
             atexit.register(shutil.rmtree, kept, True)
             shutil.copytree(self.env.tmp, kept / "tree", symlinks=True)
             READY[key] = (copy.deepcopy({k: v for k, v in self.__dict__.items() if k != "test"}), kept / "tree")
 
-    def prepare(self, upto, team, tracker, plan, after):
+    def prepare(self, upto, team, tracker, plan, after, request):
         env, builder, count = self.env, self.builder, self.count
         if team:
             env.write(".gitignore", "__pycache__/\n.team/\n")
@@ -164,10 +164,13 @@ class Tickets(Workers):
         self.files = [self.ticket_file(n, **({"after": after[n]} if n in after else {})) for n in range(1, count + 1)]
         self.index = env.repo / ".scratch" / "three" / "index.md"
         env.commit("plan")
+        if upto == "files":
+            return
         self.ok(*GOAL, *READ_ENTRY)
         self.plan = env.plan(design=plan)
         self.ok("done", "grilling", "--plan", str(self.plan))
-        self.ok("branch", "yes", "--spec", str(self.spec), "--tickets", str(self.index), "--builder", builder)
+        self.ok("branch", "yes", "--spec", str(self.spec), "--tickets", str(self.index), "--builder", builder,
+                *request)
         if upto == "to-spec":
             return
         self.have("to-spec")

@@ -186,7 +186,8 @@ class Small(Case):
         env = self.env()
         self.assertIn("if you interview", self.ok(env.flow(*START, *READ_ENTRY)))
         self.ok(env.flow("done", "grilling", "--plan", str(env.plan())))
-        self.ok(env.flow("branch", "yes", "--spec", "s.md", "--tickets", "t.md", "--builder", "implement"))
+        self.ok(env.flow("branch", "yes", "--spec", "s.md", "--tickets", "t.md", "--builder", "implement",
+                         "--request", "none: a fixture"))
         (env.repo / "s.md").write_text("spec\n")
         (env.repo / "t.md.in").write_text("ticket\n")
         self.have(env, "to-spec")

@@ -9,6 +9,7 @@ import flow_briefs as briefs
 import flow_place
 import flow_proof
 import flow_record as records
+import flow_request
 import flow_tickets
 from flow_commands import show
 from flow_kinds import spec
@@ -84,12 +85,12 @@ def procedures(ctx, record, role):
     if role == "implementer":
         if flow_tickets.builder(record) == "implement-spec":
             names.remove("code-review")
-    if record.value("DDD").lower().startswith("applies:"):
+    if record.applies("DDD"):
         phase = briefs.ROLES[role]["phase"]
         names += ["ddd", *filter(None, [ctx.vc.DDD_PHASE_SKILL.get(phase)])]
     paths = [str(ctx.skill_path(name)) for name in names]
-    if record.value("UX").lower().startswith("applies:"):
-        paths.append(str(Path.home() / ".agents/skills/team-lead/references/ux-acceptance.md"))
+    if record.applies("UX"):
+        paths.append(str(ctx.skill_path(records.UX)))
     return paths
 
 
@@ -164,6 +165,15 @@ def blocked_how(ctx, record, ticket):
     said = " and ".join(f"{name} was {why}" for name, why in left)
     return [f"Blocked by: {line.rstrip('.')}. When this brief was written, {said}, so "
             f"{'its' if len(left) == 1 else 'their'} work is not in your start."]
+
+
+WAITS = ("This ticket waits for the human: do what needs nothing of theirs, and put the rest into one `wizard` script that "
+         "they run.")
+
+
+def waits_for_human(ctx, ticket):
+    line = flow_tickets.blocked_line(ctx, ticket["path"]) if ticket else ""
+    return bool(re.search(r"\bhumans?\b|\bthe (?:user|owner|person)\b", line, re.I))
 
 
 def corrects_how(record, earlier, holds):
@@ -272,6 +282,10 @@ def run(ctx, args):
         how.insert(0, f"Review `git diff {start}..{end}`.")
     if args.of:
         how.insert(1, f"Return under review: {brief_path(record, args.of)}")
+    if args.role == "griller":
+        how += flow_request.griller_how(record)
+    if args.role == "reviewer" and flow_request.last_review(record, args.of):
+        how += flow_request.reviewer_how(record, spec.decided(record, "spec"))
     selected = procedures(ctx, record, args.role)
     proof = ()
     if args.role == "implementer":
@@ -279,6 +293,7 @@ def run(ctx, args):
     if ticket:
         how += corrects_how(record, earlier, holds) + ticket_how(
             ctx, record, args.number, ticket, start, ctx.ancestor(ctx.worktree(), start, "HEAD"))
+        how += [WAITS] * waits_for_human(ctx, ticket)
         proof = briefs.PROOF + (briefs.REVIEWED if flow_tickets.builder(record) == "implement" else ())
     elif args.role == "implementer" and any(p.endswith("/code-review/SKILL.md") for p in selected):
         how.append("Run code-review's two fresh sub-agents on your diff, write their findings and your ruling on "
@@ -316,6 +331,8 @@ def run(ctx, args):
     record.write()
     if args.role == "implementer" and not ticket and flow_tickets.tickets(record):
         print("This brief names no --ticket, so accepting it closes none.")
+    if waits_for_human(ctx, ticket):
+        print(WAITS)
     print(f"Wrote {records.tilde(path)}. Hand it to the worker unchanged, then: "
           f"{ctx.command('accept ' + args.number)}")
     return 0
