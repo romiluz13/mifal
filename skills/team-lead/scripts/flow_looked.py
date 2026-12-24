@@ -44,7 +44,7 @@ class Range(NamedTuple):
 
 
 def ranges(record):
-    """([the rounds of the closed reviews that stand, over all routes, and of accepted tickets], [the rounds of closed
+    """([the rounds of the closed reviews that stand, over all routes, and of accepted returns], [the rounds of closed
     reviews that `back` took back]). A first round is put to its reviewer from the base, a later one from where the last
     ended, and one on the same commit as the last is another reader of the same range."""
     first = record.at_start().get("first") or record.value("Start")
@@ -78,7 +78,10 @@ def ranges(record):
         elif kind == "back" and (review.NAME in event.get("undone", ()) or not closed):
             taken += [r.seen for r in now]
             now, waiting, last = [], [], None
-    return kept + now + [Range(seen, f"ticket {name}", base) for name, base, seen in flow_tickets.reviews(record)], taken
+    whole = [Range(seen, f"whole-branch review {event['id']}", base) for event in flow_tickets.whole_reviews(record)
+             for base, seen in flow_tickets.put(record, event)]
+    own = [Range(seen, f"ticket {name}", base) for name, base, seen in flow_tickets.reviews(record)]
+    return kept + now + own + whole, taken
 
 
 def commits(ctx, repo, tip, without, since=0):
@@ -97,7 +100,8 @@ def lines(ctx, record, whole=True):
     if not head:
         return []
     known, first = ranges(record)[0], record.at_start().get("first") or record.value("Start")
-    held = [(f"{r.of}'s range" if r.of.startswith("ticket ") else r.span(), r.held(ctx, repo) or ()) for r in known]
+    held = [(f"{r.of}'s range" if r.of.startswith(("ticket ", "whole-branch ")) else r.span(), r.held(ctx, repo) or ())
+            for r in known]
     began = int(records.log_time(record.at_start()["at"]).timestamp())
     brings, own = flow_tickets.brought(ctx, record, repo, head)
     # On a branch that does not hold the start, only what is newer than the record came since.

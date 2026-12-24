@@ -1,4 +1,5 @@
 """A build of several tickets: the plan they come from, their briefs and returns, and what `done implement` asks."""
+import json
 import os
 import re
 import shutil
@@ -8,7 +9,7 @@ import sys
 import time
 import unittest
 
-from flow_ticket_env import WORK, Tickets, typed
+from flow_ticket_env import WORK, Tickets, findings_text, typed
 
 
 class TrackerTests(unittest.TestCase):
@@ -461,6 +462,111 @@ class AcceptTests(unittest.TestCase):
                 self.assertNotIn(due, build.ok())
         spec = Tickets(self, "implement-spec")
         self.assertFalse([1 for n in (1, 2) if due in spec.ticket(6 + n, n)[1]])
+
+
+class WholeReviewTests(unittest.TestCase):
+    """The review of the whole branch that falls due while tickets are built is ruled as a ticket's own is."""
+
+    F1 = "- F1 | t1.py:1 | no docstring | a reader guesses"
+    F2 = "- F2 | t2.py:2 | a bare number | nobody knows it"
+    F3 = "- F3 | missing | t3 is not built | the spec asks for it"
+    REJECTED = "Ruling: F2 | rejected | the ticket names the number"
+    TAKEN = "Ruling: F3 | upheld | it is the last ticket | 03"
+
+    def briefed(self):
+        build = Tickets(self)
+        build.ticket(7, 1)
+        build.ticket(8, 2)
+        build.ok("brief", "20", "--role", "reviewer", *WORK)
+        self.reviewed = build.git("rev-parse", "HEAD")
+        return build
+
+    def returned(self, build, *rulings, **said):
+        """The reviewer's return, its findings file with the lead's rulings under it."""
+        path = build.brief_path(20).with_suffix("") / "findings.md"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(findings_text(self.reviewed, self.F1, self.F2, *rulings, spec=[self.F3],
+                                      **{"reviewer": "reviewer-20", "source": str(build.spec), **said}))
+        build.fill(20, {"Findings": path})
+
+    def test_its_return_is_accepted_only_with_a_ruling_on_every_finding(self):
+        build = self.briefed()
+        self.assertIn("- Findings: <", build.brief_path(20).read_text())
+        self.returned(build)
+        said = build.refused("F1 has no ruling", "accept", "20")
+        self.assertIn("F3 has no ruling", said)
+        self.assertIn("Ruling: ID | VERDICT | WHY", said)
+
+    def ended(self, build):
+        """The final report, with the third ticket built and the last review done."""
+        build.ticket(9, 3)
+        build.ok("done", "implement", "--check", build.integration_check())
+        build.have("code-review")
+        build.ok("done", "review", "--findings", str(build.whole_review()))
+        build.have("retro", "writing-for-agents")
+        return build.ok("done", "retro", "--smooth", " and ".join(f"tasks/{n}.md" for n in (7, 8, 9)), "--met",
+                        "all: " + build.integration_check())
+
+    def test_the_report_holds_it_with_its_range_and_every_ruling(self):
+        build = self.briefed()
+        start = re.search(r"(?m)^Start: (\w+)", build.record.read_text()).group(1)
+        build.env.write("t1.py", '"""One."""\ndef t1():\n    return 1\n')
+        build.env.commit("a docstring")
+        fix = build.git("rev-parse", "HEAD")
+        self.returned(build, f"Ruling: F1 | upheld | true | {fix[:12]}", self.REJECTED, self.TAKEN)
+        self.assertNotIn("Whole-branch review", build.ok("accept", "20"))
+        report = self.ended(build)
+        spans = f"{start[:12]}..{self.reviewed[:12]}"
+        self.assertRegex(report, f"\nWhole-branch review 20: Review: review by reviewer-20, .* of {spans}; Standards: 2 findings; ")
+        for said in (f"F1 upheld (fix commit {fix[:12]}): t1.py:1 | no docstring | a reader guesses; ruling: true",
+                     "F2 rejected: t2.py:2 | a bare number | nobody knows it; ruling: the ticket names the number",
+                     "F3 upheld (ticket 03 takes it): missing | t3 is not built | the spec asks for it; ruling: it is the last"):
+            self.assertIn(said, report)
+        self.assertRegex(report, f"{self.reviewed[:12]} in [^;]* and whole-branch review 20's range")
+
+    def test_an_upheld_finding_names_a_later_commit_or_a_ticket_that_can_still_take_it(self):
+        build = self.briefed()
+        for end, says in (("", "F1 is upheld and names no fix commit and no ticket that takes it"),
+                          (" | " + self.reviewed, "no commit made after the reviewed one, and no ticket that can still take it (03)"),
+                          (" | 01", "'01' is no commit made after the reviewed one")):
+            self.returned(build, "Ruling: F1 | upheld | true" + end, self.REJECTED, self.TAKEN)
+            self.assertIn("| TICKET` that takes it", build.refused(says, "accept", "20"))
+        rulings = ("Ruling: F1 | later | the human moved it", self.REJECTED, self.TAKEN)
+        for said, says in (({"source": "none: no spec"}, "the build has a spec"),
+                           ({"reviewer": "self"}, "the whole branch is reviewed by fresh agents")):
+            self.returned(build, *rulings, **said)
+            build.refused(says, "accept", "20")
+        build.fill(20, {})
+        build.refused("the return names no Findings", "accept", "20")
+        build.refused("--findings and --still belong to a ticket's brief", "accept", "20", "--still", "x")
+        self.returned(build, *rulings)
+        path = build.brief_path(20).with_suffix("") / "findings.md"
+        build.fill(20, {})
+        build.ok("accept", "20", "--findings", str(path))
+        build.env.write("later.txt", "later\n")
+        build.env.commit("later")
+        said = build.ok("route", "review", "--base", self.reviewed, "--reason", "only look")
+        self.assertRegex(said, rf"in closed reviews that stand: .*\.\.{self.reviewed[:12]}, whole-branch review 20")
+
+    def test_until_its_return_is_accepted_the_view_says_what_it_owes_and_the_report_that_it_is_missing(self):
+        build = self.briefed()
+        self.assertRegex(build.ok(), r"\nWhole-branch review 20: .*`Ruling: ID \| VERDICT \| WHY`.*flow\.py accept 20\n")
+        self.assertIn("\nWhole-branch review 20 was briefed, and no return of it was accepted\n", self.ended(build))
+
+    def test_one_accepted_before_its_findings_were_asked_for_still_shows_and_closes(self):
+        build = self.briefed()
+        self.returned(build, "Ruling: F1 | later | the human moved it", self.REJECTED, self.TAKEN)
+        build.ok("accept", "20")
+        rows = []
+        for line in build.record.read_text().splitlines():
+            event = json.loads(line[2:]) if line.startswith("- {") else {}
+            if event.get("id") == "20":
+                line = "- " + json.dumps({k: v for k, v in event.items() if k not in ("start", "reviews", "rulings")})
+            rows.append(line)
+        build.record.write_text("\n".join(rows) + "\n")
+        self.assertNotIn("Whole-branch review", build.ok())
+        build.ok("accept", "20")
+        self.assertNotIn("hole-branch review", self.ended(build))
 
 
 class CloseTests(unittest.TestCase):

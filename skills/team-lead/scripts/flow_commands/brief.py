@@ -434,11 +434,12 @@ def run(ctx, args):
         how += flow_request.griller_how(record)
     if args.role == "reviewer" and flow_request.last_review(ctx, record, args.of):
         how += flow_request.reviewer_how(record, spec.decided(record, "spec"))
+    whole = args.role == "reviewer" and not args.of and record.current()[0] == flow_tickets.builder(record) == "implement"
     screen = (args.screen or "").strip()
     if args.role == "implementer" and not screen:
         screen = flow_screen.inherited(record, args.number, ticket)
     selected = procedures(ctx, record, args.role, screen)
-    proof = ()
+    proof = briefs.FILED if whole else ()
     if args.role == "implementer":
         how.append(seams_line(ctx, record, args.seams))
     if ticket:
@@ -485,6 +486,7 @@ def run(ctx, args):
     record.log(event="brief", id=args.number, role=args.role, owner=owner, plan=str(plan) if plan else None, of=args.of,
                agreed=[len(agreed.splitlines()), ctx.vc.lines_digest(agreed.splitlines())],
                **({"ticket": ticket["ticket"], "digest": ticket["digest"], "start": start} if ticket else {}),
+               **({"start": start} if whole else {}),
                **({"screen": screen} if screen else {}), at=records.log_stamp(records.now()))
     flow_request.keep(copy)
     record.write()
