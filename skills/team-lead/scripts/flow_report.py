@@ -122,6 +122,10 @@ def plain_report(ctx, record, closing):
     """The report of a route that delivers no code."""
     lines = [f"Report: {record.goal()}", *flow_document.report(record)]
     lines += claim_lines(ctx, closing) + step_lines(record) + ending(record)
+    last = record.steps()[-1]
+    lines += [f"Next, if {when}: {skill}" for when, skill in last.offers]
+    if last.boundary != "continue":
+        lines.append(f"Boundary: {last.boundary}")
     if closing["pr"]:
         lines.append(f"Pull request: {closing['pr']}")
     return [*lines, LIMIT + "."]

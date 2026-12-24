@@ -10,7 +10,9 @@ NAME = "grilling"
 UNSETTLED = "interview: not settled yet"
 # The routes whose record carries a Grilling line before anything is settled.
 ROUTES = ("build", "plan")
-FLAGS = ("plan", "quote", "source", "self_settled", "stated")
+# The routes whose skill keeps the human in the interview: no griller and no agent answers for them.
+HUMAN_SIDE = ("triage", "wayfinder")
+FLAGS = ("plan", "quote", "source", "self_settled", "stated", "no_grill")
 FORMS = "--plan FILE, --quote WORDS --source WHERE, --self-settled FILE or --stated WORDS --source WHERE"
 
 
@@ -19,10 +21,15 @@ def add_arguments(parser):
     parser.add_argument("--quote", help="grilling: the human's own words accepting the design")
     parser.add_argument("--self-settled", help="grilling, solo only: a file of decisions, each with its cost")
     parser.add_argument("--stated", help="grilling, small build: the request's words stating the behaviour")
+    parser.add_argument("--no-grill", help="triage: why the issue needs no interview")
     parser.add_argument("--source", help="where --quote or --stated was said: a file, or the place in words")
 
 
 def hint(ctx, record):
+    if record.route() in HUMAN_SIDE:
+        skip = '; or, when the issue leaves nothing to ask, --no-grill "WHY"' * (record.route() == "triage")
+        return ("the human's own answers (--quote \"WORDS\" --source WHERE). With nobody here, leave your questions "
+                "under '## Waiting on you' in the record and stop" + skip, '--quote "WORDS" --source WHERE')
     return ("an accepted plan (--plan FILE), the human's words (--quote \"WORDS\" --source WHERE), or, solo, your "
             "decisions (--self-settled FILE, a line each: - decision | source: X | cost: Y | reversible: yes)",
             "--plan FILE")
@@ -68,7 +75,7 @@ def is_team(path):
 def settle_line(record):
     """The Grilling line after evidence was taken back or a step was cut: that of the last interview still closed."""
     still = [e.get("grilled") or e for e in record.evidence().values()]
-    lines = [e["covers"] for e in still if e.get("kind") == NAME and e.get("form") != "none"]
+    lines = [e["covers"] for e in still if e and e.get("kind") == NAME and e.get("form") != "none"]
     if lines:
         record.set("Grilling", lines[-1])
     elif record.route() in ROUTES and not any(row.evidence == NAME and record.is_cut(row.step)
@@ -121,11 +128,33 @@ def line_errors(ctx, path, value):
 
 
 def collect(ctx, record, args, rules):
+    if record.route() in HUMAN_SIDE:
+        return collect_human(ctx, record, args, rules)
+    rules.check("no-grill-triage", args.no_grill is None, "--no-grill is a triage's; here the design is settled",
+                ctx.command(f"done {step_of(record)} --plan FILE"))
     chosen = [n for n in ("plan", "quote", "self_settled", "stated") if getattr(args, n) is not None]
     rules.check("grilling-one", len(chosen) == 1, "grilling needs exactly one of " + FORMS,
                 ctx.command(f"done {step_of(record)} --plan FILE"))
     rules.stop()
     return close(ctx, record, chosen[0], getattr(args, chosen[0]), args.source, rules)
+
+
+def collect_human(ctx, record, args, rules):
+    """Triage and wayfinder interview the human: their words, or on a triage why there was nothing to ask."""
+    step = step_of(record)
+    fix = ctx.command(f'done {step} --quote "WORDS" --source WHERE')
+    if args.no_grill is not None and record.route() == "triage":
+        rules.check("no-grill-why", records.filled(args.no_grill) and "\n" not in args.no_grill and
+                    all(getattr(args, n) is None for n in FLAGS if n != "no_grill"),
+                    "--no-grill goes alone and needs your reason", ctx.command(f'done {step} --no-grill "WHY"'))
+        rules.stop()
+        return {"kind": NAME, "form": "none", "files": [], "said": None, "covers": args.no_grill.strip(),
+                "notes": [f"{step}: no interview, as the agent judged: {args.no_grill.strip()}"]}
+    others = [n for n in ("plan", "self_settled", "stated", "no_grill") if getattr(args, n) is not None]
+    rules.check("human-side", args.quote is not None and not others,
+                f"on a {record.route()} the answers at {step} are the human's: --quote and --source only", fix)
+    rules.stop()
+    return close(ctx, record, "quote", args.quote, args.source, rules)
 
 
 def close(ctx, record, name, value, source, rules, fix=None):
@@ -186,6 +215,8 @@ def check_said(ctx, said, rules, fix):
 
 
 def verify(ctx, record, entry, rules):
+    if entry["form"] == "none":
+        return
     form = {"plan": "accepted:", "quote": "human:", "self_settled": "self-settled:", "stated": "n/a: stated:"}
     rules.check("grilling-line", record.value("Grilling").lower().startswith(form[entry["form"]]),
                 "the Grilling line no longer matches the evidence that closed grilling",

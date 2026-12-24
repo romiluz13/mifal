@@ -2,7 +2,7 @@
 import sys
 import unittest
 
-from flow_routes import BUG, Routes, digest
+from flow_routes import BUG, SAID, Routes, digest
 
 WORDS = "sum: I compared it with the sources"
 
@@ -270,6 +270,134 @@ class Review(Routes):
         self.ok(env, "done", "substantiate", "--source", "calc.py:2", *named)
         self.ok(env, "done", "verify", "--source", "calc.py:1", *named)
         self.assertIn("Reviewed against", self.ok(env, "done", "report", "--met", "a: seen", *named))
+
+
+ISSUE = "https://example.invalid/issues/7"
+
+
+class Triage(Routes):
+    def opened(self, env):
+        self.start(env, "triage")
+        self.assertEqual(self.step(env), "scope")
+        self.no(env, "needs the read of triage", "done", "scope", "--tracker", ISSUE)
+        self.have(env, "triage")
+        self.ok(env, "done", "scope", "--tracker", ISSUE)
+
+    def recommended(self, env):
+        self.opened(env)
+        self.ok(env, "done", "context", "--tracker", ISSUE, "--note", "no such function yet, none rejected before")
+        self.ok(env, "done", "recommend", "--tracker", ISSUE, "--note", "bug, ready-for-agent")
+
+    def test_from_start_to_finished_with_a_bug_confirmed(self):
+        env = self.env()
+        self.recommended(env)
+        self.ok(env, "done", "verify-claim", "--claim", "confirmed", "--run", env.run("bug", *BUG))
+        self.ok(env, "done", "grill", "--no-grill", "the steps say it all")
+        self.ok(env, "done", "outcome", "--state", "ready-for-agent", "--tracker", ISSUE + "#comment-1")
+        report = self.ok(env, "done", "report", "--met", "sum: the brief is posted")
+        self.assertIn("ready-for-agent", report)
+        self.assertIn("as the agent recorded it", report)
+        self.finished(env, report)
+
+    def test_closing_someones_request_waits_for_the_human(self):
+        env = self.env()
+        self.recommended(env)
+        self.ok(env, "done", "verify-claim", "--claim", "failed", "--source", "calc.py:1")
+        self.ok(env, "done", "grill", *self.human(env))
+        out = ["done", "outcome", "--state", "wontfix", "--tracker", ISSUE]
+        self.no(env, "--quote and --source", *out)
+        self.no(env, "--quote and --source", *out, "--quote", "close it")
+        self.no(env, "stand for", *out, "--quote", "WORDS", "--source", "WHERE")
+        self.no(env, "does not hold the words", *out, *self.human(env, "never said"))
+        self.ok(env, *out, *self.human(env))
+        report = self.ok(env, "done", "report", "--met", "sum: closed")
+        self.assertIn(f'The human at outcome: "{SAID}"', report)
+        self.finished(env, report)
+
+    def test_the_humans_side_of_the_interview_is_never_the_agents(self):
+        env = self.env()
+        self.recommended(env)
+        self.ok(env, "done", "verify-claim", "--claim", "insufficient", "--note", "no steps to repeat it")
+        settled = self.note(env, "d.md", "- a | source: x | cost: y | reversible: yes\n")
+        self.no(env, "human's", "done", "grill", "--self-settled", settled)
+        self.no(env, "human's", "done", "grill", "--plan", str(env.plan()))
+        self.no(env, "human's", "done", "grill")
+        self.no(env, "--source", "done", "grill", "--quote", "yes")
+        self.ok(env, "done", "grill", "--quote", "yes, only integers", "--source", "the chat of today")
+        self.assertRegex(env.text(), r"Grilling: human: yes, only integers \| the chat of today")
+
+    def test_a_pointer_says_what_it_shows_and_serves_one_step(self):
+        env = self.env()
+        self.opened(env)
+        self.no(env, "--note", "done", "context", "--tracker", ISSUE)
+        self.no(env, "is no web address", "done", "context", "--tracker", "the board", "--note", "x")
+        self.ok(env, "done", "context", "--tracker", ISSUE, "--note", "nothing like it")
+        self.no(env, "already closed step context", "done", "recommend", "--tracker", ISSUE, "--note", "nothing like it")
+
+
+class Wayfinder(Routes):
+    def test_charting_from_start_to_finished(self):
+        env = self.env()
+        self.start(env, "wayfinder", "--mode", "chart")
+        self.have(env, "wayfinder")
+        self.ok(env, "done", "scope", "--tracker", "docs/agents/issue-tracker.md")
+        settled = self.note(env, "d.md", "- a | source: x | cost: y | reversible: yes\n")
+        for step, words in (("destination", "take the plus operator"), ("frontier", "yes, close it")):
+            self.no(env, "human's", "done", step, "--self-settled", settled)
+            self.no(env, "human's", "done", step, "--no-grill", "it is clear")
+            self.ok(env, "done", step, *self.human(env, words))
+        env.write(".scratch/sums/map.md", "## Destination\n")
+        env.write(".scratch/sums/issues/01.md", "Type: grilling\n")
+        self.ok(env, "done", "map", "--tracker", ".scratch/sums/map.md")
+        self.ok(env, "done", "tickets", "--tracker", ".scratch/sums/issues/01.md")
+        self.have(env, "research")
+        self.ok(env, "done", "research", "--tracker", ".scratch/sums/map.md", "--note", "no research tickets")
+        report = self.ok(env, "done", "report", "--met", "sum: the map is there")
+        self.assertIn("to-spec", report)
+        self.finished(env, report)
+
+    def worked(self, env):
+        self.start(env, "wayfinder", "--mode", "work")
+        self.have(env, "wayfinder")
+        self.ok(env, "done", "scope", "--tracker", ISSUE)
+        self.ok(env, "done", "claim", "--tracker", "#8")
+
+    def test_working_a_ticket_from_start_to_finished(self):
+        env = self.env()
+        self.worked(env)
+        resolve = ["done", "resolve", "--tracker", "#8", "--note", "plus", "--type"]
+        for human in ("grilling", "prototype"):
+            self.no(env, "--quote and --source", *resolve, human)
+        self.no(env, "--type is", *resolve, "chat")
+        self.ok(env, *resolve, "grilling", *self.human(env))
+        self.ok(env, "done", "record", "--tracker", "#8", "--tracker", ISSUE, "--note", "closed, and on the map")
+        report = self.ok(env, "done", "report", "--met", "sum: resolved")
+        self.assertIn("to-spec", report)
+        self.assertIn("new session", report)
+        self.finished(env, report)
+
+    def test_a_research_ticket_is_the_agents_to_resolve(self):
+        env = self.env()
+        self.worked(env)
+        resolve = ["done", "resolve", "--tracker", "#8", "--note", "the reference says so", "--type", "research"]
+        self.no(env, "needs the read of research", *resolve)
+        self.have(env, "research")
+        self.ok(env, *resolve)
+        self.assertEqual(self.step(env), "record")
+
+
+class Tracker(Routes):
+    def test_triage_and_wayfinder_wait_for_the_tracker_file(self):
+        env = self.env(tracker=False)
+        go = ["--goal", "g", "--done", "a: b", "--read", "engineering-workflow,ask-matt"]
+        for route in (["triage"], ["wayfinder", "--mode", "chart"], ["wayfinder", "--mode", "work"]):
+            refused = self.no(env, "issue-tracker.md", "start", *route, *go)
+            self.assertIn("load setup-matt-pocock-skills", refused)
+        env.write("docs/agents/issue-tracker.md", "")
+        self.no(env, "issue-tracker.md", "start", "triage", *go)
+        env.write("docs/agents/issue-tracker.md", "GitHub\n")
+        self.no(env, "--mode", "start", "wayfinder", *go)
+        self.ok(env, "start", "triage", *go)
 
 
 if __name__ == "__main__":
