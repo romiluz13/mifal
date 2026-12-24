@@ -203,8 +203,8 @@ REVIEW = (
     source("inspect", "calc.py:1"),
     Stage("review", ("code-review",), lambda env: ["done", "review", "--findings", findings(env)], (
         Case("review-findings", "empty evidence", "needs findings first", d("review")),
-        Case("findings-commit", "findings on the base", "and the tree is at",
-             lambda env: ["done", "review", "--findings", findings(env, reviewed=env.git("rev-parse", "base"))]),
+        Case("findings-commit", "findings on another snapshot", "and the tree is at",
+             lambda env: ["done", "review", "--findings", findings(env, reviewed="0" * 40)]),
         Case("review-ruled", "an unruled finding", "F1 has no ruling",
              lambda env: ["done", "review", "--findings", findings(env, UPHELD)]),
     )),

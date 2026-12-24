@@ -78,8 +78,9 @@ def run(ctx, args):
     rules.stop()
     if record.past_review(step):
         review.hold(ctx, record, rules)
-    if hasattr(kind, "take"):
-        kind.take(ctx, record, args, rules)
+    if hasattr(kind, "take") and kind.take(ctx, record, args, rules) and moved:
+        print(moved)
+        moved = ""
     record.start_step(step, when, "flow closed the step")
     entry = kind.collect(ctx, record, args, rules)
     rules.stop()

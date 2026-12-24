@@ -103,6 +103,26 @@ class Delivered(Truth):
         good = env.run("good", sys.executable, "-c", "pass")
         self.assertIn("Claim sum: passed", self.ok(env, "done", "report", "--met", f"sum: {good}"))
 
+    def test_a_finding_on_an_earlier_version_is_received_and_does_not_close(self):
+        """The rule of a code review: a fix made before the file was handed over loses no finding."""
+        for committed in (False, True):
+            with self.subTest(committed=committed):
+                env = self.env()
+                doc = self.documented(env, "Plus adds.\nrollback: none\n")
+                if committed:  # flow never saw this version; the history holds it
+                    doc.write_text("Plus adds.\nrollback: some\n")
+                    env.commit("draft")
+                old = digest(doc)
+                found = self.findings(env, "- F1 | found.md:2 | says rollback | none is needed", reviewed=old)
+                doc.write_text("Plus adds.\n")
+                self.no(env, "the document is sha256:", "findings",
+                        self.findings(env, reviewed="0" * 64, name="other.md"))
+                said = self.ok(env, "findings", found)
+                self.assertIn(f"reviewed sha256:{old[:12]}; the document moved on to sha256:{digest(doc)[:12]}", said)
+                self.ok(env, "rule", "F1", "upheld", "seen", "--fix", str(doc))
+                self.no(env, "nobody looked at the document since it changed", "done", "review")
+                self.looked(env, doc)
+
     def test_an_edit_that_keeps_its_old_time_is_seen_in_the_log(self):
         import os
         env = self.env()

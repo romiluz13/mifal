@@ -65,15 +65,31 @@ def changed_since(record, when):
     return any(at and digest and digest != held and records.log_time(at) >= when for at, digest in seen)
 
 
+def held_before(record, digest):
+    """Whether the document once held `digest`: flow saw it, or a commit of this branch holds it."""
+    seen = {e.get("proof") for e in record.logged("evidence") if e.get("original") == str(path(record))} | \
+        {e.get("fix") for e in record.events() if e.get("event") == "ruling"} | \
+        {e["reviewed"] for e in review.rounds(record)}
+    if digest in seen:
+        return True
+    root = record.ctx.worktree(path(record).parent)
+    if root is None or record.ctx.head(root) is None:
+        return False
+    name = path(record).relative_to(root).as_posix()
+    commits = record.ctx.tool.git(root, "rev-list", "HEAD", "--", name).decode().split()
+    return any(committed(record.ctx, root, commit, name, digest) for commit in commits)
+
+
 def seen_by(record, reviewed, rules, fix):
-    """The digest a findings file says it reviewed, held to the document as it is."""
+    """(the digest a findings file says it reviewed, what to tell when the document has moved on since or '')."""
     said, held = reviewed.replace("sha256:", "", 1).strip().lower(), now(record)
     rules.check("document-there", held is not None, f"there is no document to review: step {step(record)} closed on "
                 "none, or it is gone",
                 "put it back, or " + record.ctx.command(f"back {step(record)} --reason \"WHY\""))
-    rules.check("findings-document", held is None or said == held,
+    rules.check("findings-document", held is None or said == held or held_before(record, said),
                 f"the file says it reviewed {said[:12] or 'nothing'}, and the document is sha256:{held}", fix)
-    return held
+    return said, "" if said == held else \
+        f"the file reviewed sha256:{said[:12]}; the document moved on to sha256:{(held or '')[:12]}"
 
 
 def fixed(ctx, record, finding, seen, value, rules):
