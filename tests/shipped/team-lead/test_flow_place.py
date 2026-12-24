@@ -181,7 +181,7 @@ class Gone(Placed):
         self.merge(env)
         env.git("worktree", "remove", "--force", str(self.wt))
         report = self.ok(self.retro(env, env.out / "check.json"))
-        self.assertIn("Loose there before flow judged it, not looked at: my-notes.txt", report)
+        self.assertIn("In no commit, not looked at, first seen when the judging moved there: my-notes.txt", report)
 
 
 class NotHere(Placed):

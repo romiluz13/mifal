@@ -94,7 +94,7 @@ def report(ctx, record):
                      "other content.")
     _, named = flow_place.loose(ctx, record, repo, head)
     if named:
-        lines.append(f"Loose there before flow judged it, not looked at: {', '.join(named)}")
+        lines.append(f"In no commit, not looked at, first seen when the judging moved there: {', '.join(named)}")
     reason, same = flow_place.accepted(record, repo), flow_place.as_before(ctx, record, repo, head)
     if reason:
         missing = flow_place.work_missing(ctx, record, repo, head)

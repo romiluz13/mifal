@@ -184,6 +184,7 @@ def collect(ctx, record, args, rules):
             if read is not None and read > began:
                 notes.append(f"read order unproven: {name}")
     return {"kind": NAME, "branch": flow_place.branch(ctx, repo), "own": ctx.worktree(record.path.parent) == repo,
+            "checkout": flow_place.checkout(ctx, repo),
             "content": flow_place.content(ctx, record, repo, head),
             "changed": flow_place.changes(ctx, record, repo, trees[0], head), "trees": trees, "notes": notes, "files": [[str(t), digests[n]] for n, (t, _) in loaded.items()],
             "names": list(loaded), "runs": list(digests.values()), "why": why, "repo": str(repo),

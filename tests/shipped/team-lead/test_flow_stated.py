@@ -1,9 +1,12 @@
-"""Review 59's findings: where flow cannot be sure it refuses with a way on, or goes on and writes the fact."""
+"""Findings of reviews 59 (U) and 64 (W): where flow cannot be sure it refuses with a way on, or writes the fact."""
+import json
+import shlex
+import subprocess
 import sys
 import unittest
 
 from test_flow_claims import START
-from test_flow_close import BODIES
+from test_flow_close import BODIES, subprocess_gate
 from test_flow_reopen import F1
 from test_flow_place import Placed
 
@@ -146,6 +149,74 @@ class Loose(Placed):
         self.assertIn("helper.py", refused.stderr)
         self.assertNotIn("my-notes.txt", refused.stderr)
 
+    def refused_for_helper(self, env, name):
+        refused = env.flow("findings", self.findings(env, name=name, reviewer="reviewer-1"), *self.named)
+        self.assertNotEqual(refused.returncode, 0, "the forgotten file was let through")
+        self.assertIn("helper.py", refused.stderr)
+        self.assertNotIn("my-notes.txt", refused.stderr)
+
+    def renamed(self, env):
+        """The project's own folder gets another name; the caller goes on in it."""
+        self.main = env.repo = self.main.rename(env.tmp / "renamed")
+        env.out = self.main / ".team"
+        self.named = ("--record", str(env.out / "state.md"))
+
+    def forgotten_in_main(self):
+        """Judged in main, where a person's note already lay; the fix is committed without its new file."""
+        env = self.team()
+        (self.main / "my-notes.txt").write_text("private\n")
+        main_of(self, env)
+        self.ok(env.flow("findings", self.findings(env, F1, reviewer="reviewer-1"), *self.named))
+        self.ok(env.flow("rule", "F1", "upheld", "real", "--fix", self.fix_without_its_file(env), *self.named))
+        return env
+
+    def test_w3_a_forgotten_file_stays_held_when_the_project_is_renamed(self):
+        env = self.forgotten_in_main()
+        self.refused_for_helper(env, "before.md")
+        self.renamed(env)
+        self.refused_for_helper(env, "after.md")
+
+    def test_w3_a_forgotten_file_stays_held_when_the_worktree_is_moved(self):
+        env = self.team()
+        self.ok(env.flow("findings", self.findings(env, F1, reviewer="reviewer-1"), *self.named))
+        self.ok(env.flow("rule", "F1", "upheld", "real", "--fix", self.fix_without_its_file(env), *self.named))
+        self.refused_for_helper(env, "before.md")
+        env.git("worktree", "move", str(env.repo), str(env.tmp / "moved"))
+        env.repo = env.tmp / "moved"
+        self.refused_for_helper(env, "after.md")
+
+    def test_w3_a_record_from_before_checkouts_had_names_opens_and_closes(self):
+        env = self.team()
+        (self.main / "my-notes.txt").write_text("private\n")
+        main_of(self, env)
+        self.ok(env.flow("done", "review", "--findings", self.findings(env, reviewer="reviewer-1"), *self.named))
+        record = env.out / "state.md"
+        lines = record.read_text(encoding="utf-8").splitlines()
+        for i, line in enumerate(lines):
+            if line.startswith("- {"):
+                event = json.loads(line[2:])
+                lines[i] = "- " + json.dumps({k: v for k, v in event.items() if k not in ("checkout", "checked")})
+        record.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        self.renamed(env)
+        report = self.ok(self.retro(env, env.check_run("final")))
+        self.assertIn("my-notes.txt", report)
+        self.assertEqual(subprocess_gate(env, env.out / "state.md").returncode, 0)
+
+    def test_w4_the_report_claims_no_more_than_when_it_first_saw_the_file(self):
+        env = self.team()
+        main_of(self, env)
+        env.write("notes.txt", "a first draft\n")
+        self.ok(env.flow("findings", self.findings(env, F1, reviewer="reviewer-1"), *self.named))
+        env.write("calc.py", "def add(a, b):\n    return b + a\n")
+        env.commit("fix F1, with the notes")
+        env.write("notes.txt", "written long after the move\n")
+        self.ok(env.flow("rule", "F1", "upheld", "real", "--fix", env.git("rev-parse", "HEAD"), *self.named))
+        self.ok(env.flow("findings", self.findings(env, reviewer="reviewer-1", name="again.md"), *self.named))
+        self.ok(env.flow("done", "review", "--check", env.check_run("after"), *self.named))
+        report = self.ok(self.retro(env, env.check_run("final")))
+        self.assertIn("In no commit, not looked at, first seen when the judging moved there: notes.txt", report)
+        self.assertNotIn("before flow judged it", report)
+
     def test_u3_a_solo_record_has_no_exception(self):
         env = self.built()
         env.repo = env.repo.rename(env.tmp / "renamed")
@@ -169,7 +240,7 @@ class Loose(Placed):
         report = self.ok(self.retro(env, env.check_run("final")))
         [claim] = [line for line in report.splitlines() if line.startswith("Claim sum")]
         self.assertIn("my-notes.txt", claim)
-        self.assertIn("Loose there before flow judged it, not looked at: my-notes.txt", report)
+        self.assertIn("In no commit, not looked at, first seen when the judging moved there: my-notes.txt", report)
 
 
 class Said(Work):
@@ -223,6 +294,164 @@ class Said(Work):
         out = self.ok(env.flow("findings", self.findings(env, reviewer="reviewer-1"), *self.named))
         self.assertNotIn("moved from", out)
         self.assertIn(f"Judged: {work}", out)
+
+
+class Kept(Work):
+    """W1 and W2: the worktree is kept, and the lead goes on in main."""
+
+    def found(self):
+        """A team build with F1 received; the caller stands in the worktree."""
+        env = self.team()
+        self.ok(env.flow("findings", self.findings(env, F1, reviewer="reviewer-1"), *self.named))
+        return env
+
+    def fix(self, env):
+        env.write("calc.py", "def add(a, b):\n    return b + a\n")
+        env.commit("fix F1")
+        return env.git("rev-parse", "HEAD")
+
+    def ruled(self, env, fix):
+        return env.flow("rule", "F1", "upheld", "real", "--fix", fix, *self.named)
+
+    def test_w1_a_check_run_in_main_after_a_squash_closes_the_review(self):
+        env = self.found()
+        self.ok(self.ruled(env, self.fix(env)))
+        self.ok(env.flow("findings", self.findings(env, reviewer="reviewer-1", name="again.md"), *self.named))
+        self.merge(env, "squash")
+        self.ok(env.flow("done", "review", "--check", env.check_run("after"), *self.named))
+        self.ok(self.retro(env, env.check_run("final")))
+        self.assertEqual(subprocess_gate(env, env.out / "state.md").returncode, 0)
+
+    def test_w2_a_fix_the_judged_checkout_lacks_gets_a_way_on(self):
+        env = self.found()
+        work = env.repo
+        self.merge(env)
+        self.ok(env.flow("findings", self.findings(env, F1.replace("F1", "F2"), reviewer="reviewer-1", name="main.md"),
+                         *self.named))
+        env.repo = work
+        fix = self.fix(env)
+        env.repo = self.main
+        refused = self.ruled(env, fix)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("; or stand in the checkout that holds it, then", refused.stderr)
+        bring, stand = refused.stderr.splitlines()[0].split(" | fix: ")[1].split("; or ")
+        self.assertIn("done --here", stand)
+        words = shlex.split(bring.removeprefix("bring it in: ").split(", then ")[0])
+        subprocess.run(words, check=True, capture_output=True, env=env.environment, cwd=env.tmp)
+        self.ok(self.ruled(env, fix))
+
+    def test_w2_standing_where_the_fix_is_works_too(self):
+        env = self.found()
+        work = env.repo
+        self.merge(env)
+        self.ok(env.flow("findings", self.findings(env, F1.replace("F1", "F2"), reviewer="reviewer-1", name="main.md"),
+                         *self.named))
+        env.repo = work
+        fix = self.fix(env)
+        self.ok(env.flow("done", "--here", *self.named))
+        self.ok(self.ruled(env, fix))
+
+
+class Rulings(Work):
+    """W5: a ruling knows the files of its fix, however the fix arrives, and not those another ticket brought."""
+
+    FIX = {"calc.py": "def add(a, b):\n    return b + a\n", "own.txt": "part of the fix\n"}
+
+    def found(self):
+        """F1 received in the worktree, and another ticket landed in main since."""
+        env = self.team()
+        self.ok(env.flow("findings", self.findings(env, F1, reviewer="reviewer-1"), *self.named))
+        self.other_ticket(env)
+        return env
+
+    def write_fix(self, env):
+        for name, text in self.FIX.items():
+            env.write(name, text)
+
+    def on_a_branch(self, env):
+        env.git("checkout", "-q", "-b", "fix-f1")
+        self.write_fix(env)
+        env.commit("fix F1")
+        env.git("checkout", "-q", "task")
+
+    def before(self, env):
+        """The report's line on the work's files that read as before, once own.txt and other.txt are taken out."""
+        self.ok(env.flow("rule", "F1", "upheld", "real", "--fix", env.git("rev-parse", "HEAD"), *self.named))
+        env.git("rm", "-q", "own.txt", "other.txt")
+        env.commit("take both out")
+        self.ok(env.flow("findings", self.findings(env, reviewer="reviewer-1", name="again.md"), *self.named))
+        self.ok(env.flow("done", "review", "--check", env.check_run("after"), *self.named))
+        report = self.ok(self.retro(env, env.check_run("final")))
+        return [line.partition("read as before the work: ")[2] for line in report.splitlines()
+                if "read as before the work: " in line]
+
+    def test_w5_a_commit_after_taking_main_in(self):
+        env = self.found()
+        env.git("merge", "-q", "--no-edit", "master")
+        self.write_fix(env)
+        env.commit("fix F1")
+        self.assertEqual(self.before(env), ["own.txt"])
+
+    def test_w5_a_merged_fix_branch(self):
+        env = self.found()
+        env.git("merge", "-q", "--no-edit", "master")
+        self.on_a_branch(env)
+        env.git("merge", "-q", "--no-ff", "--no-edit", "fix-f1")
+        self.assertEqual(self.before(env), ["own.txt"])
+
+    def test_w5_a_squashed_fix_branch(self):
+        env = self.found()
+        env.git("merge", "-q", "--no-edit", "master")
+        self.on_a_branch(env)
+        env.git("merge", "-q", "--squash", "fix-f1")
+        env.commit("fix F1, squashed")
+        self.assertEqual(self.before(env), ["own.txt"])
+
+    def test_w5_a_conflict_with_main_resolved_into_the_fix(self):
+        env = self.found()
+        work, env.repo = env.repo, self.main
+        env.write("calc.py", "def add(a, b):\n    return sum((a, b))\n")
+        env.commit("another ticket touches calc.py too")
+        env.repo = work
+        merged = subprocess.run(["git", "-C", str(work), "merge", "--no-edit", "master"], capture_output=True,
+                                env=env.environment)
+        self.assertNotEqual(merged.returncode, 0, "the case needs a conflict")
+        self.write_fix(env)
+        env.commit("fix F1 while merging")
+        self.assertEqual(self.before(env), ["own.txt"])
+
+    def test_w5_a_commit_in_main_where_the_work_was_merged(self):
+        env = self.found()
+        main_of(self, env)
+        self.write_fix(env)
+        env.commit("fix F1")
+        self.assertEqual(self.before(env), ["own.txt"])
+
+    def test_w5_a_fix_from_the_worktree_merged_into_main(self):
+        env = self.found()
+        work = main_of(self, env)
+        self.ok(env.flow("findings", self.findings(env, F1.replace("F1", "F2"), reviewer="reviewer-1", name="main.md"),
+                         *self.named))
+        self.ok(env.flow("rule", "F2", "rejected", "it is fine", *self.named))
+        env.repo = work
+        self.write_fix(env)
+        env.commit("fix F1")
+        env.repo = self.main
+        env.git("merge", "-q", "--no-ff", "--no-edit", "task")
+        self.assertEqual(self.before(env), ["own.txt"])
+
+    def test_w5_unmerged_work_is_missed_although_another_ticket_is_there(self):
+        env = self.found()
+        env.git("merge", "-q", "--no-edit", "master")
+        self.write_fix(env)
+        env.commit("fix F1")
+        self.ok(env.flow("rule", "F1", "upheld", "real", "--fix", env.git("rev-parse", "HEAD"), *self.named))
+        self.ok(env.flow("findings", self.findings(env, reviewer="reviewer-1", name="again.md"), *self.named))
+        self.ok(env.flow("done", "review", "--check", env.check_run("after"), *self.named))
+        work, env.repo = env.repo, self.main
+        env.git("worktree", "remove", "--force", str(work))
+        refused = env.flow("findings", self.findings(env, reviewer="reviewer-1", name="main.md"), *self.named)
+        self.assertIn("none of what implement changed is in", refused.stderr)
 
 
 if __name__ == "__main__":
