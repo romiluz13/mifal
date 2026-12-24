@@ -4,7 +4,7 @@ import re
 import sys
 import unittest
 
-from flow_env import READ_ENTRY, Env
+from flow_env import READ_ENTRY, Env, review_text
 
 BUG = [sys.executable, "-B", "test_calc.py"]
 SAID = "take the plus operator, and yes, close it"
@@ -69,8 +69,7 @@ class Routes(unittest.TestCase):
 
     def findings(self, env, *lines, reviewed=None, reviewer="self", name="findings.md"):
         reviewed = reviewed or env.git("rev-parse", "HEAD")
-        return self.note(env, name, "\n".join([f"Reviewed: {reviewed}", f"Reviewer: {reviewer}",
-                                               *(lines or ["none: every line"])]) + "\n")
+        return self.note(env, name, review_text(reviewed, *lines, reviewer=reviewer))
 
     def human(self, env, words=SAID):
         return ["--quote", words, "--source", str(env.repo / "chat.md")]

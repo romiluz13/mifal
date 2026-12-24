@@ -1,4 +1,5 @@
-"""Grilling: an accepted plan, the human's words, a solo list of self-settled decisions, or a stated request."""
+"""Grilling: an accepted plan, the human's confirmation of a shared understanding, a solo list of decisions settled
+while nobody could answer, or a stated request."""
 from __future__ import annotations
 
 import re
@@ -12,15 +13,18 @@ UNSETTLED = "interview: not settled yet"
 ROUTES = ("build", "plan")
 # The routes whose skill keeps the human in the interview: no griller and no agent answers for them.
 HUMAN_SIDE = ("triage", "wayfinder")
-FLAGS = ("plan", "quote", "source", "self_settled", "stated", "no_grill")
-FORMS = "--plan FILE, --quote WORDS --source WHERE, --self-settled FILE or --stated WORDS --source WHERE"
+FLAGS = ("plan", "quote", "source", "self_settled", "away", "stated", "no_grill")
+FORMS = ["--plan FILE", "--quote WORDS --source WHERE", "--self-settled FILE --away WHY"]
+SMALL = "--stated WORDS --source WHERE"
 
 
 def add_arguments(parser):
     parser.add_argument("--plan", help="grilling: an accepted plan with its Griller: or Human-grilled: line")
-    parser.add_argument("--quote", help="grilling: the human's own words accepting the design")
-    parser.add_argument("--self-settled", help="grilling, solo only: a file of decisions, each with its cost")
-    parser.add_argument("--away", help="triage recommend: why nobody could answer; the issue then stays needs-triage")
+    parser.add_argument("--quote", help="grilling: the human's own words confirming a shared understanding")
+    parser.add_argument("--self-settled",
+                        help="grilling, solo only, with --away: a file of decisions, each with its cost")
+    parser.add_argument("--away", help="grilling: why nobody could answer the interview; triage recommend: why nobody "
+                                       "could direct, and the issue then stays needs-triage")
     parser.add_argument("--stated", help="grilling, small build: the request's words stating the behaviour")
     parser.add_argument("--no-grill", help="triage: why the issue needs no interview")
     parser.add_argument("--source", help="where --quote or --stated was said: a file, or the place in words")
@@ -33,9 +37,21 @@ def hint(ctx, record):
         skip = '; or, when the issue leaves nothing to ask, --no-grill "WHY"' * (record.route() == "triage")
         return (fog + "the human's own answers (--quote \"WORDS\" --source WHERE). With nobody here, leave your questions "
                 "under '## Waiting on you' in the record and stop" + skip, '--quote "WORDS" --source WHERE')
-    return ("an accepted plan (--plan FILE), the human's words (--quote \"WORDS\" --source WHERE), or, solo, your "
-            "decisions (--self-settled FILE, a line each: - decision | source: X | cost: Y | reversible: yes)",
-            "--plan FILE")
+    return ("the interview: ask in rounds until the human confirms a shared understanding, in their words (--quote "
+            "\"WORDS\" --source WHERE); or an accepted plan (--plan FILE); or, solo with nobody to answer, your "
+            "decisions (--self-settled FILE --away \"WHY\", a line each: - decision | source: X | cost: Y | "
+            "reversible: yes)",
+            "--plan FILE" if is_team(record.path) else "--quote \"WORDS\" --source WHERE")
+
+
+def commands(ctx, record):
+    owed, flags = hint(ctx, record)
+    step = step_of(record)
+    if is_team(record.path) or record.route() in HUMAN_SIDE:
+        return owed, ["Next: " + ctx.command(f"done {step} {flags}")]
+    unread = "grilling" not in record.read_names()
+    return owed, ["Next: " + ctx.command("load grilling" if unread else f"done {step} {flags}"),
+                  "or, with an accepted plan: " + ctx.command(f"done {step} --plan FILE")]
 
 
 def check_decisions(text, rules, fix):
@@ -108,7 +124,7 @@ def line_errors(ctx, path, value):
     if settled:
         rules.check("settled-team", not is_team(path), "self-settled grilling is a solo record's",
                     "use --plan FILE or --quote WORDS --source WHERE")
-        fix = ctx.command(f"done {closed_by(ctx, value)} --self-settled FILE")
+        fix = ctx.command(f"done {closed_by(ctx, value)} --self-settled FILE --away \"WHY\"")
         target = vc.workflow_path(settled.group(1).strip(), path)
         try:
             check_decisions(vc.regular_text(target), rules, fix)
@@ -136,10 +152,20 @@ def collect(ctx, record, args, rules):
     rules.check("no-grill-triage", args.no_grill is None, "--no-grill is a triage's; here the design is settled",
                 ctx.command(f"done {step_of(record)} --plan FILE"))
     chosen = [n for n in ("plan", "quote", "self_settled", "stated") if getattr(args, n) is not None]
-    rules.check("grilling-one", len(chosen) == 1, "grilling needs exactly one of " + FORMS,
-                ctx.command(f"done {step_of(record)} --plan FILE"))
+    step = step_of(record)
+    settle = ctx.command(f"done {step} --self-settled FILE --away \"WHY\"")
+    forms = FORMS + [SMALL] * (record.branch() == "no")
+    rules.check("grilling-one", len(chosen) == 1,
+                f"grilling needs exactly one of {', '.join(forms[:-1])} or {forms[-1]}",
+                ctx.command(f"done {step} --plan FILE"))
+    settled = chosen[0:1] == ["self_settled"]
+    rules.check("grilling-away", settled or args.away is None, "--away goes with --self-settled", settle)
+    rules.check("settled-away", not settled or (records.filled(args.away) and "\n" not in args.away),
+                "--self-settled needs --away with why nobody can answer; when the human can, interview them", settle)
+    rules.check("grilling-read", chosen[0:1] not in (["quote"], ["self_settled"]) or "grilling" in record.read_names(),
+                f"step {step} needs the read of grilling", ctx.command("load grilling"))
     rules.stop()
-    return close(ctx, record, chosen[0], getattr(args, chosen[0]), args.source, rules)
+    return {**close(ctx, record, chosen[0], getattr(args, chosen[0]), args.source, rules), "away": args.away}
 
 
 def collect_human(ctx, record, args, rules):
@@ -153,7 +179,7 @@ def collect_human(ctx, record, args, rules):
         rules.stop()
         return {"kind": NAME, "form": "none", "files": [], "said": None, "covers": args.no_grill.strip(),
                 "notes": [f"{step}: no interview, as the agent judged: {args.no_grill.strip()}"]}
-    others = [n for n in ("plan", "self_settled", "stated", "no_grill") if getattr(args, n) is not None]
+    others = [n for n in ("plan", "self_settled", "away", "stated", "no_grill") if getattr(args, n) is not None]
     rules.check("human-side", args.quote is not None and not others,
                 f"on a {record.route()} the answers at {step} are the human's: --quote and --source only", fix)
     rules.stop()

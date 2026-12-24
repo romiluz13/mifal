@@ -362,6 +362,7 @@ class ByTheBook(Truth):
     def test_the_five_options_are_offered_where_a_phase_ends(self):
         env = self.env()
         self.start(env, "build")
+        self.have(env, "grilling")
         self.assertNotIn(FIVE, self.ok(env, "done", "grilling", *self.human(env)))
         out = self.ok(env, "branch", "no", "--reason", "one line")
         self.assertIn(FIVE, out)
@@ -374,6 +375,7 @@ class ByTheBook(Truth):
         self.start(plan, "plan")
         out = self.ok(plan, "done", "inspect", "--source", "calc.py:1")
         self.assertIn("Closed inspect. Boundary: continue, the default.\n", out)
+        self.have(plan, "grilling")
         self.assertNotIn(FIVE, self.ok(plan, "done", "resolve", *self.human(plan)))
         self.assertIn(FIVE, self.ok(plan, "done", "plan", "--file", self.note(plan, "plan.md", "plus\n")))
 

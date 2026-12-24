@@ -121,9 +121,6 @@ def commands(ctx, record):
 
 
 def collect(ctx, record, args, rules):
-    if args.findings:
-        review.receive(ctx, record, args.findings, rules)
-        rules.stop()
     why, held = args.no_rereview, now(record)
     look = ctx.command("findings FILE")
     rules.check("review-why", why is None or records.filled(why), "--no-rereview needs your reason",
@@ -159,18 +156,16 @@ def report(record):
     target = path(record)
     if target is not None:
         lines.append(f"Delivered: {records.tilde(target)} sha256:{now(record)}")
-    for seen in review.rounds(record):
-        who = "self-review" if review.is_self(record, seen["reviewer"]) else \
-            f"review by {seen['reviewer']}, as its findings file says"
-        lines.append(f"Review: {who} of sha256:{seen['reviewed'][:12]}"
-                     + (f", no findings ({seen['scope']})" if seen["scope"] else f", {len(seen['findings'])} finding(s)"))
     rulings = record.rulings()
-    for found in (f for e in review.rounds(record) for f in e["findings"]):
-        ruling = rulings.get(found["id"])
-        if ruling:
-            how = {"upheld": f" (fixed in the document as sha256:{(ruling.get('fix') or '')[:12]})",
-                   "later": ", not fixed"}.get(ruling["verdict"], "")
-            lines.append(f"- {found['id']} {ruling['verdict']}{how}: {found['trigger']}; {ruling['why']}")
+
+    def ruled(found):
+        ruling = rulings[found["id"]]
+        how = {"upheld": f" (fixed in the document as sha256:{(ruling.get('fix') or '')[:12]})",
+               "later": ", not fixed"}.get(ruling["verdict"], "")
+        return review.told_finding(found, ruling, how)
+
+    for seen in review.rounds(record):
+        lines += review.told(record, seen, f"sha256:{seen['reviewed'][:12]}", ruled)
     for entry in review.closes(record):
         if entry.get("skipped"):
             lines.append(f"No re-review of the document as fixed: {entry['skipped']}")

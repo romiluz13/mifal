@@ -42,12 +42,7 @@ def run(ctx, args):
     for name in record.missing_reads(row):
         rules.check("step-reads", False, f"step review needs the read of {name}", ctx.command(f"load {name}"))
     rules.stop()
-    review.receive(ctx, record, args.file, rules)
-    rules.stop()
-    errors = record.gate()
-    if errors:
-        raise records.Refused(record.refusals(errors))
-    record.write()
+    review.keep(ctx, record, args.file, rules)
     if moved:
         print(moved)
     print(show.view(ctx, record))

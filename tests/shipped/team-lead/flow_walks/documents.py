@@ -2,7 +2,7 @@
 rules of a file step, of a document's review, and of cut, back and route."""
 from flow_walks import Case, Stage
 from flow_walks.shared import (BUG, PASS, SAID, d, digest_of, findings, human, met, put, report, source, start,
-                               with_human)
+                               unread, with_human)
 
 DOC = "docs/found.md"
 
@@ -178,13 +178,15 @@ PLAN = (
     source("inspect", "calc.py:1"),
     Stage("resolve", (), with_human("done", "resolve", words=SAID), (
         Case("grilling-one", "empty evidence", "exactly one of --plan", d("resolve")),
+        Case("grilling-read", "an interview without its procedure", "needs the read of grilling",
+             with_human("done", "resolve", words=SAID), unread("grilling")),
         Case("no-grill-triage", "a reason in place of the interview", "--no-grill is a triage's",
              d("resolve", "--no-grill", "it is clear")),
         Case("human-source", "a quote the source does not hold", "does not contain the quote",
              with_human("done", "resolve", words="never said")),
         Case("branch-build", "a build's branch", "only a build has this branch",
              lambda env: ["branch", "no", "--reason", "x"]),
-    )),
+    ), ("grilling",)),
     Stage("plan", (), write("plan")),
     Stage("review", (), lambda env: ["done", "review", "--findings", look(env)]),
     source("verify", "calc.py:2"),

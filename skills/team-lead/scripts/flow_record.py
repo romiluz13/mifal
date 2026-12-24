@@ -29,7 +29,7 @@ GRILLING_SKILLS = {"grill-with-docs", "grill-me", "grilling", "domain-modeling"}
 
 
 # A word flow prints where the caller's own words belong; typed as printed it is not evidence.
-PLACEHOLDERS = {"WHY", "WHAT", "ISSUE", "STATE", "TYPE", "YES-OR-NO", "FILE", "WORDS", "WHERE", "SCOPE",
+PLACEHOLDERS = {"WHY", "WHAT", "ISSUE", "STATE", "TYPE", "YES-OR-NO", "FILE", "PATH", "WORDS", "WHERE", "SCOPE",
                 "URL", "COMMIT", "VERDICT", "CLAIM", "EVIDENCE", "CHECK", "GOAL", "NAME", "WHO", "WHERE THE WORK IS"}
 
 
@@ -41,6 +41,32 @@ def filled(text):
 CUT_NOTE = "cut by the human"
 # What closes scope where the goal and the claims are the scope.
 GOAL_EVIDENCE = {"kind": "start", "covers": "goal and done means"}
+
+
+def rows(lines, noun):
+    """The '- ID | a | b | c' rows of one section, what its last 'none:' line examined ('' without one), and what
+    keeps the section from being either rows or one 'none:' line, '' when nothing does."""
+    found, examined, faults = [], "", []
+    for line in lines:
+        parts = [p.strip() for p in line[2:].split("|")]
+        row = line.startswith("- ") and len(parts) == 4 and all(parts) and " " not in parts[0]
+        none = line.casefold().startswith("none:") and filled(line[5:])
+        words = parts if row else [line[5:].strip()] if none else []
+        printed = next((w for w in words if re.fullmatch(r"<[^<>]+>", w)), "")
+        if not words:
+            faults.append(f"holds the unjudged line '{line[:40]}'")
+        elif printed:
+            faults.append(f"holds '{printed}', which stands for your own words")
+        elif none and examined:
+            faults.append("holds two 'none:' lines")
+        if row:
+            found.append(parts)
+        elif none:
+            examined = words[0]
+    if bool(found) == bool(examined):
+        faults.append(f"holds both a {noun} and a 'none:' line" if found else
+                      f"holds neither a {noun} nor a 'none:' line")
+    return found, examined, faults[0] if faults else ""
 
 
 class Refused(Exception):

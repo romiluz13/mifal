@@ -63,6 +63,8 @@ def lines(record):
         seen = holds(record.ctx, quote, record.ctx.cwd / source.split("#", 1)[0])
         found.append(f"Cut by the human: {steps}: {shown({'quote': quote, 'source': source, 'seen': seen})}")
     for step, entry in record.evidence().items():
+        if step == "grilling":
+            continue
         entry = entry.get("grilled") or entry
         if entry.get("words"):
             found.append(f"The human at {step}: {shown(entry['words'])}")

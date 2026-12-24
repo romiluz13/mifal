@@ -1,7 +1,7 @@
 """What the walks off the build route share: honest evidence of a file, a run, the tracker and the human."""
 import sys
 
-from flow_env import READ_ENTRY, sha
+from flow_env import READ_ENTRY, review_text, sha
 from flow_walks import Case, Stage
 
 GOAL = ["--goal", "add returns the sum", "--done", "sum: python3 test_calc.py"]
@@ -34,6 +34,14 @@ def with_human(*args, words=SAID):
     return lambda env: [*args, *human(env, words)]
 
 
+def unread(name):
+    """A record that forgot the read of `name`."""
+    def edit(env):
+        lines = env.text().splitlines(keepends=True)
+        env.record.write_text("".join(li for li in lines if f"/{name}/SKILL.md" not in li), encoding="utf-8")
+    return edit
+
+
 def source(step, at):
     """A step closed on one line of a file that exists."""
     return Stage(step, (), d(step, "--source", at))
@@ -41,7 +49,7 @@ def source(step, at):
 
 def findings(env, *lines, reviewed=None, name="findings.md"):
     reviewed = reviewed or env.git("rev-parse", "HEAD")
-    return put(env, name, "\n".join([f"Reviewed: {reviewed}", "Reviewer: self", *(lines or ["none: all of it"])]) + "\n")
+    return put(env, name, review_text(reviewed, *lines))
 
 
 def report(*cases):
