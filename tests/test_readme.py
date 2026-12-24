@@ -35,6 +35,12 @@ def limits():
     return re.search(r"(?ms)^## What is not proven yet\n(.*?)^## Doctor's skill-filter audit", text(TRUST)).group(1)
 
 
+def paragraphs(page):
+    """Each paragraph, list item and table row of a page as one line, without its code blocks."""
+    page = re.sub(r"(?ms)^```.*?^```", "", page)
+    return [" ".join(p.split()) for p in re.split(r"\n\s*\n|\n(?=\s*(?:[-*|]|\d+\.))", page) if p.strip()]
+
+
 def matts_skills():
     components = json.loads(text(REPO / "third_party" / "provenance.json"))["components"]
     return set(next(c for c in components if c["name"] == "mattpocock-skills")["skills"])
@@ -128,6 +134,12 @@ class Readme(Sandbox):
                        "(docs/TRUST.md)"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
+
+    def test_no_paragraph_is_a_wall_of_text(self):
+        for path in (README, INSTALL, TRUST):
+            for paragraph in paragraphs(text(path)):
+                with self.subTest(page=path.name, starts=paragraph[:60]):
+                    self.assertLessEqual(len(paragraph), 600)
 
     def test_the_map_shows_every_shipped_skill_of_matts(self):
         diagram = re.search(r"(?ms)^```mermaid\n(.*?)^```", text()).group(1)
