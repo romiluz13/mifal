@@ -160,6 +160,17 @@ SAYS = {"open": "{} open", "waits": "{} waits for {}", "accepted": "{} accepted 
         "lost": "{}: the evidence of {} changed"}
 
 
+def corrected(ctx, record, number, name):
+    """(the brief or accepted return that brief `number` corrects, or {}; whether HEAD holds its commit)."""
+    base = number.partition(".")[0]
+    if number == base:
+        return {}, False
+    same = lambda e: e["id"].partition(".")[0] == base and e["id"] != number
+    found = next(filter(same, reversed(accepts(record, name))), None) or next(filter(same, reversed(briefs(record, name))), {})
+    commit = found.get("commit")
+    return found, bool(commit) and ctx.ancestor(ctx.worktree(), commit, "HEAD")
+
+
 def way_on(ctx, record, name, state, number):
     """The command that moves a ticket that is not accepted."""
     if state == "changed":
@@ -206,31 +217,60 @@ def ready(ctx, record, rules):
                     way_on(ctx, record, name, state, number))
 
 
+def some(names):
+    """A few of `names`, and how many more there are."""
+    names = list(names)
+    return ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+
+
+def in_branch(ctx, record, repo, head, now, name):
+    """[(accepted return, whether `head` holds its commit, its files that read at `head` as before it)] of a ticket.
+
+    A file that a later return of the ticket changed as well is judged by that one. `now` is what `head` holds.
+    """
+    latest = {e["id"]: e for e in accepts(record, name)}
+    rows, later = [], set()
+    for event in reversed(list(latest.values())):
+        same = [n for n, was in event["changed"].items() if n not in later and now.get(n, "") == was]
+        later |= set(event["changed"])
+        rows.insert(0, (event, ctx.ancestor(repo, event["commit"], head), same))
+    return rows
+
+
+def missing(rows):
+    """The first return of `in_branch` whose work is not all there, or None. A squash leaves no file as it was."""
+    return next(((event, same) for event, inside, same in rows if same and not inside), None)
+
+
 def delivered(ctx, record, repo, head, where, rules):
     """([ticket, return, commit] rows, notes): each accepted ticket's work is in `head`, or why flow cannot see it."""
     import flow_place
     now, rows, notes = flow_place.blobs(ctx, record, repo, head), [], []
-    known = tickets(record)
-    for name in known:
-        latest = accepts(record, name)[-1]
-        inside = ctx.ancestor(repo, latest["commit"], head)
-        same = [n for n, was in latest["changed"].items() if now.get(n, "") == was]
-        absent = not inside and len(same) == len(latest["changed"])
+    for name, ticket in tickets(record).items():
+        found = in_branch(ctx, record, repo, head, now, name)
+        absent = missing(found)
+        event, same = absent or (None, [])
         rules.check("ticket-delivered", not absent or where, f"ticket {name} is not in {records.tilde(repo)} at "
-                    f"{head[:12]}: its commit is not in this history and its files read as before it",
-                    f"git merge {latest['commit'][:12]}, then the check again (only if its work is here under other names: "
+                    f"{head[:12]}: the commit of return {event and event['id']} is not in this history and {some(same)} "
+                    "read as before it", f"git merge {event and event['commit'][:12]}, then the check again (only if its "
+                    "work is here under other names: "
                     + ctx.command('done implement --check CHECK --delivered "WHERE THE WORK IS"') + ")")
+        latest = accepts(record, name)[-1]
         rows.append([name, latest["id"], latest["commit"]])
-        notes.append(ticket_note(ctx, repo, head, known[name], accepts(record, name), inside, same, where if absent else None))
+        notes.append(ticket_note(ticket, latest, found, where if absent else None))
     if builder(record) == "implement" and milestone(record):
         notes.append("the whole-branch review due at two thirds of the tickets was not briefed through flow")
     return rows, notes
 
 
-def ticket_note(ctx, repo, head, ticket, taken, inside, same, where):
+def ticket_note(ticket, latest, found, where):
     """One line on a ticket for the report: what flow saw of it, and what it only was told."""
-    latest = taken[-1]
-    said = [f"return {latest['id']} at {latest['commit'][:12]}"]
+    before = [n for _, _, same in found for n in same]
+    said = [f"{some(before)} read here as before it"] if before else []
+    if where:
+        said.append(f"as said with --delivered: {where}")
+    said += [f"return {latest['id']} at {latest['commit'][:12]}",
+             f"made {some(c[:12] for c in latest['commits'])}, files {some(latest['changed'])}"]
     for seen in latest["reviews"]:
         said.append(f"reviewed by {seen['reviewer']} at {seen['reviewed'][:12]}, as the findings file says, "
                     + (f"{seen['found']} finding(s)" if seen["found"] else f"no findings ({seen['scope']})"))
@@ -241,20 +281,14 @@ def ticket_note(ctx, repo, head, ticket, taken, inside, same, where):
                     + f": {ruling['why']}")
     if latest["why"]:
         said.append(f"no behaviour: {latest['why']}")
-    if where:
-        said.append(f"its files read as before it here; as said with --delivered: {where}")
-    elif not inside:
-        said.append("its commit is not in this history; its files are changed here")
-    elif len(same) == len(latest["changed"]):
-        said.append("every file it changed reads here as before it")
-    elif same:
-        said.append(f"as before it here: {', '.join(same[:5])}")
     if latest.get("still"):
         said.append(f"changed after its brief and taken as covered: {latest['covered']}")
-    earlier = {e["id"]: e["commit"] for e in taken if e["id"] != latest["id"]}
-    out = [n for n, commit in earlier.items() if not ctx.ancestor(repo, commit, head)]
-    if out:
-        said.append(f"not in this history: the earlier return {', '.join(out)}")
+    for event, inside, same in found:
+        if not inside and not same:
+            said.append(("its commit" if event["id"] == latest["id"] else f"the commit of return {event['id']}")
+                        + " is not in this history; its files are changed here")
+        elif not inside and event["id"] != latest["id"]:
+            said.append(f"the commit of return {event['id']} is not in this history")
     name = ticket["ticket"]
     if ticket.get("how"):
         name += f" was {ticket['how']} after building began: {ticket['reason']} ({ticket['source']})"

@@ -58,12 +58,16 @@ class Workers:
         self.git("worktree", "add", "-q", str(path), "-b", f"task-{number}", start)
         return path
 
-    def build(self, number, n, repo=None, value=None):
-        """Red, the code, green, the commit and the check for ticket `n`, in the worker's worktree."""
+    def build(self, number, n, repo=None, value=None, shared=None):
+        """Red, the code, green, the commit and the check for ticket `n`, in the worker's worktree; `shared` is a file
+        with a line `T<n> = 0` for each ticket."""
         repo = repo or self.worktree(number)
         (repo / f"test_t{n}.py").write_text(f"from t{n} import t{n}\nassert t{n}() == {value or n}\n")
         red = self.run(number, "red", [sys.executable, "-B", f"test_t{n}.py"], repo)
         (repo / f"t{n}.py").write_text(f"def t{n}():\n    return {value or n}\n")
+        if shared:
+            path = repo / shared
+            path.write_text(path.read_text().replace(f"T{n} = 0", f"T{n} = {n}"))
         green = self.run(number, "green", [sys.executable, "-B", f"test_t{n}.py"], repo)
         self.git("add", "-A", repo=repo)
         self.git("commit", "-qm", f"t{n}", repo=repo)
@@ -94,10 +98,10 @@ class Workers:
         path.write_text(head + FORM + form, encoding="utf-8")
         return path
 
-    def work(self, number, n, *findings, repo=None):
+    def work(self, number, n, *findings, repo=None, **code):
         """A worker's whole round for ticket `n`; returns its worktree."""
         repo = repo or self.worktree(number)
-        proof = self.build(number, n, repo)
+        proof = self.build(number, n, repo, **code)
         if self.builder == "implement":
             proof["Findings"] = self.findings(number, repo, *findings)
         self.fill(number, proof)

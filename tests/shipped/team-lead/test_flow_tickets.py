@@ -564,5 +564,101 @@ class CloseTests(unittest.TestCase):
                 self.assertEqual("was not briefed through flow" in out, builder == "implement")
 
 
+class SharedWorkTests(unittest.TestCase):
+    """What a ticket made is its own, and all of it is on the branch, whoever else touched the same files."""
+
+    done = CloseTests.done
+
+    def three_on_one_file(self, builder):
+        """Three tickets that each fill their own line of app.py and add a file of their own."""
+        build = Tickets(self, builder)
+        build.env.write("app.py", "".join(f"T{n} = 0\n\n\n\n\n" for n in (1, 2, 3)))
+        build.env.commit("app")
+        for n in (1, 2, 3):
+            build.brief(6 + n, f"0{n}")
+        for n in (1, 2, 3):
+            build.work(6 + n, n, shared="app.py")
+            build.ok("accept", str(6 + n))
+        return build
+
+    def test_an_unmerged_ticket_is_refused_when_another_touched_its_file(self):
+        for builder in ("implement", "implement-spec"):
+            with self.subTest(builder):
+                build = self.three_on_one_file(builder)
+                build.merge(8)
+                build.merge(9)
+                self.assertFalse((build.env.repo / "t1.py").exists())
+                said = build.refused("ticket 01 is not in", *self.done(build))
+                self.assertIn("t1.py, test_t1.py read as before", said)
+                self.assertIn(f"git merge {build.git('rev-parse', 'task-7')[:12]}", said)
+                self.assertNotIn("ticket 02", said)
+                out = build.ok(*self.done(build, "--delivered", "its line is in app.py"))
+                self.assertIn("Ticket 01: t1.py, test_t1.py read here as before it; as said with --delivered: its line "
+                              "is in app.py; return 7 at ", out)
+
+    def test_a_correction_starts_from_the_return_it_corrects(self):
+        build = Tickets(self, "implement-spec", count=1)
+        build.brief(7, "01")
+        build.work(7, 1)
+        build.ok("accept", "7")
+        first = build.git("rev-parse", "task-7")
+        text = build.brief("7.2").read_text()
+        self.assertIn(f"Start: {first}", text)
+        self.assertIn(f"This corrects return 7 ({build.brief_path(7)}), accepted at {first}", text)
+        self.assertIn("not in the branch", text)
+        build.merge(7)
+        build.env.write("NOTES.md", "a note\n")
+        build.env.commit("note")
+        text = build.brief("7.3").read_text()
+        self.assertIn(f"Start: {build.git('rev-parse', 'HEAD')}", text)
+        self.assertIn(f"This corrects return 7 ({build.brief_path(7)}), accepted at {first}", text)
+
+    def test_a_correction_built_without_the_first_return_does_not_close_the_ticket(self):
+        build = Tickets(self, "implement-spec", count=1)
+        build.brief(7, "01")
+        build.work(7, 1)
+        build.ok("accept", "7")
+        build.brief("7.2")
+        build.work("7.2", 2)
+        build.ok("accept", "7.2")
+        build.merge("7.2")
+        said = build.refused("ticket 01 is not in", *self.done(build))
+        self.assertIn("return 7 ", said)
+        self.assertIn("t1.py, test_t1.py", said)
+        build.merge(7)
+        build.ok(*self.done(build))
+
+    def test_a_commit_made_in_another_checkout_is_not_the_tickets(self):
+        for builder in ("implement", "implement-spec"):
+            with self.subTest(builder):
+                build = Tickets(self, builder, count=2)
+                build.brief(7, "01")
+                build.brief(8, "02")
+                idle = build.worktree(8)
+                build.work(7, 1)
+                build.ok("accept", "7")
+                build.merge(7)
+                build.env.write("NOTES.md", "a note\n")
+                build.env.commit("note")
+                build.git("merge", "-q", "--ff-only", build.git("rev-parse", "HEAD"), repo=idle)
+                proof = {"No behaviour": "configuration only", "Check run": build.check(8, idle, "early")}
+                if builder == "implement":
+                    proof["Findings"] = build.findings(8, idle)
+                build.fill(8, proof)
+                said = build.refused("nothing is committed for ticket 02", "accept", "8")
+                self.assertIn("made elsewhere", said)
+                proof.update(build.build(8, 2, idle))
+                del proof["No behaviour"]
+                if builder == "implement":
+                    proof["Findings"] = build.findings(8, idle)
+                build.fill(8, proof)
+                build.merge(8)
+                build.ok("accept", "8")
+                self.assertEqual(sorted(build.events("accept")[-1]["changed"]), ["t2.py", "test_t2.py"])
+                own = build.git("rev-parse", "task-8")
+                self.assertEqual(build.events("accept")[-1]["commits"], [own])
+                self.assertIn(f"made {own[:12]}, files t2.py, test_t2.py", build.ok(*self.done(build)))
+
+
 if __name__ == "__main__":
     unittest.main()

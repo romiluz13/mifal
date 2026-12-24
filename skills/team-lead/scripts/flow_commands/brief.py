@@ -136,6 +136,18 @@ def seams_line(ctx, record, said):
             "wait for that answer before the first test.")
 
 
+def corrects_how(record, earlier, holds):
+    """What a correction corrects, and whether it starts with that work in it."""
+    if not earlier:
+        return []
+    said = f"This corrects return {earlier['id']} ({brief_path(record, earlier['id'])}), "
+    if not earlier.get("commit"):
+        return [said + "which was never accepted. Its work is not in your start: read that return, and begin from the "
+                "commit it names if it names one."]
+    return [said + f"accepted at {earlier['commit']}, which is " + ("in the branch and in your start." if holds else
+            "not in the branch. You start from it: keep that work under yours.")]
+
+
 def ticket_how(ctx, record, number, ticket, start):
     """What only a ticket's worker needs: the ticket, how it is proven and, by builder, its review or its merge."""
     folder = brief_path(record, number).with_suffix("")
@@ -203,7 +215,8 @@ def run(ctx, args):
         start = commit(ctx, args.start)
         rules.check("brief-start", start, f"--start {args.start} is no commit here", fix)
     elif ticket:
-        start = ctx.head()
+        earlier, holds = flow_tickets.corrected(ctx, record, args.number, ticket["ticket"])
+        start = ctx.head() if holds or not earlier.get("commit") else earlier["commit"]
         rules.check("brief-start", start, "a ticket's worker starts at a commit; stand in the integration checkout", fix)
     if args.role == "reviewer":
         worker = next((e for e in record.logged("brief") if e["id"] == args.of), {})
@@ -232,7 +245,7 @@ def run(ctx, args):
     if args.role == "implementer":
         how.append(seams_line(ctx, record, args.seams))
     if ticket:
-        how += ticket_how(ctx, record, args.number, ticket, start)
+        how += corrects_how(record, earlier, holds) + ticket_how(ctx, record, args.number, ticket, start)
         proof = briefs.PROOF + (briefs.REVIEWED if flow_tickets.builder(record) == "implement" else ())
     elif args.role == "implementer" and any(p.endswith("/code-review/SKILL.md") for p in selected):
         how.append("Run code-review's two fresh sub-agents on your diff, write their findings and your ruling on "
