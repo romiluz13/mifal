@@ -47,10 +47,14 @@ def hint(ctx, record):
 def commands(ctx, record):
     owed, flags = hint(ctx, record)
     step = step_of(record)
-    if is_team(record.path) or record.route() in HUMAN_SIDE:
+    unread = [name for name in reads(record) if name not in record.read_names()]
+    ways = ["Next: " + ctx.command(f"load {unread[0]}" if unread else f"done {step} {flags}")]
+    if record.route() in HUMAN_SIDE:
+        return owed, ways + ["or, with nothing to ask: " + ctx.command(f'done {step} --no-grill "WHY"')] \
+            * bool(unread and record.route() == "triage")
+    if is_team(record.path):
         return owed, ["Next: " + ctx.command(f"done {step} {flags}")]
-    unread = "grilling" not in record.read_names()
-    return owed, ["Next: " + ctx.command("load grilling" if unread else f"done {step} {flags}"),
+    return owed, [*ways,
                   "or, with an accepted plan: " + ctx.command(f"done {step} --plan FILE")]
 
 
@@ -85,6 +89,19 @@ def step_of(record):
     """The step this route's interview closes: grilling on a build, resolve on a plan."""
     step, row = record.current()
     return step if row and row.evidence == NAME else NAME
+
+
+def reads(record):
+    """The bodies an interview is held by. Triage and wayfinder call both; a build or a plan may be grilled with
+    grill-me, which calls grilling alone."""
+    return ("grilling", "domain-modeling") if record.route() in HUMAN_SIDE else ("grilling",)
+
+
+def owe_reads(ctx, record, rules):
+    """No interview closes with its procedure unread."""
+    for name in reads(record):
+        rules.check("grilling-read", name in record.read_names(),
+                    f"step {record.current()[0]} needs the read of {name}", ctx.command(f"load {name}"))
 
 
 def is_team(path):
@@ -162,8 +179,8 @@ def collect(ctx, record, args, rules):
     rules.check("grilling-away", settled or args.away is None, "--away goes with --self-settled", settle)
     rules.check("settled-away", not settled or (records.filled(args.away) and "\n" not in args.away),
                 "--self-settled needs --away with why nobody can answer; when the human can, interview them", settle)
-    rules.check("grilling-read", chosen[0:1] not in (["quote"], ["self_settled"]) or "grilling" in record.read_names(),
-                f"step {step} needs the read of grilling", ctx.command("load grilling"))
+    if chosen[0:1] in (["quote"], ["self_settled"]):
+        owe_reads(ctx, record, rules)
     rules.stop()
     return {**close(ctx, record, chosen[0], getattr(args, chosen[0]), args.source, rules), "away": args.away}
 
@@ -178,10 +195,11 @@ def collect_human(ctx, record, args, rules):
                     "--no-grill goes alone and needs your reason", ctx.command(f'done {step} --no-grill "WHY"'))
         rules.stop()
         return {"kind": NAME, "form": "none", "files": [], "said": None, "covers": args.no_grill.strip(),
-                "notes": [f"{step}: no interview, as the agent judged: {args.no_grill.strip()}"]}
+                "tell": [f"{step}: no interview, as the agent judged: {args.no_grill.strip()}"]}
     others = [n for n in ("plan", "self_settled", "away", "stated", "no_grill") if getattr(args, n) is not None]
     rules.check("human-side", args.quote is not None and not others,
                 f"on a {record.route()} the answers at {step} are the human's: --quote and --source only", fix)
+    owe_reads(ctx, record, rules)
     rules.stop()
     return close(ctx, record, "quote", args.quote, args.source, rules)
 

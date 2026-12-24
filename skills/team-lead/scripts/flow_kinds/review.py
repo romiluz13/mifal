@@ -546,6 +546,7 @@ def collect(ctx, record, args, rules):
         unseen = flow_place.differing(ctx, record, repo, last["reviewed"], head) if ctx.holds(repo, last["reviewed"]) \
             else ["the reviewed commit is gone"]
     return {"kind": NAME, "content": now, "files": files, "runs": runs, "head": head, "checked": checked,
+            "base": record.value("Start"),
             "skipped": skipped, "unseen": unseen,
             "rulings": {name: taken(r) for name, r in record.rulings().items()}, "repo": str(repo),
             "check": str(files[-1][0]) if runs else "", "covers": f"commit {head}"}

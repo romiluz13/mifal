@@ -65,8 +65,8 @@ FILE = (
     Case("route-reason", "a route with no reason", "route needs --reason", lambda env: ["route", "plan"]),
     Case("route-same", "the same route", "already research", lambda env: ["route", "research", "--reason", "x"]),
     Case("file-used", "history of another route", "already closed step source",
-         lambda env: ["done", "source", "--source", "calc.py:1"],
-         lambda env: [env.flow("route", route, "--reason", "x") for route in ("plan", "research")]),
+         lambda env: ["done", "inspect", "--source", "calc.py:1"],
+         lambda env: env.flow("route", "plan", "--reason", "x")),
     Case("run-used", "a run given again after back", "already served another step",
          lambda env: ["done", "investigate", "--run", ".mifal/seen.json"], run_before_back),
 )
@@ -144,7 +144,15 @@ def older_document(env):
     return argv
 
 
+def elsewhere(env):
+    """A passing run in another checkout, which holds another copy of the document or none."""
+    there = env.tmp / "there"
+    env.git("worktree", "add", "-q", "--detach", str(there))
+    return ["done", "report", "--met", f"sum: {env.run('claim', *PASS, repo=there)}"]
+
+
 CLOSE = report(
+    Case("met-checkout", "a run beside another copy", "did not run in the checkout that holds the document", elsewhere),
     Case("met-passed", "a failing run for a claim", "did not pass", lambda env: met(env, BUG)),
     Case("met-fresh", "a run from before the record", "ran before this record began",
          lambda env: met(env, PASS, early=True)),

@@ -4,7 +4,7 @@ import sys
 
 from flow_env import READ_ENTRY, sha
 from flow_walks import Case, Stage
-from flow_walks.shared import BUG, GOAL, PASS, d, findings, human, put, report, source, start
+from flow_walks.shared import BUG, GOAL, PASS, d, findings, human, put, report, source, start, unread
 
 RIGHT = ["--cause", "1"]
 TEST = [sys.executable, "-B", "test_add.py"]
@@ -81,6 +81,8 @@ DEBUG = (
              hypothesis("--hard-to-reverse", "yes", "--self-settled", "x.md")),
         Case("human-source", "yes, on words nobody said", "does not contain the quote",
              lambda env: [*hypothesis("--hard-to-reverse", "yes")(env), *human(env, "never said")]),
+        Case("grilling-read", "yes, on the human's words, with grilling unread", "needs the read of grilling",
+             lambda env: [*hypothesis("--hard-to-reverse", "yes")(env), *human(env)], unread("grilling")),
         Case("hypothesis-easy", "no, with words", "settle a fix that is hard to reverse",
              lambda env: [*hypothesis("--hard-to-reverse", "no")(env), *human(env)]),
         Case("hypothesis-minimised", "no minimal case", "needs --minimised",
@@ -92,7 +94,7 @@ DEBUG = (
                           ".mifal/bug.json", "--hard-to-reverse", "no"]),
         Case("run-shape", "the log lost the failing run", "reproduce evidence lost its run", d("hypothesis"),
              lambda env: env.log_edit("reproduce", files=[], runs=[])),
-    )),
+    ), ("grilling",)),
     Stage("diagnose", (), diagnose(fixed), (
         Case("tdd-read", "tdd not read", "a regression test needs the read of tdd", diagnose(fixed)),
         Case("diagnose-test", "no regression test and no reason", "or --no-seam with your reason",

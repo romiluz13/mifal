@@ -8,42 +8,43 @@ import shlex
 from pathlib import Path
 
 import flow_document
+import flow_looked
 import flow_place
 import flow_record as records
 import flow_words
 from flow_kinds import review
 
 
-def decisions(record):
+def decisions(entry):
     """The self-settled decisions, each with what undoing it costs."""
-    entry = next((e for e in record.evidence().values() if e.get("form") == "self_settled"), None)
-    if entry is None:
-        return []
     text = Path(entry["files"][0][0]).read_text(encoding="utf-8")
     return [line[2:].strip() for line in text.splitlines() if line.startswith("- ")]
 
 
 def interview_lines(record):
-    """What closed grilling, in the words the record holds, and that there was no interview when it was not one."""
-    entry = record.evidence().get("grilling")
-    if entry is None:
-        return []
-    form = entry["form"]
+    """How every interview of the record closed, in the words the record holds, and where there was none."""
+    return [line for step, entry in flow_words.interviews(record) for line in interview(record, step, entry)]
+
+
+def interview(record, step, entry):
+    form, at = entry["form"], f" at {step}" * (step != "grilling")
+    if form == "none":
+        return [f"No interview{at}, as the agent judged: {entry['covers']}"]
     if form == "self_settled":
         why = f", because {entry['away'].strip()}" if entry.get("away") else "; the record does not say why"
-        return [f"No interview: the agent settled its own decisions{why}", "Decisions taken for you (self-settled):",
-                *[f"- {d}" for d in decisions(record)]]
+        return [f"No interview{at}: the agent settled its own decisions{why}",
+                "Decisions taken for you (self-settled):", *[f"- {d}" for d in decisions(entry)]]
     if form == "plan":
         path = Path(entry["files"][0][0])
         rows, _, _ = record.ctx.vc.scan_markdown(path.read_text(encoding="utf-8"))
         by = [row.shown.strip() for row in rows if re.match(r"(Human-grilled|Griller):", row.shown, re.I)]
-        opening = "Interview held before this record, as the accepted plan says" \
+        opening = f"Interview{at} held before this record, as the accepted plan says" \
             if any(line.lower().startswith("human-grilled") for line in by) else \
-            "No interview: an accepted plan stood for it"
+            f"No interview{at}: an accepted plan stood for it"
         return [f"{opening}: {records.tilde(path)} ({'; '.join(by)})"]
     said, _, where = re.sub(r"^(human|n/a: stated):", "", entry["covers"]).strip().rpartition(" | ")
-    opening = "Interview closed on these words of the human, as the agent recorded them" if form == "quote" else \
-        "No interview: the request stated the behaviour"
+    opening = f"Interview closed{at} on these words of the human, as the agent recorded them" \
+        if form == "quote" else f"No interview{at}: the request stated the behaviour"
     return [f"{opening}: \"{said}\" ({records.tilde(where)})"
             + ("" if entry.get("said") else "; flow could not check the source")]
 
@@ -136,51 +137,26 @@ def step_lines(record):
     return lines
 
 
-def unreviewed_lines(ctx, record, repo=None, head=None):
-    """What differs from Start and no code review of this record saw; `repo` and `head` are the code judged, if any."""
-    if repo is not None:
-        if "review" in record.evidence():
-            return []
-        start, files = record.value("Start"), flow_place.differing(ctx, record, repo, record.work()["trees"][0], head)
-        commits = [] if start.startswith("sha256:") else \
-            ctx.tool.git(repo, "rev-list", f"{start}..{head}").decode().split()
-        return [f"Committed and not reviewed here: {listed(files)} ({commit_names(commits or [head])})"] if files else []
-    repo = flow_place.repository(ctx, record)
-    if repo is None:
+def unreviewed_lines(ctx, record):
+    """What was made since the record began and no closed review of it looked at, as flow_looked answers it."""
+    left = flow_looked.unlooked(ctx, record)
+    if left is None:
         return []
-    document, lines, names, commits = reviewed_document(ctx, record), [], [], []
-    settled = set()
-    for commit, files in flow_place.made_since(ctx, record, repo):
-        if document and document[0] in files and not settled:
-            settled = {document[0]} if flow_document.committed(ctx, repo, commit, *document) else {""}
-        left = [n for n in files if n not in settled]
-        names += [n for n in left if n not in names]
-        commits += [commit] if left else []
-    if names:
-        lines.append(f"Committed since the start and not reviewed here: {listed(names)} ({commit_names(commits)})")
-    loose = [n for n in flow_place.loose_now(ctx, record, repo) if not document or n != document[0]]
-    if loose:
-        lines.append(f"In no commit and not reviewed here: {listed(loose)}")
-    return lines
+    lines = [f"{what}: {listed(list(dict.fromkeys(n for _, files in left[key] for n in files)))} "
+             f"({commit_names([c for c, _ in left[key]])})"
+             for key, what in (("delivered", "Committed since the start and not reviewed here"),
+                               ("elsewhere", "On another branch or worktree since the start, by this task or "
+                                             "another, not reviewed here")) if left[key]]
+    return lines + [f"In no commit and not reviewed here, in {records.tilde(folder)}: {listed(files)}"
+                    for folder, files in left["loose"]]
 
 
 def commit_names(commits):
     return f"commit{'s' * (len(commits) > 1)} " + listed([c[:12] for c in commits])
 
 
-def reviewed_document(ctx, record):
-    """(the document's name in its checkout, its digest) when this record reviewed one, else None."""
-    target = flow_document.path(record)
-    root = ctx.worktree(target.parent) if target and target.parent.is_dir() and "review" in record.evidence() else None
-    return (target.relative_to(root).as_posix(), flow_document.now(record)) if root else None
-
-
 def ending(record):
-    lines = interview_lines(record)
-    taken = decisions(record)
-    if taken and not lines:
-        lines += ["Decisions taken for you (self-settled):", *[f"- {d}" for d in taken]]
-    lines += flow_words.lines(record)
+    lines = interview_lines(record) + flow_words.lines(record)
     for note in [n for e in record.evidence().values() for n in e.get("notes", [])]:
         lines.append(note[0].upper() + note[1:])
     return lines
@@ -241,7 +217,7 @@ def report(ctx, record):
     left = record.work().get("left")
     if left:
         lines.append(f"Left out of this review, untracked in {records.tilde(left['folder'])}: {listed(left['files'])}")
-    lines += unreviewed_lines(ctx, record, repo, head)
+    lines += unreviewed_lines(ctx, record)
     lines += claim_lines(ctx, retro) + step_lines(record) + review_lines(ctx, record, repo, head)
     lines += ending(record)
     checked = record.work()["covers"].split()[-1]

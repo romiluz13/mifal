@@ -164,7 +164,7 @@ class Delivered(Truth):
         env.write("loose.py", "x = 1\n")
         report = self.ok(env, "done", "report", "--met", WORDS)
         self.assertRegex(report, rf"not reviewed here: calc\.py \(.*{self.short(env)}")
-        self.assertRegex(report, r"In no commit and not reviewed here: loose\.py")
+        self.assertRegex(report, r"In no commit and not reviewed here, in \S+: loose\.py")
         self.assertNotRegex(report, r"not reviewed here: .*found\.md")
 
     def test_a_record_with_nothing_beside_its_document_says_nothing_of_it(self):
@@ -220,6 +220,7 @@ class GivenAgain(Truth):
         env = self.env()
         self.diagnosed(env)
         self.ok(env, "back", "hypothesis", "--reason", "it is hard to reverse after all")
+        self.have(env, "grilling")
         self.assertIn(self.AGAIN, self.ok(env, *self.guessed(env), "--hard-to-reverse", "yes", *self.human(env)))
         issue = self.env()
         self.start(issue, "triage")

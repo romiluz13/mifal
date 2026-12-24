@@ -54,6 +54,20 @@ def shown(said):
         + ("; that file holds the words)" if said["seen"] else ")")
 
 
+def interviews(record):
+    """[(step, entry)] of every interview the record closed, on any route, each as grilling writes its entry."""
+    found = []
+    for step, entry in record.evidence().items():
+        entry = entry.get("grilled") or entry
+        if entry["kind"] == "grilling":
+            found.append((step, entry))
+        elif entry.get("type") == "grilling":
+            said = entry["words"]
+            found.append((step, {"form": "quote", "said": said["seen"],
+                                 "covers": f"human: {said['quote']} | {said['source']}"}))
+    return found
+
+
 def lines(record):
     """The report's lines for every place where the human's words, or the agent's change of path, decided."""
     found = []
@@ -62,16 +76,9 @@ def lines(record):
         quote, _, source = rest.rpartition(" | ")
         seen = holds(record.ctx, quote, record.ctx.cwd / source.split("#", 1)[0])
         found.append(f"Cut by the human: {steps}: {shown({'quote': quote, 'source': source, 'seen': seen})}")
-    for step, entry in record.evidence().items():
-        if step == "grilling":
-            continue
-        entry = entry.get("grilled") or entry
-        if entry.get("words"):
-            found.append(f"The human at {step}: {shown(entry['words'])}")
-        elif entry.get("form") == "quote":
-            quote, _, source = entry["covers"].removeprefix("human: ").rpartition(" | ")
-            found.append(f"The human at {step}: "
-                         + shown({"quote": quote, "source": source, "seen": bool(entry.get("said"))}))
+    told = {step for step, _ in interviews(record)}
+    found += [f"The human at {step}: {shown(entry['words'])}" for step, entry in record.evidence().items()
+              if entry.get("words") and step not in told]
     for event in record.events():
         if event.get("event") == "back":
             found.append(f"Went back to {event['to']}: {event['reason']}")

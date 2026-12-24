@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import flow_kinds.grilling as grilling
+import flow_looked
 import flow_record as records
 import flow_route
 from flow_commands import show
@@ -50,11 +51,13 @@ def run(ctx, args):
     first = record.at_start().get("first") or record.value("Start")
     base = "COMMIT" if first.startswith("sha256:") else first[:12]
     here = "go on with this build: " + look if was == "build" else fix("build")
-    rules.check("route-code", args.route in (*records.WORK_STEPS, "review") or not made.get("trees"),
-                f"{record.work_step()} closed on committed code, and a record of route {args.route} would end with it "
-                "while nobody reviewed it", f"{here}; or, only to look at it: "
-                + ctx.command(f'route review --base {base} --reason "WHY"')
-                + "; or " + ctx.command('stop --reason "WHY"'))
+    if args.route not in (*records.WORK_STEPS, "review") and made.get("trees"):
+        left = (flow_looked.unlooked(ctx, record) or {}).get("delivered")
+        review = "; or, only to look at it: " + ctx.command(f'route review --base {base} --reason "WHY"')
+        rules.check("route-code", False, f"{record.work_step()} closed on committed code, and a record of route "
+                    f"{args.route} " + ("would end with it while nobody reviewed it" if left else
+                                        "ends on something else; its review has closed, so finish it first"),
+                    here + review * bool(left) + "; or " + ctx.command('stop --reason "WHY"'))
     rules.stop()
     before, closed = {row.step: row for row in record.steps()}, record.evidence()
     probe = records.Record(ctx, record.path, record.text)
@@ -90,7 +93,11 @@ def run(ctx, args):
     for write in late:
         write()
     if uncut:
-        print(f"The cut of {', '.join(uncut)} was said on the {was} route, so it is dropped. If the human means it here "
-              "too: " + ctx.command(f'cut {uncut[0]} --quote "WORDS" --source WHERE'))
+        here = record.step_names()
+        again = [ctx.command(f'cut {step} --quote "WORDS" --source WHERE') for step in uncut if step in here]
+        gone = [step for step in uncut if step not in here]
+        print(f"The cut of {', '.join(uncut)} was said on the {was} route, so it is dropped."
+              + (" If the human means it here too: " + "; ".join(again) + "." if again else "")
+              + (f" This route has no step {', '.join(gone)}." if gone else ""))
     print(show.view(ctx, record))
     return 0

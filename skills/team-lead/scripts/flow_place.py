@@ -113,19 +113,10 @@ def repository(ctx, record):
     return None
 
 
-def made_since(ctx, record, repo):
-    """[(commit, files)], newest first, of the commits made since the record began on any local branch or worktree."""
-    began, start = record.at_start(), record.at_start().get("first") or record.value("Start")
-    heads = [head for _, head in worktrees(ctx, repo)]
-    known = ["--not", start] if ctx.holds(repo, start) else []
-    since, folder, found = int(records.log_time(began["at"]).timestamp()), record_folder(ctx, record), []
-    for row in ctx.tool.git(repo, "rev-list", "--timestamp", "--branches", *heads, *known).decode().split("\n")[:-1]:
-        when, commit = row.split()
-        if int(when) >= since:
-            listed = ctx.tool.git(repo, "diff-tree", "-r", "-c", "-z", "--root", "--no-commit-id", "--name-only",
-                                  "--no-renames", commit).split(b"\0")
-            found.append((commit, [os.fsdecode(n) for n in listed if n and outside(os.fsdecode(n), folder)]))
-    return found
+def tips(ctx, repo):
+    """The commit of every local branch and worktree."""
+    branches = ctx.tool.git(repo, "for-each-ref", "--format=%(objectname)", "refs/heads").decode().split()
+    return list(dict.fromkeys([*branches, *(head for _, head in worktrees(ctx, repo))]))
 
 
 def standing(ctx, record, repo, trees, lying, left=None):

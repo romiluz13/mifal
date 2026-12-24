@@ -1,10 +1,12 @@
 """Steps closed by a file, a run or a source: what the step found, never empty text."""
 from __future__ import annotations
 
+import hashlib
 import re
 from pathlib import Path
 
 import flow_document
+import flow_place
 import flow_record as records
 from flow_kinds import implement
 
@@ -48,18 +50,41 @@ def used(record):
 
 
 def served(record, proof, step):
-    """(the step `proof` closed, whether `step` may close on it again): it may when this same step was reopened and
-    the route is still the one it was closed on."""
-    was, closed, here = None, False, False
-    for event in record.events():
-        kind = event.get("event")
-        if kind == "evidence" and event.get("proof") == proof:
-            was, closed, here = event["step"], True, True
-        elif kind == "reopened" and event["step"] == was:
-            closed = False
-        elif kind == "route" and not closed:
-            here = False
-    return was, was == step and here
+    """(the evidence `proof` last was, whether `step` may close on it again): the same step of the same route may, once
+    it was reopened, whatever the route was in between."""
+    events = record.events()
+    route = next((e["from"] for e in events if e.get("event") == "route"), record.route())
+    last, of = None, None
+    for event in events:
+        if event.get("event") == "route":
+            route = event["to"]
+        elif event.get("event") == "evidence" and event.get("proof") == proof:
+            last, of = event, route
+    return last, bool(last) and (last["step"], of) == (step, record.route())
+
+
+def content(ctx, record):
+    """What this step speaks of, as one digest each: the document this record delivers, and the committed code."""
+    root = flow_place.place(ctx, record) if record.work() else ctx.worktree()
+    return {"document": flow_document.now(record),
+            "code": flow_place.content(ctx, record, root, ctx.head(root)) if root else None}
+
+
+def changed(before, now):
+    """Whether the content moved between two answers of `content`: the document where there is one, else the code."""
+    key = "document" if before.get("document") and now["document"] else "code"
+    return None not in (before.get(key), now[key]) and before[key] != now[key]
+
+
+def cited(ctx, source):
+    """The digest of the lines `PATH[:LINE[-LINE]]` names, or None of a web address."""
+    where = exists(ctx, source)
+    if not where or not Path(where).is_file():
+        return None
+    lines, at = Path(where).read_bytes().splitlines(), re.search(r":(\d+)(?:-(\d+))?(#.*)?$", source)
+    if at:
+        lines = lines[int(at.group(1)) - 1:int(at.group(2) or at.group(1))]
+    return hashlib.sha256(b"\n".join(lines)).hexdigest()
 
 
 def exists(ctx, source):
@@ -118,16 +143,22 @@ def close(ctx, record, form, value, rules, fix):
                     f"{records.tilde(target)} is not a non-empty file", fix)
         rules.stop()
         proof = records.sha256_file(target)
-    was, again = served(record, proof, step)
-    rules.check("file-used", was is None or again, f"this already closed step {was}, so it does not show what step "
-                f"{step} did", f"give what step {step} itself found: {fix}")
+    last, again = served(record, proof, step)
+    rules.check("file-used", last is None or again, f"this already closed step {last and last['step']}, so it does not "
+                f"show what step {step} did", f"give what step {step} itself found: {fix}")
     rules.stop()
-    notes = [f"{step}: the same {form} as before, given again after the step was reopened"] if again else []
+    seen = {"held": content(ctx, record), "cited": cited(ctx, proof) if form == "source" else None}
+    notes = []
+    if again and last.get("cited") != seen["cited"]:
+        notes = [f"{step}: {proof} was given before; what stands there changed since"]
+    elif again:
+        notes = [f"{step}: the same {form} as before, given again after the step was reopened"
+                 + ", though the content changed since" * changed(last.get("held") or {}, seen["held"])]
     if form == "source":
-        return {"kind": NAME, "form": form, "files": [], "proof": proof, "notes": notes, "covers": proof}
+        return {"kind": NAME, "form": form, "files": [], "proof": proof, "notes": notes, "covers": proof, **seen}
     kept = records.keep(record, target, step)
     return {"kind": NAME, "form": form, "files": [[str(kept), proof]], "proof": proof, "original": str(target),
-            "notes": notes, "covers": str(target)}
+            "notes": notes, "covers": str(target), **seen}
 
 
 def verify(ctx, record, entry, rules):

@@ -6,7 +6,7 @@ import re
 
 import flow_record as records
 import flow_words
-from flow_kinds import file
+from flow_kinds import file, grilling
 
 NAME = "tracker"
 FLAGS = ("tracker", "note", "state", "category", "type", "quote", "source", "away")
@@ -121,6 +121,8 @@ def collect(ctx, record, args, rules):
     if args.type in ("research", "prototype"):
         rules.check("tracker-read", args.type in record.read_names(), f"a {args.type} ticket needs the read of "
                     f"{args.type}", ctx.command(f"load {args.type}"))
+    elif args.type == "grilling":
+        grilling.owe_reads(ctx, record, rules)
     asked = "the direction on your recommendation" if step == "recommend" and away is None else \
         "closing someone's request" if args.state == "wontfix" else \
         f"a {args.type} ticket" if args.type in HUMAN_TYPES else None
@@ -136,7 +138,7 @@ def collect(ctx, record, args, rules):
                 f"what step {step} did", f"say what is there now: {ctx.command(f'done {step} {flags(record)}')}"
                 + ' --note "WHAT"' * (not asks(record)[1]))
     rules.stop()
-    return {"kind": NAME, "files": [], "proof": said, "words": words, "away": away, "covers": said,
+    return {"kind": NAME, "files": [], "proof": said, "words": words, "type": args.type, "away": away, "covers": said,
             "notes": [f"{step}: nobody gave direction, because {away.strip()}; the issue stays needs-triage"]
             if away else []}
 

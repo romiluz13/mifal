@@ -1,8 +1,9 @@
 """Triage and wayfinder: closed on the issue tracker and on the human's words, never on the agent's own."""
 from flow_env import READ_ENTRY
 from flow_walks import Case, Stage
-from flow_walks.shared import BUG, GOAL, ISSUE, d, human, put, report, start, with_human
+from flow_walks.shared import BUG, GOAL, ISSUE, d, human, put, report, start, unread, with_human
 
+PROCEDURES = ("grilling", "domain-modeling")
 NOTE = ["--note", "nothing like it yet"]
 
 
@@ -25,6 +26,8 @@ def human_side(step):
         Case("grilling-source", "words with no source", "--quote needs --source", d(step, "--quote", "yes")),
         Case("human-source", "words nobody said", "does not contain the quote",
              with_human("done", step, words="never said")),
+        Case("grilling-read", "an interview without its procedure", "needs the read of domain-modeling",
+             with_human("done", step), unread("domain-modeling")),
     )
 
 
@@ -85,7 +88,7 @@ TRIAGE = (
     Stage("grill", (), d("grill", "--no-grill", "the steps say it all"), (
         *human_side("grill"),
         Case("no-grill-why", "the printed reason", "needs your reason", d("grill", "--no-grill", "WHY")),
-    )),
+    ), PROCEDURES),
     Stage("outcome", (), lambda env: [*OUTCOME, "ready-for-agent"], (
         Case("tracker-state", "the printed state", "--state is one of", lambda env: [*OUTCOME, "STATE"]),
         Case("tracker-category", "an outcome with no category", "--category is bug or enhancement",
@@ -122,7 +125,7 @@ CHART = (
     Stage("destination", (), with_human("done", "destination", words="take the plus operator"), (
         *human_side("destination"),
         Case("human-side", "a reason in place of the human", "are the human's",
-             d("destination", "--no-grill", "it is clear")))),
+             d("destination", "--no-grill", "it is clear"))), PROCEDURES),
     Stage("frontier", (), with_human("done", "frontier", words="yes, close it"), human_side("frontier")[:2]),
     Stage("map", (), d("map", "--tracker", ISSUE), (tracked("map"),)),
     Stage("tickets", (), d("tickets", "--tracker", "#8", "--tracker", "#9"), (tracked("tickets"),)),
@@ -141,7 +144,9 @@ WORK = (
         Case("words-needed", "a grilling ticket with no words", "needs the human's own words",
              lambda env: [*RESOLVE, "grilling"]),
         Case("wrong-evidence", "self-settled", "takes tracker evidence", settled("resolve")),
-    )),
+        Case("grilling-read", "a grilling ticket with grilling unread", "needs the read of grilling",
+             lambda env: [*RESOLVE, "grilling", *human(env)], unread("grilling")),
+    ), PROCEDURES),
     Stage("record", (), d("record", "--tracker", "#8", "--tracker", ISSUE, "--note", "closed, and on the map"),
           (tracked("record"),)),
     report(),

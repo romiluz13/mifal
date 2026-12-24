@@ -69,6 +69,8 @@ def collect(ctx, record, args, rules):
                 "a fix that is hard to reverse is decided by a griller or the human", settle)
     rules.check("hypothesis-easy", hard or not chosen and args.source is None,
                 "--plan and --quote settle a fix that is hard to reverse; this one is said to be easy", fix)
+    if chosen == ["quote"]:
+        grilling.owe_reads(ctx, record, rules)
     rules.stop()
     small, digest, command = smallest(ctx, record, args.minimised, rules)
     entry = file.close(ctx, record, "file", args.file, rules, fix)

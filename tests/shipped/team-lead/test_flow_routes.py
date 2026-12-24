@@ -94,7 +94,7 @@ class Debug(Routes):
     def test_the_fix_is_asked_about_and_a_hard_one_is_not_the_agents_alone(self):
         env = self.env()
         self.start(env, "debug")
-        self.have(env, "diagnosing-bugs")
+        self.have(env, "diagnosing-bugs", "grilling")
         self.ok(env, "done", "reproduce", "--red", env.run("bug", *BUG))
         self.assertIn("hard to reverse", self.ok(env))
         why = [*self.guessed(env), "--hard-to-reverse"]
@@ -388,6 +388,7 @@ class Triage(Routes):
         env = self.env()
         self.recommended(env)
         self.ok(env, "done", "verify-claim", "--claim", "failed", "--source", "calc.py:1")
+        self.have(env, "grilling", "domain-modeling")
         self.ok(env, "done", "grill", *self.human(env))
         out = ["done", "outcome", "--state", "wontfix", "--category", "bug", "--tracker", ISSUE]
         self.no(env, "--quote and --source", *out)
@@ -407,6 +408,7 @@ class Triage(Routes):
         self.no(env, "human's", "done", "grill", "--self-settled", settled)
         self.no(env, "human's", "done", "grill", "--plan", str(env.plan()))
         self.no(env, "human's", "done", "grill")
+        self.have(env, "grilling", "domain-modeling")
         self.no(env, "--source", "done", "grill", "--quote", "yes")
         self.ok(env, "done", "grill", "--quote", "yes, only integers", "--source", "the chat of today")
         self.assertRegex(env.text(), r"Grilling: human: yes, only integers \| the chat of today")
@@ -425,7 +427,7 @@ class Wayfinder(Routes):
     def test_charting_from_start_to_finished(self):
         env = self.env()
         self.start(env, "wayfinder", "--mode", "chart")
-        self.have(env, "wayfinder")
+        self.have(env, "wayfinder", "grilling", "domain-modeling")
         self.ok(env, "done", "scope", "--tracker", "docs/agents/issue-tracker.md")
         settled = self.note(env, "d.md", "- a | source: x | cost: y | reversible: yes\n")
         for step, words in (("destination", "take the plus operator"), ("frontier", "yes, close it")):
@@ -457,6 +459,7 @@ class Wayfinder(Routes):
         for human in ("grilling", "prototype"):
             self.no(env, "--quote and --source", *resolve, human)
         self.no(env, "--type is", *resolve, "chat")
+        self.have(env, "grilling", "domain-modeling")
         self.ok(env, *resolve, "grilling", *self.human(env))
         self.ok(env, "done", "record", "--tracker", "#8", "--tracker", ISSUE, "--note", "closed, and on the map")
         report = self.ok(env, "done", "report", "--met", "sum: resolved")
@@ -711,7 +714,7 @@ class Turns(Routes):
         self.assertNotIn("Grilling:", env.text())
         self.ok(env, "route", "plan", "--reason", "no, a plan")
         self.assertEqual(self.step(env), "inspect")
-        self.no(env, "already closed step inspect", "done", "inspect", "--source", "calc.py:1")
+        self.assertIn("given again", self.ok(env, "done", "inspect", "--source", "calc.py:1"))
 
     def test_a_route_change_to_review_and_out_of_it(self):
         env = self.env()

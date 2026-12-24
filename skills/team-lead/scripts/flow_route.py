@@ -10,7 +10,8 @@ from flow_kinds import implement
 
 HUMAN_ROUTES = ("triage", "wayfinder")
 # A commit of everything Git does not ignore, made through an index of its own.
-CARRY = ('"$(export GIT_INDEX_FILE="$(mktemp -u)"; git read-tree HEAD && git add -A && '
+CARRY = ('"$(export GIT_INDEX_FILE="$(mktemp -u)"; git read-tree HEAD && '
+         "git add -A -- . ':(exclude,glob)**/.env*' && "
          'git commit-tree -p HEAD -m \'for review\' "$(git write-tree)"; rm -f "$GIT_INDEX_FILE")"')
 
 
@@ -47,16 +48,26 @@ def check(ctx, args, rules, fix):
         root, head = ctx.worktree(), ctx.head()
         base = ctx.commit(root, args.base) if root else None
         if rules.check("base-commit", base and head, f"--base '{args.base[:40]}' is no commit in this repository", again):
-            dirty, new = bool(uncommitted(ctx, root)), sorted(ctx.untracked(root))
+            changed, new = uncommitted(ctx, root), sorted(ctx.untracked(root))
+            hidden = [n for n in sorted({*changed, *new}) if secret(n)]
+            new, dirty = [n for n in new if n not in hidden], [n for n in changed if n not in hidden]
             # Either commit holds the person's changes and leaves their files, index and branch alone.
-            made = CARRY if new else "$(git stash create)"
+            made = CARRY if new or hidden else "$(git stash create)"
             copy = f"git worktree add --detach {shlex.quote(str(root) + '-review')} {made}, and start there"
             named = ", ".join(new[:5]) + (f" and {len(new) - 5} more" if len(new) > 5 else "")
+            kept = f"; it leaves out {', '.join(hidden)}, which may hold secrets" if hidden else ""
             rules.check("base-differs", ctx.tree(root, base) != ctx.tree(root, head),
-                        f"nothing is committed between {args.base[:40]} and {head[:12]}, so there is nothing to review",
+                        f"nothing is committed between {args.base[:40]} and {head[:12]}, so there is nothing to review"
+                        + (f" ({', '.join(hidden)} may hold secrets, so no copy takes them)"
+                           if hidden and not new and not dirty else ""),
                         f"the untracked {named}: a copy made with git stash leaves such files out; this one carries "
-                        f"them: {copy}" if new else f"the uncommitted changes: {copy}" if dirty else again)
+                        f"them: {copy}{kept}" if new else f"the uncommitted changes: {copy}{kept}" if dirty else again)
     rules.stop()
+
+
+def secret(name):
+    """Whether a file's name says it holds secrets, as CARRY leaves out."""
+    return any(part.startswith(".env") for part in name.split("/"))
 
 
 def uncommitted(ctx, root):
@@ -71,11 +82,12 @@ def left_out(ctx, root):
         return ctx.tool.git(root, *args).decode("utf-8", "replace").strip()
 
     _, *parents = git("rev-list", "--parents", "--max-count=1", "HEAD").split()
-    if len(parents) != 2 or not git("show", "-s", "--format=%s", parents[1]).startswith("index on "):
+    carried = len(parents) == 1 and git("show", "-s", "--format=%s", "HEAD") == "for review"
+    if not carried and (len(parents) != 2 or not git("show", "-s", "--format=%s", parents[1]).startswith("index on ")):
         return None
     for folder, head in flow_place.worktrees(ctx, root):
         if head == parents[0] and folder != root and folder.is_dir():
-            files = sorted(ctx.untracked(folder))
+            files = sorted(n for n in ctx.untracked(folder) if secret(n) or not carried)
             return {"folder": str(folder), "files": files} if files else None
     return None
 
