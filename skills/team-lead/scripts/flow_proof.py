@@ -66,14 +66,14 @@ MADE = re.compile(r"(commit|cherry-pick|revert|am)\b|[^:]*\((pick|squash|fixup|r
 
 
 def made_elsewhere(ctx, repo, workers):
-    """The commits that another checkout of this repository made and the worker's own checkouts did not.
+    """(the commits that another checkout of this repository made and the worker's own did not, those its own made).
 
     Each checkout keeps its own log, so a commit a worker only fast-forwarded to is known by who made it.
     """
     try:
         listing = os.fsdecode(ctx.tool.git(repo, "worktree", "list", "--porcelain", "-z"))
     except (OSError, ValueError):
-        return set()
+        return set(), set()
     theirs, own = set(), set()
     for field in listing.split("\0"):
         path = Path(field[len("worktree "):])
@@ -85,12 +85,18 @@ def made_elsewhere(ctx, repo, workers):
             continue
         made = {row[:40].strip() for row in rows.splitlines() if MADE.match(row.partition(" ")[2])}
         (own if path.resolve() in workers else theirs).update(made)
-    return theirs - own
+    return theirs - own, own
+
+
+def accepted(record):
+    """Every accepted return of a ticket, the dropped ones' included."""
+    return [e for e in record.logged("accept") if e.get("ticket")]
 
 
 def own_commits(ctx, record, repo, name, start, commit, elsewhere):
     """The commits this ticket made: not a merge, nor what a merge, another ticket or another checkout brought."""
-    others = elsewhere | {c for e in flow_tickets.accepts(record) if e["ticket"] != name for c in e["commits"]}
+    mine = flow_tickets.accepts(record, name)
+    others = elsewhere | {c for e in accepted(record) if e not in mine for c in e["commits"]}
     return [c for c in listed(ctx, repo, "--first-parent", "--no-merges", f"{start}..{commit}") if c not in others]
 
 
@@ -172,6 +178,20 @@ def reviews(ctx, record, brief, said_before, repo, start, commit, own, values, r
     return Reviews(files, rounds, ruled, notes)
 
 
+def claimed(ctx, record, repo, before):
+    """What the return of a ticket's brief says it built, unproven, in the form of an accept event, or None."""
+    brief = record.path.parent / "tasks" / f"{before['id']}.md"
+    try:
+        latest = "\n".join(brief.read_text(encoding="utf-8").splitlines()[before["agreed"][0]:])
+        run = ctx.vc.complete_run_record(named(ctx, said(latest, RUNS["check"])[0], brief))
+        commit = run["after"]["head"]
+        was, now = (flow_place.blobs(ctx, record, repo, c) for c in (before["start"], commit))
+    except (OSError, UnicodeError, ValueError, TypeError, KeyError, IndexError):
+        return None
+    changed = {n: was.get(n, "") for n in sorted({*was, *now}) if was.get(n) != now.get(n)}
+    return {"id": before["id"], "commit": commit, "changed": changed} if changed else None
+
+
 def collect(ctx, record, before, brief, latest, handed, rules):
     """The accept event's proof for the ticket brief `before`, read from its return; `handed` is the lead's own file."""
     name, number = before["ticket"], before["id"]
@@ -197,7 +217,7 @@ def collect(ctx, record, before, brief, latest, handed, rules):
     rules.stop()
     loaded = {key: implement.load(ctx, named(ctx, values[0], brief), RUNS[key], rules, again) for key, values in lines.items()}
     rules.stop()
-    served = {run: e["id"] for e in flow_tickets.accepts(record) if e["id"] != number for run in e["runs"]}
+    served = {run: e["id"] for e in accepted(record) if e["id"] != number for run in e["runs"]}
     served.update({run: "" for e in record.logged("evidence") for run in e.get("runs", [])})
     digests = {key: records.sha256_file(target) for key, (target, _) in loaded.items()}
     for key, digest in digests.items():
@@ -210,7 +230,7 @@ def collect(ctx, record, before, brief, latest, handed, rules):
     rules.check("ticket-held", ctx.holds(repo, commit) and ctx.holds(repo, start), f"{records.tilde(repo)} does not hold "
                 f"the ticket's commit {commit[:12]}", f"git fetch {check['repo']} {commit}, then {accept}")
     rules.stop()
-    elsewhere = made_elsewhere(ctx, repo, {Path(run["repo"]).resolve() for _, run in loaded.values()})
+    elsewhere, seen_made = made_elsewhere(ctx, repo, {Path(run["repo"]).resolve() for _, run in loaded.values()})
     own = own_commits(ctx, record, repo, name, start, commit, elsewhere)
     borrowed = [c[:12] for c in listed(ctx, repo, "--first-parent", f"{start}..{commit}") if c in elsewhere]
     names = touched(ctx, repo, own)
@@ -243,8 +263,10 @@ def collect(ctx, record, before, brief, latest, handed, rules):
         rules.stop()
         seen = reviews(ctx, record, brief, before, repo, start, commit, own, values, rules, fix)
         rules.stop()
+    unseen = [c[:12] for c in own if c not in seen_made]
+    unseen = [f"{flow_tickets.some(unseen)} not seen being made in this ticket's checkout"] if unseen else []
     kept = [keep(record, brief, p) for p in (*(target for target, _ in loaded.values()), *seen.files)]
     return {"quotes": implement.quotes(ctx, loaded),
             "commit": commit, "commits": own, "changed": changed, "runs": list(digests.values()),
-            "why": why[0] if why else "", "reviews": seen.rounds, "rulings": seen.rulings, "notes": seen.notes,
+            "why": why[0] if why else "", "reviews": seen.rounds, "rulings": seen.rulings, "notes": seen.notes + unseen,
             "files": [[str(p), records.sha256_file(p)] for p in (brief, *kept)]}

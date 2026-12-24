@@ -3,6 +3,7 @@ import json
 import unittest
 
 from flow_env import sha
+from flow_ticket_env import WORK, Workers
 from test_flow_claims import START
 from test_flow_close import BODIES, Closing, subprocess_gate
 
@@ -220,7 +221,12 @@ class Axes(Closing):
         self.ok(env.flow("done", "to-spec"))
         self.have(env, "to-tickets")
         self.ok(env.flow("done", "to-tickets", "--ticket", str(ticket)))
-        self.ok(env.flow("done", "implement", *env.implemented()))
+        crew = Workers(env)
+        self.ok(env.flow("brief", "1", "--role", "implementer", "--ticket", "one", *WORK))
+        crew.work(1, 1)
+        self.ok(env.flow("accept", "1"))
+        crew.merge(1)
+        self.ok(env.flow("done", "implement", "--check", crew.integration_run(crew.record.parent / "check.json")))
         return env, spec
 
     def test_another_spec_than_the_pinned_one_is_reported_beside_it(self):
@@ -229,7 +235,7 @@ class Axes(Closing):
                 env, spec = self.pinned()
                 self.ok(env.flow("done", "review", "--findings", self.findings(env, source=said.replace("PINNED", str(
                     spec)))))
-                report = self.ok(self.finish(env))
+                report = self.ok(self.finish(env, "--smooth", "ticket one: its log"))
                 self.assertEqual(f"Spec ({said}; the record pins {spec}): no findings" in report, other, report)
                 self.assertEqual("the record pins" in report, other, report)
 

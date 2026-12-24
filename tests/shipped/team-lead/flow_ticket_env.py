@@ -75,6 +75,20 @@ class Workers:
         self.git("commit", "-qm", f"t{n}", repo=repo)
         return {"Red run": red, "Green run": green, "Check run": self.check(number, repo)}
 
+    def share(self, number, n):
+        """A worker's round for ticket `n` whose files, app.py and test_app.py, all tickets share."""
+        repo, test = self.worktree(number), [sys.executable, "-B", "test_app.py"]
+        for path, was, now, name in ((repo / "test_app.py", f"# {n}\n", f"assert app.T{n} == {n}\n", "red"),
+                                     (repo / "app.py", f"T{n} = 0", f"T{n} = {n}", "green")):
+            path.write_text(path.read_text().replace(was, now))
+            self.run(number, name, test, repo)
+        self.git("commit", "-qam", f"t{n}", repo=repo)
+        runs = self.brief_path(number).with_suffix("")
+        proof = {"Red run": runs / "red.json", "Green run": runs / "green.json", "Check run": self.check(number, repo)}
+        if self.builder == "implement":
+            proof["Findings"] = self.findings(number, repo)
+        self.fill(number, proof)
+
     def check(self, number, repo, name="check"):
         return self.run(number, name, [sys.executable, "-B", "-c", *EVERY], repo)
 
