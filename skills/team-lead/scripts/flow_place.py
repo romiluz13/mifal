@@ -187,9 +187,9 @@ def lacks_work(ctx, record, repo):
 
 def ways_on(ctx):
     """The way on where the work reads as before: bringing it is the way, the reason is the exception."""
+    reason = 'done --here --reason "WHERE THE WORK IS"'
     return (f"bring the work here first, or stand in the checkout that holds it, then {ctx.command('done --here')} "
-            "(only if the work is already here under other names: "
-            f"{ctx.command('done --here --reason \"WHERE THE WORK IS\"')})")
+            f"(only if the work is already here under other names: {ctx.command(reason)})")
 
 
 def here(ctx, record, rules, reason=None):
