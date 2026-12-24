@@ -1,4 +1,6 @@
 """A build closes: review, rulings, the re-check after fixes, retro, stop, the report and the done folder."""
+import shutil
+import subprocess
 import sys
 import unittest
 
@@ -37,6 +39,36 @@ class Closing(Case):
     def done_record(self, env):
         [path] = sorted((env.repo / ".mifal" / "done").glob("*.md"))
         return path
+
+
+class GatePath(Closing):
+    """The gate's verdict does not depend on how the record's path is spelled."""
+
+    def gate(self, env, record, folder):
+        return subprocess.run([sys.executable, "-B", str(env.scripts / "validate_contracts.py"), "workflow",
+                               str(record), "--gate", "accept"], cwd=folder, capture_output=True, text=True,
+                              env=env.environment)
+
+    def test_a_finished_record_passes_by_a_relative_path(self):
+        env = self.reviewed()
+        self.ok(self.finish(env))
+        name = self.done_record(env).name
+        flow = env.repo / ".mifal"
+        for folder, path in ((env.repo, f".mifal/done/{name}"), (flow, f"done/{name}"), (flow / "done", name),
+                             (flow / "done", f"./{name}"), (flow / "done", f"../done/{name}")):
+            with self.subTest(path=path):
+                got = self.gate(env, path, folder)
+                self.assertEqual(got.returncode, 0, got.stderr)
+
+    def test_a_record_taken_out_of_its_project_is_refused_by_either_path(self):
+        env = self.reviewed()
+        self.ok(self.finish(env))
+        shutil.copytree(env.repo / ".mifal", env.out / ".mifal")
+        away = env.out / ".mifal" / "done" / self.done_record(env).name
+        for path in (away, f".mifal/done/{away.name}"):
+            with self.subTest(path=str(path)):
+                got = self.gate(env, path, env.out)
+                self.assertEqual(got.returncode, 1, got.stdout)
 
 
 class TinyFix(Closing):

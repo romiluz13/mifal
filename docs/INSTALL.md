@@ -4,6 +4,17 @@ The [README](../README.md) has the quickstart. This page says exactly what the i
 
 `./install.sh --dry-run` lists every file, link and Marked block the install would write, and changes nothing. `mifal doctor` does not intentionally edit your files or use the network, and runs none of your agents. It passively parses the declared skill-setting files below, using only skill keys and printing no unrelated values; its filename/type guard refuses known credential targets (see [TRUST.md](TRUST.md) for the limits). The existing Codex `config.toml` and `hooks.json` reads also check Mifal's marked key and that Home's hooks (see "A linked Codex Home"). It invokes the installed validator's selfcheck, one local `git ls-tree` of the recorded revision in your clone (with lazy fetching switched off, so a partial clone is never filled in), and Herdr's `status --json`, `--version` and `api schema --json` (Herdr reads its own configuration to answer). It runs `--version` of every `herdr` and `hc` on your PATH, to check that each has one updater (a copy that updated itself inside mise's or Homebrew's folder fails), and of `herdr-app`; it does not run `hc server status`, which can start herdr-core. Each failure it reports comes with its fix. For each agent Mifal serves it says which rules file holds Mifal's block, and it lists agents it detected but did not serve.
 
+## Before you install
+
+- **System.** macOS and Linux are supported; the installer refuses other systems.
+- **Tools.** You need git and Python 3.9 or later; check them with `git --version` and `python3 --version`. On a Mac, `xcode-select --install` provides both; on Linux, use your distribution's package manager. The review snapshot and the team lead's Git evidence need Git 2.45 or later; an older Git installs with a warning.
+- **Agents.** Mifal wires five agent families: Claude Code, Codex, Droid, Pi and OpenCode. Other tools, Gemini say, are not served.
+- **Herdr.** If Herdr is missing and Homebrew is on your PATH, the installer runs `brew install herdr`, and the dry run shows that line first. Without Homebrew, the installer downloads Herdr's install script, shows its checksum and asks before running it; without a terminal it stops unless you pass `--herdr-script`.
+- **PATH.** The install puts the `mifal` command in `~/.local/bin`; if that folder is not on your PATH, the installer prints the line to add to your shell's startup file.
+- **The clone.** Keep the clone you installed from: `mifal update` and `mifal doctor`'s completeness check read it. Deleting it leaves the installed skills and rules in place, but you would then clone Mifal again to update.
+
+For a team in panes, start the session inside Herdr (`herdr`) or in a Herdr Desktop terminal, and ask for one.
+
 ## What gets written
 
 Mifal's managed roots default to your home folder; `--allow-root-outside-home` explicitly permits others. The dry run previews the managed changes and the Herdr installation route; Herdr's own files are outside Mifal's managed rollback. Example with all five agents selected, eligible homes, default paths and no precedence or symbolic-rules conflict:
@@ -54,7 +65,7 @@ Mifal never edits or runs a hook, a settings file or another tool's session-star
 
 ## Skills of your own, precedence and filters
 
-When a skill of yours and a Mifal skill share a name, which one the agent uses depends on the agent, and Mifal does not move its links to change that, as documented for the versions in the recorded live check (see the README's Support section):
+When a skill of yours and a Mifal skill share a name, which one the agent uses depends on the agent, and Mifal does not move its links to change that, as documented for the versions in the recorded live check (see [TRUST.md](TRUST.md#the-recorded-live-check)):
 
 - **Claude Code**: personal skills (`~/.claude/skills`, where Mifal's links are) win over a project's `.claude/skills` skill of the same name.
 - **Pi**: a project skill wins over `~/.pi/agent/skills`, which wins over `~/.agents/skills`; the first discovered name is kept with a warning.
