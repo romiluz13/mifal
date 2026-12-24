@@ -5,10 +5,11 @@
 Ship the auth-flake fix before Friday's release. Finish condition: the auth
 suite passes 50 consecutive CI runs on `main`.
 
-## Authority boundary
+## Reserved
 
-Reserved for the human: publishing, model changes, destructive actions.
-Pre-authorized: test runs, branch commits, doc edits. (agreement.md v3.)
+- Changing a member's model.
+
+Authorized without asking: test runs, branch commits, doc edits (agreement.md v3).
 
 ## Roster
 

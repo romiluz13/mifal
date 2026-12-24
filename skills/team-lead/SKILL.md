@@ -22,8 +22,8 @@ when a teammate wrote the bug. If a teammate did something excellent, that's the
 - **After a compaction, reload team-lead** through the native skill tool, then follow the entry's reload rule.
 - **Gate before every dispatch, review and acceptance.** `flow` runs it, and a refusal holds the step. For a record kept
   by hand, the entry's record card has the commands.
-- **Pane checks before every prompt** when Herdr is the channel: read [herdr](references/herdr.md) before the first one,
-  and again after a compaction.
+- **Pane checks before every prompt** when Herdr is the channel: read [herdr](references/herdr.md) before the first
+  launch or prompt, and again after a compaction.
 - **Review only settled work.** Every worker writing to the reviewed tree has returned before the reviewer starts.
 - **A reply you didn't receive doesn't exist.** With no one reachable, connect someone or do the in-scope work
   yourself; never simulate one.
@@ -74,7 +74,8 @@ worker's read doesn't count as yours.
 - **New:** `flow start ROUTE --record TEAM/state.md` makes the record in the project's existing team folder (`.team/`,
   `.orchestrator/`, whatever exists); only you run flow on it. Learn who is on the team and what the human reserves. Ask
   what only the human can settle in one round, each with your recommended answer; it proposes the Consult matrix once,
-  with a recommended setting that you use, and say so, when the human is away. The answers go in `agreement.md`: read
+  with a recommended setting that you use, and say so, when the human is away. What they reserve goes
+  under `## Reserved` in `state.md`, the other answers in `agreement.md`: read
   [team memory](references/team-memory.md) when you create it. Tell the team the outcome, how to challenge you and what
   you need.
 - **Returning:** trust the record and the repository over recollection. Reconcile in-flight tasks against disk and live

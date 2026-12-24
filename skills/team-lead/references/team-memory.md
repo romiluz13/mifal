@@ -23,10 +23,10 @@ records and states their persistence limit instead of creating team files.
 
 ```text
 .team/
-  state.md             waiting on you, mission, roster, active work, progress log, first resume action
+  state.md             waiting on you, mission, reserved, roster, active work, progress log, first resume action
   agreement.md         how this team works: channel, latitude words, this project's
                        brief additions and return deviations, definition of done,
-                       reserved vs authorized — versioned by team reflections, with scars
+                       what is authorized without asking — versioned by team reflections, with scars
   decisions.md         decision · why · evidence · who challenged it · what would reopen it
   lessons.md           "When <trigger>, do <rule>" + the scar it came from
   people/<member>.md   capacity ledger + strengths + one development target + one role line
@@ -59,8 +59,8 @@ Keep it scannable:
   single word "nothing". Seeing an item again never resets its age or starts
   another escalation.
 - Mission and the finish condition (stated so it can pass or fail).
-- The authority boundary — reserved for the human vs pre-authorized — as
-  recorded in `agreement.md`.
+- `## Reserved`: what the human reserves beyond the entry's list, and quoted `Granted:` lines. `flow brief` reads it.
+  What is authorized without asking is in `agreement.md`.
 - Roster: member, pane, agent kind, session id, role, current ownership.
 - Active work: outcome, owner, latitude, dispatch time and deadline, return path.
 - Progress log: append-only one-liners with evidence, pruned at milestones.

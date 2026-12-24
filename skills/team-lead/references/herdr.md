@@ -26,14 +26,17 @@ so workers can reach you.
 ## Launch
 
 **One ticket, one fresh context,** as Matt's flow says: on any agent a new process is one. A correction goes back to
-the session that did the work; the next ticket gets a new worker. New panes need the grant team-lead names.
+the session that did the work; the next ticket gets a new worker. Starting a fresh agent in a pane the human gave the
+team, with the same kind, account and permissions, is inside that grant. A new pane, Herdr session, account or model
+needs its own.
 
-1. Make a pane, unless a shell of yours is free: `herdr pane split --current --direction right --cwd <worktree>
-   --no-focus` (`down` when yours is narrow). The new id is `.result.pane.pane_id`: parse ids from the JSON, never
-   predict them.
+1. Use a free shell pane of the team, or end the agent whose ticket was accepted. Otherwise make one: `herdr pane
+   split --current --direction right --cwd <worktree> --no-focus` (`down` when yours is narrow). The new id is
+   `.result.pane.pane_id`: parse ids from the JSON, never predict them.
 2. Launch a fresh worker plainly: Mifal's Guide makes Matt the owner in every harness. Preserve the requested account,
    provider, model and effort. `herdr agent start <name> --kind <kind> --pane <id> -- <agent args>` returns when the
-   agent is ready. When the requested account or setup needs its own shell command, use `herdr pane run <id>
+   agent is ready; `agent_not_ready` means a dialog is open, such as a new worktree's trust question: go to
+   [Blocked](#blocked). When the requested account or setup needs its own shell command, use `herdr pane run <id>
    "<command>"`, check `herdr agent get <id>` (`agent explain <id>` when detection is unclear), then rename it.
 3. Start a worker with the same or narrower approval, filesystem and network permissions as yours, because a worker
    can do whatever its launch allows, including what you could not authorize. Compare effective capabilities, not mode
@@ -46,14 +49,8 @@ the session that did the work; the next ticket gets a new worker. New panes need
 
 ## The ring
 
-Every brief that expects a return carries these lines: pass them to `flow brief` as one `--how`, with your pane's name
-for `<lead>`.
-
-```text
-Ringing <lead>: write the full report to the return file first, then show a short summary in your own chat, derived from the receipt: task, result, decisive checks, blockers, path.
-Then, in the foreground and never as a background task: `herdr agent wait <lead> --until idle --until done --timeout 60000`, check that the pane is still the lead's, and send one line: `python3 ~/.agents/mifal/tools/herdr_adapter/guard_send.py <lead> "DONE <id> <path>"`, or `HELP <id> <question>`, `HELD <id> <approval needed>`, `STOPPED <id> <reason>`.
-If the wait times out or the guard refuses, leave the lead's input alone and do the whole step again every 2 minutes for up to 30 minutes, then note the last refusal in the return and stop: the file is enough. After `unsupported_profile`, send by hand only into a composer you can read and see is empty. After `send_uncertain`, or once a ring was sent, never send it again. Never send to a busy lead.
-```
+Pass `--ring <your pane's name>` to `flow brief` for every worker that returns something. It writes into the brief how
+and when to ring you, from [ring](ring.md); for a brief kept by hand, copy that text in with an editor.
 
 In a Claude Code builder's brief, add one line: check `git diff --stat` after the first edit to each file and before
 each commit. A formatter hook can rewrite a whole file on a one-line edit.
@@ -76,16 +73,18 @@ never clears input or moves the focus: `python3 ~/.agents/mifal/tools/herdr_adap
 
 A lead's chain of commands checks its gates, then records, then prompts. Write the task line, opening with its
 dispatch time and deadline (`- Task <id>: Sent <time>; deadline <time> plus <minutes> min. ...`), before you run it.
-The prompt points at the brief file; a tiny task can go inline. A correction uses its attempt id: `flow brief` gives
-`7.2` its own file, and a brief kept by hand stays in `tasks/7.md`.
+The prompt points at the brief file by its absolute path, because the worker may stand in another worktree; a tiny
+task can go inline. A correction uses its attempt id: `flow brief` gives `7.2` its own file, and a brief kept by hand
+stays in `tasks/7.md`.
 
 ## Command chains
 
 ```bash
 bash -euo pipefail <<'EOF'
 v=~/.agents/skills/team-lead/scripts/validate_contracts.py
-record='<record root>'; task='<id>'; brief='<brief path>'; name='<teammate>'
+record='<record root, absolute>'; task='<id>'; brief='<brief, absolute>'; name='<teammate>'
 step='<step it opens>'
+[[ $record == /* && $brief == /* ]] || { echo "give record and brief as absolute paths: $record $brief" >&2; exit 1; }
 python3 "$v" workflow "$record/state.md" --gate entry
 python3 "$v" brief "$brief" --matt
 digest=$(python3 "$v" brief-digest "$brief")
@@ -124,9 +123,11 @@ expected return files whether or not a ring came. A return that closes the attem
 ## Blocked
 
 `blocked` means Herdr sees an approval or question UI. Read it: `herdr agent get <name>`, then `herdr agent read
-<name> --source visible`. Never approve a dialog just to keep things moving: an approval is the human's, so leave that
-pane held, keep the rest of the team working and follow [M4](moments.md#m4-blocked). A question within your authority
-you answer in the dialog, with `herdr agent send-keys <name> <key>`; the guarded send refuses a blocked pane.
+<name> --source visible`. [M4](moments.md#m4-blocked) says whose answer it is. Never approve a dialog just to keep
+things moving: unless M4's grant covers it, leave that pane held and keep the rest of the team working. A task
+question that is yours you answer in the dialog, `herdr agent send-keys <name> <key>`, because the guarded send
+refuses a blocked pane. The herdr skill says to ask the user before answering any dialog; here you sit in the user's
+seat for task questions, and only for those.
 
 ## House rules
 

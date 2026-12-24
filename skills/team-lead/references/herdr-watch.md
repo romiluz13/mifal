@@ -20,15 +20,16 @@ on an idle pane with no ring, walk this case:
 1. Read the Return file. If a Return closes the attempt, the work came back and the ring was lost: take it to
    [M5](moments.md#m5-a-report-comes-in). A Claude worker whose ring couldn't land is this case: it wrote its Return,
    so its Stop hook left no QUIET event, and only the deadline woke you.
-2. No Return: work the deadline out again with the sleep since dispatch. If it is still ahead, wait until then; if it
-   has passed, go straight on to the pane.
+2. No Return: work the deadline out again with the sleep since dispatch. If it is still ahead, set a plain timer to it,
+   because a wait on an idle pane ends at once; if it has passed, go straight on to the pane.
 3. Read a small window of the pane and name what it shows: a model or service timeout, a question or approval, a lost
    thread, or nothing.
 4. Take one bounded action. A question or approval goes to [blocked](herdr.md#blocked), and a timeout or lost thread
    to [quiet teammates](#quiet-teammates). A pane that shows nothing gets one short status question, sent after the
    pane checks in Dispatch, asking for `DONE`, `HELP` or `HELD`.
-5. Record the diagnosis, the action and a new deadline in `state.md`, and start a new bounded `herdr agent wait` to
-   that deadline, because a wait that ended on idle doesn't restart itself.
+5. Record the diagnosis, the action and a new deadline in `state.md`, see the work start, as in
+   [Wait](herdr.md#wait), and start a new bounded `herdr agent wait` to that deadline, because a wait that ended on idle
+   doesn't restart itself.
 
 ## Quiet teammates
 

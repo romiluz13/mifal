@@ -165,10 +165,12 @@ class Loading(unittest.TestCase):
         def flat(rel):
             return " ".join((REPO / "skills/team-lead" / rel).read_text(encoding="utf-8").split())
         herdr = flat("references/herdr.md")
-        for rule in ("Prompt only a teammate that is `idle` or `done`.", "`agent_blocked`",
-                     "every 2 minutes for up to 30 minutes", "Never send to a busy lead."):
+        for rule in ("Prompt only a teammate that is `idle` or `done`.", "`agent_blocked`"):
             with self.subTest(rule=rule):
                 self.assertTrue(rule in herdr, f"references/herdr.md lacks: {rule}")
+        for rule in ("every 2 minutes for up to 30 minutes", "Never send to a busy lead."):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, flat("references/ring.md"))
         for rel in ["references/herdr.md", "references/communication.md"] + sorted(
                 str(p.relative_to(REPO / "skills/team-lead")) for p in (REPO / "skills/team-lead/roles").rglob("DOORBELL.md")):
             text = flat(rel)
@@ -326,7 +328,7 @@ class SoloEntry(unittest.TestCase):
 
     NINE = (  # the human's chosen core, D11: each line whole, so that softening one fails as deleting it does
         "- **Pane checks before every prompt** when Herdr is the channel: read [herdr](references/herdr.md) before the "
-        "first one, and again after a compaction.",
+        "first launch or prompt, and again after a compaction.",
         "- **Review only settled work.** Every worker writing to the reviewed tree has returned before the reviewer "
         "starts.",
         "- **A reply you didn't receive doesn't exist.** With no one reachable, connect someone or do the in-scope work "
@@ -353,60 +355,67 @@ class SoloEntry(unittest.TestCase):
 
     HERDR_FIRST = (  # what a lead on Herdr must hold to before and at its first dispatch, each line whole
         "Don't drive a Herdr session from outside it, except through `hc` after the user's yes (`herdr-core`).",
-        "Yours are those whose `workspace_id` is `$HERDR_WORKSPACE_ID` or a workspace the agreement names; anything "
-        "else isn't yours to onboard or message.",
-        "Record each teammate in `state.md`: name, `pane_id`, `agent` kind (Herdr's detection, not a model version) and "
-        "`agent_session.value` when present.",
-        "**One ticket, one fresh context,** as Matt's flow says: on any agent a new process is one. A correction goes "
-        "back to the session that did the work; the next ticket gets a new worker. New panes need the grant team-lead "
-        "names.",
+        "Yours are those whose `workspace_id` is `$HERDR_WORKSPACE_ID` or a workspace the agreement names; "
+        "anything else isn't yours to onboard or message.",
+        "Record each teammate in `state.md`: name, `pane_id`, `agent` kind (Herdr's detection, not a model "
+        "version) and `agent_session.value` when present.",
+        "**One ticket, one fresh context,** as Matt's flow says: on any agent a new process is one. A correction "
+        "goes back to the session that did the work; the next ticket gets a new worker. Starting a fresh agent in"
+        " a pane the human gave the team, with the same kind, account and permissions, is inside that grant. A "
+        "new pane, Herdr session, account or model needs its own.",
         "parse ids from the JSON, never predict them.",
         "Preserve the requested account, provider, model and effort.",
         "Pass a flag that skips approvals only when you run that way too and the human's grant allows it.",
-        "Every brief that expects a return carries these lines: pass them to `flow brief` as one `--how`, with your "
-        "pane's name for `<lead>`.",
-        "**Before every prompt:** the pane is the teammate's, it is `idle` or `done`, no question or approval is open in "
-        "it, and its composer is empty.",
-        "- Prompt only a teammate that is `idle` or `done`. To stop one that is `working`, use [the stop procedure]"
-        "(herdr-watch.md#stopping-and-scope-changes), not a message.",
-        "- **A refusal holds the send,** and none permits a raw send but `unsupported_profile`: then check the pane and "
-        "its state, read the visible composer, and use `herdr agent prompt <name> \"<text>\"` only if it is readable and "
-        "empty. An idle state alone doesn't prove that, and an approval dialog the guard doesn't know would take your "
-        "text, so look.",
+        "Pass `--ring <your pane's name>` to `flow brief` for every worker that returns something. It writes into"
+        " the brief how and when to ring you, from [ring](ring.md); for a brief kept by hand, copy that text in "
+        "with an editor.",
+        "**Before every prompt:** the pane is the teammate's, it is `idle` or `done`, no question or approval is "
+        "open in it, and its composer is empty.",
+        "- Prompt only a teammate that is `idle` or `done`. To stop one that is `working`, use [the stop "
+        "procedure](herdr-watch.md#stopping-and-scope-changes), not a message.",
+        "- **A refusal holds the send,** and none permits a raw send but `unsupported_profile`: then check the "
+        "pane and its state, read the visible composer, and use `herdr agent prompt <name> \"<text>\"` only if it "
+        "is readable and empty. An idle state alone doesn't prove that, and an approval dialog the guard doesn't "
+        "know would take your text, so look.",
         "- Never clear a user's draft: skip the send and leave a visible summary.",
-        "- `agent_blocked` came before any input: retry the full checks once it clears. After `send_uncertain`, a timeout "
-        "or a stall, the prompt may have landed: run `agent get` and `agent read`, and look at the return file, before "
-        "sending anything again.",
-        "When the chain refuses your task line, write the line in the form it prints rather than adjust the check. After "
-        "you amend a brief, stamp it again.",
+        "- `agent_blocked` came before any input: retry the full checks once it clears. After `send_uncertain`, a"
+        " timeout or a stall, the prompt may have landed: run `agent get` and `agent read`, and look at the "
+        "return file, before sending anything again.",
+        "When the chain refuses your task line, write the line in the form it prints rather than adjust the "
+        "check. After you amend a brief, stamp it again.",
         "With several teammates, send all the prompts without `--wait`, then wait on each.",
-        "A send proves only that the text was submitted. See the work start first, `herdr agent wait <name> --until "
-        "working --timeout 30000`, because a wait on a worker that is still idle ends at once.",
+        "A send proves only that the text was submitted. See the work start first, `herdr agent wait <name> "
+        "--until working --timeout 30000`, because a wait on a worker that is still idle ends at once.",
         "`idle` or `done` with no return is not completion: go to [deadlines](herdr-watch.md#deadlines).",
-        "Never approve a dialog just to keep things moving: an approval is the human's, so leave that pane held, keep the "
-        "rest of the team working and follow [M4](moments.md#m4-blocked).",
-        "Use `--no-focus`, and leave the user's focus where it is. Don't close panes, tabs or workspaces you didn't "
-        "create. Never stop the Herdr server.",
+        "[M4](moments.md#m4-blocked) says whose answer it is. Never approve a dialog just to keep things moving: "
+        "unless M4's grant covers it, leave that pane held and keep the rest of the team working.",
+        "Use `--no-focus`, and leave the user's focus where it is. Don't close panes, tabs or workspaces you "
+        "didn't create. Never stop the Herdr server.",
         "Load the `herdr` skill when you need a command this page doesn't show, and trust the installed CLI's "
         "help over both.",
         "Briefs, rings and the record all use names, so give every team pane a short, stable one (`herdr agent "
         "rename <pane> <name>`), note it in `agreement.md`, and name your own pane, `$HERDR_PANE_ID`, so workers "
         "can reach you.",
-        "Make a pane, unless a shell of yours is free: `herdr pane split --current --direction right --cwd "
-        "<worktree> --no-focus` (`down` when yours is narrow).",
-        "`herdr agent start <name> --kind <kind> --pane <id> -- <agent args>` returns when the agent is ready. "
-        "When the requested account or setup needs its own shell command, use `herdr pane run <id> \"<command>\"`, "
-        "check `herdr agent get <id>` (`agent explain <id>` when detection is unclear), then rename it.",
+        "Use a free shell pane of the team, or end the agent whose ticket was accepted. Otherwise make one: "
+        "`herdr pane split --current --direction right --cwd <worktree> --no-focus` (`down` when yours is "
+        "narrow).",
+        "`herdr agent start <name> --kind <kind> --pane <id> -- <agent args>` returns when the agent is ready; "
+        "`agent_not_ready` means a dialog is open, such as a new worktree's trust question: go to "
+        "[Blocked](#blocked). When the requested account or setup needs its own shell command, use `herdr pane "
+        "run <id> \"<command>\"`, check `herdr agent get <id>` (`agent explain <id>` when detection is unclear), "
+        "then rename it.",
         "The guarded send checks this, for the dialogs and composers it knows, and sends once. It never clears "
         "input or moves the focus: `python3 ~/.agents/mifal/tools/herdr_adapter/guard_send.py <name> \"<text>\"`",
-        "The prompt points at the brief file; a tiny task can go inline. A correction uses its attempt id: `flow "
-        "brief` gives `7.2` its own file, and a brief kept by hand stays in `tasks/7.md`.",
+        "The prompt points at the brief file by its absolute path, because the worker may stand in another "
+        "worktree; a tiny task can go inline. A correction uses its attempt id: `flow brief` gives `7.2` its own "
+        "file, and a brief kept by hand stays in `tasks/7.md`.",
         "A record flow keeps (`Flow: 1`) stays on `--gate entry` for that review too",
         "In the foreground it shows you as `working`, so a ring has to wait: keep it short.",
         "A return that closes the attempt goes to [M5](moments.md#m5-a-report-comes-in).",
         "Read it: `herdr agent get <name>`, then `herdr agent read <name> --source visible`.",
-        "A question within your authority you answer in the dialog, with `herdr agent send-keys <name> <key>`; "
-        "the guarded send refuses a blocked pane.",
+        "A task question that is yours you answer in the dialog, `herdr agent send-keys <name> <key>`, because "
+        "the guarded send refuses a blocked pane. The herdr skill says to ask the user before answering any "
+        "dialog; here you sit in the user's seat for task questions, and only for those.",
     )
     DESKTOP_FIRST = (
         "Without `--outlive-parent` a teammate ends when your session ends.",
@@ -414,8 +423,8 @@ class SoloEntry(unittest.TestCase):
         "Before each `hc send`, `hc read --lines 0 <role>`, and send only into an empty composer.",
         "treat each as a teammate's claim and read the actual result before accepting it.",
         "never sleep or poll.",
-        "Never `hc send --force` past a permission decision. Never stop or restart the user's core: every terminal runs "
-        "in it.",
+        "Never `hc send --force` past a permission decision. Never stop or restart the user's core: every "
+        "terminal runs in it.",
         "Accept through your own checks of each teammate's result.",
         "Load the `herdr-core` skill and follow `hc --skill`, the manual of the installed `hc`, for syntax. The "
         "duties in herdr.md and [herdr-watch](herdr-watch.md) still hold; the commands change:",
@@ -427,25 +436,126 @@ class SoloEntry(unittest.TestCase):
         "names, and kills and removes each teammate (`hc kill <role>; hc rm <role>`) when its last related work "
         "is accepted.",
         "on the others a trust, update or approval prompt takes whatever you send.",
-        "After the teammate boots, read its screen, then send the brief. herdr.md's chain still gates and stamps;"
-        " its last line becomes that read and an `hc send`. For a teammate that reports no status, `hc wait "
-        "<role>` returns only at its timeout, so bound each wait (`--timeout 10`) and read between them.",
-        "In place of herdr.md's ring, each brief ends with `Report with hc send <your address> when done or "
-        "stuck`, with your own `$HC_TERMINAL_ID` value written in",
+        "After the teammate boots, read its screen, then send the brief. herdr.md's chain still gates and stamps:"
+        " end it after the stamp, without its last line, read the screen, and then `hc send`. For a teammate that"
+        " reports no status, `hc wait <role>` returns only at its timeout, so bound each wait (`--timeout 10`) "
+        "and read between them.",
+        "Pass `--ring \"$HC_TERMINAL_ID\"` to `flow brief`, so that your address and not the teammate's own stands "
+        "in the brief.",
         "`hc wait --children any --timeout <seconds>` returns the next news or a check-in at the timeout, which "
         "is not a failure.",
         "it waits on each by name, `hc wait <role> --timeout <seconds>`.",
-        "`blocked` means the teammate needs a person: read its screen and ask your user.",
+        "Read its screen; [M4](moments.md#m4-blocked) says whose answer it is. hc's manual sends every blocked "
+        "teammate to a person; a task question within your authority you answer yourself, `hc keys <role> <key>`.",
         "`hc read --lines 100 <role>`, `hc send <role> \"<message>\"` after a read, and `hc interrupt <role>` to "
         "stop a turn without ending the agent.",
         "speak the TUI's socket; in Desktop they do nothing.",
     )
+    HERDR_WATCH = (  # each whole rule of the later moments; explanations are free to change
+        "A teammate that's still `working` past the time you expected, or is in `unknown`, isn't evidence of "
+        "anything yet. Read a small window, then work out which it is:",
+        "- **Progressing slowly:** extend the wait once, with a new limit.",
+        "- **Thrashing** (repeating attempts that fail): stop it and re-brief with what's missing.",
+        "stop it and re-brief from the record. With authority, start a fresh session.",
+        "that's a problem with the environment, not with the teammate's reasoning. Record it that way.",
+        "Take one bounded action and record it.",
+        "Under `lead.py` it is a row in `state.md`'s Lead attention needed, and the turn that attends to it "
+        "writes the `attend-quiet` entry that consumes it.",
+        "A ring never supersedes it either: only a later stop from another session can.",
+        "The return file is your first source of evidence. A pane transcript is the last.",
+        "read a small window: `herdr agent read <name> --source recent-unwrapped --lines 40`. Widen it only if "
+        "that doesn't answer the question.",
+        "While a pane is working, use the installed CLI's passive `--source visible` read; history sources can "
+        "require an idle pane. Verify the current help.",
+        "`idle` or `done` doesn't mean the work was accepted, or that the artifact hasn't changed. Accept work "
+        "only after checking its evidence.",
+        "To interrupt, use the kind's interrupt, usually `herdr agent send-keys <name> esc` (see the herdr skill "
+        "for other kinds). Wait for `idle`, then use the guarded send for a plain message saying what stopped, "
+        "what to keep, and what happens next. A stop that hasn't been acknowledged is unconfirmed. Record it that"
+        " way. A thank-you or a reflection message is not an instruction to resume old work. Say so if the "
+        "teammate could read it that way.",
+        "`herdr notification show \"<title>\" --body \"<one line>\" --sound request` is only for things the human "
+        "needs to act on: an approval, a product decision, or bad news.",
+        "Routine progress goes in the progress log in `state.md`.",
+        "An agent's own clear command gives one too, once you have looked at the pane and seen an empty session. "
+        "Record the new session in `state.md`, and close the pane you made for a ticket when its work is accepted"
+        " (`herdr pane close <id>`). The development record belongs to the member, not the session, so carry it "
+        "into the next brief.",
+        "This is known-pattern detection, not general dialog recognition.",
+        "The check-to-send race with human typing or a changing UI remains",
+        "Its task-line check reads the id as fixed text at the start of a line, so `7.2` matches neither `- Task "
+        "712:` nor `- Task 7.3:`. It reads position and form, not meaning: the fields come right after the id, on"
+        " that same line, each time with or without a date before it, and a later copy doesn't count.",
+        "Engineering assignments use the task and receipt protocol of [herdr](herdr.md), with a visible summary "
+        "in the worker's chat.",
+        "For a small peer exchange, use short inline messages with an exchange id, sender/receiver and a round "
+        "limit. Finish on the intended receiver's explicit reply for that id, not a matching line in another pane"
+        " or an idle state. The lead owns the overall wait bound; workers need no improvised timers",
+        "`~/.agents/mifal/tools/herdr_adapter/LEAD.md` before choosing its one-turn socket controller and resume "
+        "reconciliation.",
+        "Its verified input-box framing and trusted expected-artifact digests are prerequisites; the zero-model "
+        "live fixtures do not establish native Claude, Codex, Droid or Pi framing. Use herdr.md's guarded send "
+        "when that controller is unsuitable, after checking the receiving harness. Do not invent frame delimiters"
+        " or weaken the production draft guards.",
+    )
 
-    def test_each_hard_rule_of_the_herdr_first_read_stays_whole(self):
-        for rel, rules in ((HERDR_MD, self.HERDR_FIRST), (HERDR_DESKTOP_MD, self.DESKTOP_FIRST)):
+    def test_each_rule_of_the_herdr_pages_stays_whole(self):
+        for rel, rules in ((HERDR_MD, self.HERDR_FIRST), (HERDR_DESKTOP_MD, self.DESKTOP_FIRST),
+                           (HERDR_WATCH_MD, self.HERDR_WATCH)):
             for rule in rules:
                 with self.subTest(file=rel, rule=rule[:50]):
                     self.assertIn(rule, flat(rel))
+
+    def test_rules_a_review_found_unpinned_stay_whole(self):
+        entry = "skills/engineering-workflow/SKILL.md"
+        for rel, rule in (
+                (entry,
+                 "every triage or wayfinder session (one record each)"),
+                (entry,
+                 "Scale depth, never the steps."),
+                (entry,
+                 "- A delegate's claim or an unrelated passing command is not evidence."),
+                (entry,
+                 "You cannot clear your own window: use a sub-agent or an allowed new session, else ask the "
+                 "human, and never claim you cleared."),
+                (entry,
+                 "- Material decisions and multi-session state go in the repository's existing task or "
+                 "document location."),
+                (entry,
+                 "Give reviewers the pinned identity, commands and file list, and check the same identity "
+                 "after"),
+                (entry,
+                 "goes to a second agent to grill, and then closes with `--plan`, or to the human; on a bug "
+                 "fix too."),
+                (SKILL_MD,
+                 "**The plan** holds `## Accepted scope`, with `Accepted: <the human's approval> | <source>`, "
+                 "and `## Design decisions`, with the `Griller:` line once it is grilled. Get the approval "
+                 "before the human leaves."),
+                (SKILL_MD,
+                 "the latitude (`--latitude`) when it isn't the role's default"),
+                (SKILL_MD,
+                 "- An action that cannot be undone, or a gate at its cap, waits under `## Waiting on you` "
+                 "while other work continues."),
+                (SKILL_MD,
+                 "What they reserve goes under `## Reserved` in `state.md`, the other answers in "
+                 "`agreement.md`"),
+                (MOMENTS_MD,
+                 "An approval, login, trust or permission choice belongs to the human unless a `Granted:` line"
+                 " under `## Reserved` in `state.md` covers that class of action. A question about the task "
+                 "within your authority is yours to answer; the others are the human's."),
+                (MOMENTS_MD,
+                 "Escalate with the command, the pane, scope, reversibility and your recommendation; hold that"
+                 " teammate and keep the rest working.")):
+            with self.subTest(file=rel, rule=rule[:50]):
+                self.assertIn(rule, flat(rel))
+
+    def test_no_text_or_fixture_sends_what_the_human_reserves_to_the_agreement(self):
+        memory = flat(TEAM_LEAD + "references/team-memory.md")
+        self.assertIn("- `## Reserved`: what the human reserves beyond the entry's list, and quoted `Granted:` lines.", memory)
+        self.assertNotRegex(memory, r"reserved vs|[Rr]eserved for the human vs|recorded in `agreement\.md`")
+        good = REPO / TEAM_LEAD / "scripts/fixtures/record/good"
+        self.assertIn("\n## Reserved\n", (good / "state.md").read_text(encoding="utf-8"))
+        self.assertNotRegex((good / "agreement.md").read_text(encoding="utf-8"), r"(?i)reserved")
 
     def test_which_herdr_is_checked_in_order_and_desktop_reads_its_own_page(self):
         text = flat(HERDR_MD)
@@ -1168,7 +1278,7 @@ class RecordExamples(unittest.TestCase):
                                                                       "grill-me", "grilling"))
         brief = self.brief("7", ("grill-with-docs", "grilling", "domain-modeling"),
                            "Grilling: interview: the file layout\n", phase="resolve", route="plan")
-        script = template.replace("record='<record root>'; task='<id>'; brief='<brief path>'; name='<teammate>'",
+        script = template.replace("record='<record root, absolute>'; task='<id>'; brief='<brief, absolute>'; name='<teammate>'",
                                   f"record={self.record.parent}; task='7'; brief={brief}; name='w1'")
         script = script.replace("step='<step it opens>'", "step='grilling'")
         self.assert_passes(subprocess.run(["bash"], input=script, env=self.env, capture_output=True, text=True,
@@ -1438,15 +1548,16 @@ DEADLINE_CHECKLIST = (
     "1. Read the Return file. If a Return closes the attempt, the work came back and the ring was lost: take it to "
     "[M5](moments.md#m5-a-report-comes-in). A Claude worker whose ring couldn't land is this case: it wrote its Return, so its Stop hook left no QUIET "
     "event, and only the deadline woke you.",
-    "2. No Return: work the deadline out again with the sleep since dispatch. If it is still ahead, wait until then; "
-    "if it has passed, go straight on to the pane.",
+    "2. No Return: work the deadline out again with the sleep since dispatch. If it is still ahead, set a plain "
+    "timer to it, because a wait on an idle pane ends at once; if it has passed, go straight on to the pane.",
     "3. Read a small window of the pane and name what it shows: a model or service timeout, a question or approval, "
     "a lost thread, or nothing.",
     "4. Take one bounded action. A question or approval goes to [blocked](herdr.md#blocked), and a timeout or lost thread to "
     "[quiet teammates](#quiet-teammates). A pane that shows nothing gets one short status question, sent after the "
     "pane checks in Dispatch, asking for `DONE`, `HELP` or `HELD`.",
-    "5. Record the diagnosis, the action and a new deadline in `state.md`, and start a new bounded `herdr agent "
-    "wait` to that deadline, because a wait that ended on idle doesn't restart itself.",
+    "5. Record the diagnosis, the action and a new deadline in `state.md`, see the work start, as in "
+    "[Wait](herdr.md#wait), and start a new bounded `herdr agent wait` to that deadline, because a wait that ended on "
+    "idle doesn't restart itself.",
 )
 
 CHAIN_VALIDATOR_STUB = """import json, os, subprocess, sys
@@ -1519,7 +1630,7 @@ class RetroRules(unittest.TestCase):
         block = re.search(r"(?ms)^```bash\n(.*?)^```", chain)
         self.assertIsNotNone(block, "the Command chains section has no ```bash template to run")
         template = block.group(1)
-        placeholders = "record='<record root>'; task='<id>'; brief='<brief path>'; name='<teammate>'"
+        placeholders = "record='<record root, absolute>'; task='<id>'; brief='<brief, absolute>'; name='<teammate>'"
         self.assertIn(placeholders, template, "the test fills in this placeholder line; update both together")
         state = "# State\n\n## Assignments\n{rows}\n## Workflow\nMethodology: matt\n"
 
@@ -1543,6 +1654,8 @@ class RetroRules(unittest.TestCase):
             ("correction 7.2 with its own line, brief in tasks/7.md", "7.2", "tasks/7.md", "-", row("7") + row("7.2"),
              True),
             ("a failed brief digest", "7", "tasks/7.md", "brief-digest", row("7"), False),
+            ("a relative brief path", "7", "tasks/7.md", "relative", row("7"), False),
+            ("a brief path that starts with ~", "7", "tasks/7.md", "tilde", row("7"), False),
             ("an id with a backslash escape against task 7.2's line", "7\\0562", "tasks/7.md", "-", row("7.2"), False),
             ("a line that says it has no deadline", "7", "tasks/7.md", "-",
              "- Task 7: owner w1; no deadline.\n", False),
@@ -1586,18 +1699,22 @@ class RetroRules(unittest.TestCase):
                 before = state.format(rows=rows)
                 (record / "state.md").write_text(before)
                 trace = tmp / "trace.jsonl"
+                sent = {"relative": "record/tasks/7.md", "tilde": "~/record/tasks/7.md"}.get(fail, str(brief))
                 self.assertIn("step='<step it opens>'", template, "the test fills in the step line; update both together")
                 script = template.replace(placeholders, f"record={shlex.quote(str(record))}; task='{task}'; "
-                                                        f"brief={shlex.quote(str(brief))}; name='w1'")
+                                                        f"brief={shlex.quote(sent)}; name='w1'")
                 script = script.replace("step='<step it opens>'", "step='implement'")
                 env = {"HOME": str(home), "PATH": f"{bindir}:/usr/bin:/bin", "LANG": "en_US.UTF-8",
                        "CHAIN_TRACE": str(trace), "CHAIN_FAIL": fail,
                        "CHAIN_VALIDATOR": str(REPO / "skills/team-lead/scripts/validate_contracts.py")}
-                run = subprocess.run(["bash"], input=script, env=env, capture_output=True, text=True, timeout=60)
+                run = subprocess.run(["bash"], input=script, env=env, cwd=tmp, capture_output=True, text=True,
+                                     timeout=60)
                 calls = [json.loads(l) for l in trace.read_text().splitlines()] if trace.exists() else []
                 sends = [c for c in calls if c[0] == "send"]
                 stamps = [i for i, c in enumerate(calls) if c[0] == "stamp"]
                 after = (record / "state.md").read_text()
+                if fail in ("relative", "tilde"):
+                    self.assertIn("absolute paths", run.stderr)
                 if not sends_prompt:
                     self.assertNotEqual(run.returncode, 0, f"the chain template ran on after {label}")
                     if fail == "-" and rows:

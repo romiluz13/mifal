@@ -8,13 +8,13 @@ They do not show that an agent follows the text.
 import hashlib
 from pathlib import Path
 import re
+import string
 import subprocess
 import sys
 import tempfile
 import unittest
 
 from test_workflow_cuts import NO_BRANCH, StepFixture, steps
-from flow_env import READ_ENTRY, Env
 from paths import SCRIPTS
 
 SCRIPT = SCRIPTS / "validate_contracts.py"
@@ -24,6 +24,7 @@ TEAM_LEAD = SKILLS / "team-lead" / "SKILL.md"
 COMMUNICATION = SKILLS / "team-lead" / "references" / "communication.md"
 TEAM_MEMORY = SKILLS / "team-lead" / "references" / "team-memory.md"
 HERDR = SKILLS / "team-lead" / "references" / "herdr.md"
+RING = HERDR.with_name("ring.md")
 RECORD_CARD = SKILLS / "engineering-workflow" / "references" / "record-card.md"
 PHASE_RECORD = SKILLS / "engineering-workflow" / "references" / "phase-record.md"
 WORKFLOW_MAP = SKILLS / "engineering-workflow" / "references" / "workflow-map.md"
@@ -348,28 +349,35 @@ class DoorbellTeachingTests(unittest.TestCase):
                       "own steps, check the expected return files whether or not a ring came.", text)
 
     def test_the_worker_runs_its_bounded_retry_in_the_foreground_and_never_sends_to_a_busy_lead(self):
-        ring = re.search(r"(?ms)^```text\n(Ringing <lead>: .*?)\n```$", HERDR.read_text(encoding="utf-8")).group(1)
-        env = Env()
-        self.addCleanup(env.close)
-        env.flow("start", "build", "--goal", "g", "--done", "sum: python3 test_calc.py", *READ_ENTRY)
-        wrote = env.flow("brief", "1", "--role", "griller", "--goal", "settle the plan", "--done", "findings: rounds",
-                         "--stop", "Stop after three rounds.", "--plan", str(env.plan()),
-                         "--how", ring.replace("<lead>", "boss"))
-        self.assertEqual(wrote.returncode, 0, wrote.stderr)
-        brief = " ".join((Path(env.record).parent / "tasks" / "1.md").read_text(encoding="utf-8").split())
-        for rule in ("write the full report to the return file first, then show a short summary in your own chat",
-                     "in the foreground and never as a background task: `herdr agent wait boss --until idle --until done "
-                     "--timeout 60000`, check that the pane is still the lead's, and send one line:",
-                     "guard_send.py boss \"DONE <id> <path>\"`, or `HELP <id> <question>`, `HELD <id> <approval needed>`, "
-                     "`STOPPED <id> <reason>`.",
-                     "If the wait times out or the guard refuses, leave the lead's input alone and do the whole step "
-                     "again every 2 minutes for up to 30 minutes, then note the last refusal in the return and stop: "
-                     "the file is enough.",
-                     "After `unsupported_profile`, send by hand only into a composer you can read and see is empty.",
-                     "After `send_uncertain`, or once a ring was sent, never send it again.",
-                     "Never send to a busy lead."):
-            with self.subTest(rule=rule[:50]):
-                self.assertIn(rule, brief)
+        parts = dict(re.findall(r"(?ms)^## (.+?)\n\n(.*?)(?=^## |\Z)", RING.read_text(encoding="utf-8")))
+        self.assertEqual(list(parts), ["Every ring", "herdr TUI", "Herdr Desktop"])
+        filled = {name: " ".join(string.Template(part).safe_substitute(
+            lead="boss", task="7", **{"return": "/team/tasks/7.md"}).split()) for name, part in parts.items()}
+        for part, rule in (
+                ("Every ring", "first write the full report to `/team/tasks/7.md`. Then show a short summary in your own "
+                               "chat, derived from the receipt: task, result, decisive checks, blockers, path. Then ring "
+                               "the lead, `boss`, with one line: `DONE 7 /team/tasks/7.md`, or `HELP 7 <question>`, "
+                               "`HELD 7 <approval needed>`, `STOPPED 7 <reason>`."),
+                ("Every ring", "The file counts, the ring is a hint: a ring that was sent is never sent again."),
+                ("herdr TUI", "Ring in the foreground and never as a background task: `herdr agent wait boss --until idle "
+                              "--until done --timeout 60000`, check that the pane is still the lead's, then `python3 "
+                              "~/.agents/mifal/tools/herdr_adapter/guard_send.py boss \"DONE 7 /team/tasks/7.md\"`."),
+                ("herdr TUI", "If the wait times out or the guard refuses, leave the lead's input alone and do the whole "
+                              "step again every 2 minutes for up to 30 minutes, then note the last refusal in the return "
+                              "and stop: the file is enough."),
+                ("herdr TUI", "After `unsupported_profile`, send by hand only into a composer you can read and see is "
+                              "empty. After `send_uncertain`, never send it again. Never send to a busy lead."),
+                ("Herdr Desktop", "`$HC_TERMINAL_ID` in your own shell is yours and would ring yourself. Look first, "
+                                  "`hc read --lines 0 boss`; when no question or draft is open there, `hc send boss "
+                                  "\"DONE 7 /team/tasks/7.md\"`.")):
+            with self.subTest(part=part, rule=rule[:50]):
+                self.assertIn(rule, filled[part])
+
+    def test_no_page_asks_a_lead_to_pass_the_ring_through_shell_quotes(self):
+        for page in (HERDR, HERDR.with_name("herdr-desktop.md"), HERDR.with_name("herdr-watch.md")):
+            with self.subTest(page=page.name):
+                self.assertNotIn("`--how`", prose(page))
+        self.assertIn("never through a shell's quotes, which would run its commands", prose(RING))
 
     def test_the_composer_rule_is_one_a_worker_can_meet(self):
         text = prose(HERDR)

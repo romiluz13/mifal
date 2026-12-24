@@ -30,7 +30,7 @@ LATER = {
     "engineering-workflow/references/record-card.md": r"\) \(only for a record kept by hand\)",
     "engineering-workflow/references/phase-record.md": r"\) when a refusal is unclear",
     "team-lead/references/ux-acceptance.md": r"For changed user journeys, [^.]*, read \[UI/UX acceptance\]",
-    "team-lead/references/herdr.md": r"when Herdr is the channel: read \[herdr\]",
+    "team-lead/references/herdr.md": r"when Herdr is the channel: read \[herdr\]\([^)]*\) before the first launch or prompt",
     "team-lead/references/moments.md": r"\[moments\]\([^)]*\) when it comes",
     "team-lead/references/team-memory.md": r"\[team memory\]\([^)]*\) (when you create it|on a return)",
     "team-lead/references/communication.md": r"\[communication\]\([^)]*\) when the channel or an identity is unclear, the "
@@ -44,8 +44,9 @@ HERDR_LATER = {
     "herdr-desktop.md": r"Herdr Desktop\. .*\[herdr-desktop\]",
     "herdr-watch.md": r"To stop one that is `working`|with no return is not completion|open it when its moment comes|"
                       r"duties in herdr\.md",
-    "herdr.md": r"^Read with \[herdr\]",
-    "moments.md": r"A return that closes the attempt goes to \[M5\]|an approval is the human's.*follow \[M4\]",
+    "herdr.md": r"^Read with \[herdr\]|goes? to \[Blocked\]",
+    "ring.md": r"for a brief kept by hand, copy that text in",
+    "moments.md": r"A return that closes the attempt goes to \[M5\]|\[M4\]\([^)]*\) says whose answer it is",
 }
 LINK = re.compile(r"\]\(([^)\s]+)\)|`(?:~/\.agents/skills/)?([\w-]+/[\w./-]+\.md)`")
 
