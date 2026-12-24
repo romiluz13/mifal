@@ -37,12 +37,11 @@ def hint(ctx, record):
 
 
 def commands(ctx, record):
-    owed = lines = None
     if record.branch() == "yes":
         import flow_tickets
-        owed, lines = flow_tickets.commands(ctx, record)
-    default, flags = hint(ctx, record)
-    return owed or default, lines or ["Next: " + ctx.command(f"done implement {flags}")]
+        return flow_tickets.commands(ctx, record)
+    owed, flags = hint(ctx, record)
+    return owed, ["Next: " + ctx.command(f"done implement {flags}")]
 
 
 def load(ctx, path, label, rules, fix):

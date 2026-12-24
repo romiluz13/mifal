@@ -131,14 +131,16 @@ def milestone(record):
     return (len(done), len(known)) if due else None
 
 
-def milestone_line(ctx, record):
+def milestone_lines(ctx, record):
+    """(what is due, the command that briefs it), or None."""
     reached = milestone(record)
     if not reached:
-        return ""
+        return None
     repo = ctx.worktree()
     out = [n for n in accepted(record) if repo and not ctx.ancestor(repo, accepts(record, n)[-1]["commit"], "HEAD")]
-    first = f"merge {', '.join(out)} here first, then " if out else ""
-    return (f"The whole-branch review is due, {reached[0]} of {reached[1]} tickets are accepted: {first}"
+    return (f"The whole-branch review is due, {reached[0]} of {reached[1]} tickets are accepted"
+            + (f"; merge {', '.join(out)} here first" if out else "") + ". ",
+            "Whole-branch review: "
             + ctx.command(f'brief {next_id(record)} --role reviewer --goal GOAL --done "CLAIM: CHECK" --stop RULE'))
 
 
@@ -172,18 +174,21 @@ def commands(ctx, record):
     stands = standing(record)
     said = ", ".join(SAYS[state].format(name, number) for name, (state, number) in stands.items())
     left = [(name, *stands[name]) for name in stands if stands[name][0] != "accepted"]
-    due = milestone_line(ctx, record)
-    owed = (due + ". " if due else "") + f"every ticket built by its brief and accepted. Tickets: {said}"
+    due, review = milestone_lines(ctx, record) or ("", None)
+    extra = [review] if review else []
     if not left:
-        return (due + ". " if due else "") + f"the repository's check on the merged tickets. Tickets: {said}", None
+        from flow_kinds import implement
+        owed, flags = implement.hint(ctx, record)
+        return f"{due}{owed}. Tickets: {said}", ["Next: " + ctx.command(f"done implement {flags}"), *extra]
     waiting = [t for t in left if t[1] == "waits"]
     ready = [t for t in left if t[1] != "waits"]
     # With `implement` one ticket is built at a time; `implement-spec` builds every ready one.
     first = [*waiting[:1], *ready[:1]] if builder(record) == "implement" else [*ready[:1], *waiting[:1]]
     lines = [way_on(ctx, record, *t) for t in first]
     if first[0][1] == "changed":
-        lines.append(ctx.command(f'accept {first[0][2]} --still "WHY"') + "  (when that return already covers it)")
-    return owed, ["Next: " + lines[0], *("or: " + line for line in lines[1:2])]
+        lines.insert(1, ctx.command(f'accept {first[0][2]} --still "WHY"') + "  (when that return covers it as it is now)")
+    return (f"{due}every ticket built by its brief and accepted. Tickets: {said}",
+            ["Next: " + lines[0], *("or: " + line for line in lines[1:2]), *extra])
 
 
 # ------------------------------------------------------------ closing implement on the merged tickets
