@@ -174,7 +174,7 @@ def reviews(ctx, record, brief, said_before, repo, start, commit, own, values, r
                     "ruling names it as a fix", "have it looked at, add a second 'Findings:' line, then " + fix)
         merges = listed(ctx, repo, "--merges", "--first-parent", f"{last}..{commit}")
         if merges:
-            notes.append(f"merged after its review, not looked at there: {', '.join(c[:12] for c in merges)}")
+            notes.append(f"merged after its review: {', '.join(c[:12] for c in merges)}")
     return Reviews(files, rounds, ruled, notes)
 
 

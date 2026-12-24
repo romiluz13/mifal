@@ -54,6 +54,11 @@ def run(ctx, args):
     rules.check("rule-fix", args.fix is None or args.verdict == "upheld", "only an upheld finding has a fix", again)
     rules.stop()
     finding, seen = known[args.finding]
+    found_in = "a document" if review.on_document(seen) else "code"
+    rules.check("rule-fix", args.fix is None or review.fits(record, seen), f"{args.finding} was found in {found_in}, "
+                "which this route does not deliver, so no fix can be named here",
+                ctx.command(f"rule {args.finding} upheld \"WHY\"") + ", and the report says it is not fixed")
+    rules.stop()
     fix, hit, changed = None, None, {}
     if args.fix is not None and not record.work():
         fix = flow_document.fixed(ctx, record, finding, seen, args.fix, rules)

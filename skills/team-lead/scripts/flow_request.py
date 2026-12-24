@@ -126,7 +126,7 @@ def griller_alone(record):
 
 
 def last_review(ctx, record, of):
-    """Whether a reviewer briefed now, of the return `of` or of the whole, sees the finished work."""
+    """Whether a reviewer briefed now, of the return `of` or of the whole, is given the finished work."""
     import flow_tickets
     step = record.current()[0]
     if step == "review" or of or step != record.work_step():
@@ -136,7 +136,7 @@ def last_review(ctx, record, of):
 
 
 def told(ctx, record, repo, commit, rounds):
-    """What the earlier `rounds` said they read, of those that saw every ticket `commit` holds."""
+    """What the earlier `rounds` said they read, of those whose own commit holds every ticket `commit` holds."""
     import flow_tickets
     if not flow_tickets.tickets(record):
         return [e.get("spec", "") for e in rounds]
