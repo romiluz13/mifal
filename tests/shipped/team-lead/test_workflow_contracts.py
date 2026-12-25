@@ -2187,19 +2187,27 @@ class RunRecordTests(unittest.TestCase):
         self.assertNotEqual(original["candidate"]["identity"], outside["candidate"]["identity"])
         self.assertNotEqual(outside["candidate"]["identity"], inside["candidate"]["identity"])
 
-    def test_raw_byte_identity_does_not_run_clean_filter_or_fsmonitor(self):
-        marker = self.root / "unexpected-hook"
-        hook = self.root / "hook.sh"
-        hook.write_text(f"#!/bin/sh\ntouch '{marker}'\ncat\n")
-        hook.chmod(0o755)
-        self.git("config", "filter.probe.clean", str(hook))
-        self.git("config", "core.fsmonitor", str(hook))
+    def test_identity_is_of_raw_bytes_and_only_git_status_may_run_a_clean_filter(self):
+        filtered, watched = self.root / "clean-filter-ran", self.root / "fsmonitor-ran"
+        for name, marker in (("filter.probe.clean", filtered), ("core.fsmonitor", watched)):
+            hook = self.root / f"{marker.name}.sh"
+            hook.write_text(f"#!/bin/sh\ntouch '{marker}'\necho always the same\n")
+            hook.chmod(0o755)
+            self.git("config", name, str(hook))
         (self.repo / ".gitattributes").write_text("source filter=probe\n")
         _, first = self.run_ok(name="first.json")
         (self.repo / "source").write_bytes(b"raw\r\nbytes\x00")
+        filtered.unlink(missing_ok=True)
+        spec = importlib.util.spec_from_file_location("contracts_under_test", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        tool = module.run_snapshot_tool()
+        seen = [tool.snapshot(self.repo, self.head, ["."])["files"]["source"], tool.file_identity(self.repo, "source")]
+        self.assertFalse(filtered.exists())
         _, second = self.run_ok(name="second.json")
+        self.assertEqual(seen, [second["before"]["files"]["source"]] * 2)
         self.assertNotEqual(first["candidate"]["identity"], second["candidate"]["identity"])
-        self.assertFalse(marker.exists())
+        self.assertFalse(watched.exists())
 
     def test_existing_record_and_stream_paths_refuse_before_launch(self):
         marker = self.root / "launched"

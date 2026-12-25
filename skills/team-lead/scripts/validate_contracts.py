@@ -2348,7 +2348,8 @@ def run_snapshot_tool():
 
 def uncommitted(tool, repo):
     """The tracked files that hold an uncommitted change, as Git counts it. A snapshot compares raw bytes, so it also
-    lists what a checkout itself changes or leaves out: line endings, LFS and other filters, modes, a sparse checkout."""
+    lists what a checkout itself changes or leaves out: line endings, LFS and other filters, modes, a sparse checkout.
+    Like any `git status` this may run the repository's clean filters; the snapshot never does."""
     rows = tool.git(repo, "status", "--porcelain", "-z", "--untracked-files=no", "--no-renames", "--ignore-submodules=dirty")
     return sorted(os.fsdecode(row[3:]) for row in rows.split(b"\0") if row)
 
