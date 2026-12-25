@@ -84,7 +84,7 @@ def only(ctx, record, why, found, rules):
                               + ctx.command())
     rules.stop()
     head, start, folder = ctx.head(repo), record.value("Start"), flow_place.record_folder(ctx, record, repo)
-    changed = [n for n in implement.loose_files(ctx, record, repo, head) if flow_place.outside(n, folder)]
+    changed = [n for n in implement.loose_files(ctx, record, repo) if flow_place.outside(n, folder)]
     if not start.startswith("sha256:"):
         changed += flow_place.differing(ctx, record, repo, start, head)
     else:

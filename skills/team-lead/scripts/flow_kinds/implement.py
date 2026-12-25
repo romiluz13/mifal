@@ -222,11 +222,10 @@ def same_repository(ctx, record, repo, rules, fix, later=False):
     rules.check("same-repository", ok, f"{repo} shares no Git folder with the repository at start", fix)
 
 
-def loose_files(ctx, record, repo, head):
+def loose_files(ctx, record, repo):
     """Tracked changes, and new files in no commit since start."""
-    import flow_place
     new = set(ctx.untracked(repo)) - set(record.at_start().get("untracked", {}))
-    return sorted(flow_place.edited(ctx, repo, ctx.tool.snapshot(repo, head, ["."])) | new)
+    return sorted({*ctx.vc.uncommitted(ctx.tool, repo), *new})
 
 
 def collect(ctx, record, args, rules):
@@ -322,7 +321,7 @@ def whole(ctx, record, repo, head, check, rules, again):
     were there at start."""
     import flow_place
     folder = flow_place.record_folder(ctx, record, repo)
-    dirty = [n for n in flow_place.edited(ctx, repo, ctx.tool.snapshot(repo, head, ["."])) if flow_place.outside(n, folder)]
+    dirty = [n for n in ctx.vc.uncommitted(ctx.tool, repo) if flow_place.outside(n, folder)]
     before, now = record.at_start().get("untracked", {}), ctx.untracked(repo)
     new = sorted(n for n in set(now) - set(before) if flow_place.outside(n, folder))
     left = sorted(set(now) & set(before))

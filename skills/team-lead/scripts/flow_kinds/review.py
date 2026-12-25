@@ -80,7 +80,7 @@ def stale(ctx, record):
         return flow_document.stale(record)
     repo = flow_place.place(ctx, record)
     head = ctx.head(repo)
-    loose, _ = flow_place.loose(ctx, record, repo, head)
+    loose, _ = flow_place.loose(ctx, record, repo)
     if loose:
         return "loose", ", ".join(loose[:5])
     entry = record.evidence().get("review")
@@ -274,7 +274,7 @@ def receive(ctx, record, path, rules):
                     f"{ctx.command('findings FILE')}, then come back: git -C {shlex.quote(str(repo))} switch -"
                     if commit else fix)
         missing_work(ctx, record, repo, head, rules)
-        loose, _ = flow_place.loose(ctx, record, repo, head)
+        loose, _ = flow_place.loose(ctx, record, repo)
         rules.check("findings-clean", not loose,
                     f"the findings did not see the uncommitted work in {', '.join(loose[:3])}",
                     f"commit what this task changed, review it, then {fix}{flow_place.THEIRS}")
@@ -462,7 +462,7 @@ def commands(ctx, record):
         return absent
     repo = flow_place.place(ctx, record)
     head = ctx.head(repo)
-    loose, _ = flow_place.loose(ctx, record, repo, head)
+    loose, _ = flow_place.loose(ctx, record, repo)
     if loose:
         return f"commit or ignore first what this task changed: nobody can review the uncommitted {', '.join(loose[:5])}", \
             ["Next: " + ctx.command()]
@@ -562,7 +562,7 @@ def collect(ctx, record, args, rules):
     rules.stop()
     judge(ctx, record, repo, head, why, rules)
     rules.stop()
-    loose, _ = flow_place.loose(ctx, record, repo, head)
+    loose, _ = flow_place.loose(ctx, record, repo)
     rules.check("review-clean", not loose, f"uncommitted work was not reviewed: {', '.join(loose[:3])}",
                 f"commit what this task changed, then {ctx.command('findings FILE')}{flow_place.THEIRS}")
     now = flow_place.content(ctx, record, repo, head)

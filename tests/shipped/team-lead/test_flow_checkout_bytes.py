@@ -1,9 +1,9 @@
-"""A repository in which Git changes a file's bytes on checkout: what `git status` calls clean is no uncommitted edit."""
+"""A repository in which a checkout changes a file's bytes, or leaves files out: what `git status` calls clean is no uncommitted edit."""
 import sys
 import unittest
 
-from flow_env import review_text
-from flow_routes import BUG, Routes
+from flow_routes import Routes
+from test_flow_place import Placed
 
 BODIES = "implement,tdd,code-review,retro,writing-for-agents"
 SMALL = ["--single", "one function", "--stated", "make add return the sum", "--source", "chat", "--read", BODIES]
@@ -69,6 +69,25 @@ class CheckoutBytes(Routes):
         self.ok(env, "done", "review", "--check", check)
         self.ok(env, "done", "regression", *self.again(env))
 
+    def test_a_sparse_checkout_closes_a_build_and_a_deleted_file_is_named(self):
+        env = self.env()
+        env.write("keep/k.txt", "k\n")
+        env.write("big/b.txt", "b\n")
+        env.commit("two folders")
+        env.git("sparse-checkout", "set", "keep", "docs")
+        self.assertFalse((env.repo / "big").exists())
+        self.start(env, "build", *SMALL)
+        runs = env.implemented()
+        (env.repo / "keep/k.txt").unlink()
+        said = self.no(env, "tracked files hold uncommitted changes: keep/k.txt | fix", "done", "implement", *runs)
+        self.assertNotIn("big", said)
+        env.git("checkout", "-q", "--", "keep/k.txt")
+        self.ok(env, "done", "implement", *runs[:-1], env.check_run("again"))
+        self.ok(env, "findings", self.findings(env))
+        self.ok(env, "done", "review")
+        self.finished(env, self.ok(env, "done", "retro", "--smooth", "the diff", "--met",
+                                   f"sum: {env.repo / '.mifal' / 'again.json'}"))
+
     def test_an_edit_of_such_a_file_is_refused_until_it_is_committed(self):
         for kind in KINDS:
             with self.subTest(kind):
@@ -94,6 +113,20 @@ class CheckoutBytes(Routes):
         loose = env.check_run("loose")
         env.git("checkout", "-q", "--", "go.bat")
         self.no(env, "in no commit", "done", "retro", "--smooth", "the diff", "--met", f"sum: {loose}")
+
+
+class Removed(Placed):
+    def env(self):
+        env = super().env()
+        crlf(env)
+        env.commit("go.bat")
+        return env
+
+    def test_a_check_made_in_a_worktree_that_is_gone_still_counts(self):
+        env = self.reviewed_team()
+        self.merge(env)
+        env.git("worktree", "remove", "--force", str(self.wt))
+        self.ok(self.retro(env, env.out / "check.json"))
 
 
 if __name__ == "__main__":

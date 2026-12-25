@@ -136,7 +136,7 @@ def run(ctx, args):
                common=ctx.common_dir(root) if root else None, first=pinned,
                **({"files": ctx.untracked(root, staged=True)} if root and not head else {}))
     flow_route.apart(ctx, record, root, rules)
-    flow_route.begin(ctx, record, args, flow_route.uncommitted(ctx, root) if args.route == "review" else ())
+    flow_route.begin(ctx, record, args, ctx.vc.uncommitted(ctx.tool, root) if args.route == "review" else ())
     record.set_checklist(record.step_names(), {"scope"} if record.goal_is_scope() else set())
     for name in read:
         record.record_read(name, "named at start by the agent", when)

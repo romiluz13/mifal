@@ -2346,6 +2346,13 @@ def run_snapshot_tool():
     return module
 
 
+def uncommitted(tool, repo):
+    """The tracked files that hold an uncommitted change, as Git counts it. A snapshot compares raw bytes, so it also
+    lists what a checkout itself changes or leaves out: line endings, LFS and other filters, modes, a sparse checkout."""
+    rows = tool.git(repo, "status", "--porcelain", "-z", "--untracked-files=no", "--no-renames", "--ignore-submodules=dirty")
+    return sorted(os.fsdecode(row[3:]) for row in rows.split(b"\0") if row)
+
+
 def run_identity(tool, repo, paths):
     def refuse_unreadable(error):
         raise error
@@ -2436,7 +2443,7 @@ def execute_run(args):
             raise ValueError("this repository has no commit yet | fix: git commit --allow-empty -m start") from None
         paths = sorted({(repo / path).parent.resolve() / (repo / path).name for path in args.path})
         ignored = run_ignore_checker(tool, repo)
-        before = run_identity(tool, repo, paths)
+        before, edited = run_identity(tool, repo, paths), uncommitted(tool, repo)
         output = args.out.expanduser().parent.resolve() / args.out.name
         stdout, stderr = (output.with_name(output.name + suffix) for suffix in (".stdout", ".stderr"))
         run_output_scope(tool, repo, (output, stdout, stderr), paths, ignored)
@@ -2458,7 +2465,7 @@ def execute_run(args):
                 "Collection is not atomic; submodule worktrees are not inspected.",
                 "Hashes identify bytes, not behavioral correctness or authenticated execution.",
             ]},
-            "before": before, "after": after, "startedAt": started, "endedAt": ended,
+            "before": before, "after": after, "uncommitted": edited, "startedAt": started, "endedAt": ended,
             "candidate": {"head": before["head"], "identity": "sha256:" + before["snapshotSha256"]},
             "exitStatus": status if status >= 0 else None, "signal": -status if status < 0 else None,
             "execution": "producer", "producer": "unknown",
@@ -2570,6 +2577,9 @@ def complete_run_record(path):
                 "exitStatus", "signal", "execution", "producer", "outcome", "stdout", "stderr"}
     if not required <= record.keys():
         raise ValueError("incomplete run record fields")
+    edited = record.get("uncommitted", [])
+    if not isinstance(edited, list) or not all(isinstance(name, str) for name in edited):
+        raise ValueError("invalid run record uncommitted")
     argv = record["argv"]
     if not isinstance(argv, list) or not argv or not all(isinstance(arg, str) for arg in argv) or not argv[0]:
         raise ValueError("invalid run record argv")

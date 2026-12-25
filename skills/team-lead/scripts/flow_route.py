@@ -1,7 +1,6 @@
 """What a route needs before its first step, for `start` and `route` alike."""
 from __future__ import annotations
 
-import os
 import shlex
 
 import flow_kinds
@@ -49,7 +48,7 @@ def check(ctx, args, rules, fix):
         root, head = ctx.worktree(), ctx.head()
         base = ctx.commit(root, args.base) if root else None
         if rules.check("base-commit", base and head, f"--base '{args.base[:40]}' is no commit in this repository", again):
-            changed, new = uncommitted(ctx, root), sorted(ctx.untracked(root))
+            changed, new = ctx.vc.uncommitted(ctx.tool, root), sorted(ctx.untracked(root))
             hidden = [n for n in sorted({*changed, *new}) if secret(n)]
             new, dirty = [n for n in new if n not in hidden], [n for n in changed if n not in hidden]
             # Either commit holds the person's changes and leaves their files, index and branch alone.
@@ -72,9 +71,7 @@ def apart(ctx, record, root, rules):
     if record.route() not in ("build", "debug") or root is None or not ctx.head(root):
         return
     folder = flow_place.record_folder(ctx, record, root)
-    # Not the snapshot of `uncommitted`: it reads every file, and refuses an unfinished merge and an unreadable new file.
-    rows = ctx.tool.git(root, "status", "--porcelain", "-z", "--untracked-files=no", "--no-renames", "--ignore-submodules=dirty")
-    dirty = [n for n in (os.fsdecode(row[3:]) for row in rows.split(b"\0") if row) if flow_place.outside(n, folder)]
+    dirty = [n for n in ctx.vc.uncommitted(ctx.tool, root) if flow_place.outside(n, folder)]
     copy = flow_place.copy(ctx, root)
     there = f" with --record {shlex.quote(str(record.path))}" if ctx.named else ""
     rules.check("start-clean", not dirty, f"tracked files hold uncommitted changes from before this task: {flow_place.few(dirty)}",
@@ -87,11 +84,6 @@ def apart(ctx, record, root, rules):
 def secret(name):
     """Whether a file's name says it holds secrets, as CARRY leaves out."""
     return any(part.startswith(".env") for part in name.split("/"))
-
-
-def uncommitted(ctx, root):
-    """The tracked files that differ from the commit checked out."""
-    return sorted(flow_place.edited(ctx, root, ctx.tool.snapshot(root, ctx.head(root), ["."])))
 
 
 def left_out(ctx, root):

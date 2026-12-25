@@ -230,7 +230,7 @@ def report(ctx, record):
     if other:
         lines.append(f"The checkout flow was run from, {records.tilde(other)} at {ctx.head(other)[:12]}, holds "
                      "other content.")
-    _, named = flow_place.loose(ctx, record, repo, head)
+    _, named = flow_place.loose(ctx, record, repo)
     if record.route() == "review":
         named = sorted({*named, *record.at_start().get("untracked", {})})
     if named:
