@@ -224,9 +224,9 @@ def same_repository(ctx, record, repo, rules, fix, later=False):
 
 def loose_files(ctx, record, repo, head):
     """Tracked changes, and new files in no commit since start."""
-    clean = ctx.tool.snapshot(repo, head, ["."])
+    import flow_place
     new = set(ctx.untracked(repo)) - set(record.at_start().get("untracked", {}))
-    return sorted(set(clean["workingTreePaths"]) | set(clean["indexPaths"]) | new)
+    return sorted(flow_place.edited(ctx, repo, ctx.tool.snapshot(repo, head, ["."])) | new)
 
 
 def collect(ctx, record, args, rules):
@@ -321,9 +321,8 @@ def whole(ctx, record, repo, head, check, rules, again):
     """The check saw all of what `repo` holds now, and nothing of it is uncommitted; returns the untracked files that
     were there at start."""
     import flow_place
-    clean = ctx.tool.snapshot(repo, head, ["."])
     folder = flow_place.record_folder(ctx, record, repo)
-    dirty = [n for n in {*clean["workingTreePaths"], *clean["indexPaths"]} if flow_place.outside(n, folder)]
+    dirty = [n for n in flow_place.edited(ctx, repo, ctx.tool.snapshot(repo, head, ["."])) if flow_place.outside(n, folder)]
     before, now = record.at_start().get("untracked", {}), ctx.untracked(repo)
     new = sorted(n for n in set(now) - set(before) if flow_place.outside(n, folder))
     left = sorted(set(now) & set(before))

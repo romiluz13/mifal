@@ -59,6 +59,30 @@ def outside(name, folder):
     return folder is None or (name != folder and not name.startswith(folder + "/"))
 
 
+def edited(ctx, repo, state):
+    """The tracked files that differ from the commit in `state`, a snapshot or a run's `before`, as Git counts it. The
+    snapshot compares raw bytes, so it also lists a file that a checkout changes: line endings, LFS and other filters,
+    a mode Git was told not to trust. Such a file is left out while it still holds the bytes `state` saw."""
+    staged = set(state["indexPaths"])
+    raw = [n for n in state["workingTreePaths"] if n not in staged]
+    if not raw:
+        return staged
+    held = ctx.tool.entries(repo, "ls-tree", "-r", "-z", "--full-tree", state["head"])
+    modes = ctx.tool.git(repo, "config", "--type=bool", "--default=true", "--get", "core.fileMode").strip() == b"true"
+
+    def clean(name):
+        was, (mode, item) = state["files"][name], held.get(name, ("", ""))
+        if was["kind"] != "file" or mode not in ("100644", "100755") or modes and was["executable"] != (mode == "100755"):
+            return False
+        try:
+            return ctx.tool.file_identity(repo, name) == was \
+                and ctx.tool.git(repo, "hash-object", "--", name).decode().strip() == item
+        except (OSError, ValueError):
+            return False
+
+    return staged | {n for n in raw if not clean(n)}
+
+
 def seen(ctx, record, repo, state):
     """What a run's `before` or `after` saw of the work. The whole-index digest is left out, because it covers the
     record's folder too; every staged path outside it is still listed."""

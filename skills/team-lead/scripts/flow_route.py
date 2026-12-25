@@ -91,8 +91,7 @@ def secret(name):
 
 def uncommitted(ctx, root):
     """The tracked files that differ from the commit checked out."""
-    seen = ctx.tool.snapshot(root, ctx.head(root), ["."])
-    return sorted({*seen["workingTreePaths"], *seen["indexPaths"]})
+    return sorted(flow_place.edited(ctx, root, ctx.tool.snapshot(root, ctx.head(root), ["."])))
 
 
 def left_out(ctx, root):

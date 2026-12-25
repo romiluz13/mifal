@@ -121,8 +121,9 @@ def check_pr(ctx, record, args, rules, fix):
 
 def loose_in_run(ctx, record, run):
     """What lay in no commit when the run began."""
-    seen, folder = run["before"], flow_place.record_folder(ctx, record, Path(run["repo"]))
-    names = {n for key in ("workingTreePaths", "indexPaths", "untrackedPaths") for n in seen.get(key, [])}
+    seen, repo = run["before"], Path(run["repo"])
+    folder = flow_place.record_folder(ctx, record, repo)
+    names = {*flow_place.edited(ctx, repo, seen), *seen["untrackedPaths"]}
     return {n for n in names - set(record.at_start().get("untracked", {})) if flow_place.outside(n, folder)}
 
 
