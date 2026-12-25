@@ -18,9 +18,8 @@ never appear here; they live below the seam in the adapter.
   payload: one line that is both a pane message a human can watch and a
   durable record any agent can parse.
 - [brief.md](brief.md) — the task file's frontmatter (stable task id, attempt
-  id, owner, latitude, return path) and required sections. Formalizes the
-  brief template in [communication](../communication.md); it does not replace
-  the guidance there.
+  id, owner, latitude, return path) and required sections. `flow brief`
+  writes it; how to fill it well is in [communication](../communication.md#the-brief).
 - [receipt.md](receipt.md) — the return: explicit `Closes:` ids, claims with
   statuses, sidecar artifacts. Delivery is proven by receipts, never by
   transport return codes.
@@ -56,7 +55,7 @@ They check recorded metadata, read declarations, checklist shape and snapshot
 identity; the lead still verifies selection and semantic compliance. General
 brief/receipt behavior remains unchanged, including legacy adapter callers.
 `workflow --gate review|accept` checks the corresponding boundary;
-`python3 scripts/test_workflow_contracts.py` exercises its public CLI seam.
+in a Mifal clone, `tests/shipped/team-lead/test_workflow_contracts.py` exercises its public CLI seam (the tests are not installed).
 
 ## Standing rules
 

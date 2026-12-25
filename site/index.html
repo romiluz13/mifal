@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mifal: your agents, run like a factory</title>
-<meta name="description" content="Mifal gives the coding agents it can wire a team-lead workflow in Herdr: set a goal, and the lead briefs agents, checks returns and sends work to review. Record checks do not prove execution; agent behaviour still needs your review. Alpha, macOS and Linux, MIT.">
+<meta name="description" content="Your coding agent runs Matt Pocock's engineering skills from idea to retro, and each step needs evidence before it closes. For Claude Code, Codex, Droid, Pi and OpenCode. Alpha, macOS and Linux, MIT.">
 <meta property="og:title" content="Mifal: your agents, run like a factory">
-<meta property="og:description" content="A shared team-lead workflow: brief agents, check returns and send work to review. Record validation does not prove execution.">
+<meta property="og:description" content="Your coding agent runs Matt Pocock's engineering skills from idea to retro, and each step needs evidence before it closes.">
 <meta property="og:image" content="https://romiluz13.github.io/mifal/media/og.jpg">
 <meta property="og:url" content="https://romiluz13.github.io/mifal/">
 <meta property="og:type" content="website">
@@ -18,14 +18,15 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="mast"><a class="mark" href="#main">Mifal <span lang="he">מפעל</span></a><nav aria-label="Main navigation"><a href="#shift">The real shift</a><a href="#manual">The lead</a><a class="nav-install" href="#install">Install</a></nav></header>
+<header class="mast"><a class="mark" href="#main">Mifal <span lang="he">מפעל</span></a><nav aria-label="Main navigation"><a href="#skills">Matt's skills</a><a href="#shift">The real shift</a><a href="#manual">The lead</a><a class="nav-install" href="#install">Install</a></nav></header>
 <main id="main">
 <section class="hero" aria-labelledby="h1">
 <div class="hero-copy">
 <h1 id="h1">Your agents,<br>run like a factory.</h1>
-<p class="lede">Mifal gives your coding agents a team lead. You set the goal and answer the questions only you can settle. Mifal gives the eligible, wired agents you open in Herdr panes a shared lead workflow for briefing, reviewing returns and asking for your decisions; see the support limits below.</p>
+<p class="lede">Ask for a feature or a fix. Mifal is built to take your agent through <a href="https://github.com/mattpocock/skills">Matt Pocock's engineering skills</a>, from the interview to the retro, and it refuses to close a step until its evidence is there. You get the change on a branch, with a report of what was proven and what was not. Your agent is told to leave merging and releasing to you.</p>
+<p class="start-line"><a class="install-link" href="#install">Install Mifal</a> <span>For Claude Code, Codex, Droid, Pi and OpenCode, on macOS and Linux.</span></p>
 <form class="goal" id="goal-form">
-<label for="goal">A goal for the team</label>
+<label for="goal">Or try a goal on the factory floor</label>
 <div class="goal-entry"><input id="goal" name="goal" maxlength="64" autocomplete="off" placeholder="Add passkey login to my app" disabled><button id="start-shift" type="submit" disabled>Start a shift</button></div>
 </form>
 <p class="after-goal">The floor plays an illustration of a shift for your goal. Scroll down for a real one: the shift that built Mifal.</p>
@@ -39,6 +40,71 @@
 <div class="floor-track"><div class="floor-belt" aria-hidden="true"></div><div class="floor-ticket"><span class="ticket-label">Work order</span><span class="ticket-goal">Add passkey login to my app</span><span class="ticket-check" aria-hidden="true">✓</span></div><div class="floor-gate" aria-hidden="true"><span>HOLD</span></div><div class="floor-part" aria-hidden="true">+</div><span class="floor-lamp" aria-hidden="true"></span></div>
 <div class="floor-readout"><span class="floor-state">Goal</span><span class="floor-message">A goal goes in.</span></div></div><figcaption><span>One lead. A team. A line that can stop.</span><div class="shift-controls"><button id="pause-shift" type="button" disabled>Pause</button><button id="replay-shift" type="button" disabled>Replay</button><button id="watch-hold" type="button" disabled aria-expanded="false">Watch a HOLD <span>4s, silent</span></button></div><p id="film-status" role="status">Illustration. A generated inspection shot, played only when you choose.</p></figcaption>
 </figure>
+</section>
+<section class="gate" id="gate" aria-labelledby="gate-h">
+<div class="in">
+<div class="gate-copy">
+<h2 id="gate-h">The line stops until the proof is in.</h2>
+<p>An agent's "done" is only a claim. <code>mifal flow</code> names the step, the skill to load and the evidence it owes. If the evidence is missing, it says no and prints the command that repairs it.</p>
+<p>Here the request was "Orders over 100 get 10% off." The review found that an order of 100.01 came out at 90.009. The task closed only after the fix, a second review and a new test run.</p>
+<p class="gate-note">This is real output from a throwaway repository, with cuts marked “…”. A script typed the commands, so it shows what the program refuses, not how an agent behaves.</p>
+</div>
+<div class="cmd gate-run" role="region" aria-label="Output of mifal flow" tabindex="0">
+<pre><span class="p">$ </span>mifal flow done implement --red .mifal/red.json --green .mifal/green.json
+<span class="no">refused:</span> implement needs --check, the repository's own check after the commit | fix: mifal flow done implement --red RED --green GREEN --check CHECK
+
+<span class="p">$ </span>mifal flow done review
+<span class="no">refused:</span> F1 has no ruling (…) | fix: mifal flow rule F1 VERDICT "WHY"
+
+<span class="p">$ </span>mifal flow done retro --smooth "both diffs and the four run records" --met "discount: .mifal/after.json"
+…
+<span class="yes">Report:</span> orders over 100 get 10% off
+…
+Claim discount: passed, `python3 test_cart.py`, run record sha256:856f4227… at e5e979464e51
+Review: self-review of e059f8cfd317..f454ae21d3b6, the whole
+Standards: no findings (cart.py and test_cart.py, 2 lines each)
+Spec (request.md): 1 finding
+- F1 upheld (fix commit e5e979464e51; …): cart.py:2 | total(100.01) | returns 90.009, not a money amount; ruling: a price has two decimals
+…
+No interview: the request stated the behaviour: "Orders over 100 get 10% off." (…)
+Retrospective: smooth, examined: both diffs and the four run records
+Flow proves files, digests and order, not that anyone read or thought, or that a fix mends its finding; a range says what was put before a reviewer, not what they read.</pre>
+</div>
+</div>
+</section>
+<section class="skills" id="skills" aria-labelledby="skills-h">
+<div class="in">
+<div class="skills-heading">
+<h2 id="skills-h">Matt Pocock's skills are the line.</h2>
+<p>Mifal ships 26 of <a href="https://github.com/mattpocock/skills">his skills</a> and follows his own map of them. You ask in plain words, and your agent starts the right one.</p>
+</div>
+<p class="intake"><span>Every job enters through <code>ask-matt</code>, which picks the way in.</span> <span><code>setup-matt-pocock-skills</code> runs once per repository.</span></p>
+<ol class="line">
+<li><div class="ramp"></div>
+<div class="station"><h3>Interview</h3><p><code>grill-with-docs</code> or, without a repository, <code>grill-me</code></p><p class="uses">Uses <code>grilling</code> <code>domain-modeling</code></p></div>
+<ul class="offers"><li>A question needs a running answer <code>prototype</code> <code>handoff</code></li><li>A fact needs reading <code>research</code></li><li>Someone else has the answer <code>to-questionnaire</code></li></ul></li>
+<li><div class="ramp"><p>Too big or too foggy <code>wayfinder</code></p></div>
+<div class="station"><h3>Spec</h3><p><code>to-spec</code></p><p class="uses">Skipped when the build fits one session</p></div>
+<ul class="offers"></ul></li>
+<li><div class="ramp"></div>
+<div class="station"><h3>Tickets</h3><p><code>to-tickets</code></p><p class="uses">Skipped when the build fits one session</p></div>
+<ul class="offers"></ul></li>
+<li><div class="ramp"><p>Issues are piling up <code>triage</code></p></div>
+<div class="station"><h3>Build</h3><p><code>implement</code> or, for a whole spec, <code>implement-spec</code></p><p class="uses">Uses <code>tdd</code> <code>codebase-design</code></p></div>
+<ul class="offers"><li>Only you can take the step, so the agent writes a script for you <code>wizard</code></li></ul></li>
+<li><div class="ramp"><p>Something is broken <code>diagnosing-bugs</code></p></div>
+<div class="station"><h3>Review</h3><p><code>code-review</code></p></div>
+<ul class="offers"><li>It goes up as a pull request <code>pr</code></li></ul></li>
+<li><div class="ramp"></div>
+<div class="station"><h3>Retro</h3><p><code>retro</code></p><p class="uses">Uses <code>writing-for-agents</code></p></div>
+<ul class="offers"><li>A fix has no good place for a test <code>improve-codebase-architecture</code></li></ul></li>
+</ol>
+<p class="line-key">In green: Matt's three on-ramps. Under a station: skills the agent is offered when their moment comes. At any point, <code>wait-what</code> repeats a message that did not land.</p>
+<div class="differences">
+<div><h3>What Mifal changes</h3><p>His text ships word for word. Matt marks 15 of the 26 for you to start by hand, and Mifal lets the agent start them. A few of his steps also run differently: for example, the agent settles where the tests go and how the work is split. <a href="https://github.com/romiluz13/mifal#what-mifal-changes-in-matts-flow">The README lists the main differences</a>.</p></div>
+<div><h3>Whose work this is</h3><p>Matt Pocock wrote these skills. He has no part in Mifal and has not endorsed it. If you want to drive each step yourself, use his skills without Mifal.</p></div>
+</div>
+</div>
 </section>
 <section class="illustration" aria-labelledby="illustration-h">
 <div class="illustration-heading"><div><p class="section-note">Illustration</p><h2 id="illustration-h">A shift for your goal.</h2></div><p>The sequence below explains a shift. It does not run agents or change your project.</p></div>
@@ -76,7 +142,7 @@
         <tr><td>haiku-researcher</td><td>Claude Code. Research, and grilling the plan.</td></tr>
         <tr><td>sol-reviewer</td><td>Codex. Every review.</td></tr>
         <tr><td>mifal-reviewer</td><td>Claude Code. An outside critic, later in the shift.</td></tr>
-        <tr><td class="dim">open booths</td><td class="dim">Droid, Pi and OpenCode are installer targets: successfully wired homes get the Guide and skills. The README's support section records, on one Mac and the 0.2.4 code, one small team task each of them led, and one each worked on, with its limits stated.</td></tr>
+        <tr><td class="dim">open booths</td><td class="dim">Droid, Pi and OpenCode did not work this shift. Mifal installs into them too, and each has since led one small recorded team task and worked on another, on one Mac and the 0.2.4 code.</td></tr>
       </table>
     </article>
     <article class="beat" data-beat="brief" id="beat-brief">
@@ -130,8 +196,14 @@ F5  Herdr's script writes outside the Manifest,
 </div></div></section>
 <section class="wide" id="manual" aria-labelledby="manual-h">
   <div class="in">
-    <h2 id="manual-h" class="display">The lead's shift manual.</h2>
-    <p class="intro">The team lead skill is written like an engineering manager's playbook: ten moments in a shift, each with when it applies, what to ask, what to do and what to record.</p>
+    <h2 id="manual-h" class="display">One agent, or a team with a lead.</h2>
+    <p class="intro">One agent is the default. When work splits into independent parts, needs a large read or deserves a fresh pair of eyes, your agent becomes the lead. The others are its own sub-agents, or agents in <a href="https://herdr.dev">Herdr</a> panes that you can watch.</p>
+    <div class="split">
+      <div><h3>The lead does</h3><ul><li>Has another agent question its plan before any code exists</li><li>Gives each worker a written brief: the claims to prove, and when to stop</li><li>Checks each return against its brief, and sends the code to a reviewer</li><li>Reports each decision it took for you, with the cost if it was wrong</li></ul></div>
+      <div><h3>You keep</h3><ul><li>The goal and its scope</li><li>Which steps may be skipped</li><li>Pushing, merging, installs, spending and anything destructive</li><li>The last look at the pull request</li></ul></div>
+    </div>
+    <p class="split-note">Nothing starts until you open an agent and ask. No schedule or ticket starts it, and it has no step that merges into your default branch or deploys. If you are away, the lead takes the choice that can be undone and writes it down. It is told to leave what you keep to you, and only that instruction and your repository's own protection hold it. On an issue tracker you set up, Matt's skills do post specs, tickets and comments.</p>
+    <h3 class="manual-title">The lead's shift manual</h3>
     <ol class="manual">
       <li><h3>Taking the team</h3><p>Trust the record and the repo over recollection. Reconcile work in flight before dispatching anything.</p></li>
       <li><h3>Assigning</h3><p>Could a strong engineer holding only this message do it right? Say the part you are least sure of.</p></li>
@@ -150,7 +222,7 @@ F5  Herdr's script writes outside the Manifest,
 <section class="wide" aria-labelledby="agents-h">
   <div class="in">
     <h2 id="agents-h" class="display">Five agents. One floor.</h2>
-    <p class="intro">Mifal ships 37 skills and offers Guide wiring for five agent families; only selected, eligible homes are wired, and live compatibility is limited to the recorded cases. The skills are Matt Pocock's engineering workflow run as ordered phases, plus DDD, review and the team lead. Herdr gives each agent its own pane, so the lead can see, brief and hear from any mix of them.</p>
+    <p class="intro">Mifal installs the same 36 skills and one short set of rules into each agent it finds on your machine: Matt's 26, plus the workflow, the team lead, documentation checks, browser and design skills, and Herdr's own two. These are the files that carry the rules.</p>
     <div class="agents">
       <div class="agent"><b>Claude Code</b><code>~/.claude/CLAUDE.md</code></div>
       <div class="agent"><b>Codex</b><code>~/.codex/AGENTS.md</code></div>
@@ -158,11 +230,7 @@ F5  Herdr's script writes outside the Manifest,
       <div class="agent"><b>Pi</b><code>~/.pi/agent/AGENTS.md</code></div>
       <div class="agent"><b>OpenCode</b><code>~/.config/opencode/AGENTS.md</code></div>
     </div>
-    <ul class="facts">
-      <li><b>You keep the keys.</b> Approvals, product choices and publishing stay yours. The lead brings them to you with a recommendation and keeps the rest of the team working.</li>
-      <li><b>Gates between phases.</b> The Guide asks the lead to run record checks before every dispatch, review and acceptance. The validator checks the record (missing fields are refused and the fix is printed); a reviewer must still check that the claimed work and evidence are real.</li>
-      <li><b>One writer per file.</b> Parallel work goes to isolated worktrees, and nothing is reviewed until every writer has returned.</li>
-    </ul>
+    <p class="split-note">Mifal adds one marked block to each file and leaves the rest as you wrote it. An agent whose rules file it cannot safely change is skipped or stops the install, and the installer says why.</p>
   </div>
 </section>
 
@@ -170,16 +238,24 @@ F5  Herdr's script writes outside the Manifest,
   <div class="in two">
     <div>
       <h2 id="install-h" class="display">Open the factory.</h2>
-      <p>macOS or Linux, git and Python 3.9 or later. The dry run lists every write and changes nothing. If Herdr is missing and Homebrew is on your PATH, the installer runs <code>brew install herdr</code>, which the dry run shows first; without Homebrew, the installer downloads Herdr's script, shows its sha256 and asks before running it.</p>
-      <p>Then start your agents inside Herdr, and tell one of them to lead the team toward your goal.</p>
+      <p>You need macOS or Linux, git, and Python 3.9 or later. The dry run lists every write and changes nothing. If Herdr is missing, the installer adds it with Homebrew, or asks before it runs Herdr's own script.</p>
+      <p>Then open one of your agents in a project and ask for engineering work as you normally would. For a team, start inside Herdr and ask for one.</p>
+      <h3>What is not proven yet</h3>
       <ul class="facts">
-        <li><b>Alpha.</b> The installer, update, uninstall, doctor and validator are covered by tests. The test suite runs on GitHub's macOS and Linux machines; by hand, this version has been checked on one Linux machine, and not on a Mac. Recorded one-Mac workflows cover Claude Code, Codex (its <code>codex-work</code> home), Droid, Pi and OpenCode, with the limits the support section in the README states; it was recorded on the 0.2.4 code, and this release's wiring for Codex and OpenCode has not been rechecked live. The team lead's Herdr loop is experimental: it is tested with fake agents, imports in an installed copy since 0.3.0, and has not been run end to end there.</li>
-        <li><b>Boundaries.</b> macOS and Linux; other systems are refused. There is no sandbox or isolation between your agents, and recovery from a wedged worker is one budgeted resume action: the lead, not a watchdog, notices a worker gone quiet.</li>
-        <li><b>Reversible.</b> <code>mifal uninstall</code> removes unchanged managed effects and keeps edits and additions; occupied backups and Herdr may remain. It does not restore a home byte for byte.</li>
+        <li><b>Mifal is alpha.</b> Tests on GitHub's macOS and Linux machines cover the installer and the checks. Real agents also ran four builds on Linux. Each was told where Mifal's rules are, and each result passed a test the agent never saw.</li>
+        <li><b>A feature, with Claude Code sub-agents.</b> The agent did not point out a gap between the person's notes and the request.</li>
+        <li><b>A bug fix, with Claude Code sub-agents.</b> The review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.</li>
+        <li><b>Three tickets built by a team, with Claude Code sub-agents.</b> Its lead pointed out what the person's notes left out, which the feature run had not. The build took 27 minutes and 11 helpers, and exposed two bugs in Mifal, both fixed in this version. The hidden test was corrected once, because it asked for something the request never said.</li>
+        <li><b>A typo fix, with Codex.</b> The agent called <code>mifal flow</code> 13 times, where the target was four.</li>
+        <li><b>Much is untried with a real agent.</b> That covers Matt's interview, because the person was away in all four builds. It also covers Macs, Herdr, the routes other than build and debug, and whether an agent loads Mifal's rules by itself. For Droid, Pi and OpenCode, only the installed files and commands were checked.</li>
+        <li><b>Nothing forces an agent to follow it.</b> An agent that never runs the program is not stopped, so look for the report.</li>
+        <li><b>The older live check was mixed.</b> On 0.2.4, on one Mac, all five agents finished a small brief, but Pi and OpenCode started editing before they should, and some sessions never received Mifal's rules.</li>
+        <li><b>There is no sandbox.</b> Agents run with the permissions you give them. The automatic lead loop for Herdr is experimental and tested only with fake agents.</li>
+        <li><b>Uninstall keeps your edits.</b> <code>mifal uninstall</code> removes what Mifal wrote and you did not change. It may leave backups, and it leaves Herdr.</li>
       </ul>
       <div class="links">
         <a href="https://github.com/romiluz13/mifal/blob/main/docs/INSTALL.md">What the install writes</a>
-        <a href="https://github.com/romiluz13/mifal/blob/main/docs/TRUST.md">What is checked, and what is not</a>
+        <a href="https://github.com/romiluz13/mifal/blob/main/docs/TRUST.md">Every known limit</a>
         <a href="https://github.com/romiluz13/mifal">Source on GitHub</a>
       </div>
     </div>
@@ -188,12 +264,13 @@ F5  Herdr's script writes outside the Manifest,
 <pre id="install-cmd"><span class="p">$ </span>git clone https://github.com/romiluz13/mifal.git
 <span class="p">$ </span>cd mifal &amp;&amp; ./install.sh --dry-run
 <span class="p">$ </span>./install.sh &amp;&amp; ~/.local/bin/mifal doctor</pre>
-        <div class="bar"><span>Three commands, then <code>herdr</code>.</span><button type="button" id="copy" disabled>Copy</button></div>
+        <div class="bar"><span>Preview, install, check.</span><button type="button" id="copy" disabled>Copy</button></div>
       </div>
       <div class="term">
         <video controls muted playsinline preload="none" poster="media/install-run-poster.jpg" aria-label="Recorded terminal run of Mifal 0.1.1: dry run, install, doctor and uninstall in a disposable home folder">
           <source src="media/install-run.mp4" type="video/mp4">
         </video>
+        <p class="term-note">A recorded run of Mifal 0.1.1 in a disposable home folder. The commands are the same today; the output has changed.</p>
       </div>
     </div>
   </div>

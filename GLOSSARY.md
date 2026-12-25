@@ -10,6 +10,12 @@
 
 **developer_instructions key**: the Guide as one Mifal-marked top-level key in a linked Codex Home's own `config.toml`. Mifal owns only the marked block's bytes and checks their integrity, never that a session loaded it.
 
+**Served through its link**: an agent whose rules file links to a file that holds Mifal's text block (for Claude Code, its import block counts too). Mifal writes nothing into the link.
+
+**Skipped**: an agent Mifal found and did not wire, with its reason and way out.
+
+**Default Home**: the Home an agent uses when nobody names another.
+
 **pending**: a recorded Codex Home whose own `SessionStart` hook may already deliver the Guide. Mifal writes no key, records the reason, warns in doctor and re-checks the Home on every run; it never edits the hook.
 
 **unknown**: a recorded Codex Home whose hook file or `[hooks]` table Mifal cannot read. No key is written and doctor fails the Home with its fix.
@@ -19,3 +25,15 @@
 **Pool**: the shared folder of Agent Skills that every Harness reads, directly or through links.
 
 **Personal layer**: a developer's own rules, kept outside Mifal's Marked block in each Harness's regular rules file. Mifal never writes through a linked rules file to reach it; a Codex Home that links to it is served through a marked key in its own `config.toml` (ADR 0005).
+
+**Flow record**: a task's record made by `mifal flow` and marked as such. Each ticked step in it must have evidence that can be checked.
+
+**Hand-kept record**: a task's record without that mark. Its ticks are the writer's word, and the gates say so.
+
+**Offer**: a skill shown at a step under a condition. It is never owed, unlike a step.
+
+**Self-settled**: design decisions a solo agent took while the human was away, each with its source or reason, its cost if wrong and whether it can be reversed.
+
+**Ruling**: the one decision on a review finding: upheld, rejected or later.
+
+**Boundary**: the recorded decision about context between two steps, such as continue or start fresh.

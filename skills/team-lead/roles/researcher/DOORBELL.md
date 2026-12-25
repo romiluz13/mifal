@@ -14,7 +14,7 @@ Research-typical rings:
 | Writeup filed | `DONE 7 .team/tasks/7.md` |
 | Question is ambiguous / sources conflict | `HELP 7 sources conflict on <x>, which to trust?` |
 | Finding needs the human's call | `HELD 7 needs approval to contact vendor` |
-| Search strategies exhausted | `STOPPED 7 both strategies exhausted, writeup filed` |
+| Search strategies exhausted | `STOPPED 7 no strategy made progress, writeup filed` |
 
 Rules that matter most:
 

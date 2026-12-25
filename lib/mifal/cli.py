@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import sys
@@ -41,6 +42,8 @@ def _parser():
                    help="write into a folder whose realpath lies outside your home folder")
     u = sub.add_parser("uninstall", help="remove everything the install wrote and restore what it displaced")
     u.add_argument("--dry-run", action="store_true", help="print what would be removed or restored")
+    u.add_argument("--disk-gone", action="store_true",
+                   help="a disk the install used is gone for good: leave what was on it and remove the rest")
     up = sub.add_parser("update", help="fetch in the recorded clone, preview the new revision, then install it")
     up.add_argument("--yes", action="store_true", help="apply without asking")
     up.add_argument("--branch", action="store_true",
@@ -49,6 +52,7 @@ def _parser():
                     help="save a copy of each file you changed since Mifal wrote it, then replace it")
     sub.add_parser("doctor", help="check the install; read-only")
     sub.add_parser("version", help="print the installed version")
+    sub.add_parser("flow", help="the step tracker: show the step, take its evidence (mifal flow --help)")
     return p
 
 
@@ -60,13 +64,14 @@ def _err(line):
     print(line, file=sys.stderr, flush=True)
 
 
-def _interrupted(h, dry_run):
+def _interrupted(h, dry_run, fs=None, disk_gone=False, disks=None, then_uninstall=False):
     """The Manifest's data after rolling back an interrupted install, or the Manifest as it is."""
     loaded = mf.load(h)
     if loaded is None or loaded[0].get("state") != "installing":
         return loaded[0] if loaded else None
     data = loaded[0]
-    moved = inst.moved_folders(h, data.get("folders", {}))
+    disks = disks or journal.find_disks(h, data)
+    moved = inst.moved_folders(h, data.get("folders", {}), disks.gone if disk_gone else [])
     if moved:
         print("An interrupted install was found, but folders it wrote into have moved since:")
         for line in moved:
@@ -74,7 +79,7 @@ def _interrupted(h, dry_run):
         print("Nothing was rolled back. Put those folders back where they were, then run mifal again.")
         raise SystemExit(1)
     print("An interrupted install was found. " + ("It would be rolled back first:" if dry_run else "Rolling it back:"))
-    journal.rollback(h, data, journal.Fs(dry_run, print))
+    journal.rollback(h, data, fs or journal.Fs(dry_run, print), disk_gone, disks, then_uninstall)
     note = journal.update_note(data)
     if note:
         print(note)
@@ -87,13 +92,18 @@ def _refused(plan) -> bool:
     for line in plan.stops:
         print(line)
     if plan.conflicts:
-        hard = {line for line, *_ in plan.unwritable} | set(plan.held)
+        if plan.leftover:
+            print("These hold a block or key of Mifal's that no install here recorded:")
+            for line in plan.leftover:
+                print(f"  {line}")
+        hard = {line for line, *_ in plan.unwritable} | set(plan.held) - set(plan.leftover)
         held = {line for line, *_ in plan.fallbacks}
-        soft = [line for line in plan.conflicts if line not in hard and line not in held]
+        rest = [line for line in plan.conflicts if line not in plan.leftover]
+        soft = [line for line in rest if line not in hard and line not in held]
         if soft or hard:
             print("These paths changed since Mifal wrote them, or are not Mifal's:" if soft else
                   "Mifal cannot write these rules files:" if plan.unwritable else "Mifal cannot write these files:")
-        for line in plan.conflicts:
+        for line in rest:
             print(f"  {line}" if line not in held else line)
         if plan.unwritable:
             for line in inst.unwritable_advice(plan, True):
@@ -131,7 +141,7 @@ def _plan(h, args, named):
     try:
         return inst.make_plan(h, ROOT, version(), args.overwrite_edits, args.harness, os.environ,
                               args.allow_root_outside_home, named=named,
-                              linked={os.path.realpath(p) for p in named.get("codex", [])})
+                              chosen={(n, os.path.realpath(p)) for n, paths in named.items() for p in paths})
     except harness.Refused as e:
         print(e)
         return None
@@ -169,7 +179,34 @@ def _summary(h, plan):
             yield f"{label}: " + ", ".join(homes)
 
 
+def _trailer(h, plan, args):
+    """The last lines of an install: the other accounts, then each agent left out with its way out."""
+    source = plan.data["source"]
+    guide = (ROOT / "guide" / "AGENTS.md").read_text(encoding="utf-8")
+    skills = [p.name for p in (ROOT / "skills").iterdir() if p.is_dir() and p.name not in inst.IGNORED]
+    for line in inst.further_homes(h, os.environ, plan.data["harnesses"], guide, source.get("path"),
+                                   source.get("url"), args.allow_root_outside_home, skills):
+        print(line)
+    for line in plan.not_wired():
+        print(line)
+
+
+def _flow(h, argv):
+    """Run the installed flow program; it keeps no journal of its own and needs none of the installer's."""
+    path = h.pool / "team-lead" / "scripts" / "flow.py"
+    if not path.is_file():
+        _err(f"mifal: {h.show(path)} is missing; install Mifal first, or run mifal doctor.")
+        return 1
+    sys.dont_write_bytecode = True
+    spec = importlib.util.spec_from_file_location("mifal_installed_flow", path)
+    flow = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(flow)
+    return flow.main(argv, prog="mifal flow")
+
+
 def main(argv) -> int:
+    if argv[:1] == ["flow"]:
+        return _flow(mf.Home(Path.home()), argv[1:])
     args = _parser().parse_args(argv)
     h = mf.Home(Path.home())
     if args.command == "version":
@@ -190,13 +227,18 @@ def main(argv) -> int:
             return 1
         return upd.update(h, loaded[0], args, _out)
     if args.command == "uninstall":
-        if mf.load(h) is None:
+        loaded = mf.load(h)
+        if loaded is None:
             print(f"mifal: no Manifest at {h.show(h.manifest)}; nothing to uninstall.")
             return 1
-        data = _interrupted(h, args.dry_run)
-        return uninst.uninstall(h, data, journal.Fs(args.dry_run, print)) if data else 0
+        # One Fs, so a preview of the removal sees what the preview of the rollback would have restored.
+        fs = journal.Fs(args.dry_run, print)
+        disks = journal.find_disks(h, loaded[0])
+        data = _interrupted(h, args.dry_run, fs, args.disk_gone, disks, then_uninstall=True)
+        return uninst.uninstall(h, data, fs, args.disk_gone, disks) if data else 0
     if not ((ROOT / "skills").is_dir() and (ROOT / "install.sh").is_file()):
-        print("mifal: install runs from a Mifal clone; run ./install.sh there.")
+        loaded = mf.load(h)
+        print(f"mifal: install runs from a Mifal clone; run `{mf.installer_for(loaded[0] if loaded else {})}`.")
         return 1
     named = _named(h, args.home)
     if named is None:
@@ -221,7 +263,7 @@ def main(argv) -> int:
     plan = _plan(h, args, named)
     if plan is None or _refused(plan):
         return 1
-    record = herdr.ensure(args.herdr_script, args.dry_run, _out, _err,
+    record = herdr.ensure(args.herdr_script, args.dry_run, _out, _err, again=mf.installer_for(plan.data),
                           previous=plan.data["dependencies"].get("herdr"), show=h.show)
     if record is None:
         return 1
@@ -235,12 +277,14 @@ def main(argv) -> int:
         for line in plan.notes:
             print(line)
         print("Nothing to change: Mifal is installed and current.")
+        _trailer(h, plan, args)
         return 0
     first = plan.old is None and not args.dry_run
     for line in _summary(h, plan) if first else lines:
         print(line)
     if args.dry_run:
         print(f"Dry run: {len(lines)} line(s), nothing written.")
+        _trailer(h, plan, args)
         return 0
     try:
         journal.run(plan, _out)
@@ -257,4 +301,5 @@ def main(argv) -> int:
         print(f"Add {bindir} to your PATH to run mifal, for example: echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> {profile}")
     if first:
         print("Next: run `mifal doctor`, then start a session in any wired agent and ask for engineering work.")
+    _trailer(h, plan, args)
     return 0

@@ -9,3 +9,10 @@ The read exception to ADR 0003: Mifal reads the served Codex Home's own regular 
 Rejected: replacing the link with a generated file (B1), which changes a file the developer chose to share, and writing into the shared file (B2), which wires Homes nobody named.
 
 Consequence: the key is a replaceable scalar. A selected profile file, a `-c developer_instructions` flag or a trusted project's `.codex/config.toml` replaces it for that session (Codex 0.164.0, initial request only), and Mifal cannot see those. Codex 0.164 reads hooks from both `hooks.json` and an inline `[hooks]` table in `config.toml` (`config_toml.rs`, `hook_config.rs`), and the official hooks page says Codex merges them; the retained source lacks the loader, so Mifal treats both as active, the conservative reading. It classifies a `SessionStart` handler in either with the same rules, ignores the table's `state` trust records, and records a hook file or table it cannot read as unknown, not pending, with no key.
+
+## Amendment (0.7.0)
+
+- **Detection counts as naming.** A detected Codex Home whose `AGENTS.md` is a link is served by the key without `--home`, and the preview says so. The guards stay. For a Home Mifal does not serve yet and nobody named, a guard (an existing `developer_instructions` key, a linked or unreadable `config.toml`) skips Codex with its reason and way out; a served or named Home stops the plan.
+- **Herdr's hook is clear.** A `SessionStart` command that is exactly `bash 'CODEX-HOME/herdr-agent-state.sh' session` for that same Home, as `herdr integration install codex` writes it (Herdr 0.9.5), reports the agent's state to Herdr and delivers no rules. Any other handler beside it still makes the Home pending.
+- **One delivery only.** When the link's target holds, or will hold in the same plan, Mifal's text block, no key is added and the Home is recorded as served through its link. A Claude Code target holds an import line Codex does not expand, so there the key is written.
+- A block that is gone altogether is added again by a reinstall; an edited, moved or duplicated one still holds the plan.

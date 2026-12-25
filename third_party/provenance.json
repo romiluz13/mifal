@@ -56,8 +56,8 @@
         },
         "domain-modeling": {
           "upstream": "skills/engineering/domain-modeling",
-          "commit": "f72828b1963140a33111a18bb3c4c64ebac305bc",
-          "tree": "6e2e1a485c9806f700102f7da1a5b0fa8a851dda",
+          "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194",
+          "tree": "90d03a77a5adb39531a69455cbf1f9bf7ef4fcd1",
           "modified": {}
         },
         "grill-me": {
@@ -177,17 +177,6 @@
           "tree": "c1721392e602fd19c205036c1e79a375ffca7690",
           "modified": {}
         },
-        "teach": {
-          "upstream": "skills/productivity/teach",
-          "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
-          "tree": "7ae07617979cbb2ad1a90bc4668c2f4f60538e30",
-          "modified": {
-            "changed": [
-              "SKILL.md",
-              "agents/openai.yaml"
-            ]
-          }
-        },
         "to-questionnaire": {
           "upstream": "skills/productivity/to-questionnaire",
           "commit": "49dd158d1076134a641b33efb035946536778336",
@@ -286,7 +275,6 @@
         "skills/retro/*",
         "skills/setup-matt-pocock-skills/*",
         "skills/tdd/*",
-        "skills/teach/*",
         "skills/to-questionnaire/*",
         "skills/to-spec/*",
         "skills/to-tickets/*",
@@ -305,6 +293,7 @@
         "skills/in-progress"
       ],
       "skipped": {
+        "skills/productivity/teach": "not engineering: it teaches a person a topic; the workflow map lists it as not shipped",
         "skills/in-progress/ea": "duplicates team-lead; 'delegate each task' contradicts 'one agent is the default'",
         "skills/in-progress/claude-handoff": "Claude Code only; handoff and team-lead cover it",
         "skills/in-progress/loop-me": "not engineering",
@@ -331,9 +320,9 @@
           "tree": "54313c4ae9443835ee28b7451ab51d55d8a7f22c",
           "modified": {
             "changed": [
-       "SKILL.md"
-      ],
-      "added": [
+              "SKILL.md"
+            ],
+            "added": [
               "agents/openai.yaml"
             ]
           }
@@ -453,10 +442,11 @@
       "name": "impeccable",
       "repo": "pbakaus/impeccable",
       "licence": "Apache-2.0",
-      "revision": "d5d8b7526ed8818e8715ae446ed60dc3d949c900",
-      "version": "4.13.8",
+      "revision": "a6ee310ec2cd7dd51334d47a111dd25fc38ecdef",
+      "version": "4.13.20",
       "paths": [
         "skills/frontend-design/references/interface/design.md",
+        "skills/frontend-design/references/interface/interface.md",
         "skills/frontend-design/references/interface/motion.md",
         "skills/frontend-design/references/interface/licenses/IMPECCABLE-LICENSE"
       ],

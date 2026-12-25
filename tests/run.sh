@@ -3,10 +3,19 @@
 # python3. Both must pass.
 # Any argument goes to unittest for tests/ only and skips the shipped suites; the run says so when it ends.
 # --changed BASE instead runs the tests that tests/changed_tests.py picks for the changes since BASE.
+# MIFAL_PARALLEL_PYTHONS=1 runs the two Pythons at the same time, as the workflows do; --changed ignores it.
+# MIFAL_PART=K/N runs one of N parts of the test files and MIFAL_JOBS of them side by side (tests/run_files.py), so
+# that the release workflow can share them between computers. Neither takes arguments.
 # The shipped suites read ~/.agents, so they run in a disposable HOME whose Pool and tools are this tree's.
 set -eu
 here="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(dirname "$here")"
+# Read once and dropped, so that a run.sh a test starts is not parallel too.
+parallel="${MIFAL_PARALLEL_PYTHONS:-}"
+unset MIFAL_PARALLEL_PYTHONS
+part="${MIFAL_PART:-}"
+jobs="${MIFAL_JOBS:-}"
+unset MIFAL_PART MIFAL_JOBS
 
 # Everything about --changed is checked here, before any interpreter starts.
 changed=
@@ -34,11 +43,12 @@ mkdir -p "$home/.agents/mifal"
 ln -s "$repo/skills" "$home/.agents/skills"
 ln -s "$repo/tools" "$home/.agents/mifal/tools"
 
+nobytecode=
 shipped() {
     local py="$1" dir="$2"
     echo "-- $dir"
     (cd "$repo" && env -i HOME="$home" PATH=/usr/bin:/bin TERM=dumb LANG=en_US.UTF-8 \
-        "$py" -B -m unittest discover -s "$dir" -p 'test_*.py')
+        ${nobytecode:+PYTHONDONTWRITEBYTECODE=1} "$py" -B -m unittest discover -s "$dir" -p 'test_*.py')
 }
 
 system="${MIFAL_SYSTEM_PYTHON:-/usr/bin/python3}"
@@ -90,15 +100,50 @@ if [ -n "$changed" ]; then
         "a release needs the full MIFAL_RELEASE_REHEARSAL=1 tests/run.sh." >&2
     exit $status
 fi
-for py in "$system" "$(command -v python3)"; do
+# One Python's suites: unittest's arguments for tests/, after the interpreter.
+suites() {
+    local py="$1" status=0 dir
+    shift
     echo "== $("$py" --version 2>&1) ($py), $(/bin/bash --version | head -1)"
     (cd "$here" && MIFAL_TEST_PYTHON="$py" "$py" -B -m unittest discover -s . -p 'test_*.py' "$@") || status=1
     if [ $# -eq 0 ]; then
-        for dir in skills/team-lead/scripts skills/team-lead/stewardship tools tools/herdr_adapter/tests; do
+        for dir in tests/shipped/team-lead tests/shipped/stewardship tests/shipped/tools tests/shipped/herdr_adapter; do
             shipped "$py" "$dir" || status=1
         done
     fi
-done
+    return "$status"
+}
+
+current="$(command -v python3)" || current=
+if [ -n "$part$jobs" ]; then
+    if [ $# -gt 0 ]; then
+        echo "tests/run.sh: MIFAL_PART and MIFAL_JOBS go with no arguments" >&2
+        exit 2
+    fi
+    rc=0
+    "$system" -B "$here/run_files.py" "$repo" "$home" "${part:-1/1}" "${jobs:-1}" "$system" "$current" || rc=$?
+    exit "$rc"
+fi
+if [ "$parallel" = 1 ]; then
+    # For CI: it takes twice the memory. The second Python gets its own HOME, and its output is held back so that
+    # the two don't mix. Both HOMEs link into this tree, so neither side may write bytecode there.
+    nobytecode=1
+    export PYTHONDONTWRITEBYTECODE=1
+    second="$(mktemp -d)"
+    trap 'rm -rf "${home:?}" "${second:?}"' EXIT
+    second="$(cd -P "$second" && pwd)"
+    cp -R "$home/.agents" "$second/.agents"
+    echo "tests/run.sh: $current runs at the same time as $system; its output follows $system's."
+    (home="$second"; suites "$current" "$@") >"$second/output" 2>&1 &
+    other=$!
+    suites "$system" "$@" || status=1
+    wait "$other" || status=1
+    cat "$second/output"
+else
+    for py in "$system" "$current"; do
+        suites "$py" "$@" || status=1
+    done
+fi
 if [ $# -gt 0 ]; then
     echo "tests/run.sh: arguments given, so only tests/ ran and the shipped suites did not run" \
         "(validator, stewardship, tools, adapter); run tests/run.sh with no arguments for the full suite." >&2

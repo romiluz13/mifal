@@ -1,5 +1,78 @@
 # Changelog
 
+## 0.7.0
+
+**A new command, `mifal flow`, holds a build to Matt's steps with evidence, and setup asks less of you.**
+
+The step tracker
+
+- `mifal flow` records a build and refuses to close a step without its evidence: the interview or what stands in for it; a failing and a passing run, or the reason why no behaviour changes, which the report prints; the repository's own check; a findings file with every finding ruled; a retrospective.
+- It runs every route: build, with or without a spec and tickets, debug, research, plan, review, triage and wayfinder. The entry skill sends agents to it before the first edit.
+- `mifal flow start` offers `setup-matt-pocock-skills` when the repository has no tracker set up, and `wait-what` for a message that did not land.
+- A build or a fix does not start on top of your unfinished edits: `mifal flow start` names the files and prints a worktree to work in, which leaves them as they are.
+- `mifal flow back` returns to an earlier step and says what has to be done again, `mifal flow route` changes the route with the reason, and `mifal flow cut` drops a step. `cut` asks for your words and where you said them, checks them when that is a file, and prints them in the report.
+- The interview closes on your recorded words, on an accepted plan or, for a small build, on a request that already states the behaviour. An agent working alone while you are away may settle the decisions itself, and must say why nobody could answer. A team lead can close it on a plan that another agent grilled.
+- The review keeps Standards and Spec findings apart. The final report counts each, lists the retrospective's candidates, marks claims without a run record, and says what flow cannot prove.
+- The report lists each commit since the start beside the ranges put before a reviewer, and names the commits in none of them. It cannot say what a reviewer read.
+- Your request can be saved with the record in your own words (`--request`), and the reviewer of the plan and of the work is given it. With a spec, the agent is told to list there what only you can set up.
+- `mifal flow brief` writes a worker's brief for an implementer, reviewer, griller or researcher, and `mifal flow accept` refuses an unfinished return.
+- A worker's brief can name the screen it finishes (`mifal flow brief --screen`). The first one is judged by someone other than its author, or the return says why nobody could. When a passed run's own summary says that no test ran, `mifal flow` quotes it beside the run.
+- A build of several tickets runs in flow. The spec and tickets are recorded with their digests, and one brief builds each ticket. A ticket's return needs its own check, a commit and, where behaviour changes, a failing and a passing run.
+- With `implement`, each ticket's findings are ruled before its return is accepted. A review of the whole branch falls due at two thirds of the tickets; the report shows its findings, or says that it was skipped. With `implement-spec`, the one review comes at the end.
+- The view says where each ticket stands and offers what can be done next. The build closes when Git finds every ticket's work on the branch, or when you say where it is; work that was merged and later reverted still counts when other tickets share all its files.
+- `mifal flow ticket` records a ticket added, changed or dropped while the build runs, with the reason and where it was decided. The final report names each one, and the retrospective must name a source for every ticket.
+
+The instructions
+
+- The Guide, the entry skill and the team lead's skill are rewritten around `mifal flow`, with one home for each rule. A lead reads about 39,000 bytes of instructions before its first dispatch, against about 104,000 in 0.6.0. What flow prints and Herdr's reference come on top.
+- With Herdr as the channel, the lead reads what the first dispatch needs, and opens the rest of its reference when the moment comes.
+
+Records
+
+- A bug fix no longer owes a grilled plan.
+- A claim line may repeat its Done-means words before the status, as in `- tests: the suite passes: passed`.
+
+Setup and installer
+
+- Setup works with one command. A linked Codex Home is served through its `config.toml` key without being named, and Herdr's own Codex hook no longer makes it pending.
+- A linked agent you did not name no longer stops the others: it is served through its link when that leads to a file Mifal writes, or skipped and named with the way out.
+- The installer and `mifal doctor` list other accounts and print one command that serves them. An account that cannot be read is left out and named.
+- Every fix line runs as printed, from any folder: it names your clone's own `install.sh`, or the commands that clone Mifal again.
+- `mifal doctor` starts with the version and clone, and skills of your own are one note with a count.
+- A skills folder on another filesystem can be updated, and `~/.claude/skills` may be a link to `~/.agents/skills`.
+- Mifal never moves your files between filesystems, and stops with nothing changed when an install would have to, or when a disk it used is not mounted. A 0.6.0 install gets that disk check once this version has installed: mount its disks first.
+- For a disk that is gone for good, `mifal uninstall --disk-gone` leaves what was on it, names each path, and removes the rest.
+- A Mifal block or `config.toml` key left without a record says which lines to delete, and a rules file that cannot be read stops an install with its name.
+- `mifal uninstall --dry-run` after an interrupted update shows what the real run does, and a half-saved Manifest is not left behind.
+- After an uninstall, folders that held only Python caches or `.DS_Store` are gone, and an install starts over such leftovers instead of refusing.
+
+Skills and files
+
+- Matt's skills match mattpocock/skills at `688f28b1` (23 December 2026): `domain-modeling` now qualifies a generic noun that would mean two things in one context.
+- The design guidance is reviewed against Impeccable 4.13.20: locale-aware casing, fresh captures after a fix, alternatives on the real page, and quoting page text in commands.
+- The team lead's steward and recruit tools write to the project's team folder named with `--record`; without it they print the result and write nothing.
+- `teach` no longer ships, so 36 skills do. Ask Matt still names it; the workflow map lists it as not shipped.
+- No test is installed. An update removes unedited copies of `teach` and the old tests, and keeps any you edited, with a note.
+
+What was tested
+
+- For this release, GitHub's macOS and Linux machines run the whole test suite, which covers the installer, update and uninstall.
+- Real agents ran four builds on Linux, in a prepared home, on commits before the release. Each agent got a person's request and was told where Mifal's rules are. In all four, the work passed a test the agent never saw.
+- A feature, with Claude Code sub-agents: the agent did not point out a gap between the person's notes and the request.
+- A bug fix, with Claude Code sub-agents: the review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.
+- A team build of three tickets, with Claude Code sub-agents: it took 27 minutes and 11 helpers, among them a griller and a judge who saw the screen in pictures. Its lead pointed out what the person's notes left out, which the feature run had not. The upheld findings of the first review were fixed, and two were rejected with a reason. The second look's one finding was left and is named in the report. The hidden test first asked for an order the request never gave, and was corrected. The run exposed two bugs in Mifal, both fixed in this version.
+- A typo fix, with Codex: the agent called `mifal flow` 13 times, where the target was four.
+
+What was not tested
+
+- Matt's interview with a person: in all four builds the person was away.
+- A real agent on a Mac.
+- Droid, Pi and OpenCode, beyond their installed files and commands.
+- Whether Claude Code or Codex loads the installed rules by itself: in the four builds, the prompt named them.
+- The research, plan, review, triage and wayfinder routes with a real agent.
+- The review at two thirds of the tickets in a live build: the team used `implement-spec`, which reviews once at the end.
+- Herdr panes and Herdr Desktop with this version.
+
 ## 0.6.0
 
 **Mifal installs on Linux as well as macOS, an edit you make while it works is no longer lost, and Matt's skills match his current workflow.**

@@ -148,7 +148,7 @@ def _uninstall_kill(line):
 '''
         text = text.replace('FAIL_AT = "MIFAL_TEST_FAIL_AT"\n', 'FAIL_AT = "MIFAL_TEST_FAIL_AT"\n' + hook, 1)
         for signature in ("    def remove(self, path: Path, line=None):\n",
-                          "    def move(self, src: Path, dst: Path, line):\n",
+                          "    def move(self, src: Path, dst: Path, line, own: bool = False):\n",
                           "    def mkdir(self, path: Path, line):\n"):
             self.assertEqual(text.count(signature), 1)
             text = text.replace(signature, signature + '        if not self.dry_run:\n            _uninstall_kill(line)\n', 1)

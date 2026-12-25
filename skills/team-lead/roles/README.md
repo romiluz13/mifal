@@ -9,7 +9,7 @@ per-role dialect. Shipped defaults live here; projects override any part.
 ## Layout
 
 - `_generic/` — the fallback folder for unknown roles (flagged to the lead)
-- `researcher/`, `implementer/`, `reviewer/` — shipped defaults for the roles
+- `researcher/`, `implementer/`, `reviewer/`, `griller/` — shipped defaults for the roles
   the fleet actually staffs, grounded in the
   [skill inventory](../stewardship/generated/INVENTORY.md)
 - `examples/demo-project/` — a worked project override, used by the
@@ -28,7 +28,7 @@ Each role folder holds:
 Role folders interlock with stewardship, they don't duplicate it: the folder
 says what a role *expects*; the
 [skill inventory and capability briefs](../stewardship/README.md) say what a
-specific member *demonstrably has*. Brief a member by fit (`steward.py who`),
+specific member *demonstrably has*. Brief a member by fit (`steward.py who <need> --record .team`),
 then onboard them through their role folder.
 
 ## Override mechanism

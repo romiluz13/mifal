@@ -107,6 +107,20 @@ class RulesFiles(Sandbox):
         self.assertEqual(target.read_bytes(), held)
         self.assertIn("kept the Mifal block in ~/.codex/AGENTS.md", result.stdout)
 
+    def test_a_line_added_below_the_block_stays_its_own_line_after_uninstall(self):
+        for name, before, after in (("no final newline", "# Mine\n@~/notes/team.md", "# Mine\n@~/notes/team.md\nRun the tests.\n"),
+                                    ("a final newline", "# Mine\n", "# Mine\nRun the tests.\n"),
+                                    ("an empty file", "", "Run the tests.\n")):
+            with self.subTest(name):
+                path = self.home / ".claude/CLAUDE.md"
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(before)
+                self.install("--harness", "claude")
+                with path.open("a") as rules:
+                    rules.write("Run the tests.\n")
+                self.mifal("uninstall")
+                self.assertEqual(path.read_text(), after)
+
     def test_crlf_bytes_outside_the_block_survive_install_and_uninstall(self):
         rules = self.home / ".codex/AGENTS.md"
         rules.parent.mkdir(parents=True)
@@ -206,7 +220,8 @@ class LinkedRulesFile(Sandbox):
 
     def refused(self, outside, *args):
         self.harness_fakes("codex", "claude")
-        rules, target = self.linked(outside)
+        rules, target = self.linked(outside, "claude")
+        args = ("--harness", "claude", "--harness", "codex", *args)
         before = snapshot(self.home)
         held = target.read_bytes()
         result = self.install(*args, check=False)
@@ -215,12 +230,12 @@ class LinkedRulesFile(Sandbox):
         self.assertEqual(snapshot(self.home), before)
         self.assertEqual(target.read_bytes(), held)
         self.assertTrue(rules.is_symlink())
-        self.assertIn("~/.codex/AGENTS.md", text)
+        self.assertIn("~/.claude/CLAUDE.md", text)
         self.assertIn("symbolic link", text)
         self.assertIn(str(target) if outside else "~/policy.md", text)
         self.assertIn("To wire that agent, replace the link with a regular file and run again; "
                       f"the agent then reads its own copy, not {str(target) if outside else '~/policy.md'}.", text)
-        self.assertIn("Or wire only the other agents: ./install.sh --harness claude", text)
+        self.assertIn(f"Or wire only the other agents: {self.clone}/install.sh --harness codex", text)
         self.assertNotIn("--overwrite-edits", text)
         self.assertNotIn("cp -L", text)
         self.assertEqual(text.count("does not write through a link"), 1)
@@ -234,15 +249,14 @@ class LinkedRulesFile(Sandbox):
                     self.refused(outside, *args)
 
     def test_with_no_other_agent_to_wire_only_replacing_the_link_is_offered(self):
-        self.harness_fakes("codex")
-        rules, target = self.linked(False)
-        result = self.install(check=False)
+        self.harness_fakes("claude")
+        rules, target = self.linked(False, "claude")
+        result = self.install("--harness", "claude", check=False)
         text = result.stdout + result.stderr
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("symbolic link", text)
         self.assertIn("To wire that agent, replace the link with a regular file", text)
-        self.assertNotIn("--harness", text)
-        self.assertNotIn("other agents", text)
+        self.assertNotIn("Or wire only", text)
         self.assertNotIn("--overwrite-edits", text)
 
     def test_a_folder_in_place_of_a_rules_file_is_called_a_folder(self):
@@ -263,9 +277,11 @@ class LinkedRulesFile(Sandbox):
         self.install()
         claude = self.home / ".claude/CLAUDE.md"
         claude.write_text(claude.read_text().replace("@~/.agents/mifal/AGENTS.md", "@~/elsewhere.md"))
-        self.harness_fakes("codex")
-        self.linked(False)
-        result = self.install(check=False)
+        self.harness_fakes("droid")
+        (self.home / "policy.md").write_text("my rules\n")
+        (self.home / ".factory").mkdir()
+        (self.home / ".factory/AGENTS.md").symlink_to(self.home / "policy.md")
+        result = self.install("--harness", "claude", "--harness", "droid", check=False)
         text = result.stdout + result.stderr
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("symbolic link", text)

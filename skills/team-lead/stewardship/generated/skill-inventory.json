@@ -1,7 +1,7 @@
 {
   "spec": "0001",
   "ticket": "02-stewardship-registries",
-  "generatedAt": "2026-12-22T01:56:08Z",
+  "generatedAt": "2026-12-24T19:17:07Z",
   "sources": {
     "pool": "~/.agents/skills",
     "lock": "~/.agents/.skill-lock.json",
@@ -12,7 +12,7 @@
     "briefs": "~/.agents/skills/team-lead/stewardship/briefs"
   },
   "reconciliation": {
-    "poolSkills": 37,
+    "poolSkills": 36,
     "lockEntries": 0,
     "lockedNotOnDisk": [],
     "onDiskNotLocked": [
@@ -43,7 +43,6 @@
       "retro",
       "setup-matt-pocock-skills",
       "tdd",
-      "teach",
       "team-lead",
       "to-questionnaire",
       "to-spec",
@@ -281,7 +280,7 @@
       "catalog": null
     },
     "engineering-workflow": {
-      "description": "Required Matt Pocock workflow entry for engineering research, planning, building, debugging and review when Matt is the selected methodology. Track ordered phases, coordinate authorized workers and require evidence. Matt owns engineering in every harness.",
+      "description": "Required Matt Pocock workflow entry for engineering research, planning, building, debugging and review when Matt is the selected methodology. Matt owns engineering in every harness.",
       "origin": {
         "type": "local",
         "source": null
@@ -648,29 +647,8 @@
         "maturity": "core"
       }
     },
-    "teach": {
-      "description": "Teach the user a new skill or concept, within this workspace.",
-      "origin": {
-        "type": "local",
-        "source": null
-      },
-      "owner": "local",
-      "maturity": "local",
-      "mirrors": "all",
-      "automaticPolicy": true,
-      "resolvedBody": "~/.agents/skills/teach/SKILL.md",
-      "declaredInvocation": {
-        "claudeDisableModelInvocation": null,
-        "codexAllowImplicitInvocation": true,
-        "claudeAutomaticEligible": true,
-        "codexAutomaticEligible": true
-      },
-      "runtimeDiscovery": "unverified",
-      "dependencies": [],
-      "catalog": null
-    },
     "team-lead": {
-      "description": "Lead an agent team the way a great engineering manager leads people \u2014 own the outcome, brief well, check real evidence, coach, recognize, and run retros that change things. Use to lead, onboard, or resume a team of agents, including agents in Herdr panes or Herdr Desktop terminals, and for delegation, coaching, reflection, and continuity across sessions. Adapts to the team's models, tools, and methodology. When Herdr is the team's channel, this skill authorizes loading the herdr skill, or the herdr-core skill in Herdr Desktop.",
+      "description": "Lead an agent team the way a great engineering manager leads people \u2014 own the outcome, brief well, check real evidence, coach, recognize, and run retros that change things. Use to lead, onboard, or resume a team of agents, including agents in Herdr panes or Herdr Desktop terminals, and for delegation, coaching, reflection, and continuity across sessions. When Herdr is the team's channel, this skill authorizes loading the herdr skill, or the herdr-core skill in Herdr Desktop.",
       "origin": {
         "type": "local",
         "source": null

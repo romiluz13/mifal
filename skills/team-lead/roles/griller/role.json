@@ -1,0 +1,16 @@
+{
+  "role": "griller",
+  "summary": "Grills the lead's plan with Matt's grilling procedure until the frontier is empty. Asks only for decisions; reads facts itself. Typical latitude is look.",
+  "defaultLatitude": "look",
+  "kind": "review",
+  "skills": ["grill-with-docs", "grilling", "domain-modeling"],
+  "toolsExpected": ["file read/search"],
+  "toolsCheck": "python3 ~/.agents/skills/team-lead/stewardship/steward.py ledger show --record .team",
+  "readFirst": [
+    "references/contracts/brief.md",
+    "references/contracts/receipt.md",
+    "references/contracts/doorbell.md",
+    "GLOSSARY.md"
+  ],
+  "stopRuleDefault": "Stop when a round raises nothing new, and write up what is open."
+}

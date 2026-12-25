@@ -427,7 +427,7 @@ class Limits(Wiring):
         self.harness_fakes("codex")
         rules = self.home / RULES["codex"]
         rules.parent.mkdir()
-        rules.write_text("x" * 22000 + "\n")
+        rules.write_text("x" * 24500 + "\n")
         result = self.install()
         size = len(rules.read_bytes())
         self.assertTrue(29492 <= size <= 32768, size)
@@ -478,8 +478,8 @@ class FirstInstallOutput(Wiring):
         self.assertGreater(len(preview.stdout.splitlines()), 300)
         for rel in RULES.values():
             self.assertIn(f"block ~/{rel}", lines)
-        self.assertIn("~/.agents/skills: 37 skills", result.stdout)
-        self.assertIn("~/.claude/skills: 37 links", result.stdout)
+        self.assertIn("~/.agents/skills: 36 skills", result.stdout)
+        self.assertIn("~/.claude/skills: 36 links", result.stdout)
         self.assertIn("Wired: Claude Code, Codex, Droid, Pi, OpenCode", result.stdout)
         self.assertIn("Next: run `mifal doctor`", result.stdout)
 

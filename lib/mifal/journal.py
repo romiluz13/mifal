@@ -11,14 +11,18 @@ copy of something: it is restored or saved first, and if that fails the rollback
 """
 from __future__ import annotations
 
+import errno
 import json
 import os
+import shlex
 import shutil
-import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import NamedTuple
 
+from . import codex_config as cc
+from . import harness
 from . import manifest as mf
 from .manifest import MISSING, state
 
@@ -31,7 +35,8 @@ class Fs:
 
     def __init__(self, dry_run: bool, out):
         self.dry_run, self.out = dry_run, out
-        self.gone, self.made, self.restored = set(), set(), {}
+        self.gone, self.made, self.came_from = set(), set(), {}
+        self.token = None
 
     def exists(self, path: Path) -> bool:
         if path in self.made:
@@ -40,10 +45,15 @@ class Fs:
             return False
         return os.path.lexists(path)
 
+    def source_of(self, path: Path) -> Path:
+        """Where to read what is at path: in a dry run, still the place it would have been moved or restored from."""
+        for at in (path, *path.parents):
+            if at in self.came_from:
+                return self.came_from[at] / path.relative_to(at)
+        return path
+
     def state(self, path: Path) -> tuple:
-        if not self.exists(path):
-            return MISSING
-        return self.restored.get(path) or state(path)
+        return state(self.source_of(path)) if self.exists(path) else MISSING
 
     def empty(self, path: Path) -> bool:
         children = set(path.iterdir()) if path.is_dir() and not path.is_symlink() else set()
@@ -60,24 +70,25 @@ class Fs:
                 path.unlink()
         self.gone.add(path)
         self.made.discard(path)
+        self.came_from.pop(path, None)
 
-    def move(self, src: Path, dst: Path, line):
+    def move(self, src: Path, dst: Path, line, own: bool = False):
         self.out(line)
         if not self.dry_run:
-            os.rename(src, dst)
+            _rename(src, dst, mf.temp_for(dst, self.token), own)
+        at = self.source_of(src)
+        self.came_from.pop(src, None)
         self.gone.add(src)
         self.made.discard(src)
-        self._arrive(dst)
+        self._arrive(dst, at)
 
     def restore(self, copy: Path, path: Path, line, txn: Path):
         """Replace path with what copy holds, in one step on path's own filesystem, then drop the copy."""
         self.out(line)
-        was = state(copy)
         if not self.dry_run:
-            tmp = txn / f"restore-{uuid.uuid4().hex}" if txn.is_dir() else None
-            mf.replace_file(path, copy.read_bytes(), mf.mode_of(copy), tmp)
-        self._arrive(path)
-        self.restored[path] = was
+            own = txn / f"restore-{uuid.uuid4().hex}" if txn.is_dir() else None
+            mf.replace_file(path, copy.read_bytes(), mf.mode_of(copy), mf.temp_for(path, self.token, own))
+        self._arrive(path, self.source_of(copy))
         self.remove(copy)
 
     def save(self, src: Path, dst: Path, line):
@@ -97,10 +108,14 @@ class Fs:
             path.mkdir()
         self._arrive(path)
 
-    def _arrive(self, path: Path):
+    def _arrive(self, path: Path, source: Path | None = None):
         """Something new is at path now, so nothing that left from there or below it counts any more."""
         self.gone = {g for g in self.gone if g != path and path not in g.parents}
         self.made.add(path)
+        if self.dry_run and source:
+            self.came_from[path] = source
+        else:
+            self.came_from.pop(path, None)
 
 
 def _fault(point: str) -> None:
@@ -151,11 +166,7 @@ def _guard(op: dict, planned: dict) -> None:
 
 def _copy(src: Path, dst: Path, private: bool, tmp: Path) -> None:
     """Put a copy of src at dst all at once and over nothing, so a copy that fails part-way is never seen at dst."""
-    if os.stat(tmp.parent).st_dev != os.stat(dst.parent).st_dev:
-        fd, name = tempfile.mkstemp(dir=dst.parent, prefix=f".{dst.name}.", suffix=".mifal-tmp")
-        tmp = Path(name)
-    else:
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(src.read_bytes())
@@ -175,27 +186,61 @@ def _copy(src: Path, dst: Path, private: bool, tmp: Path) -> None:
             os.unlink(tmp)
 
 
-def _do(step, tmp: Path, planned: dict) -> None:
-    """Apply one step. tmp is this step's name in the journal's own .txn folder, so a temporary file there is
+def _rename(src, dst, tmp: Path, own: bool) -> None:
+    """os.rename. When the system refuses it as cross-device (another filesystem, or a bind mount, which no device
+    number shows) and what moves is Mifal's own stash, a copy that is whole at dst before src goes: a file, a link or
+    an empty folder. A stop in between leaves both. Anything else is the person's, and nothing of it is copied."""
+    try:
+        os.rename(src, dst)
+        return
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+        if not own:
+            raise OSError(errno.EXDEV, f"{src} cannot be moved to {dst} in one step, and Mifal does not copy your "
+                                       "files; move it out of the way yourself, then run again") from e
+        src, dst = Path(src), Path(dst)
+        if mf.holds_something(src):
+            raise
+    if src.is_symlink():
+        os.symlink(os.readlink(src), dst)
+    elif src.is_dir():
+        # Made under another name, so dst never appears without the folder's mode.
+        os.mkdir(tmp)
+        shutil.copystat(src, tmp)
+        os.rename(tmp, dst)
+        src.rmdir()
+        return
+    else:
+        _copy(src, dst, False, tmp)
+    os.unlink(src)
+
+
+def _do(step, own: Path, planned: dict, token: str) -> None:
+    """Apply one step. own is this step's name in the journal's own .txn folder, so a temporary file there is
     provably Mifal's, and rollback removes it with the folder."""
     op = step.op
     _guard(op, planned)
     kind = op["op"]
+
+    def temp(path):
+        return mf.temp_for(Path(path), token, own)
+
     if kind == "mkdir":
         # The journal folder holds copies of the person's files.
         Path(op["path"]).mkdir(mode=0o700 if Path(op["path"]).name == TXN else 0o777)
     elif kind == "move":
-        os.rename(op["from"], op["to"])
+        _rename(op["from"], op["to"], temp(op["to"]), op["why"] == "stash")
     elif kind == "write":
         path = Path(op["path"])
-        mf.replace_file(path, Path(step.src).read_bytes(), mf.mode_of(Path(step.src)), tmp)
+        mf.replace_file(path, Path(step.src).read_bytes(), mf.mode_of(Path(step.src)), temp(path))
     elif kind == "copy":
-        _copy(Path(op["from"]), Path(op["to"]), op.get("private", False), tmp)
+        _copy(Path(op["from"]), Path(op["to"]), op.get("private", False), temp(op["to"]))
     elif kind in ("block", "key"):
         path = Path(op["path"])
         if op["copy"]:
-            _copy(path, Path(op["copy"]), False, tmp)
-        mf.replace_file(path, step.content.encode("utf-8"), mf.mode_of(path), tmp)
+            _copy(path, Path(op["copy"]), False, temp(op["copy"]))
+        mf.replace_file(path, step.content.encode("utf-8"), mf.mode_of(path), temp(path))
     elif kind == "link":
         os.symlink(op["target"], op["path"])
     elif kind == "rmdir":
@@ -209,16 +254,18 @@ def run(plan, out, last=None, update=None) -> None:
     steps, pre = plan.steps, plan.pre
     tmps = [h.engine / TXN / f"{i}.tmp" for i in range(len(steps))]
     planned = _planned([s.op for s in steps], plan.previous)
+    token = plan.data["token"]
     for step, tmp in zip(steps[:pre], tmps):
-        _do(step, tmp, planned)
+        _do(step, tmp, planned, token)
     journal = dict(plan.data, state="installing", previous=plan.previous, steps=[s.op for s in steps], pre=pre)
     if update:
         journal["update"] = update
     mf.save(h, journal)
     moved = wrote = False
     try:
+        clear_temps(Fs(False, out), _paths(journal["steps"]), token)
         for step, tmp in zip(steps[pre:], tmps[pre:]):
-            _do(step, tmp, planned)
+            _do(step, tmp, planned, token)
             if step.op["op"] == "move" and not moved:
                 moved = True
                 _fault("after-backup")
@@ -247,6 +294,7 @@ def tidy(h) -> None:
     if loaded is None or loaded[0].get("state") == "installing":
         return
     _remove_txn(h)
+    clear_save_temp(h, Fs(False, print))
 
 
 def _remove_txn(h) -> None:
@@ -255,30 +303,168 @@ def _remove_txn(h) -> None:
         shutil.rmtree(txn)
 
 
+def clear_save_temp(h, fs: Fs, line=None) -> None:
+    tmp = mf.save_temp(h)
+    if fs.exists(tmp) and tmp.is_file() and not tmp.is_symlink():
+        fs.remove(tmp, line)
+
+
+class Disks(NamedTuple):
+    """The recorded folders on another disk as one run found them, before it changed anything."""
+    off: dict    # Those not where the disk was: on the engine's filesystem, or their mount point is none any more.
+    gone: list   # Those of off with nothing recorded under their mount point as recorded: the disk is missing.
+    said: set    # The lines say_left has printed.
+
+
+def find_disks(h, data: dict) -> Disks:
+    """A disk copied onto the home's own is there: something recorded under its mount point is as recorded. Judged by
+    mount point, so that a folder in which the person changed or deleted a file, or that an upgrade emptied, counts
+    with the rest of its disk. That guess decides only about Mifal's own files (see check_filesystems)."""
+    elsewhere = {Path(f): m for f, m in data.get("elsewhere", {}).items()}
+    engine = mf.device(h.engine)
+    off = {f: m for f, m in elsewhere.items() if mf.device(f) == engine or not os.path.ismount(m)}
+    found = {m for f, m in elsewhere.items()
+             if any(f in Path(e["path"]).parents and _present(e) for e in _recorded(data))}
+    return Disks(off, [f for f, m in off.items() if m not in found], set())
+
+
+def _entries(data: dict) -> list:
+    """The entries data records, and, of an interrupted install, those from before it."""
+    return data["entries"] + json.loads(data.get("previous") or "{}").get("entries", [])
+
+
+def _recorded(data: dict) -> list:
+    """Every file, link and block the data records, and, of an interrupted install, the rules files as before it."""
+    before = [{"kind": "file", "path": op["path"], "sha256": op["before"]} for op in data.get("steps", [])
+              if op["op"] in ("block", "key") and op["before"]]
+    return [e for e in _entries(data) + before if e["kind"] in ("file", "symlink", "block", "key")]
+
+
+def _present(entry: dict) -> bool:
+    path = Path(entry["path"])
+    try:
+        if entry["kind"] == "block":
+            return any(harness.digest(b) == entry["sha256"] for b in harness.BLOCK.findall(mf.read_rules(path)))
+        if entry["kind"] == "key":
+            return cc.split(cc.read(path), entry["sha256"]) is not None
+        return state(path) == mf.expected(entry)
+    except (OSError, UnicodeDecodeError, cc.Invalid):
+        return False
+
+
+def within(path: Path, folders: list) -> bool:
+    return any(path == f or f in path.parents for f in folders)
+
+
+def _word(h, path: Path) -> str:
+    """path as printed in a command, quoted for a shell when it needs it, with ~ left for the shell to expand."""
+    shown = h.show(path)
+    return "~/" + shlex.quote(shown[2:]) if shown.startswith("~/") else shlex.quote(shown)
+
+
+def check_filesystems(h, data: dict, disks: Disks, moves, disk_gone: bool = False) -> list:
+    """Stop, before anything is written, when a disk the install used is not there, or when putting back a file of
+    the person's, (its place, where it is saved) in moves, would put it where its disk is not or take it to another
+    filesystem. With disk_gone the folders of a missing disk do not stop the run; they are returned, to be left as
+    they are."""
+    gone = disks.gone
+    if gone and not disk_gone:
+        raise SystemExit(f"mifal: {h.show(gone[0])} was on another filesystem than {h.show(h.engine)} when Mifal "
+                         "installed, and is not there now; a disk may not be mounted. Nothing was changed. Mount it, "
+                         "then run again. If that disk is gone for good, run "
+                         f"`{mf.uninstaller_for(data, ' --disk-gone')}`: it leaves what was on it, names each path, "
+                         "and removes the rest.")
+    moves = [(path, saved) for path, saved in dict.fromkeys(moves)
+             if not within(path, gone) and os.path.lexists(saved)]
+    # Whether a disk counts as there is a guess, and no file of the person's follows a guess: it would be hidden once
+    # the disk came back.
+    held = [(path, saved) for path, saved in moves if within(path, list(disks.off))]
+    if held:
+        mounts = sorted({mount for folder, mount in disks.off.items() for path, _ in held if within(path, [folder])})
+        ways = "".join(
+            "\n  " + ("" if os.path.isdir(path.parent) else f"make the folder {_word(h, path.parent)}, then ")
+            + (f"move aside {_word(h, path)}, then " if os.path.lexists(path) else "")
+            + f"move {_word(h, saved)} to {_word(h, path)}" for path, saved in held)
+        raise SystemExit(f"mifal: a disk may not be mounted at {', '.join(h.show(m) for m in mounts)}, and Mifal does "
+                         "not put your saved files back where their disk is not. Nothing was changed. Mount it, then "
+                         f"run again. If you copied the disk here, do this yourself, then run again:{ways}")
+    for path, saved in moves:
+        if mf.device(path.parent) != mf.device(saved.parent):
+            raise SystemExit(f"mifal: {h.show(path)} is on another filesystem than your saved {h.show(saved)}, and "
+                             "Mifal does not move your files between filesystems. Nothing was changed. Move the saved "
+                             "one back yourself, then run again.")
+    return gone
+
+
+def say_left(h, data: dict, disks: Disks, paths, fs: Fs) -> None:
+    """Name what the run leaves behind: each path on a missing disk, each recorded one that is not found where a disk
+    was, and each disk that counts as there while it is not mounted as it was, since it may still hold them."""
+    off, gone = list(disks.off), disks.gone
+    lines = [f"left {h.show(p)}: its disk is missing" for p in sorted({p for p in paths if within(p, gone)})]
+    lines += [f"left {h.show(p)}: not there; if the disk it was installed on is elsewhere, it stays on it"
+              for p in sorted({Path(e["path"]) for e in _recorded(data)})
+              if not within(p, gone) and within(p, off) and not os.path.lexists(p)]
+    lines += [f"note the disk that was at {h.show(mount)} is not mounted there; if its disk comes back, Mifal's files "
+              "are still on it" for mount in sorted({m for f, m in disks.off.items() if f not in gone})]
+    for line in lines:
+        if line not in disks.said:
+            disks.said.add(line)
+            fs.out(line)
+
+
+def use_token(h, data: dict, fs: Fs) -> None:
+    """Give fs the token temporary names come from, recording one first when a released version's Manifest has none."""
+    if not data.get("token"):
+        data["token"] = mf.new_token()
+        if not fs.dry_run:
+            mf.save(h, data)
+    fs.token = data["token"]
+
+
 def update_note(journal: dict):
     """What an interrupted update left in the clone, or None."""
     u = journal.get("update")
     if not u:
         return None
     return (f"The interrupted update had moved the clone {u['clone']} from {u['from'][:12]} to {u['to'][:12]}; "
-            f"the install is back at {u['from'][:12]}. To install {u['to'][:12]}, run ./install.sh in {u['clone']}, "
+            f"the install is back at {u['from'][:12]}. To install {u['to'][:12]}, run "
+            f"`{mf.installer_for(dict(journal, source={'path': u['clone']}))}`, "
             "or run mifal update again.")
 
 
-def rollback(h, journal: dict, fs: Fs) -> None:
+def rollback(h, journal: dict, fs: Fs, disk_gone: bool = False, disks: Disks | None = None,
+             then_uninstall: bool = False) -> None:
+    """then_uninstall: the run goes on to uninstall, so what that would put back is checked before anything here."""
     try:
-        _rollback(h, journal, fs)
+        _rollback(h, journal, fs, disk_gone, disks or find_disks(h, journal), then_uninstall)
     except OSError as e:
         raise SystemExit(f"mifal: the rollback stopped: {e}. Nothing it still needs was deleted; its copies are in "
                          f"{h.show(h.engine / TXN)}. Fix the cause, then run mifal again to finish.")
 
 
-def _rollback(h, journal: dict, fs: Fs) -> None:
+def _rollback(h, journal: dict, fs: Fs, disk_gone: bool, disks: Disks, then_uninstall: bool) -> None:
     steps, pre = journal["steps"], journal["pre"]
-    through = mf.linked_skill_folders(journal)
     planned = _planned(steps, journal["previous"])
+    # A stash holds Mifal's own file, unless a released version moved one the person had edited.
+    moves = [(Path(op["from"]), Path(op["to"])) for op in steps
+             if op["op"] == "move" and (op["why"] != "stash" or not _spare(Path(op["to"]), planned.get(op["from"])))]
+    if then_uninstall:
+        moves += [(Path(e["path"]), Path(e["backup"])) for e in _entries(journal) if e["kind"] == "backup"]
+    gone = check_filesystems(h, journal, disks, moves, disk_gone)
+    use_token(h, journal, fs)
+    clear_save_temp(h, fs)
+    through = mf.linked_skill_folders(journal)
     displaced = [(Path(op["from"]), Path(op["to"])) for op in steps if op["op"] == "move"]
+    say_left(h, journal, disks, [Path(op[k]) for op in steps for k in ("path", "from") if k in op], fs)
+    clear_temps(fs, [p for p in _paths(steps) if not within(p, gone)], fs.token)
     for op in reversed(steps[pre:]):
+        # A copy only ever removes or saves what is on the engine's side, so it is undone whatever is missing.
+        if op["op"] != "copy" and any(within(Path(op[k]), gone) for k in ("path", "from", "to") if k in op):
+            continue
+        # A rules file or config.toml is not written again where its disk is not; its copy is saved below.
+        if (op["op"] in ("block", "key") and within(Path(op["path"]), list(disks.off))
+                and fs.state(Path(op["path"])) == MISSING):
+            continue
         # Matching bytes or link targets do not prove a write ran before its planned displacement.
         if op["op"] in ("write", "link", "mkdir"):
             path = Path(op["path"])
@@ -297,9 +483,14 @@ def _rollback(h, journal: dict, fs: Fs) -> None:
     else:
         fs.out(f"restore {h.show(h.manifest)}")
         if not fs.dry_run:
-            mf.write_text(h.manifest, journal["previous"])
+            mf.save_text(h, journal["previous"])
     for op in reversed(steps[:pre]):
         _undo(h, op, planned, fs, through)
+
+
+def _spare(held: Path, planned: tuple | None) -> bool:
+    """Whether a stash is what Mifal moved aside and nothing of anyone's: as planned, and if a folder, empty."""
+    return state(held) == planned and not mf.holds_something(held)
 
 
 def _save_unrestored(h, steps: list, planned: dict, fs: Fs) -> None:
@@ -320,12 +511,13 @@ def _save_unrestored(h, steps: list, planned: dict, fs: Fs) -> None:
             save_aside(h, held, path, stamp, fs)
 
 
-def save_aside(h, held: Path, path: Path, stamp: str, fs: Fs) -> None:
+def save_aside(h, held: Path, path: Path, stamp: str, fs: Fs) -> Path:
     """Keep held, a copy of path as it was, under the folder of the person's saved files."""
     saved = h.under(h.saved / stamp, path)
     while fs.exists(saved):
         saved = saved.with_name(saved.name + ".1")
     fs.save(held, saved, f"save {h.show(path)} as it was -> {h.show(saved)}")
+    return saved
 
 
 def _undo(h, op: dict, planned: dict, fs: Fs, through=()) -> None:
@@ -342,11 +534,13 @@ def _undo(h, op: dict, planned: dict, fs: Fs, through=()) -> None:
         if not fs.exists(dst):
             return
         if fs.exists(src):
-            fs.out(f"kept {h.show(dst)}: {h.show(src)} exists again")
+            # A move to the journal folder stopped after its copy left Mifal's own file at both: the folder goes.
+            if op["why"] != "stash" or fs.state(src) != fs.state(dst):
+                fs.out(f"kept {h.show(dst)}: {h.show(src)} exists again")
         else:
             for parent in reversed([p for p in src.parents if not fs.exists(p)]):
                 fs.mkdir(parent, f"create {h.show(parent)}")
-            fs.move(dst, src, f"restore {h.show(src)}")
+            fs.move(dst, src, f"restore {h.show(src)}", op["why"] == "stash")
         return
     if kind == "copy":
         src, dst = Path(op["from"]), Path(op["to"])
@@ -383,6 +577,20 @@ def _undo(h, op: dict, planned: dict, fs: Fs, through=()) -> None:
         fs.remove(path, f"remove {h.show(path)}")
     else:
         fs.out(f"kept {h.show(path)}: changed after the interrupted install")
+
+
+def _paths(steps: list) -> list:
+    return [Path(op[k]) for op in steps for k in ("path", "from", "to", "copy") if op.get(k)]
+
+
+def clear_temps(fs: Fs, paths: list, token: str) -> None:
+    """Remove what a stopped run left beside paths under this install's own temporary names: a file, or the empty
+    folder a move was making. No other name is touched, whatever it looks like."""
+    for path in paths:
+        tmp = mf.temp_for(path, token)
+        if (fs.exists(tmp) and not tmp.is_symlink()
+                and (tmp.is_file() or tmp.is_dir() and not mf.holds_something(tmp))):
+            fs.remove(tmp)
 
 
 def _partial(copy: Path, src: Path) -> bool:

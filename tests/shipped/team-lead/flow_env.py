@@ -1,0 +1,152 @@
+"""A throwaway repository that drives `flow` as a program, for the flow tests."""
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from paths import SCRIPTS
+
+READ_ENTRY = ["--read", "engineering-workflow,ask-matt"]
+
+
+class Env:
+    def __init__(self, scripts=SCRIPTS, name="repo", git=True):
+        self.tmp = Path(tempfile.mkdtemp(prefix="flow-test-")).resolve()
+        self.scripts = Path(scripts)
+        self.repo = self.tmp / name
+        self.out = self.tmp / "out"
+        self.repo.mkdir()
+        self.out.mkdir()
+        self.environment = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", GIT_CONFIG_COUNT="1",
+                                GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false",
+                                # Apple's Git sets its own defaults in a system file.
+                                GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+        self.write("request.md", "request: make add return the sum\n")
+        if git:
+            self.git("init", "-q", "-b", "master")
+            self.git("config", "user.email", "test@example.invalid")
+            self.git("config", "user.name", "test")
+            self.write("calc.py", "def add(a, b):\n    return 0\n")
+            self.write("test_calc.py", "from calc import add\nassert add(1, 2) == 3\n")
+            self.write(".gitignore", "__pycache__/\n")
+            self.write("docs/agents/issue-tracker.md", "# Issue tracker: Local Markdown\n")
+            self.git("add", "-A")
+            self.git("commit", "-qm", "start")
+
+    def close(self):
+        for path in self.tmp.rglob("*"):
+            if path.is_dir() and not path.is_symlink():
+                path.chmod(0o755)
+        shutil.rmtree(self.tmp)
+
+    def write(self, name, text):
+        path = self.repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True, text=True,
+                              env=self.environment).stdout.strip()
+
+    def commit(self, message="work"):
+        self.git("add", "-A")
+        self.git("commit", "-qm", message, "--allow-empty")
+
+    def flow(self, *args, cwd=None, env=None, python=sys.executable):
+        return subprocess.run([python, "-B", str(self.scripts / "flow.py"), *args], cwd=cwd or self.repo,
+                              capture_output=True, text=True, env=dict(self.environment, **(env or {})))
+
+    def gate(self, record=None, level="entry"):
+        return subprocess.run([sys.executable, "-B", str(self.scripts / "validate_contracts.py"), "workflow",
+                               str(record or self.record), "--gate", level], capture_output=True, text=True,
+                              env=self.environment)
+
+    def run(self, name, *argv, repo=None):
+        """A run record of `argv`; returns its path."""
+        folder = self.repo / ".mifal"
+        path = (folder if folder.is_dir() else self.out) / f"{name}.json"
+        for old in (path, Path(f"{path}.stdout"), Path(f"{path}.stderr")):
+            old.unlink(missing_ok=True)
+        result = subprocess.run([sys.executable, "-B", str(self.scripts / "validate_contracts.py"), "run", "--out",
+                                 str(path), "--", *argv], cwd=repo or self.repo, capture_output=True, text=True,
+                                env=self.environment)
+        if not path.is_file() or not path.stat().st_size:
+            raise AssertionError(f"no run record: {result.stderr}")
+        return str(path)
+
+    def check_run(self, name="check"):
+        return self.run(name, sys.executable, "-B", "test_calc.py")
+
+    def fix_code(self):
+        self.write("calc.py", "def add(a, b):\n    return a + b\n")
+
+    def implemented(self, label=""):
+        """A red run, the fix, a green run, the commit and the check: the good evidence of implement."""
+        red = self.check_run("red" + label)
+        self.fix_code()
+        green = self.check_run("green" + label)
+        self.commit("fix")
+        return ["--red", red, "--green", green, "--check", self.check_run("check" + label)]
+
+    @property
+    def record(self):
+        return self.repo / ".mifal" / "flow.md"
+
+    def text(self):
+        return self.record.read_text(encoding="utf-8")
+
+    def edit(self, old, new):
+        text = self.text()
+        assert old in text, f"'{old}' is not in the record"
+        self.record.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+    def log_edit(self, step, **changes):
+        """Rewrite fields of the evidence line of `step`, as a hand editor could."""
+        lines = self.text().splitlines()
+        for i, line in enumerate(lines):
+            if line.startswith("- {"):
+                event = json.loads(line[2:])
+                if event.get("event") == "evidence" and event.get("step") == step:
+                    event.update(changes)
+                    lines[i] = "- " + json.dumps(event)
+        self.record.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    def log_opened(self, step, at):
+        lines = self.text().splitlines()
+        for i, line in enumerate(lines):
+            if line.startswith("- {"):
+                event = json.loads(line[2:])
+                if event.get("event") == "opened" and event.get("step") == step:
+                    event["at"] = at
+                    lines[i] = "- " + json.dumps(event)
+        self.record.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    def design_digest(self, plan):
+        return subprocess.run([sys.executable, "-B", str(self.scripts / "validate_contracts.py"), "design-digest",
+                               str(plan)], capture_output=True, text=True, check=True).stdout.strip()
+
+    def plan(self, name="plan.md", design="Use the plus operator."):
+        path = self.out / name
+        body = ("## Accepted scope\nMake add return the sum of its two arguments.\n"
+                "Accepted: \"make add return the sum\" | the request\n"
+                f"## Design decisions\n{design}\n")
+        path.write_text(body, encoding="utf-8")
+        path.write_text(body + "Human-grilled: grill-me s1 | https://example.invalid/s1 | "
+                        f"{self.design_digest(path)}\n", encoding="utf-8")
+        return path
+
+
+def review_text(commit, *standards, spec=(), reviewer="self", source="request.md"):
+    """A findings file: the lines under each axis, or the 'none:' line of an axis that found nothing."""
+    return "\n".join([f"Reviewed: {commit}", *([f"Reviewer: {reviewer}"] if reviewer else []), f"Spec: {source}",
+                      "## Standards", *(standards or ["none: the diff of calc.py"]),
+                      "## Spec", *(spec or ["none: the request against the diff"])]) + "\n"
+
+
+def sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()

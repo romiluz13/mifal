@@ -10,4 +10,5 @@ mkdir -p "$home/.agents/mifal"
 ln -s "$repo/skills" "$home/.agents/skills"
 ln -s "$repo/tools" "$home/.agents/mifal/tools"
 cd "$repo"
-env -i HOME="$home" PATH=/usr/bin:/bin TERM=dumb /usr/bin/python3 -B skills/team-lead/stewardship/steward.py build
+env -i HOME="$home" PATH=/usr/bin:/bin TERM=dumb /usr/bin/python3 -B skills/team-lead/stewardship/steward.py build --record "$home/record"
+cp "$home/record/stewardship/generated/"* skills/team-lead/stewardship/generated/

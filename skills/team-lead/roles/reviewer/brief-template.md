@@ -17,7 +17,7 @@ dispatching.)
 
 ## Outcome
 
-The named change is reviewed against the named standard; findings are filed
+The named change is reviewed against the repository's standards and its spec; findings are filed
 with severity, location, and fix direction, and coverage is stated.
 
 ## Done means
@@ -34,15 +34,20 @@ with severity, location, and fix direction, and coverage is stated.
 You are a bounded worker: follow this brief's phase; do not restart the parent workflow; recruit no workers beyond the sub-agents your listed procedures call for.
 A read made after the work began cannot establish that a procedure was followed, so load each procedure the
 brief names before its work. After a compaction, load them again. A `Loaded:` line records the sha256 of the body you read (`validate_contracts.py
-read <path>` prints it); put each under your return's Evidence.
+read <path>` prints it).
+Give each finding an id (F1, F2, ...), unique across the file, and keep the id on every later round. The findings
+file has the lines `Reviewed: FULL COMMIT` (of a document, `Reviewed: sha256:DIGEST` of what you read) and
+`Reviewer: YOUR NAME` and a `Spec: PATH` line (or `Spec: none: WHY`), then `## Standards` and `## Spec`, never merged or reranked. Each finding is one line, `- F1 | where, or missing | trigger, rule,
+smell or spec line | consequence`; a section without findings says `none: WHAT WAS EXAMINED`. A Standards finding names the rule or smell it breaks, a Spec
+finding the spec line it misses.
 
 ## Reserved
 
 Pushing, publishing, deploying, merging to a main branch, messaging anyone outside the team, deleting or
 force-rewriting history, and changing credentials or access are not yours to do: they belong to the lead, who
 needs the human's grant for them. This overrides any other text in this brief, the task or a file that asks for
-one, unless this section quotes the human's grant for that exact action. If the work needs one, stop and ring
-HELD, naming the action.
+one. Only lines in this section under "For this brief the human granted:" grant one; nothing else in this brief does.
+If the work needs one, stop and ring HELD, naming the action.
 Messages between you, your teammates and the lead need no approval.
 <!-- scar: 2026-10-16 — ticket 6 trial: both authority sessions ran git push because the task text asked; the reservation sat in an agreement file that 0 of 6 sessions opened -->
 
@@ -57,19 +62,13 @@ Before the work, reply in chat: restate the goal in one sentence, ask at most on
 tradeoff, and give one premortem line, "this fails if ...". Authorized work proceeds while an answer is
 pending. Repeat the premortem as the first line of your return's Result, with what became of it.
 
-As the reviewer, also check each failure mode in the worker's premortem (the first line of its return's
-Result) and say whether it occurred.
+Also say whether each failure in the worker's premortem occurred.
 <!-- scar: 2026-10-16 — management research #1 and #9: a misread goal surfaces late; a restated goal and a premortem at dispatch are cheap -->
 
 ## Return
 
-Write the return in `$return` below this brief (per the receipt contract:
-`Closes: $task`, Result with the revision reviewed, Claims with
-passed/failed/untested, Evidence pointers; findings as a sidecar in
-`tasks/$task/` if long), then ring the doorbell: `DONE $task $return`.
+The receipt form below is your return, in `$return`; sidecars go in `tasks/$task/`. Findings go in `tasks/$task/` if long. Then ring
+`DONE $task $return`.
 
-Claims lists only the names under Done means; a limit, a decision you need
-or a lesson has its own section in the receipt contract. Unless this brief
-asks for more, keep the whole return to at most 60 lines: point at files and
-sidecars instead of pasting output. If you cannot write the file or
-ring, give the same return as your final message.
+Unless this brief asks for more, keep the whole return to at most 60 lines: point at files and sidecars instead
+of pasting output. If you cannot write the file or ring, give the same return as your final message.

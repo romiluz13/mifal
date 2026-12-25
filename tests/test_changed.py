@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import changed_tests  # noqa: E402
 
 ALWAYS = ("test_readme", "test_content")
-SHIPPED = ("skills/team-lead/scripts", "skills/team-lead/stewardship", "tools", "tools/herdr_adapter/tests")
+SHIPPED = ("tests/shipped/team-lead", "tests/shipped/stewardship", "tests/shipped/tools", "tests/shipped/herdr_adapter")
 ODD = ("with space.md", "new\nline.txt", "-leading-dash", "tab\there", 'quote".txt', "back\\slash", "ünï.txt")
 GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "t",
            "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t",
@@ -153,11 +153,15 @@ class Selection(unittest.TestCase):
 
     def test_the_runner_itself_runs_everything(self):
         self.assertEverything(self.select("tests/run.sh"))
+        self.assertEverything(self.select("tests/run_files.py"))
 
     def test_validator_and_tools_changes_reach_their_consumers(self):
         for path in ("skills/team-lead/scripts/validate_contracts.py", "tools/review-snapshot.py",
                      "tools/herdr_adapter/lead.py", "skills/tdd/SKILL.md"):
             self.assertEverything(self.select(path))
+
+    def test_a_changed_shipped_suite_runs_the_shipped_suites(self):
+        self.assertEverything(self.select("tests/shipped/tools/test_review_snapshot.py"))
 
     def test_an_unknown_path_runs_everything(self):
         for path in ("lib/mifal/install.py", ".github/workflows/test.yml", "new-top-level-thing", "-leading-dash",
@@ -202,7 +206,8 @@ class DocsConsumers(unittest.TestCase):
     NAMES_ONLY = {("README.md", "tests/test_update.py"): "copies a disposable clone's README into a commit",
                   ("MAINTAINING.md", "maint/upstream.py"): "prints the file's name",
                   ("MAINTAINING.md", ".github/workflows/upstream.yml"): "prints the file's name",
-                  ("docs/INSTALL.md", "tests/test_homes.py"): "a docstring"}
+                  ("docs/INSTALL.md", "tests/test_homes.py"): "a docstring",
+                  ("README.md", "tests/shipped/team-lead/test_reading_budget.py"): "names READMEs inside team-lead"}
 
     def code(self):
         files = subprocess.run(["git", "-C", str(REPO), "ls-files", "--cached", "--others", "--exclude-standard",
@@ -324,8 +329,8 @@ class NotPlain(Disposable):
         self.assertEverything(self.choose(base))
 
 
-class RunChanged(Disposable):
-    """tests/run.sh --changed BASE in a disposable project whose tests log what ran."""
+class Project(Disposable):
+    """A disposable project with this tests/run.sh, whose tests log what ran."""
 
     TEST = ("import unittest\n\n\nclass T(unittest.TestCase):\n    def test_it(self):\n"
             "        with open({log!r}, 'a') as f:\n            f.write({name!r} + '\\n')\n        self.assertTrue({ok})\n")
@@ -336,7 +341,7 @@ class RunChanged(Disposable):
         self.log = self.root / "ran.log"
         git(["git", "init", "-q", self.repo])
         (self.repo / "tests").mkdir()
-        for name in ("run.sh", "changed_tests.py"):
+        for name in ("run.sh", "changed_tests.py", "run_files.py"):
             shutil.copy2(REPO / "tests" / name, self.repo / "tests" / name)
         for name in ("tests/test_readme.py", "tests/test_content.py", "tests/test_other.py",
                      *(root + "/test_" + root.replace("/", "_").replace("-", "_") + ".py" for root in SHIPPED)):
@@ -374,6 +379,10 @@ class RunChanged(Disposable):
         copy.write_text(script.replace("/usr/bin/python3", str(fake)))
         result = self.run_sh(*args, script=copy)
         return result, calls.read_text() if calls.exists() else ""
+
+
+class RunChanged(Project):
+    """tests/run.sh --changed BASE."""
 
     def test_a_bad_base_stops_before_any_interpreter_starts(self):
         tree = self.git("rev-parse", "HEAD:tests")
@@ -414,11 +423,11 @@ class RunChanged(Disposable):
         self.assertEqual(len(set(everything)), 7)
 
     def test_failures_are_counted_and_the_other_suites_still_run(self):
-        self.fake_test("tools/test_tools.py", ok=False)
+        self.fake_test("tests/shipped/tools/test_tests_shipped_tools.py", ok=False)
         result = self.run_sh("--changed", self.base)
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertEqual(self.ran().count("tools/herdr_adapter/tests/test_tools_herdr_adapter_tests.py"), 2)
-        self.assertEqual(self.ran().count("tools/test_tools.py"), 2)
+        self.assertEqual(self.ran().count("tests/shipped/herdr_adapter/test_tests_shipped_herdr_adapter.py"), 2)
+        self.assertEqual(self.ran().count("tests/shipped/tools/test_tests_shipped_tools.py"), 2)
 
     def test_a_missing_always_run_test_widens_the_run(self):
         (self.repo / "tests" / "test_content.py").unlink()
@@ -428,7 +437,7 @@ class RunChanged(Disposable):
         result = self.run_sh("--changed", base)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("tests/test_other.py", self.ran())
-        self.assertIn("tools/test_tools.py", self.ran())
+        self.assertIn("tests/shipped/tools/test_tests_shipped_tools.py", self.ran())
 
     def test_a_suite_that_finds_no_tests_fails_the_run(self):
         for name in ("tests/test_readme.py", "tests/test_content.py", "tests/test_other.py"):
@@ -436,20 +445,20 @@ class RunChanged(Disposable):
         result = self.run_sh("--changed", "HEAD")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(result.stderr.count("tests/run.sh --changed: tests/ ran no tests, which is never a pass"), 2)
-        self.assertEqual(self.ran().count("tools/test_tools.py"), 2)
+        self.assertEqual(self.ran().count("tests/shipped/tools/test_tests_shipped_tools.py"), 2)
 
     def test_a_shipped_suite_that_finds_no_tests_fails_the_run(self):
-        (self.repo / "tools" / "test_tools.py").unlink()
+        (self.repo / "tests/shipped/tools/test_tests_shipped_tools.py").unlink()
         result = self.run_sh("--changed", "HEAD")
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertEqual(result.stderr.count("tests/run.sh --changed: tools ran no tests, which is never a pass"), 2)
+        self.assertEqual(result.stderr.count("tests/run.sh --changed: tests/shipped/tools ran no tests, which is never a pass"), 2)
 
     def test_a_suite_passes_only_on_its_own_completion_record(self):
         cases = {"early-zero": ("tests/test_readme.py", "import os\nos._exit(0)\n", "tests/"),
                  "import-exit-zero": ("tests/test_readme.py", "raise SystemExit(0)\n", "tests/"),
                  "nested-positive-no-outer": ("tests/test_readme.py", "import unittest, os\nunittest.TextTestRunner()"
                                               ".run(unittest.FunctionTestCase(lambda: None))\nos._exit(0)\n", "tests/"),
-                 "shipped-early-zero": ("tools/test_tools.py", "import os\nos._exit(0)\n", "tools")}
+                 "shipped-early-zero": ("tests/shipped/tools/test_tests_shipped_tools.py", "import os\nos._exit(0)\n", "tests/shipped/tools")}
         for case, (rel, body, suite) in cases.items():
             with self.subTest(case=case):
                 self.write(rel, body)
@@ -501,6 +510,204 @@ class RunChanged(Disposable):
         self.assertEqual(sorted(set(self.ran())), ["tests/test_content.py", "tests/test_other.py",
                                                    "tests/test_readme.py"])
         self.assertIn("the shipped suites did not run", result.stderr)
+
+
+class RunBoth(Project):
+    """MIFAL_PARALLEL_PYTHONS=1 runs the two Pythons' suites at the same time; a failure in either still fails."""
+
+    MEET = ("import os\nimport time\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_it(self):\n"
+            "        side = os.environ['MIFAL_SIDE']\n        print('printed by ' + side, flush=True)\n"
+            "        other = {{'system': 'current', 'current': 'system'}}[side]\n"
+            "        open(os.path.join({root!r}, 'here-' + side), 'w').close()\n"
+            "        deadline = time.monotonic() + {wait}\n"
+            "        while not os.path.exists(os.path.join({root!r}, 'here-' + other)):\n"
+            "            self.assertLess(time.monotonic(), deadline, side + ' ran alone')\n"
+            "            time.sleep(0.02)\n"
+            "        self.assertFalse(os.path.exists(os.path.join({root!r}, 'fail-' + side + '-' + {name!r})), side)\n")
+
+    def setUp(self):
+        super().setUp()
+        (self.bin / "python3").unlink()
+        for side, path in (("current", self.bin / "python3"), ("system", self.root / "system-python")):
+            path.write_text(f'#!/bin/bash\nexport MIFAL_SIDE={side}\nexec "{sys.executable}" "$@"\n')
+            path.chmod(0o755)
+
+    def both(self, parallel=True, wait=30, failing=()):
+        for mark in self.root.glob("here-*"):
+            mark.unlink()
+        for mark in self.root.glob("fail-*"):
+            mark.unlink()
+        for side, name in failing:
+            (self.root / f"fail-{side}-{name}").write_text("")
+        for name, rel in (("own", "tests/test_other.py"), ("shipped", "tests/shipped/tools/test_tests_shipped_tools.py")):
+            self.write(rel, self.MEET.format(root=str(self.root), wait=wait, name=name))
+        for rel in ("tests/test_readme.py", "tests/test_content.py", "tests/shipped/team-lead", "tests/shipped/stewardship",
+                    "tests/shipped/herdr_adapter"):
+            for path in [self.repo / rel] if rel.endswith(".py") else (self.repo / rel).glob("*.py"):
+                path.write_text("import unittest\n\n\nclass T(unittest.TestCase):\n    def test_it(self):\n        pass\n")
+        env = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.root), "LANG": "en_US.UTF-8",
+               "MIFAL_SYSTEM_PYTHON": str(self.root / "system-python")}
+        if parallel:
+            env["MIFAL_PARALLEL_PYTHONS"] = "1"
+        return subprocess.run(["/bin/bash", str(self.repo / "tests" / "run.sh")], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, env=env, timeout=300)
+
+    def test_the_two_run_at_the_same_time_and_their_output_is_not_mixed(self):
+        result = self.both()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        first, second = result.stdout.split("== Python")[1:]
+        self.assertIn("printed by system", first)
+        self.assertNotIn("printed by current", first)
+        self.assertIn("printed by current", second)
+        self.assertNotIn("printed by system", second)
+        self.assertEqual((first.count("\nOK"), second.count("\nOK")), (5, 5), result.stdout)
+
+    def test_a_failure_on_either_side_fails_the_run_and_is_shown(self):
+        for side in ("system", "current"):
+            for name in ("own", "shipped"):
+                with self.subTest(side=side, suite=name):
+                    result = self.both(failing=[(side, name)])
+                    self.assertEqual(result.returncode, 1, result.stdout)
+                    self.assertIn(f"AssertionError: True is not false : {side}", result.stdout)
+                    self.assertEqual(result.stdout.count("FAILED (failures=1)"), 1, result.stdout)
+
+    def test_without_the_variable_one_python_runs_after_the_other(self):
+        result = self.both(parallel=False, wait=1)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("system ran alone", result.stdout)
+        self.assertNotIn("at the same time", result.stdout)
+
+    def test_a_parallel_run_leaves_no_bytecode_in_the_tree(self):
+        self.write("tools/probed.py", "VALUE = 1\n")
+        probe = ("import os\nimport subprocess\nimport sys\nimport unittest\n\n\nclass T(unittest.TestCase):\n"
+                 "    def test_it(self):\n"
+                 "        subprocess.run([sys.executable, '-c', 'import probed'], check=True,\n"
+                 f"                       env=dict(os.environ, PYTHONPATH={str(self.repo / 'tools')!r}))\n")
+        for name in ("tests/test_other.py", "tests/shipped/tools/test_tests_shipped_tools.py"):
+            self.write(name, probe)
+        result = self.plain_run({"MIFAL_PARALLEL_PYTHONS": "1"})
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual([str(p.relative_to(self.repo)) for p in self.repo.rglob("*.pyc")], [])
+
+    def test_without_a_python3_on_path_the_system_suites_still_run_and_the_run_fails(self):
+        tools = self.root / "tools-only"
+        tools.mkdir()
+        for name in ("cat", "cp", "dirname", "env", "git", "head", "ln", "mkdir", "mktemp", "rm"):
+            os.symlink(shutil.which(name), tools / name)
+        for extra in ({}, {"MIFAL_PARALLEL_PYTHONS": "1"}):
+            with self.subTest(extra=extra):
+                self.log.unlink(missing_ok=True)
+                result = self.plain_run(extra, path=str(tools))
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertEqual(len(self.ran()), 7, result.stdout)
+
+    def test_a_run_that_a_test_starts_is_not_parallel(self):
+        said = self.root / "nested.log"
+        self.write("tests/test_other.py",
+                   "import subprocess\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_it(self):\n"
+                   "        inner = subprocess.run(['/bin/bash', 'run.sh', '-k', 'no_test_is_named_this'],\n"
+                   "                               capture_output=True, text=True, timeout=60)\n"
+                   f"        with open({str(said)!r}, 'a') as f:\n            f.write(inner.stdout)\n")
+        result = self.plain_run({"MIFAL_PARALLEL_PYTHONS": "1"})
+        self.assertIn("== Python", said.read_text(), result.stdout)
+        self.assertNotIn("at the same time", said.read_text())
+
+    def plain_run(self, extra, path=None):
+        env = {"PATH": path or f"{self.bin}:/usr/bin:/bin", "HOME": str(self.root), "LANG": "en_US.UTF-8",
+               "MIFAL_SYSTEM_PYTHON": str(self.root / "system-python"), **extra}
+        return subprocess.run(["/bin/bash", str(self.repo / "tests" / "run.sh")], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, env=env, timeout=300)
+
+
+class RunParts(Project):
+    """MIFAL_PART=K/N runs one part of the test files, MIFAL_JOBS of them side by side; nothing goes missing."""
+
+    def setUp(self):
+        super().setUp()
+        for root in ("tests", *SHIPPED):
+            for i in range(3):
+                self.fake_test(f"{root}/test_more_{i}.py")
+        # A version manager's shim answers only to the name python3.
+        (self.root / "system").mkdir()
+        os.symlink(PYTHON, self.root / "system" / "python3")
+
+    def part(self, value, jobs="3"):
+        env = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.root), "LANG": "en_US.UTF-8",
+               "MIFAL_SYSTEM_PYTHON": str(self.root / "system" / "python3"), "MIFAL_PART": value, "MIFAL_JOBS": jobs}
+        return subprocess.run(["/bin/bash", str(self.repo / "tests" / "run.sh")], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, env=env, timeout=300)
+
+    def files(self):
+        return sorted(str(p.relative_to(self.repo)) for p in (self.repo / "tests").rglob("test_*.py"))
+
+    def test_the_parts_together_run_every_file_once_under_each_python(self):
+        for count in (1, 2, 3):
+            with self.subTest(parts=count):
+                self.log.unlink(missing_ok=True)
+                for k in range(1, count + 1):
+                    result = self.part(f"{k}/{count}")
+                    self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertEqual(self.ran(), sorted(self.files() * 2))
+
+    def red(self, rel, text):
+        """Every part count: the run that gets rel is red, and says which file."""
+        self.write(rel, text)
+        results = [self.part(f"{k}/2") for k in (1, 2)]
+        self.assertIn(1, [r.returncode for r in results], results[0].stdout + results[1].stdout)
+        return "".join(r.stdout for r in results)
+
+    def test_a_failing_crashing_or_empty_file_is_red(self):
+        case = "import os\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_it(self):\n        "
+        for name, text in (("fails", case + "self.fail('no')\n"), ("exits 0 midway", case + "os._exit(0)\n"),
+                           ("is killed", case + "os.kill(os.getpid(), 9)\n"), ("does not import", "import no_such\n"),
+                           ("holds no test", "import unittest\n")):
+            for rel in ("tests/test_more_1.py", "tests/shipped/team-lead/test_more_2.py"):
+                with self.subTest(name, rel=rel):
+                    self.assertIn(rel, self.red(rel, text))
+                    self.fake_test(rel)
+
+    def test_a_suite_without_files_is_red(self):
+        for path in (self.repo / "tests/shipped/tools").glob("*.py"):
+            path.unlink()
+        result = self.part("1/1")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("tests/shipped/tools has no test file", result.stdout)
+
+    def test_a_test_file_outside_every_suite_is_red(self):
+        self.fake_test("tests/shipped/new-suite/test_new.py")
+        result = self.part("1/1")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("tests/shipped/new-suite/test_new.py is in no suite", result.stdout)
+
+    def test_a_file_that_vanishes_before_its_turn_is_red(self):
+        gone = self.repo / "tests/shipped/herdr_adapter/test_more_0.py"
+        self.write("tests/test_more_0.py", "import os\nimport unittest\n\n\nclass T(unittest.TestCase):\n"
+                   f"    def test_it(self):\n        os.unlink({str(gone)!r})\n")
+        result = self.part("1/1", jobs="1")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("herdr_adapter/test_more_0.py", result.stdout)
+
+    def test_the_longest_file_starts_first_although_it_is_small(self):
+        self.fake_test("tests/shipped/team-lead/test_flow_walk.py")
+        result = self.part("1/1", jobs="1")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.log.read_text().splitlines()[:2], ["tests/shipped/team-lead/test_flow_walk.py"] * 2)
+
+    def test_a_part_that_cannot_exist_is_refused(self):
+        for value in ("0/2", "3/2", "2", "1/0", "a/b"):
+            with self.subTest(value=value):
+                self.assertEqual(self.part(value).returncode, 2)
+        self.assertEqual(self.ran(), [])
+
+    def test_a_run_that_a_test_starts_is_not_in_parts(self):
+        said = self.root / "nested.log"
+        self.write("tests/test_other.py",
+                   "import os\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_it(self):\n"
+                   f"        with open({str(said)!r}, 'a') as f:\n"
+                   "            f.write(str({'MIFAL_PART', 'MIFAL_JOBS'} & set(os.environ)) + '\\n')\n")
+        result = self.part("1/1")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(said.read_text(), "set()\nset()\n")
 
 
 if __name__ == "__main__":

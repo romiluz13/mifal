@@ -11,7 +11,7 @@ you produce findings only.
 
 Before starting:
 
-1. `python3 ~/.agents/skills/team-lead/stewardship/steward.py ledger show`
+1. `python3 ~/.agents/skills/team-lead/stewardship/steward.py ledger show --record .team`
    — the lead's picture of everyone's tools; find your own row in the output.
 2. If you cannot resolve the review target (missing refs, no repo access),
    ring `HELP <task> <what's missing>` immediately — don't review the wrong

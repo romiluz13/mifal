@@ -141,9 +141,9 @@ dispatch or authorize a new model/member. Direct adapter callers still carry
 their own M1 obligation; this gate is not a security sandbox.
 
 ```sh
-cd "$HOME/.agents"
-python3 -m unittest discover -s tools/herdr_adapter/tests -p test_resume.py -v
-python3 tools/herdr_adapter/tests/live_resume.py --live
+cd "$HOME/mifal"   # a Mifal clone: the tests are not installed
+python3 -m unittest discover -s tests/shipped/herdr_adapter -p test_resume.py -v
+python3 tests/shipped/herdr_adapter/live_resume.py --live
 ```
 
 The live test creates only its own two-pane `ADAPTER-RESUME-TEST-*` workspace
@@ -190,7 +190,7 @@ Example task in the `tasks` array:
 ```
 
 The digest placeholder is intentionally not runnable. The complete executable
-mission builder is `tests/live_lead_loop.py`. Optional fields:
+mission builder is `tests/shipped/herdr_adapter/live_lead_loop.py` in a Mifal clone. Optional fields:
 
 - `after`: prerequisite stable task ids; default none.
 - `required`: whether this task gates mission success; default true.
@@ -833,7 +833,7 @@ and still exits 0 (conditions in the hook's header; attention row 7 shows it). U
 `CLAUDE_CONFIG_DIR`; exit 2 blocks the stop once and the model is shown stderr; `stop_hook_active` is true on the next
 Stop; a missing hook script fails with exit 127 and the session still finishes. Not verified natively: `/clear`, Esc
 and interrupt, hook timeouts, and `team-stop.sh` itself. The Stop payloads were captured natively on Claude Code
-2.1.316 with a capture-only hook, in `claude -p` sessions (kept in `tests/fixtures/stop-*.json`, paths anonymized) and
+2.1.316 with a capture-only hook, in `claude -p` sessions (kept in `tests/shipped/herdr_adapter/fixtures/stop-*.json` in a Mifal clone, paths anonymized) and
 in one interactive session in a Herdr pane, whose payload had the same fields; a blocked stop's retry carried
 `stop_hook_active: true`. `team-stop.sh` is tested only by replaying those payloads and synthetic ones in its unit
 tests, never as the hook of a live session. A cleared or replaced session in the same pane, a worker that never stops,
@@ -848,10 +848,10 @@ later. The ring is attended as itself, and the event stays actionable, saying to
 ## Verification and persistence
 
 ```sh
-cd "$HOME/.agents"
-python3 -m unittest discover -s tools/herdr_adapter/tests -v
-python3 -m py_compile tools/herdr_adapter/*.py tools/herdr_adapter/tests/*.py
-python3 tools/herdr_adapter/tests/live_lead_loop.py --live
+cd "$HOME/mifal"   # a Mifal clone: the tests are not installed
+python3 -m unittest discover -s tests/shipped/herdr_adapter -v
+python3 -m py_compile tools/herdr_adapter/*.py tests/shipped/herdr_adapter/*.py
+python3 tests/shipped/herdr_adapter/live_lead_loop.py --live
 ```
 
 The opt-in test creates one four-pane `ADAPTER-LEAD-TEST-*` scratch workspace:
@@ -874,7 +874,7 @@ records stay outside `~/.agents` to avoid adding test fleet state to real
 project memory. The core does not auto-commit production records.
 
 The skill/contracts remain the binding vocabulary sources:
-`team-lead/SKILL.md` M1–M5/M9/M10 and
+`team-lead/SKILL.md`, `team-lead/references/moments.md` and
 `team-lead/references/contracts/{brief,receipt,doorbell,team-record,compliance}.md`.
 The design record behind them is in the Mifal repository and is not installed:
 `docs/team-lead/specs/0001/tickets/06-lead-loop-integration.md` and

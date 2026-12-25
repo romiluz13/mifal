@@ -4,7 +4,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import tempfile
+import shlex
+import uuid
 from pathlib import Path
 
 FORMAT = 1
@@ -13,6 +14,39 @@ POOL = Path(".agents/skills")
 BIN = Path(".local/bin")
 SAVED = Path(".agents/mifal-saved")
 MISSING = ("missing",)
+REPO_URL = "https://github.com/romiluz13/mifal.git"
+
+
+def manual_commands(url=None, args: str = "") -> list:
+    """The two commands that clone Mifal again and install, for a person whose clone is gone."""
+    return [f"git clone {shlex.quote(url or REPO_URL)} mifal", "cd mifal && ./install.sh" + args]
+
+
+def installer(clone, args: str = "", url=None) -> str:
+    """The command that runs the installer, as every message prints it: the clone's own path, so it works from any
+    folder, or the commands that clone it again when that file is gone. args starts with a space."""
+    script = Path(clone) / "install.sh" if clone else None
+    if script and script.is_file():
+        return shlex.quote(str(script)) + args
+    return " && ".join(manual_commands(url, args))
+
+
+def installer_for(data: dict, args: str = "", extra=()) -> str:
+    """The installer command for the install data records, with the flag its folders, or those in extra that the
+    command names, need."""
+    source = data.get("source") or {}
+    home = data.get("home")
+    folders = [f["real"] for f in (data.get("folders") or {}).values()]
+    folders += [os.path.realpath(p) for p in [*linked_skill_folders(data), *extra]]
+    if home and any(not (f + os.sep).startswith(home + os.sep) for f in folders):
+        args += " --allow-root-outside-home"
+    return installer(source.get("path"), args, source.get("url"))
+
+
+def uninstaller_for(data: dict, args: str = "") -> str:
+    clone = (data.get("source") or {}).get("path")
+    script = Path(clone) / "bin" / "mifal" if clone else None
+    return (shlex.quote(str(script)) if script and script.is_file() else "mifal") + " uninstall" + args
 
 
 class Home:
@@ -93,20 +127,58 @@ def linked_skill_folders(data: dict) -> set:
     Mifal wrote its skill links through. A recorded dir entry is a folder Mifal made, so it never counts."""
     made = {Path(e["path"]) for e in data.get("entries", []) if e["kind"] == "dir"}
     found = {Path(r["root"]) / "skills" for _, r in homes(data) if r.get("status") == "wired"}
-    return {f for f in found if f.is_symlink() and f not in made}
+    return {f for f in found if os.path.islink(f) and f not in made}
 
 
-def replace_file(path: Path, data: bytes, mode: int, tmp: Path | None = None) -> None:
-    """Put data at path through a temporary file this call creates, never one that already exists and never through
-    a link, then rename it over path. tmp is a name in a folder the caller owns; without one, or when path is on
-    another filesystem, the temporary file is a fresh random name beside path."""
-    if tmp is not None and os.stat(tmp.parent).st_dev != os.stat(path.parent).st_dev:
-        tmp = None
-    if tmp is None:
-        fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".mifal-tmp")
-        tmp = Path(name)
-    else:
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+def device(path: Path) -> int:
+    """The filesystem path is on, or would be made on."""
+    while not os.path.exists(path):
+        path = path.parent
+    return os.stat(path).st_dev
+
+
+def mount_of(path: Path) -> str:
+    """The mount point path is under, or would be made under."""
+    while not os.path.ismount(path):
+        path = path.parent
+    return str(path)
+
+
+def holds_something(path: Path) -> bool:
+    """Whether path is a folder with anything in it, which cannot move to another filesystem in one step."""
+    return path.is_dir() and not path.is_symlink() and any(path.iterdir())
+
+
+TEMP_SUFFIX = ".mifal-tmp"
+
+
+def temp_prefix(path: Path) -> str:
+    return f".{path.name}."
+
+
+def is_temp_of(name: str, path: Path) -> bool:
+    """Whether name has the shape of a temporary file for path. A shape proves nothing about whose the file is, so
+    nothing is deleted because of it."""
+    head = temp_prefix(path)
+    return name.startswith(head) and name.endswith(TEMP_SUFFIX) and len(name) > len(head) + len(TEMP_SUFFIX)
+
+
+def new_token() -> str:
+    return uuid.uuid4().hex[:12]
+
+
+def temp_for(path: Path, token: str, own: Path | None = None) -> Path:
+    """The temporary name to write path through: own, in a folder Mifal made, when it can be renamed onto path, else
+    the name beside path that token, recorded in the Manifest before any such file is made, gives exactly."""
+    if own is not None and device(own.parent) == device(path.parent):
+        return own
+    return path.with_name(f"{temp_prefix(path)}{token}{TEMP_SUFFIX}")
+
+
+def replace_file(path: Path, data: bytes, mode: int, tmp: Path) -> None:
+    """Put data at path through tmp, which this call creates, never one that already exists and never through a
+    link, then rename it over path."""
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
         with os.fdopen(fd, "wb") as f:
             os.fchmod(f.fileno(), mode)
@@ -212,8 +284,21 @@ def _link_advice(h: Home) -> str:
 
 
 def save(h: Home, data: dict) -> None:
-    write_text(h.manifest, json.dumps(data, indent=2, sort_keys=True) + "\n")
+    save_text(h, json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 
-def write_text(path: Path, text: str) -> None:
-    replace_file(path, text.encode("utf-8"), mode_of(path))
+def save_temp(h: Home) -> Path:
+    """The one temporary name the Manifest is saved through. It is fixed, and Mifal's own: before the first save
+    there is no journal to record a name in."""
+    return h.engine / f"{temp_prefix(h.manifest)}save{TEMP_SUFFIX}"
+
+
+def save_text(h: Home, text: str) -> None:
+    tmp = save_temp(h)
+    if tmp.is_file() and not tmp.is_symlink():
+        tmp.unlink()
+    replace_file(h.manifest, text.encode("utf-8"), mode_of(h.manifest), tmp)
+
+
+def write_text(path: Path, text: str, tmp: Path) -> None:
+    replace_file(path, text.encode("utf-8"), mode_of(path), tmp)

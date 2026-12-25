@@ -5,12 +5,12 @@
   "kind": "research",
   "skills": ["research"],
   "toolsExpected": ["web fetch/search", "local file read/search"],
-  "toolsCheck": "python3 stewardship/steward.py ledger show",
+  "toolsCheck": "python3 ~/.agents/skills/team-lead/stewardship/steward.py ledger show --record .team",
   "readFirst": [
     "references/contracts/doorbell.md",
     "references/contracts/brief.md",
     "references/contracts/receipt.md",
     "GLOSSARY.md"
   ],
-  "stopRuleDefault": "Stop after two failed search strategies and write up what was learned, including dead ends — a bounded no-result is a good receipt."
+  "stopRuleDefault": "Stop when repeated search strategies make no progress, and write up what was learned, including dead ends — a bounded no-result is a good receipt."
 }

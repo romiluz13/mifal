@@ -109,7 +109,7 @@ class Install(Homes):
         self.assertIn(f"~/{linked.relative_to(self.home)}: is a symbolic link to ~/.ai/AGENTS.md, and Mifal does not "
                       "write through a link", result.stdout)
         self.assertIn("Nothing was written.", result.stdout)
-        self.assertIn("Or wire only the other Homes: ./install.sh --harness claude --home claude=" + str(self.claude[0])
+        self.assertIn(f"Or wire only the other Homes: {self.clone}/install.sh --harness claude --home claude=" + str(self.claude[0])
                       + " --harness codex --home codex=" + str(self.codex[0]) + " --home codex=" + str(self.codex[1]),
                       result.stdout.splitlines())
         self.assertEqual(snapshot(self.home), before)
@@ -155,7 +155,7 @@ class Reinstall(Homes):
         self.assertEqual((wired / "CLAUDE.md").read_text().count("<!-- mifal:begin "), 1)
         self.assertEqual(self.records()["claude"], [(str(wired), str(wired / "CLAUDE.md"), "wired")])
         self.assertIn(f"skip codex: ~/.codex-gone no longer exists, so Mifal keeps it recorded as skipped and writes "
-                      f"nothing there. To serve it, run ./install.sh --home codex={gone}; to drop it, run mifal "
+                      f"nothing there. To serve it, run `{self.clone}/install.sh --home codex={gone}`; to drop it, run mifal "
                       "uninstall.", result.stdout.splitlines())
 
     def test_a_fresh_install_without_home_serves_the_one_detected_home(self):
@@ -168,7 +168,7 @@ class Reinstall(Homes):
         other.mkdir()
         doctor = self.mifal("doctor", check=False, CODEX_HOME=str(other))
         note = ("note CODEX_HOME is ~/.codex, but Mifal serves ~/.codex-work and ~/.codex-personal; to serve another "
-                f"home, run ./install.sh --home codex={other}")
+                f"home, run `{self.clone}/install.sh --home codex={other}`")
         self.assertIn(note, doctor.stdout.splitlines())
         self.install("--home", f"codex={other}")
         self.assertEqual(self.records()["codex"], self.expected_records()["codex"]
@@ -369,7 +369,7 @@ class Updates(Layout, Update):
         (self.home / ".codex").mkdir()
         noted = self.mifal("doctor", check=False, CODEX_HOME=str(self.home / ".codex"))
         self.assertIn("note CODEX_HOME is ~/.codex, but Mifal serves ~/.codex-work and ~/.codex-personal; to serve "
-                      f"another home, run ./install.sh --home codex={self.home / '.codex'}", noted.stdout.splitlines())
+                      f"another home, run `{self.clone}/install.sh --home codex={self.home / '.codex'}`", noted.stdout.splitlines())
 
 
 if __name__ == "__main__":

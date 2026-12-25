@@ -1,0 +1,167 @@
+"""A ticket with a screen: its brief alone brings the screen's bodies, and the first one accepted says who judged it."""
+import re
+import unittest
+
+import test_flow_routes as routes
+from flow_ticket_env import WORK, Tickets, Workers
+
+SCREEN = "applies: the list of open orders"
+
+
+class Screens(unittest.TestCase):
+    def build(self, count=2, **options):
+        build = Tickets(self, count=count, **options)
+        (build.env.out / "wide.png").write_bytes(b"\x89PNG one")
+        (build.env.out / "narrow.png").write_bytes(b"\x89PNG two")
+        (build.env.out / "empty.png").write_bytes(b"")
+        self.pictures = f"{build.env.out}/wide.png, {build.env.out}/narrow.png"
+        return build
+
+    def screen(self, build, number, ticket, judge=None):
+        build.brief(number, f"{ticket:02d}", "--screen", "the list of open orders")
+        build.work(number, ticket)
+        if judge:
+            self.say(build, number, judge)
+
+    def say(self, build, number, judge):
+        path = build.brief_path(number)
+        text = re.sub(r"(?m)^- Judge: .*\n", "", path.read_text())
+        path.write_text(text.rstrip("\n") + f"\n- Judge: {judge}\n")
+
+    def test_screen_changes_that_brief_only(self):
+        build = self.build()
+        before = build.brief(7, "02").read_text()
+        text = build.brief(8, "01", "--screen", "the list of open orders").read_text()
+        for wanted in ("frontend-design/SKILL.md", "team-lead/references/ux-acceptance.md", f"UX: {SCREEN}", "- Judge: <"):
+            self.assertIn(wanted, text)
+            self.assertNotIn(wanted, before)
+        after = build.brief(9, "02").read_text()
+        self.assertEqual(re.sub(r"\b7\b", "N", before), re.sub(r"\b9\b", "N", after))
+        self.assertNotIn(SCREEN, build.record.read_text())
+
+    def test_the_first_screen_is_not_accepted_without_a_judge_and_the_printed_lines_work(self):
+        for n, take in enumerate((lambda line: line.replace("NAME", "a fresh sub-agent").replace("PICTURES", self.pictures),
+                                  lambda line: line.replace("WHY", "no browser here"))):
+            with self.subTest(n):
+                build = self.build(count=1)
+                self.screen(build, 7, 1)
+                said = build.refused("no word of who judged it", "accept", "7")
+                printed = re.findall(r"`(- Judge: [^`]+)`", said)
+                self.assertEqual(len(printed), 3, said)
+                self.say(build, 7, take(printed[2 * n]).removeprefix("- Judge: "))
+                build.ok("accept", "7")
+
+    def test_a_judge_line_that_says_too_little_is_refused(self):
+        build = self.build(count=1)
+        self.screen(build, 7, 1)
+        for judge, says in ((f"NAME | accept | {self.pictures}", "names nobody"),
+                            (f"implementer-7 | accept | {self.pictures}", "who built it"),
+                            (f"self | accept | {self.pictures}", "who built it"),
+                            (f"a sub-agent | fine | {self.pictures}", "accept or fix"),
+                            ("a sub-agent | accept", "names no picture"),
+                            ("a sub-agent | accept | gone.png", "gone.png is no picture"),
+                            (f"a sub-agent | accept | {build.env.out}/empty.png", "empty.png is no picture"),
+                            (f"a sub-agent | fix | {self.pictures}", "what stays open"),
+                            (f"a sub-agent | fix | {self.pictures} | WHAT STAYS OPEN", "what stays open"),
+                            ("none", "why nobody judged it"), ("none: WHY", "why nobody judged it")):
+            with self.subTest(judge):
+                self.say(build, 7, judge)
+                self.assertIn("Judge:", build.refused(says, "accept", "7"))
+
+    def test_the_report_says_whose_word_it_is_and_a_later_screen_owes_no_judge(self):
+        build = self.build(count=3)
+        self.screen(build, 7, 1, f"a fresh sub-agent | fix | {self.pictures} | the empty state has no text")
+        build.ok("accept", "7")
+        build.merge(7)
+        text = build.brief(8, "02", "--screen", "the order page").read_text()
+        self.assertNotIn("- Judge:", text)
+        build.work(8, 2)
+        build.ok("accept", "8")
+        build.merge(8)
+        build.ticket(9, 3)
+        build.ok("done", "implement", "--check", build.integration_check())
+        build.have("code-review", "retro", "writing-for-agents")
+        build.ok("done", "review", "--findings", str(build.whole_review()))
+        for name in ("wide.png", "narrow.png"):
+            (build.env.out / name).unlink()
+        report = build.ok("done", "retro", "--smooth", "ticket 01, ticket 02, ticket 03", "--met",
+                          "all: " + build.integration_check())
+        self.assertRegex(report, r"(?m)^Screen, the list of open orders: return 7 says a fresh sub-agent judged it: fix, "
+                                 r"still open: the empty state has no text \(\S+wide\.png, \S+narrow\.png\)$")
+        self.assertRegex(report, r"(?m)^Screen, the order page: return 8 names no judge; flow asks for one at the first screen$")
+
+    def test_a_screen_nobody_judged_is_in_the_report_with_the_reason(self):
+        build = self.build(count=1)
+        self.screen(build, 7, 1, "none: no browser here")
+        build.ok("accept", "7")
+        [said] = [e["judge"] for e in build.events("accept")]
+        self.assertEqual(said, {"screen": "the list of open orders", "none": "no browser here"})
+
+    def test_a_correction_keeps_the_screen_and_an_implementer_without_a_ticket_may_have_one(self):
+        build = self.build(count=1)
+        self.screen(build, 7, 1)
+        self.assertIn(f"UX: {SCREEN}", build.brief("7.2").read_text())
+        build.ok("brief", "9", "--role", "implementer", *WORK, "--screen", "a page")
+        for flags, says in ((("--role", "reviewer", "--screen", "a page"), "--screen is the implementer's"),
+                            (("--role", "implementer", "--screen", "WHAT"), "stand for your own words"),
+                            (("--role", "implementer", "--screen", " "), "--screen needs one non-empty line")):
+            build.refused(says, "brief", "10", *flags, *WORK)
+
+    def test_a_ticket_keeps_its_screen_under_a_new_number_and_the_report_says_which_return_is_later(self):
+        build = self.build(count=1)
+        self.screen(build, 7, 1)
+        self.assertIn(f"UX: {SCREEN}", build.brief(8, "01").read_text())
+        build.work(8, 1)
+        build.refused("no word of who judged it", "accept", "8")
+        self.say(build, 8, f"a fresh sub-agent | fix | {self.pictures} | the empty state has no text")
+        build.ok("accept", "8")
+        build.merge(8)
+        build.brief("8.2")
+        repo = build.worktree("8.2")
+        build.work("8.2", 1, repo=repo, value=9)
+        build.ok("accept", "8.2")
+        build.merge("8.2")
+        build.ok("done", "implement", "--check", build.integration_check())
+        build.have("code-review", "retro", "writing-for-agents")
+        build.ok("done", "review", "--findings", str(build.whole_review()))
+        report = build.ok("done", "retro", "--smooth", "ticket 01", "--met", "all: " + build.integration_check())
+        self.assertRegex(report, r"(?m)^Screen, the list of open orders: return 8 says a fresh sub-agent judged it: fix, ")
+        self.assertRegex(report, r"(?m)^Screen, the list of open orders: return 8\.2, made after 8 for the same work, names no "
+                                 r"judge; flow asks for one at the first screen$")
+
+    def test_a_ticket_keeps_its_screen_when_the_tickets_are_agreed_again(self):
+        build = self.build(count=2)
+        self.screen(build, 7, 1)
+        build.ok("back", "to-tickets", "--reason", "one more criterion")
+        build.ok(*build.closes_tickets())
+        build.commit_index()
+        self.assertIn(f"UX: {SCREEN}", build.brief(8, "01").read_text())
+        self.assertNotIn(SCREEN, build.brief(9, "02").read_text())
+
+    def test_a_fix_with_a_screen_is_judged_and_reported_as_a_build_is(self):
+        walk = type("Walk", (routes.Debug,), {})()
+        self.addCleanup(walk.doCleanups)
+        env = walk.env()
+        walk.start(env, "debug")
+        walk.have(env, "diagnosing-bugs", "implement", "tdd")
+        walk.ok(env, "done", "reproduce", "--red", env.run("bug", *routes.BUG))
+        walk.ok(env, *walk.guessed(env), "--hard-to-reverse", "yes", "--plan", str(env.plan()))
+        flags = walk.fixing(env)
+        walk.ok(env, "brief", "7", "--role", "implementer", *WORK, "--screen", "a page")
+        worker = Workers(env)
+        worker.fill(7, {})
+        walk.no(env, "no word of who judged it", "accept", "7")
+        worker.brief_path(7).write_text(worker.brief_path(7).read_text() + "- Judge: none: no browser here\n")
+        walk.ok(env, "accept", "7")
+        walk.ok(env, "done", "diagnose", *flags)
+        walk.have(env, "code-review")
+        walk.ok(env, "done", "review", "--findings", walk.findings(env))
+        walk.ok(env, "done", "regression", *walk.again(env))
+        walk.have(env, "retro", "writing-for-agents")
+        report = walk.ok(env, "done", "retro", "--smooth", "the diff", "--met", "sum: compared")
+        self.assertRegex(report, "(?m)^Screen, a page: return 7 says nobody judged it: no browser here$")
+        walk.finished(env, report)
+
+
+if __name__ == "__main__":
+    unittest.main()

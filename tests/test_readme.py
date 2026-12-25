@@ -1,3 +1,4 @@
+import json
 import re
 import subprocess
 import sys
@@ -24,13 +25,25 @@ def text(path=README):
     return path.read_text(encoding="utf-8")
 
 
-# The recorded live check behind the Support section's limits: one Mac, one date, kept by the maintainer. Pinning it makes
-# an upgrade a deliberate, reviewed change to that claim and the README together; it is not evidence anything was observed.
+# The recorded live check behind TRUST.md's limits: one Mac, one date, kept by the maintainer. Pinning it makes
+# an upgrade a deliberate, reviewed change to that claim and TRUST.md together; it is not evidence anything was observed.
 RECORDED_CHECK = "one Mac on 2026-10-25"
 
 
-def support_section(readme):
-    return re.search(r"(?ms)^## Support\n(.*?)^## ", readme).group(1)
+def limits():
+    """TRUST.md from "What is not proven yet" up to doctor's audit: the unproven list and the recorded live check."""
+    return re.search(r"(?ms)^## What is not proven yet\n(.*?)^## Doctor's skill-filter audit", text(TRUST)).group(1)
+
+
+def paragraphs(page):
+    """Each paragraph, list item and table row of a page as one line, without its code blocks."""
+    page = re.sub(r"(?ms)^```.*?^```", "", page)
+    return [" ".join(p.split()) for p in re.split(r"\n\s*\n|\n(?=\s*(?:[-*|]|\d+\.))", page) if p.strip()]
+
+
+def matts_skills():
+    components = json.loads(text(REPO / "third_party" / "provenance.json"))["components"]
+    return set(next(c for c in components if c["name"] == "mattpocock-skills")["skills"])
 
 
 class Readme(Sandbox):
@@ -78,8 +91,8 @@ class Readme(Sandbox):
         self.assertIn("(docs/TRUST.md)", text())
         self.assertIn("(docs/INSTALL.md)", text())
 
-    def test_the_support_section_is_agent_agnostic_and_names_every_family(self):
-        section = support_section(text())
+    def test_the_limits_are_agent_agnostic_and_name_every_family(self):
+        section = limits()
         self.assertIn("agent-agnostic", section)
         for family in FAMILIES:  # every family Mifal wires, not a per-agent results table
             with self.subTest(family=family):
@@ -88,8 +101,8 @@ class Readme(Sandbox):
         self.assertIn(RECORDED_CHECK, section)
         self.assertIn("kept by the maintainer, not in this repository", section)
 
-    def test_the_support_section_states_its_limits(self):
-        section = support_section(text())
+    def test_the_limits_are_all_stated(self):
+        section = limits()
         for phrase in ("entry gate", "edited before asking", "not a measure of reliability",
                        "experimental", "fake agents", "audited passively by `mifal doctor`", "`disabledSkills`",
                        "`[[skills.config]]`", "`permission.skill`", "no sandbox or isolation",
@@ -97,10 +110,10 @@ class Readme(Sandbox):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
 
-    def test_the_support_section_keeps_the_recorded_rows_and_levels(self):
+    def test_the_limits_keep_the_recorded_rows_and_levels(self):
         # The recorded check's per-version, per-model rows and levels, restored after the
         # table-to-prose rewrite: an upgrade drops these only by editing this pin on purpose.
-        section = support_section(text())
+        section = limits()
         for row in ("Claude Code 2.1.310 with Sonnet 5.5 and with Opus 5.5",
                     "Codex 0.164.0 with GPT-6.1-Sol",
                     "Droid 0.249.0 with GLM 5.3",
@@ -114,6 +127,28 @@ class Readme(Sandbox):
         self.assertIn("except the Claude Code 2.1.310, Opus 5.5 row, which was not run", section)
         self.assertIn("L1 was partial on every row", section)
         self.assertIn("failed on Pi and OpenCode", section)
+
+    def test_the_front_page_is_honest_about_what_is_unproven_and_links_the_whole_list(self):
+        section = re.search(r"(?ms)^## What is not proven yet\n(.*?)^## ", text()).group(1)
+        for phrase in ("Nothing forces an agent", "no sandbox", "experimental", "fake agents", "0.2.4", "Pi and OpenCode",
+                       "(docs/TRUST.md)"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+    def test_no_paragraph_is_a_wall_of_text(self):
+        for path in (README, INSTALL, TRUST):
+            for paragraph in paragraphs(text(path)):
+                with self.subTest(page=path.name, starts=paragraph[:60]):
+                    self.assertLessEqual(len(paragraph), 600)
+
+    def test_the_map_shows_every_shipped_skill_of_matts(self):
+        diagram = re.search(r"(?ms)^```mermaid\n(.*?)^```", text()).group(1)
+        table = re.search(r"(?ms)When Mifal starts each one(.*?)</details>", text()).group(1)
+        page = re.search(r'(?s)<section[^>]*id="skills".*?</section>', text(REPO / "site" / "index.html"))
+        for name, part in (("README diagram", diagram), ("README table", table), ("site", page and page.group(0))):
+            with self.subTest(map=name):
+                self.assertEqual({s for s in matts_skills()
+                                  if not re.search(r"(?<![\w-])" + re.escape(s) + r"(?![\w-])", part or "")}, set())
 
     def test_the_readme_says_herdr_stays_and_how_to_remove_it(self):
         self.assertRegex(text(INSTALL), r"Herdr stays installed")

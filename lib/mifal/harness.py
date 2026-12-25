@@ -15,6 +15,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from . import codex_config as cc
+from . import manifest as mf
 
 NAMES = ("claude", "codex", "droid", "pi", "opencode")
 TITLES = {"claude": "Claude Code", "codex": "Codex", "droid": "Droid", "pi": "Pi", "opencode": "OpenCode"}
@@ -42,6 +43,16 @@ class Wiring:
     rules: Path
     skip: str | None = None
     warn: str | None = None
+    through: str | None = None
+    new_skip: bool = False
+
+    @property
+    def reason(self) -> str:
+        return self.skip.split(": ", 1)[1].partition(". ")[0] if self.skip else ""
+
+    @property
+    def way(self) -> str:
+        return self.skip.split(": ", 1)[1].partition(". ")[2] if self.skip else ""
 
     @property
     def mode(self) -> str:
@@ -94,7 +105,7 @@ def recorded_env(data: dict, env, show=str):
             shown = [show(r) for r in served]
             listed = shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]
             notes.append(f"note {variable} is {show(shell)}, but Mifal serves {listed}; "
-                         f"to serve another home, run ./install.sh --home {shlex.quote(f'{name}={shell}')}")
+                         f"to serve another home, run `{mf.installer_for(data, ' --home ' + shlex.quote(f'{name}={shell}'))}`")
     return {k: v for k, v in env.items() if k not in VARIABLES.values()}, notes
 
 
@@ -107,7 +118,7 @@ def unserved(home: Path, data: dict, env, show=str, unrecorded_only=False) -> li
     if not records and not unrecorded_only:
         return []
     found = roots(home, env)
-    return [f"note found {name} at {show(found[name])}, not served; run ./install.sh to add it"
+    return [f"note found {name} at {show(found[name])}, not served; run `{mf.installer_for(data)}` to add it"
             for name in detect(home, env, found)
             if not any(r["status"] == "wired" for r in records.get(name, [])) and not (unrecorded_only and name in records)]
 
@@ -123,7 +134,7 @@ def _binary(name, env) -> bool:
 def detect(home: Path, env, found_roots: dict) -> list:
     """Harnesses whose real binary is on PATH or whose home folder exists."""
     homes = dict(found_roots, pi=found_roots["pi"] if "PI_CODING_AGENT_DIR" in env else home / ".pi")
-    return [n for n in NAMES if _binary(n, env) or homes[n].is_dir()]
+    return [n for n in NAMES if _binary(n, env) or os.path.isdir(homes[n])]
 
 
 def _names(folder: Path) -> set:
@@ -435,7 +446,10 @@ def _glob(value, pattern, dot=False):
             parts.append(part)
     targets = re.split(separator, value)
 
-    @lru_cache(maxsize=None)
+    # Only `**` can reach a state twice, so what already failed is all there is to remember; a cache object built
+    # for every call cost more than the matching.
+    failed = set()
+
     def matches(p, v):
         if p == len(parts):
             return v == len(targets)
@@ -443,8 +457,13 @@ def _glob(value, pattern, dot=False):
             if not dot and p == len(parts) - 1:
                 return (p == 0 or v < len(targets)) and all(
                     not target.startswith('.') for target in targets[v:])
-            return matches(p + 1, v) or v < len(targets) and (
+            if (p, v) in failed:
+                return False
+            found = matches(p + 1, v) or v < len(targets) and (
                 dot or not targets[v].startswith('.')) and matches(p, v + 1)
+            if not found:
+                failed.add((p, v))
+            return found
         return v < len(targets) and (dot or not targets[v].startswith('.') or parts[p].startswith('.')) and \
             _segment(parts[p])(targets[v]) is not None and matches(p + 1, v + 1)
 
@@ -471,14 +490,22 @@ def _pi_pattern(pattern, home):
     return pattern.replace('\\', '/')
 
 
+@lru_cache(maxsize=None)
+def _pi_paths(document, base):
+    """A skill's paths as Pi patterns see them, and the same with its names, worked out once for all patterns."""
+    paths = tuple(value.replace('\\', '/') for value in (
+        os.path.relpath(document, base), str(document), os.path.relpath(document.parent, base), str(document.parent)))
+    return paths, paths + tuple(name.replace('\\', '/') for name in (document.name, document.parent.name))
+
+
 def _pi_matches(document, pattern, base, home, exact=False):
     if exact and pattern.startswith(('./', '.\\')):
         pattern = pattern[2:]
     pattern = _pi_pattern(pattern, home)
-    paths = [os.path.relpath(document, base), str(document), os.path.relpath(document.parent, base), str(document.parent)]
+    paths, with_names = _pi_paths(document, base)
     if exact:
-        return pattern in [value.replace('\\', '/') for value in paths]
-    return any(_glob(value.replace('\\', '/'), pattern) for value in paths + [document.name, document.parent.name])
+        return pattern in paths
+    return any(_glob(value, pattern) for value in with_names)
 
 
 def _ignored(document, folder, text):
@@ -765,7 +792,20 @@ def _holds_more_than_block(path: Path) -> bool:
         return True
 
 
-def plan(name, home: Path, env, root: Path, show) -> Wiring:
+def text_block_in(path, guide_sha, imports: bool = False) -> bool:
+    """Whether the file holds Mifal's Guide text block for this Guide; an import line counts only with imports."""
+    try:
+        # A FIFO behind a link would hold the read for ever.
+        if not Path(path).is_file():
+            return False
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return any(f"guide=sha256:{guide_sha}" in found.splitlines()[0] and (imports or found.splitlines()[1] != IMPORT)
+               for found in BLOCK.findall(text))
+
+
+def plan(name, home: Path, env, root: Path, show, again: str = "run the installer again") -> Wiring:
     """Where the Guide goes for this harness, or why Mifal leaves it alone."""
     rules = root / ("CLAUDE.md" if name == "claude" else "AGENTS.md")
     w = Wiring(name, root, rules)
@@ -775,16 +815,16 @@ def plan(name, home: Path, env, root: Path, show) -> Wiring:
     if now is not None and now.name.startswith("AGENTS.override"):
         w.skip = (f"skip {name}: it reads {show(now)}, which overrides {show(rules)}. Mifal does not hide your "
                   f"override. To wire {TITLES[name]}, move what you want to keep into {show(rules)}, remove the "
-                  f"override and run the installer again.")
+                  f"override and {again}.")
     elif now is not None and name != "opencode":
         w.skip = (f"skip {name}: it reads {show(now)} now. Mifal's block belongs in {show(rules)}, and once that "
                   f"file exists {TITLES[name]} stops reading {show(now)}. To wire it, copy what you want to keep "
-                  f"from {show(now)} into {show(rules)} and run the installer again.")
+                  f"from {show(now)} into {show(rules)} and {again}.")
     elif now is not None and _holds_more_than_block(now):
         w.warn = (f"{show(now)}: OpenCode reads it now, and stops once Mifal writes {show(rules)}; copy what you "
                   f"want to keep from it into {show(rules)}")
     elif rules.is_file() and _open_fence(rules.read_text(encoding="utf-8")):
-        w.skip = f"skip {name}: {show(rules)} ends inside an open code fence; close it and run the installer again."
+        w.skip = f"skip {name}: {show(rules)} ends inside an open code fence. Close it and {again}."
     return w
 
 

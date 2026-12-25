@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib
 import importlib.util
 import json
 import os
@@ -34,6 +35,8 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
+from typing import NamedTuple
 
 # QUIET is attention only: a lead reads it from a Stop hook's event file; it never closes, fails, retries or
 # unholds anything, and no member rings it.
@@ -65,6 +68,10 @@ PAYLOAD_HINTS = {
 }
 
 
+# The words the gates print to run flow; flow.py replaces them with the form it was called with.
+FLOW_PROGRAM = "python3 ~/.agents/skills/team-lead/scripts/flow.py"
+
+
 # These are local contract minima, not Ask Matt's semantic branch graph.
 ROUTE_PHASES = {
     "research": {"scope", "source", "investigate", "synthesize", "review", "verify", "report"},
@@ -72,6 +79,11 @@ ROUTE_PHASES = {
     "build": {"scope", "research", "context", "plan", "implement", "implementation", "review", "remediate", "verify", "retro", "report"},
     "debug": {"scope", "reproduce", "research", "context", "hypothesis", "plan", "diagnose", "fix", "review", "regression", "verify", "retro", "report"},
     "review": {"fix", "base", "scope", "inspect", "context", "review", "substantiate", "verify", "report"},
+}
+# The two on-ramps only a record `flow` made may name: their steps are the phases.
+FLOW_ROUTE_PHASES = {
+    "triage": {"scope", "context", "recommend", "verify", "grill", "outcome", "report"},
+    "wayfinder": {"scope", "destination", "frontier", "map", "tickets", "research", "claim", "resolve", "record", "report"},
 }
 # The plan route's phases from resolving design decisions onward, where grilling evidence is due.
 PLAN_GRILLING_PHASES = {"resolve", "plan", "review", "verify", "deliver", "report"}
@@ -82,7 +94,7 @@ DDD_PHASE_SKILL = {
 }
 WORKFLOW_LINE_RE = re.compile(r"^\s*(?:- )?([A-Za-z][A-Za-z -]*):\s*(.*)$")
 WORKFLOW_FIELDS = {"methodology", "executor", "route", "phase", "next gate", "start", "ddd", "ux", "state", "snapshot",
-                   "scheduler", "integration owner", "implement", "grilling", "route decision", "retro"}
+                   "scheduler", "integration owner", "implement", "grilling", "route decision", "retro", "flow", "mode"}
 WORKFLOW_REPEATED = {"procedure", "procedures", "required skill paths", "loaded", "check", "cut"}
 # Build phases that write behavioural code, so implement and tdd (or an Implement exemption) are due.
 BUILD_IMPLEMENT_PHASES = {"implement", "implementation", "remediate"}
@@ -243,20 +255,71 @@ def find_section(secs, name):
 
 # ---------------------------------------------------------------- brief
 
-def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, receipt=False,
-                      read_text=None, body_digest=None):
-    read_text = read_text or regular_text
-    body_digest = body_digest or workflow_digest
+class Checklist(NamedTuple):
+    """One '## Phase checklist' section; `items` are (mark, label) pairs."""
+    items: list
+    has_item: bool
+    malformed: bool
+
+
+class DoneMeans(NamedTuple):
+    """The '## Done means' surface: the '- ' lines of the first section, and every section's marker lines that are not."""
+    sections: int
+    claim_lines: list
+    stray_lines: list
+
+    @property
+    def claims(self):
+        return [tuple(part.strip() for part in line[2:].partition(":")) for line in self.claim_lines]
+
+
+class Return(NamedTuple):
+    """The latest '## Return' of a task file; `claims` holds the text of each '### Claims' section."""
+    check: list
+    loaded: list
+    closes: list
+    claims: list
+
+
+class Record(NamedTuple):
+    """A record as parsed, before any rule judges it. Fields are keyed by their lowercased record names."""
+    path: Path
+    fields: dict
+    procedure: list = ()
+    loaded: list = ()
+    check: list = ()
+    cut: list = ()
+    checklists: list = ()
+    done_means: DoneMeans = DoneMeans(0, (), ())
+    frontmatter: dict | None = None
+    latest_return: Return = Return((), (), (), ())
+    workflow_sections: int = 1
+    field_errors: list = ()
+    hidden: list = ()
+
+
+def parse_requirements(body):
+    """(checklists, done_means) of a record body, or of a parent State's whole text."""
+    secs = sections(body, 2)
+    checklists = [Checklist(re.findall(r"(?m)^\s*- \[([ xX])\]\s+(.+)$", b),
+                            bool(re.search(r"(?m)^\s*- \[[ xX]\]\s+\S", b)),
+                            any(marker_line(line) and not CHECKBOX_RE.match(line) for line in b.splitlines()))
+                  for h, b in secs if h.lower() == "phase checklist"]
+    done = [b for h, b in secs if h.lower().startswith("done means")]
+    first = done[0] if done else ""
+    return checklists, DoneMeans(
+        len(done), [line.strip() for line in first.splitlines() if line.strip().startswith("- ")],
+        [line.strip() for b in done for line in b.splitlines()
+         if marker_line(line) and not line.strip().startswith("- ")])
+
+
+def parse_record(text: str, path: Path):
     body = workflow_text(text).split("\n## Return", 1)[0]
     blocks = [b for h, b in sections(body, 2) if h.lower() == "workflow"]
-    if len(blocks) > 1:
-        return [f"{path}: {len(blocks)} '## Workflow' sections; keep one"]
-    if not blocks:
-        return [f"{path}: missing '## Workflow' for the Matt check; add one before '## Return', " + WORKFLOW_EXAMPLE]
     fields = {}
-    errors = []
+    field_errors = []
     repeated = {"procedure": [], "loaded": [], "check": [], "cut": []}
-    for line in blocks[0].splitlines():
+    for line in blocks[0].splitlines() if len(blocks) == 1 else ():
         m = WORKFLOW_LINE_RE.match(line)
         if not m:
             continue
@@ -267,30 +330,59 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
             repeated[key].append(value)
         elif key in WORKFLOW_FIELDS:
             if key in fields:
-                errors.append(f"duplicate Workflow field '{key}'")
+                field_errors.append(f"duplicate Workflow field '{key}'")
             fields[key] = value
         else:
-            errors.append(f"unknown Workflow field '{key}'; keep prose outside this section")
-    hidden = hidden_workflow_errors(body)
+            field_errors.append(f"unknown Workflow field '{key}'; keep prose outside this section")
+    identity, _, identity_errors = parse_frontmatter(text)
+    _, portion = split_returns(text)[-1]
+    shown = workflow_text(portion)
+    latest = Return(re.findall(r"(?mi)^\s*(?:- )?Check:\s*(.+)$", shown),
+                    re.findall(r"(?mi)^\s*(?:- )?Loaded:\s*(.+)$", shown),
+                    CLOSES_LINE_RE.findall(portion),
+                    [b for h, b in sections(shown, 3) if h.lower().startswith("claims")])
+    checklists, done_means = parse_requirements(body)
+    return Record(path=path, fields=fields, **repeated, checklists=checklists, done_means=done_means,
+                  frontmatter=None if identity_errors else identity, latest_return=latest,
+                  workflow_sections=len(blocks), field_errors=field_errors, hidden=hidden_workflow_errors(body))
+
+
+def validate_workflow(record, path: Path = None, gate="entry", require_loads=True, receipt=False,
+                      read_text=None, body_digest=None):
+    """Judge a parsed Record; a record's text with its path is parsed first."""
+    if isinstance(record, str):
+        record = parse_record(record, path)
+    read_text = read_text or regular_text
+    body_digest = body_digest or workflow_digest
+    path, fields = record.path, record.fields
+    if record.workflow_sections > 1:
+        return [f"{path}: {record.workflow_sections} '## Workflow' sections; keep one"]
+    if not record.workflow_sections:
+        return [f"{path}: missing '## Workflow' for the Matt check; add one before '## Return', " + WORKFLOW_EXAMPLE]
+    errors = list(record.field_errors)
     if receipt:
-        READ_NOTES.extend(hidden)
+        READ_NOTES.extend(record.hidden)
     else:
-        errors.extend(hidden)
+        errors.extend(record.hidden)
     for key in ("Methodology", "Executor", "Route", "Phase", "Next gate", "Start", "DDD", "UX"):
         if not workflow_value(fields.get(key.lower(), "")):
             errors.append(f"missing or placeholder Workflow {key}" + placeholder_note(f"{key}: {fields.get(key.lower(), '')}"))
     if fields.get("methodology", "").lower() != "matt":
         errors.append("Methodology must be matt; this check cannot change another owner")
-    identity, _, identity_errors = parse_frontmatter(text)
-    if not identity_errors and identity.get("owner") != fields.get("executor"):
+    identity = record.frontmatter
+    if identity is not None and identity.get("owner") != fields.get("executor"):
         errors.append("Executor must match the brief's owner")
     route = fields.get("route", "").lower()
-    if route not in ("research", "plan", "build", "debug", "review"):
+    phases = {**ROUTE_PHASES, **(FLOW_ROUTE_PHASES if fields.get("flow") == "1" else {})}
+    if route not in phases:
         errors.append("Route must be research, plan, build, debug or review")
     phase_match = re.match(r"\s*([a-z]+)", fields.get("phase", "").lower())
     phase = phase_match.group(1) if phase_match else ""
-    if route in ROUTE_PHASES and phase not in ROUTE_PHASES[route]:
-        errors.append(f"Phase must start with a {route} phase: {', '.join(sorted(ROUTE_PHASES[route]))}")
+    if route in phases and phase not in phases[route]:
+        errors.append(f"Phase must start with a {route} phase: {', '.join(sorted(phases[route]))}")
+    mode = fields.get("mode")
+    if mode not in (ROUTE_BRANCHES["wayfinder"] if route == "wayfinder" else (None,)):
+        errors.append("Mode is chart or work on a wayfinder record, and absent on any other")
     start = fields.get("start", "")
     fixed = re.fullmatch(r"(?:[0-9a-f]{40}|sha256:[0-9a-f]{64})", start, re.I)
     no_code = re.fullmatch(r"none:\s*(.+)", start, re.I)
@@ -304,7 +396,7 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
             errors.append(f"{key.upper()} needs 'applies: <trigger>' or 'n/a: <reason>'"
                           + (placeholder_note(f"{key.upper()}: {fields[key]}") if disposition else ""))
     procedures = []
-    for value in repeated["procedure"]:
+    for value in record.procedure:
         if not workflow_value(value):
             errors.append("Procedure needs an available body path" + placeholder_note(value))
             continue
@@ -317,18 +409,47 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
     map_path = pool.joinpath(*WORKFLOW_MAP)
     try:
         map_text = workflow_text(read_text(map_path))
-        map_steps, map_phases = workflow_map_steps(map_text)[0], workflow_map_phases(map_text)
+        table, map_phases = read_steps(map_text)[0], workflow_map_phases(map_text)
     except (OSError, UnicodeError):
-        map_steps, map_phases = {}, {}
+        table, map_phases = {}, {}
+    map_steps = {key: [row.step for row in rows] for key, rows in table.items()
+                 if key[0] in STEP_ROUTES or (key[0] == route and key[1] == mode)}
+    owes = {step_key(n) for (r, _), names in map_steps.items() if r == route for n in names}
     # A receipt honours the same verified Cut as the gates: the brief's own (before its Return) or the parent State's.
     decided = fields.get("route decision") or next(
         iter(inherited_workflow_lines(fields, path, read_text, "route decision")), "")
     parent_record = workflow_path(fields["state"].split("#", 1)[0], path) if fields.get("state") else path
     cut, cut_problems = cut_errors(
-        [(v, path) for v in repeated["cut"]]
+        [(v, path) for v in record.cut]
         + [(v, parent_record) for v in inherited_workflow_lines(fields, path, read_text, "cut")],
         record_steps(map_steps, route, strip_stamp(decided)), read_text)
     errors.extend(cut_problems)
+    flow = None
+    if fields.get("flow") == "1" and not receipt:
+        flow = flow_strict()
+        errors.extend(flow.errors(SimpleNamespace(**globals()), path, read_text(path)))
+    elif fields.get("flow"):
+        errors.append("Flow is 1 on a record mifal flow made, and absent on a hand-kept one")
+    elif not receipt and flow_log(path, read_text):
+        errors.append("the record holds a '## Flow log' but no 'Flow: 1' line: restore the line")
+    elif not receipt and any(mark != " " for c in record.checklists for mark, _ in c.items):
+        READ_NOTES.append("hand-kept record: ticks are not proven")
+    own_form = None
+    if flow:
+        own_form = flow.grilling_errors(SimpleNamespace(**globals()), path, fields.get("grilling", ""))
+    elif (re.match(r"(human|self-settled):", fields.get("grilling", ""), re.I)
+          and inherited_workflow_lines(fields, path, read_text, "flow") == ["1"]
+          and inherited_workflow_lines(fields, path, read_text, "grilling") == [fields["grilling"]]):
+        # A worker of a flow record carries its Grilling line; it is judged as that record's own.
+        own_form = flow_strict().grilling_errors(SimpleNamespace(**globals()), parent_record, fields["grilling"])
+    if own_form:
+        errors.extend(own_form)
+    stated = re.fullmatch(r"n/a:\s*stated:\s*(.*)", fields.get("grilling", ""), re.I)
+    if stated:
+        problems = stated_grilling_errors(stated.group(1), route, strip_stamp(decided), path, read_text)
+        errors.extend(problems)
+        if not problems:
+            cut = cut | {"grilling"}
     router_missing = [message for name, message in (
         ("ask-matt", "Procedure must include the canonical Ask Matt SKILL.md routing body"),
         ("engineering-workflow", "Procedure must include the current Engineering Workflow SKILL.md"))
@@ -353,22 +474,22 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
                       + (placeholder_note(diagnosis_only.group(1))
                          if route == "debug" and diagnosis_only and phase != "fix" else ""))
         diagnosis_only = None
-    retro_required = (route in {"build", "debug"} and gate == "accept" and not receipt and not diagnosis_only
+    unfixed = bool(flow and diagnosis_only)  # its steps end at the diagnosis: nothing was fixed, so nothing is reviewed
+    retro_required = ("retro" in owes and gate == "accept" and not receipt and not diagnosis_only
                       and "retro" not in cut)
     if phase == "retro" or retro_required:
-        required.extend(("retro", "writing-for-agents"))
+        required.extend(required_bodies(table, route, "retro", phase))
     if retro_required or (phase == "retro" and fields.get("retro")):
         _, evidence_errors, _ = workflow_evidence(
             fields.get("retro", ""), path, read_text, "Retro", ("Sources", "Findings"), suffixed=True)
         errors.extend(evidence_errors)
     grilling = re.fullmatch(r"(interview|accepted):\s*(.+)", fields.get("grilling", ""), re.I)
-    grilling_needed = (route == "build" and "grilling" not in cut) or (
-        route == "debug" and (phase == "fix" or retro_required))
+    grilling_needed = "grilling" in owes and "grilling" not in cut
     if (route == "plan" and phase in PLAN_GRILLING_PHASES and not receipt and not fields.get("grilling")
             and "resolve" not in cut):
         errors.append(f"A plan record at resolve or later needs a Grilling line, and phase '{phase}' has none: record "
                       "'interview: <unsettled decisions>' while grilling or 'accepted: sha256:<digest> | <scope/decisions artifact>'")
-    elif grilling_needed or fields.get("grilling"):
+    elif not stated and own_form is None and (grilling_needed or fields.get("grilling")):
         if not grilling or not workflow_value(grilling.group(2)):
             errors.append("Grilling needs 'interview: <reason>' or 'accepted: sha256:<digest> | <scope/decisions artifact>'"
                           + (placeholder_note(grilling.group(2)) if grilling else ""))
@@ -405,21 +526,22 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
                       "ticket producer runs after resolve: move the producer to a phase at resolve or later")
     if (fields.get("route decision") or producers) and not receipt:
         errors.extend(route_decision_errors(strip_stamp(fields.get("route decision", "")), path, route, phase, gate, producers,
-                                            bool(grilling) and grilling.group(1).lower() == "accepted", read_text,
+                                            own_form == [] or bool(grilling) and grilling.group(1).lower() == "accepted",
+                                            read_text,
                                             waived={"spec", "tickets"} & cut))
     if fields.get("route decision") and not receipt:
         errors.extend(route_decision_order_errors(
             fields["route decision"], inherited_workflow_lines(fields, path, read_text, "route decision"),
-            repeated["check"]))
+            record.check))
     if exemption and exemption.group(1).lower() == "coordination":
         required.append("team-lead")
     because = {}
     started, earliest = (False, None) if receipt or route != "build" or "implement" in cut else implement_starts(
-        repeated["check"])
+        record.check)
     if earliest and exemption:
         errors.extend(implement_exemption_order_errors(fields["implement"], *earliest))
     if route == "build" and not exemption and "implement" not in cut and (phase in BUILD_IMPLEMENT_PHASES or started):
-        required.extend(("implement", "tdd"))
+        required.extend(required_bodies(table, route, "implement", phase))
         if phase not in BUILD_IMPLEMENT_PHASES:
             because = dict.fromkeys(("implement", "tdd"), f"The {earliest[0]:%Y-%m-%dT%H:%M:%SZ} start Check of "
                                     f"{earliest[1]}" if earliest else "A 'Check: start' line of implement work")
@@ -431,14 +553,14 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
             READ_NOTES.append("this implement brief names no State:, so no lead's ownership of the implement step was "
                               "checked; a brief a lead dispatches names the lead's record as State:")
     if route == "debug" and phase in {"reproduce", "hypothesis", "diagnose", "fix"}:
-        required.append("diagnosing-bugs")
-    if route == "debug" and phase == "fix" and not exemption and "implement" not in cut:
-        required.append("tdd")
-    if route == "review" or (route in {"build", "debug"} and (phase == "review" or gate in {"review", "accept"})
-                             and "review" not in cut):
-        required.append("code-review")
+        required.extend(name for name in required_bodies(table, route, "diagnose" if phase == "fix" else phase, phase)
+                        if name != "tdd" or (not exemption and "implement" not in cut))
+    # A flow record owes the review bodies at its review step, which flow holds; `not flow` keeps the older rule.
+    if (route == "review" and not flow) or ((phase == "review" or gate in {"review", "accept"})
+                                            and "review" not in cut and not unfixed):
+        required.extend(required_bodies(table, route, "review", phase))
     loaded_bodies = {workflow_path(v.partition("|")[0].strip(), path).resolve()
-                     for v in repeated["loaded"] if v.partition("|")[0].strip()}
+                     for v in record.loaded if v.partition("|")[0].strip()}
     for name in required:
         wanted = (pool / name / "SKILL.md").resolve()
         if wanted in procedures:
@@ -451,23 +573,23 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
             errors.append(f"{who} needs {name} SKILL.md: add 'Procedure: {wanted}' and a matching "
                           f"'Loaded: {wanted} | <executor>: sha256:<digest> <read pointer> at:<UTC time>'")
     if require_loads:
-        load_values = repeated["loaded"]
-        checks = list(repeated["check"])
+        load_values = record.loaded
+        checks = list(record.check)
         if receipt:
-            _, portion = split_returns(text)[-1]
-            checks += re.findall(r"(?mi)^\s*(?:- )?Check:\s*(.+)$", workflow_text(portion))
-            if not identity_errors:
+            latest = record.latest_return
+            checks += latest.check
+            if identity is not None:
                 current = identity.get("attempt") or identity.get("task")
-                if current not in CLOSES_LINE_RE.findall(portion):
+                if current not in latest.closes:
                     errors.append("latest read records must close the current task/attempt")
-            load_values = re.findall(r"(?mi)^\s*(?:- )?Loaded:\s*(.+)$", workflow_text(portion))
-            claim_sections = [b for h, b in sections(workflow_text(portion), 3) if h.lower().startswith("claims")]
-            if len(claim_sections) != 1:
+            load_values = latest.loaded
+            if len(latest.claims) != 1:
                 errors.append("latest return needs exactly one Claims section")
-            claims = claim_sections[0] if len(claim_sections) == 1 else ""
-            errors.extend(validate_run_citations(claims, path))
-            reported = [m["claim"].strip() for m in (CLAIM_RE.match(line.strip()) for line in claims.splitlines()) if m]
-            declared = [claim for claim, _, _ in workflow_claims(body)]
+            claims = latest.claims[0] if len(latest.claims) == 1 else ""
+            declared = [claim for claim, _, _ in record.done_means.claims]
+            errors.extend(validate_run_citations(claims, path, declared))
+            reported = [found[0] for found in (claim_line(line.strip(), declared) for line in claims.splitlines())
+                        if found]
             for claim in sorted(set(reported) - set(declared)):
                 errors.append(f"latest return reports claim '{run_display_path(claim)}' absent from Done means")
             for claim in declared:
@@ -486,8 +608,11 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
         for procedure in procedures:
             if procedure not in loads:
                 errors.append(f"missing Loaded read record for {procedure}")
-        errors.extend(late_read_errors(load_values, checks, phase, map_phases, valid_start_steps(map_steps), record=path, pool=pool,
-                                     route=route, procedures=procedures))
+        route_skills = {name for (r, _), rows in table.items() if r == route for row in rows for name, *_ in row.skills}
+        if fields.get("ddd", "").lower().startswith("applies:"):
+            route_skills.add("ddd-verify")  # ddd-scope and ddd-ground are governed, ddd is required at every phase
+        errors.extend(late_read_errors(load_values, checks, phase, map_phases, valid_start_steps(map_steps), record=path,
+                                       pool=pool, route=route, procedures=procedures, held_names=route_skills))
     if fields.get("ux", "").lower().startswith("applies:") and (
             pool / "team-lead" / "references" / "ux-acceptance.md").resolve() not in procedures:
         errors.append("UX applies: include the planning/acceptance reference in Procedure/Loaded")
@@ -496,32 +621,29 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
         for name in ddd_required:
             if (pool / name / "SKILL.md").resolve() not in procedures:
                 errors.append(f"DDD applies in phase '{phase}': include {name} SKILL.md in Procedure/Loaded")
-    state = body
+    checklist, state_done = record.checklists, record.done_means
     if fields.get("state"):
         state_path = workflow_path(fields["state"].split("#", 1)[0], path)
         try:
-            state = workflow_text(read_text(state_path))
+            checklist, state_done = parse_requirements(workflow_text(read_text(state_path)))
         except (OSError, UnicodeError) as e:
             errors.append(f"cannot read State checklist: {e}")
-            state = ""
-    checklist = [b for h, b in sections(state, 2) if h.lower() == "phase checklist"]
-    if len(checklist) != 1 or not re.search(r"(?m)^\s*- \[[ xX]\]\s+\S", checklist[0]):
+            checklist, state_done = parse_requirements("")
+    if len(checklist) != 1 or not checklist[0].has_item:
         errors.append("State needs one '## Phase checklist' with ordered task items")
-    if len(checklist) == 1 and any(
-            marker_line(line) and not CHECKBOX_RE.match(line) for line in checklist[0].splitlines()):
+    if len(checklist) == 1 and checklist[0].malformed:
         errors.append("Phase checklist has a malformed task item; every marker line must be exactly "
                       "'- [ ] <phase>' or '- [x] <phase>' ('*', '+', numbered and unspaced markers are refused)")
-    own = [b for h, b in sections(body, 2) if h.lower() == "phase checklist"]
-    if not receipt and len(own) == 1:
+    if not receipt and len(record.checklists) == 1:
         # Only the record's own checklist is held to its own route; a parent State's checklist is the parent's, and
         # the parent's gates hold it to the parent's route. A worker with no checklist of its own gets no step check.
         decisions = ([fields["route decision"]] if fields.get("route decision")
                      else inherited_workflow_lines(fields, path, read_text, "route decision"))
         errors.extend(required_step_errors(
             map_steps, route, strip_stamp(decisions[0]) if decisions else None, phase, gate,
-            re.findall(r"(?m)^\s*- \[([ xX])\]\s+(.+)$", own[0]), cut, map_path))
+            record.checklists[0].items, cut, map_path, mode, "diagnose" if unfixed else None))
     if gate == "accept" and not receipt and len(checklist) == 1:
-        items = re.findall(r"(?m)^\s*- \[([ xX])\]\s+(.+)$", checklist[0])
+        items = checklist[0].items
         unfinished = [(i, label) for i, (mark, label) in enumerate(items) if mark == " "]
         report_only = (len(unfinished) == 1 and unfinished[0][0] == len(items) - 1
                        and unfinished[0][1].strip() == "Report")
@@ -529,7 +651,7 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
             errors.append(f"Accept holds unfinished Phase checklist work: '- [ ] {unfinished[0][1].strip()[:60]}'; "
                           "only the final item may remain open, and it must be exactly '- [ ] Report'. "
                           "Put the delivery description in Next gate, e.g. change '- [ ] Report: <text>' to '- [ ] Report'")
-    if gate == "review" or (gate == "accept" and route in ("build", "debug", "review")):
+    if gate == "review" or (gate == "accept" and route in ("build", "debug", "review") and not unfixed):
         if not workflow_value(fields.get("snapshot", "")):
             errors.append("Snapshot is required before review or acceptance of code work"
                           + placeholder_note(fields.get("snapshot", "")))
@@ -539,10 +661,10 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
     elif gate == "accept" and fields.get("snapshot"):
         errors.extend(workflow_snapshot(fields["snapshot"], path, body_digest))
     if gate == "accept":
-        if not repeated["check"]:
+        if not record.check:
             errors.append("Check needs at least one required final claim with passed evidence")
         checked_claims = set()
-        for value in repeated["check"]:
+        for value in record.check:
             parts = [p.strip() for p in value.split("|", 2)]
             if len(parts) != 3 or not workflow_value(parts[0]) or parts[1] != "passed" or not workflow_value(parts[2]):
                 errors.append("Check needs '<required claim> | passed | <final-identity evidence>'; failed/untested stays held"
@@ -551,32 +673,27 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
                 checked_claims.add(parts[0])
         if retro_required and "retro" not in checked_claims:
             errors.append("Check needs 'retro | passed | <session review evidence>' before whole-task completion")
-        required_claims = workflow_claims(state) + (workflow_claims(body) if fields.get("state") else [])
+        required_claims = state_done.claims + (record.done_means.claims if fields.get("state") else [])
         for claim, _, _ in required_claims:
             if claim not in checked_claims:
                 errors.append(f"missing passed Check for declared Done means claim '{claim}'")
     claim_sources = []
     if gate == "accept" and not receipt:
-        claim_sources.append(state)
-        if fields.get("state") and any(h.lower().startswith("done means") for h, _ in sections(body, 2)):
-            claim_sources.append(body)
+        claim_sources.append(state_done)
+        if fields.get("state") and record.done_means.sections:
+            claim_sources.append(record.done_means)
     elif worker:
-        claim_sources.append(body)
+        claim_sources.append(record.done_means)
     for source in claim_sources:
-        done_sections = [b for h, b in sections(source, 2) if h.lower().startswith("done means")]
-        if len(done_sections) != 1:
+        if source.sections != 1:
             errors.append("Matt needs exactly one active Done means section per requirement surface")
-        for done in done_sections:
-            for line in done.splitlines():
-                if marker_line(line) and not line.strip().startswith("- "):
-                    errors.append(f"Done means line '{line.strip()[:60]}' is not a claim; "
-                                  "every marker line must be '- <claim>: <check>'")
-        claims = workflow_claims(source)
+        for line in source.stray_lines:
+            errors.append(f"Done means line '{line[:60]}' is not a claim; "
+                          "every marker line must be '- <claim>: <check>'")
+        claims = source.claims
         if not claims or any(not sep or not workflow_value(claim)
                              or not workflow_value(check) for claim, sep, check in claims):
-            lines = [line.strip() for line in (find_section(sections(source, 2), "Done means") or "").splitlines()
-                     if line.strip().startswith("- ")]
-            offending = next((line for line, (claim, sep, check) in zip(lines, claims)
+            offending = next((line for line, (claim, sep, check) in zip(source.claim_lines, claims)
                               if re.search(r"<[^>]+>", claim + check)
                               and (not workflow_value(claim) or not workflow_value(check))), "")
             errors.append("Matt Done means needs nonempty named claims and checks" + placeholder_note(offending))
@@ -584,6 +701,31 @@ def validate_workflow(text: str, path: Path, gate="entry", require_loads=True, r
         if len(set(names)) != len(names):
             errors.append("Matt Done means claim names must be unique")
     return [f"{path}: {e}" for e in errors]
+
+
+def flow_log(path, read_text):
+    """Whether the record on disk holds flow's log, which only a `Flow: 1` record has."""
+    try:
+        text = read_text(path)
+    except (OSError, UnicodeError):
+        return False
+    return any(heading.lower() == "flow log" for heading, _ in sections(workflow_text(text), 2))
+
+
+def flow_strict():
+    """The rules of a `Flow: 1` record, from the files beside this one."""
+    return flow_module("flow_strict")
+
+
+def flow_module(name):
+    here = str(Path(__file__).resolve().parent)
+    dont_write, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    sys.path.insert(0, here)
+    try:
+        return importlib.import_module(name)
+    finally:
+        sys.path.remove(here)
+        sys.dont_write_bytecode = dont_write
 
 
 ROUTE_DECISION_FORMS = ("Route decision needs 'multi-session: yes; spec: <path>; tickets: <path>' or "
@@ -805,15 +947,13 @@ def griller_task_errors(value, evidence, ours, executors, read_text, body_digest
     latest = visible(portion)
     if scan_markdown(portion)[1]:
         problems.append(f"Griller task {target}: " + UNCLOSED_MESSAGE.format(target))
-    stated = re.findall(r"(?mi)^Frontier:[ \t]*(.*?)[ \t]*$", latest)
-    if [line.lower() for line in stated] != ["empty"]:
-        found = "none" if not stated else f"'Frontier: {stated[0]}'" if len(stated) == 1 else f"{len(stated)} lines"
-        problems.append(f"Griller task {target} does not return an empty frontier: its latest return needs "
-                        f"exactly one 'Frontier: empty' line, found {found}")
+    problems.extend(griller_frontier_errors(target, latest))
     problems.extend(griller_binding_errors(target, latest, evidence, ours))
-    unpassed = [f"{m['claim'].strip()}: {m['status']}" for body in
+    names = done_means_names(text)
+    unpassed = [f"{found[0]}: {found[1]}" for body in
                 (b for h, b in sections(latest, 3) if h.lower().startswith("claims"))
-                for m in (CLAIM_RE.match(line.strip()) for line in body.splitlines()) if m and m["status"] != "passed"]
+                for found in (claim_line(line.strip(), names) for line in body.splitlines())
+                if found and found[1] != "passed"]
     if unpassed:
         problems.append(f"Griller task {target}: the griller's return reports a failed or untested claim "
                         f"({'; '.join(unpassed)}); a griller that did not pass its own claims has not grilled the plan")
@@ -822,6 +962,16 @@ def griller_task_errors(value, evidence, ours, executors, read_text, body_digest
     if owner.strip().casefold() in executors:
         problems.append(f"Griller task {target} is owned by {owner}, the same agent as the "
                         f"{executors[owner.strip().casefold()]} Executor; accepted means grilled by someone else")
+    return problems
+
+
+def griller_frontier_errors(target, latest):
+    problems = []
+    stated = re.findall(r"(?mi)^Frontier:[ \t]*(.*?)[ \t]*$", latest)
+    if [line.lower() for line in stated] != ["empty"]:
+        found = "none" if not stated else f"'Frontier: {stated[0]}'" if len(stated) == 1 else f"{len(stated)} lines"
+        problems.append(f"Griller task {target} does not return an empty frontier: its latest return needs "
+                        f"exactly one 'Frontier: empty' line, found {found}")
     return problems
 
 
@@ -968,8 +1118,11 @@ def parent_executors(fields, record, read_text):
 
 # ---------------------------------------------------------------- required steps, cuts and read order
 
-STEP_ROUTES = ("research", "plan", "build", "debug", "review")
+STEP_ROUTES = ("research", "plan", "build", "debug", "review")  # the routes a record's `Route` line may name
 STEPS_SECTION = "Required steps"
+STEPS_COLUMNS = ("Route", "Branch", "Step", "Skills", "Evidence", "Gate", "Boundary", "Offers", "Anchor")
+ROUTE_BRANCHES = {"research": (None,), "plan": (None,), "build": ("yes", "no"), "debug": (None,), "review": (None,),
+                  "triage": (None,), "wayfinder": ("chart", "work")}
 READ_NOTES = []  # timing the record leaves unverified, printed after a pass; main() resets it per run
 CUT_SOURCE_LIMIT = 2 * 1024 * 1024  # the per-file ceiling of the Herdr adapter's bounded reader, so both say the same
 STAMP_RE = re.compile(r"(?i)(?<![\w-])at:\s*(\d\S*)")  # case and a space after the colon do not matter; "looked at: it" is prose
@@ -987,41 +1140,88 @@ def step_matches(step, label):
     return label == step
 
 
-def workflow_map_steps(map_text):
-    """The map's `## Required steps` section: ({(route, branch): [step, ...]}, errors). Each line is
-    `- <route>[, multi-session yes|no]: <step>, <step>, ...`; build needs both branches, every other route none."""
+class Step(NamedTuple):
+    """One row of the workflow map's Required steps table. `skills` holds (name, required, phase): a required body
+    must be in the record, at that phase only when one is named; `offers` holds (condition, skill)."""
+    step: str
+    skills: tuple
+    evidence: str
+    gate: str
+    boundary: str
+    offers: tuple
+    anchor: str
+
+
+def step_skills(cell):
+    """`a!, b! (fix) or c` as ((name, required, phase), ...); None when a part is not that form."""
+    skills = []
+    for part in [] if cell == "-" else re.split(r",\s*|\s+or\s+", cell):
+        found = re.fullmatch(r"([a-z][a-z0-9-]*)(!?)(?:\s+\(([a-z]+)\))?", part.strip())
+        if not found:
+            return None
+        skills.append((found[1], bool(found[2]), found[3]))
+    return tuple(skills)
+
+
+def step_offers(cell):
+    """`condition: skill; condition: skill` as ((condition, skill), ...); None when a part is not that form."""
+    offers = []
+    for part in [] if cell == "-" else cell.split(";"):
+        found = re.fullmatch(r"\s*(\S.*?): ([a-z][a-z0-9-]*)\s*", part)
+        if not found:
+            return None
+        offers.append((found[1], found[2]))
+    return tuple(offers)
+
+
+def read_steps(map_text):
+    """The map's Required steps table, the one place that lists a route's steps: ({(route, branch): [Step, ...]},
+    errors), in row order. `branch` is None where the route has none."""
     secs = [b for h, b in sections(map_text, 2) if h.casefold() == STEPS_SECTION.casefold()]
     if not secs:
         return {}, [f"needs the section '## {STEPS_SECTION}', which lists the steps each route and branch requires"]
     repeats = [t for t in map_headings(map_text) if t.casefold() == STEPS_SECTION.casefold()]
     if len(repeats) > 1:
         return {}, [f"has the section '## {STEPS_SECTION}' {len(repeats)} times; it needs exactly one"]
+    header, rows = workflow_map_rows(secs[0])
+    if tuple(header) != STEPS_COLUMNS:
+        return {}, [f"'{STEPS_SECTION}' table needs the columns " + " | ".join(STEPS_COLUMNS)]
+    shipped = {n for table in WORKFLOW_MAP_TABLES for n in table[4]}
     found, errors = {}, []
-    for line in secs[0].splitlines():
-        if not line.startswith("- ") or THEMATIC_BREAK_RE.match(line):
+    for cells in rows:
+        line = f"'| {' | '.join(cells[:3])} |'"
+        if len(cells) != len(STEPS_COLUMNS):
+            errors.append(f"'{STEPS_SECTION}' row {line} needs {len(STEPS_COLUMNS)} cells, found {len(cells)}")
             continue
-        m = re.fullmatch(r"- (\w+)(?:, multi-session (yes|no))?:[ \t]*(.*?)[ \t]*", line)
-        names = [n.strip() for n in m.group(3).split(",")] if m else []
-        if not m or m.group(1) not in STEP_ROUTES or not names or any(
-                not re.fullmatch(r"[a-z][a-z-]*", n) for n in names):
-            errors.append(f"has a malformed line in its 'Required steps' section, '{line[:80]}'; use "
-                          f"'- <route>[, multi-session yes|no]: <step>, <step>' with route one of "
-                          f"{', '.join(STEP_ROUTES)} and lower-case step names")
-            continue
-        key = (m.group(1), m.group(2))
-        if key in found:
-            errors.append(f"lists '{m.group(1)}{', multi-session ' + m.group(2) if m.group(2) else ''}' twice in its 'Required steps' section")
-        elif len({step_key(n) for n in names}) != len(names):
-            errors.append(f"repeats a step in the 'Required steps' line of '{m.group(1)}'")
+        route, branch, step, skills, evidence, gate, boundary, offers, anchor = cells
+        skills, offers = step_skills(skills), step_offers(offers)
+        key = (route, None if branch == "-" else branch)
+        if (route not in ROUTE_BRANCHES or key[1] not in ROUTE_BRANCHES[route]
+                or not re.fullmatch(r"[a-z][a-z-]*", step)):
+            errors.append(f"'{STEPS_SECTION}' row {line} needs a route of {', '.join(ROUTE_BRANCHES)}, its branch "
+                          "or '-', and a lower-case step name")
+        elif skills is None or offers is None or {n for n, *_ in skills + tuple((o[1],) for o in offers)} - shipped:
+            errors.append(f"'{STEPS_SECTION}' row {line} names its skills as 'name[!] [(phase)]' and its offers as "
+                          "'condition: skill', each a shipped skill")
+        elif gate not in ("entry", "review", "accept") or not all(map(workflow_value, (evidence, boundary, anchor))):
+            errors.append(f"'{STEPS_SECTION}' row {line} needs evidence, a gate of entry, review or accept, a "
+                          "boundary and an anchor")
+        elif step_key(step) in {step_key(row.step) for row in found.get(key, [])}:
+            errors.append(f"repeats a step in the '{STEPS_SECTION}' rows of '{route}'")
         else:
-            found[key] = names
-    for route in STEP_ROUTES:
-        wanted = (("build", "yes"), ("build", "no")) if route == "build" else ((route, None),)
-        for key in wanted:
-            if key not in found:
-                errors.append(f"has no 'Required steps' line for '{key[0]}{', multi-session ' + key[1] if key[1] else ''}'; "
-                              "every route, and build under each branch, needs one")
+            found.setdefault(key, []).append(Step(step, skills, evidence, gate, boundary, offers, anchor))
+    for route, branches in ROUTE_BRANCHES.items():
+        for branch in branches:
+            if (route, branch) not in found:
+                errors.append(f"has no '{STEPS_SECTION}' row for '{route}{', ' + branch if branch else ''}'; every "
+                              "route, and each of its branches, needs its rows")
     return found, errors
+
+
+def required_bodies(table, route, step, phase):
+    """The skills whose bodies a record at `phase` holds for `step` of `route`, in row order."""
+    return list(dict.fromkeys(name for (r, _), rows in table.items() if r == route for row in rows if row.step == step
+                              for name, required, only in row.skills if required and only in (None, phase)))
 
 
 def read_stamp(text):
@@ -1042,7 +1242,12 @@ def inherited_workflow_lines(fields, record, read_text, key):
     if not fields.get("state"):
         return []
     try:
-        state = workflow_text(read_text(workflow_path(fields["state"].split("#", 1)[0], record)))
+        path = workflow_path(fields["state"].split("#", 1)[0], record)
+        text = read_text(path)
+        # A flow record stores paths under its own folder in a relative form; a worker's copy holds them in full.
+        if re.search(r"(?m)^(?:- )?Flow: 1$", text):
+            text = flow_module("flow_record").expanded(text, path)
+        state = workflow_text(text)
     except (OSError, UnicodeError):
         return []
     found = []
@@ -1062,28 +1267,51 @@ def record_steps(map_steps, route, decision):
     return keys or {step_key(n) for names in map_steps.values() for n in names}
 
 
-def cut_source_problem(quote, source, record, read_text):
+def cut_source_problem(quote, source, record, read_text, label="Cut"):
     """Why a cut's source does not hold its quote: a path (with an optional #anchor) must exist and contain the
     quote. Any other pointer ("the user, in the chat of 2026-10-17") is the reviewer's to read."""
     ref = source.split("#", 1)[0].strip()
     if not re.fullmatch(r"\S+", ref) or not ("/" in ref or re.search(r"\.[A-Za-z0-9]{1,6}$", ref)):
         return None
     target = workflow_path(ref, record)
-    too_big = (f"Cut source {ref} is larger than {CUT_SOURCE_LIMIT} bytes ({target}); "
+    too_big = (f"{label} source {ref} is larger than {CUT_SOURCE_LIMIT} bytes ({target}); "
                "cite the part the human wrote in a smaller file")
     try:
         if os.stat(target).st_size > CUT_SOURCE_LIMIT:  # before the read, so every reader gives this one answer
             return too_big
         text = read_text(target)
     except (OSError, UnicodeError) as e:
-        return f"Cut source {ref} is unavailable at {target} ({e})"
+        return f"{label} source {ref} is unavailable at {target} ({e})"
     if len(text.encode("utf-8")) > CUT_SOURCE_LIMIT:  # grew between the stat and the read
         return too_big
+    if not quote_in(quote, text):
+        return f"{label} source {ref} does not contain the quote {quote.strip()[:60]!r} ({target})"
+    return None
+
+
+def quote_in(quote, text):
+    """Whether `text` holds the quoted words, case, spacing and the surrounding quote marks aside."""
     def words(s):
         return " ".join(s.casefold().split())
-    if words(quote.strip(" \t\"'\u201c\u201d\u2018\u2019")) not in words(text):
-        return f"Cut source {ref} does not contain the quote {quote.strip()[:60]!r} ({target})"
-    return None
+    return words(quote.strip(" \t\"'\u201c\u201d\u2018\u2019")) in words(text)
+
+
+def stated_grilling_errors(value, route, decision, record, read_text):
+    """`Grilling: n/a: stated: <quote> | <source>`: a small build whose request already states the behaviour
+    (Ask Matt: tdd on its own) owes no interview. The record cannot be its own source."""
+    if route != "build":
+        return ["Grilling 'n/a: stated:' is only a build's; this route keeps its own rule"]
+    if not re.match(r"multi-session:[ \t]*no\b", decision or "", re.I):
+        return ["Grilling 'n/a: stated:' is for a small build: record 'Route decision: multi-session: no; reason: ...' "
+                "first; 'multi-session: yes' needs its interview"]
+    if not quote_has_source(value):
+        return ["Grilling 'n/a: stated:' needs a quote and a source, 'n/a: stated: <the request's own words> | <where>'"
+                + placeholder_note(value)]
+    quote, _, source = value.strip().rpartition(" | ")
+    if workflow_path(source.split("#", 1)[0].strip(), record).resolve() == record.resolve():
+        return ["Grilling 'n/a: stated:' cites the record that holds it; cite where the request was made"]
+    problem = cut_source_problem(quote, source, record, read_text, "Grilling")
+    return [problem] if problem else []
 
 
 def cut_errors(values, known, read_text):
@@ -1112,10 +1340,11 @@ def cut_errors(values, known, read_text):
     return cut, errors
 
 
-def required_step_errors(map_steps, route, decision, phase, gate, checklist, cut, map_path):
+def required_step_errors(map_steps, route, decision, phase, gate, checklist, cut, map_path, mode=None, last=None):
     """Steps the workflow map requires for the route and the recorded branch, due when a later step is done,
     at the review gate (the steps before review), and at the accept gate or the report phase (all of them).
-    A step still ahead of the record is pending, never a skip."""
+    A step still ahead of the record is pending, never a skip. `mode` picks wayfinder's rows; `last` ends the route
+    early."""
     branch = re.match(r"multi-session:[ \t]*(yes|no)\b", decision or "", re.I)
     branch = branch.group(1).lower() if branch else None
     lists = {b: [step_key(n) for n in names] for (r, b), names in map_steps.items() if r == route}
@@ -1123,7 +1352,9 @@ def required_step_errors(map_steps, route, decision, phase, gate, checklist, cut
     if not lists:
         return []
     unknown = route == "build" and branch is None
-    steps = lists["yes"] if unknown else lists[branch if route == "build" else None]
+    steps = lists["yes"] if unknown else lists.get(branch if route == "build" else mode, [])
+    if last:
+        steps = steps[:steps.index(last) + 1]
     label = f"{route}, multi-session: {branch}" if route == "build" and branch else route
     done = {i for i, step in enumerate(steps)
             for mark, text in checklist if mark != " " and step_matches(step, step_key(text))}
@@ -1154,7 +1385,8 @@ def workflow_map_phases(map_text):
     """{skill: {phase, ...}}: the phase words each map row's 'Route and phase' cell names after a colon, before any
     parenthesis. A row that names none (all: any phase boundary) maps to an empty set."""
     found = {}
-    for line in map_text.splitlines():
+    steps = next((b for h, b in sections(map_text, 2) if h.casefold() == STEPS_SECTION.casefold()), "")
+    for line in map_text.replace(steps, "").splitlines() if steps else map_text.splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if not line.startswith("|") or map_separator(line) or len(cells) < 2:
             continue
@@ -1173,6 +1405,7 @@ def workflow_map_phases(map_text):
 # no start step and precede implement.
 GOVERNED_STEP = {
     **dict.fromkeys(("grilling", "grill-with-docs", "domain-modeling"), {"grilling"}),
+    "grill-me": {"grilling", "resolve"},
     "to-spec": {"to-spec"}, "to-tickets": {"to-tickets"}, "implement": {"implement"}, "tdd": {"implement"},
     "team-lead": {"implement"},
     "code-review": {"review"}, "retro": {"retro"}, "writing-for-agents": {"retro"},
@@ -1194,8 +1427,7 @@ def start_times(checks, valid=None):
         named = re.fullmatch(r"start[ \t]+(.+)", " ".join(parts[0].casefold().split()))
         if named and valid is not None and named.group(1) not in valid:
             errors.append(f"Check '{parts[0]}' names an unknown step '{named.group(1)}': a start Check names a step of "
-                          "the workflow map's Required steps (scope, grilling, to-spec, to-tickets, implement, review, "
-                          "retro, ...) or the route's phase word")
+                          "the workflow map's Required steps or the route's phase word")
         elif named and len(parts) == 3 and parts[1] == "passed":
             state, when = read_stamp(parts[2])
             if state == "ok":
@@ -1368,36 +1600,47 @@ def log_text(content):
 
 
 def session_loads(log, bodies):
-    """({resolved body: [(time, how)]}, [compaction time], [(time, prompt text)]) from a Claude Code session log, for
-    its own agent. A load is a complete body load.
+    """({resolved body: [(time, how)]}, [compaction time], [(time, prompt text)], openings) from a Claude Code session
+    log, for its own agent. A load is a complete body load; `openings` are a subagent's own [(time, Read or Bash, the
+    file or command, its folder)], or None in a session's log.
     A Skill call counts when the harness injected the body under the skill's folder, a Read when its result covers
     every line from the first, `validate_contracts.py read` when its printed footer names the body, and any other
-    shell output when it holds the whole current text of one of `bodies` ({path: text}). Events of a subagent
-    (`isSidechain`) are that subagent's, not the agent's."""
+    shell output when it holds the whole current text of one of `bodies` ({path: text}). In a session's log the events
+    of a subagent (`isSidechain`) are that subagent's, not the agent's; a log whose user and assistant rows are all one
+    subagent's is that subagent's own."""
     rows = []
     for line in log.splitlines():
         try:
             row = json.loads(line)
         except ValueError:
             continue
-        if isinstance(row, dict) and not row.get("isSidechain"):
+        if isinstance(row, dict):
             rows.append(row)
+    talk = [row for row in rows if row.get("type") in ("user", "assistant")]
+    agents = {row["agentId"] if isinstance(row.get("agentId"), str) else None for row in talk}
+    own = len(agents) == 1 and None not in agents and all(row.get("isSidechain") for row in talk)
+    if not own:
+        rows = [row for row in rows if not row.get("isSidechain")]
     uses = {}
     for row in rows:
         if row.get("type") == "assistant":
             for block in (row.get("message") or {}).get("content") or []:
                 if isinstance(block, dict) and block.get("type") == "tool_use":
-                    uses[block.get("id")] = (log_time(row.get("timestamp")), block.get("name"))
+                    uses[block.get("id")] = (log_time(row.get("timestamp")), block.get("name"), block.get("input"),
+                                             row.get("cwd") or ".")
     if not uses:
         raise ValueError("the log records no tool calls, so it is not a Claude Code session log (.jsonl)")
-    loads, compactions, prompts = {}, [], []
+    loads, compactions, prompts, openings = {}, [], [], []
     for row in rows:
         if row.get("type") == "system" and row.get("subtype") == "compact_boundary":
             compactions.append(log_time(row.get("timestamp")))
         if row.get("type") != "user":
             continue
         content = (row.get("message") or {}).get("content")
-        if not row.get("isMeta") and not row.get("isCompactSummary") and (isinstance(content, str) or (
+        origin = row.get("origin")
+        # A continued subagent gets its next task as a meta row from the agent that launched it.
+        task = own and isinstance(origin, dict) and origin.get("kind") == "coordinator"
+        if (task or not row.get("isMeta")) and not row.get("isCompactSummary") and (isinstance(content, str) or (
                 isinstance(content, list) and all(isinstance(b, dict) and b.get("type") == "text" for b in content))):
             prompts.append((log_time(row.get("timestamp")), log_text(content), row.get("cwd") or "."))
         use = uses.get(row.get("sourceToolUseID"))
@@ -1411,6 +1654,8 @@ def session_loads(log, bodies):
             use = uses.get(block.get("tool_use_id"))
             if not use:
                 continue
+            if use[0] and use[1] in ("Read", "Bash") and isinstance(use[2], dict):
+                openings.append((use[0], use[1], str(use[2].get("file_path") or use[2].get("command") or ""), use[3]))
             result = row.get("toolUseResult")
             file = result.get("file") if use[1] == "Read" and isinstance(result, dict) else None
             if (isinstance(file, dict) and file.get("filePath") and file.get("startLine") == 1
@@ -1425,7 +1670,7 @@ def session_loads(log, bodies):
                 for body, whole in bodies.items():
                     if whole.strip() and whole.strip() in output:
                         loads.setdefault(body, []).append((use[0], "shell output"))
-    return loads, [c for c in compactions if c], [p for p in prompts if p[0]]
+    return loads, [c for c in compactions if c], [p for p in prompts if p[0]], openings if own else None
 
 
 def names_brief(prompt, cwd, brief):
@@ -1435,6 +1680,14 @@ def names_brief(prompt, cwd, brief):
         if (path if path.is_absolute() else Path(cwd) / path).resolve() == brief:
             return True
     return False
+
+
+def opens_brief(tool, what, cwd, brief):
+    """Whether a Read of the file `what`, or the shell command `what` from `cwd` or a folder it goes to, is of `brief`."""
+    if tool == "Read":
+        return Path(cwd, os.path.expanduser(what)).resolve() == brief
+    folders = [found.strip("'\"") for found in re.findall(r"""\bcd\s+("[^"]*"|'[^']*'|[^\s;&|)]+)""", what)]
+    return any(names_brief(what, Path(cwd, os.path.expanduser(folder)), brief) for folder in (".", *folders))
 
 
 def load_proof(text, record, log):
@@ -1451,7 +1704,7 @@ def load_proof(text, record, log):
             bodies[body] = regular_text(body)
         except (OSError, UnicodeError):
             continue
-    loads, compactions, prompts = session_loads(log, bodies)
+    loads, compactions, prompts, openings = session_loads(log, bodies)
     _, portion = split_returns(text)[-1]
     claims = {}
     for value in re.findall(r"(?mi)^\s*(?:- )?Loaded:\s*(.+)$", workflow_text(portion)):
@@ -1465,6 +1718,10 @@ def load_proof(text, record, log):
     if not any(when <= work and names_brief(prompt, cwd, brief) for when, prompt, cwd in prompts):
         return [f"this log never received {brief.name}: no prompt in it names the brief before the work began, so it "
                 "is not the worker's session"], []
+    # A message may name a brief only to say that another agent has it.
+    if openings is not None and not any(when <= work and opens_brief(*call, brief) for when, *call in openings):
+        return [f"this sub-agent never opened {brief.name} itself before the work began, so nothing shows the brief "
+                "was its own"], []
     cutoff = max((c for c in compactions if c <= work), default=None)
     errors, proofs = [], []
     for body in selected:
@@ -1538,9 +1795,10 @@ def read_skill_names(body, roles):
     return roles.get(body) or ([body.parent.name] if body.name == "SKILL.md" else [""])
 
 
-def late_read_errors(load_values, checks, phase, map_phases, valid=None, *, record, procedures, pool=None, route=None):
-    """A body is held when the work promised it: it has a `Procedure:` line (`procedures`), or it is an entry body or
-    one with a GOVERNED_STEP. Any other `Loaded:` body was reached mid-step: recorded, never late. Every body a gate
+def late_read_errors(load_values, checks, phase, map_phases, valid=None, *, record, procedures, pool=None, route=None,
+                     held_names=frozenset()):
+    """A body is held when the work promised it: it has a `Procedure:` line (`procedures`), or it is an entry body,
+    one with a GOVERNED_STEP or one the route's steps load (`held_names`). Any other `Loaded:` body was reached mid-step: recorded, never late. Every body a gate
     requires needs a `Procedure:` line, so none escapes. A held body is on time when at least one `Loaded:` read of it
     is stamped no later than the earliest passed start Check (`Check: start <step> | passed | ... at:<UTC time>`) of
     the step its map row governs: any step for the entry bodies, the row's own step otherwise, and the record's
@@ -1576,7 +1834,8 @@ def late_read_errors(load_values, checks, phase, map_phases, valid=None, *, reco
                 errors.append(f"Loaded {target} has an at: stamp that is not an ISO-8601 UTC time (2026-10-17T10:00:00Z)")
         if any(state == "bad" for _, state, _ in reads):
             continue
-        if not (body in procedures or ROUTER_SKILLS.intersection(names) or GOVERNED_STEP.keys() & set(names)):
+        if not (body in procedures or ROUTER_SKILLS.intersection(names) or GOVERNED_STEP.keys() & set(names)
+                or held_names & set(names)):
             continue
         stamped = [when for _, state, when in reads if state == "ok"]
         if not held or not stamped:
@@ -1605,7 +1864,7 @@ WORKFLOW_MAP_TABLES = (
         "ask-matt", "grill-with-docs", "grill-me", "grilling", "domain-modeling", "prototype", "handoff",
         "to-spec", "to-tickets", "implement", "implement-spec", "tdd", "code-review", "pr", "retro", "triage",
         "diagnosing-bugs", "wayfinder", "improve-codebase-architecture", "codebase-design", "research",
-        "to-questionnaire", "wizard", "wait-what", "teach", "writing-for-agents", "setup-matt-pocock-skills")),
+        "to-questionnaire", "wizard", "wait-what", "writing-for-agents", "setup-matt-pocock-skills")),
     ("Local attachments", None, "Skill", "attaches", (
         "ddd", "ddd-scope", "ddd-ground", "ddd-verify",
         "frontend-design", "agent-browser")),
@@ -1614,6 +1873,31 @@ WORKFLOW_MAP_TABLES = (
     ("Factory section", "Starts Ask Matt does not cover", "Start", "factory", (
         "operational or one-off task", "team coordination")),
 )
+WORKFLOW_MAP_NOT_SHIPPED = "Named by Ask Matt, not shipped"
+# Slash commands of the harness that Ask Matt names; they are not skills.
+HARNESS_COMMANDS = ("clear", "compact")
+
+
+def workflow_map_left_out(map_text, map_path, ask_matt, rows):
+    """Errors of the not-shipped list, and of a /skill Ask Matt names that has neither a row nor a line there."""
+    errors, listed = [], []
+    block = next((b for h, b in sections(map_text, 2) if h == WORKFLOW_MAP_NOT_SHIPPED), "")
+    for line in filter(str.strip, block.splitlines()):
+        item = re.fullmatch(r"- `?([a-z][a-z0-9-]*)`?: +\S.*", line)
+        if item:
+            listed.append(item.group(1))
+        elif marker_line(line):
+            errors.append(f"workflow map {map_path} line '{line.strip()}' under '{WORKFLOW_MAP_NOT_SHIPPED}' needs "
+                          "the form '- name: reason'")
+    shipped = {n for table in WORKFLOW_MAP_TABLES for n in table[4]}
+    for name in sorted(set(listed) & (shipped | set(rows))):
+        errors.append(f"workflow map {map_path} lists '{name}' under '{WORKFLOW_MAP_NOT_SHIPPED}', but it is in "
+                      "the shipped set; a skill is one or the other")
+    for name in dict.fromkeys(re.findall(r"(?<![\w/.>-])/([a-z][a-z0-9-]*)(?![\w/-])", ask_matt)):
+        if name not in rows and name not in listed and name not in HARNESS_COMMANDS:
+            errors.append(f"workflow map {map_path}: Ask Matt names /{name}, which has no row and is not listed "
+                          f"under '{WORKFLOW_MAP_NOT_SHIPPED}'")
+    return errors
 
 
 def workflow_map_errors(pool, read_text):
@@ -1640,18 +1924,19 @@ def workflow_map_errors(pool, read_text):
     errors = []
     titles = [title.casefold() for title in map_headings(map_text)]
     for level, name in ([(2, h) for h in dict.fromkeys(t[0] for t in WORKFLOW_MAP_TABLES)]
-                        + [(3, t[1]) for t in WORKFLOW_MAP_TABLES if t[1]]):
+                        + [(3, t[1]) for t in WORKFLOW_MAP_TABLES if t[1]]
+                        + [(2, WORKFLOW_MAP_NOT_SHIPPED)]):
         count = titles.count(name.casefold())
         if count > 1:
             errors.append(f"workflow map {map_path} has the section '{'#' * level} {name}' {count} times; "
                           "it needs exactly one")
     tables = sum(1 for line in map_text.splitlines() if map_separator(line))
-    if tables != len(WORKFLOW_MAP_TABLES):
-        errors.append(f"workflow map {map_path} has {tables} tables; it needs {len(WORKFLOW_MAP_TABLES)}, "
+    if tables != len(WORKFLOW_MAP_TABLES) + 1:
+        errors.append(f"workflow map {map_path} has {tables} tables; it needs {len(WORKFLOW_MAP_TABLES) + 1}, "
                       "one under each of its table sections")
     if errors:
         return errors
-    ask_matt_rows = []
+    ask_matt_rows, all_rows = [], []
     for heading, subheading, column, kind, shipped in WORKFLOW_MAP_TABLES:
         block = next((b for h, b in sections(map_text, 2) if h == heading), None)
         if block is not None and subheading:
@@ -1666,6 +1951,7 @@ def workflow_map_errors(pool, read_text):
                           + " | ".join(expected))
             continue
         names = [cells[0].strip("`") for cells in rows]
+        all_rows += names
         if kind == "ask-matt":
             ask_matt_rows = names
         for name in shipped:
@@ -1702,7 +1988,8 @@ def workflow_map_errors(pool, read_text):
                 for target in re.split(r"\s*,\s*", anchor.partition(":")[2].strip()):
                     if target not in ask_matt_rows:
                         errors.append(f"workflow map {map_path} row '{name}' attaches to '{target}', which is not an Ask Matt row")
-    errors.extend(f"workflow map {map_path} {e}" for e in workflow_map_steps(map_text)[1])
+    errors.extend(workflow_map_left_out(map_text, map_path, ask_matt, all_rows))
+    errors.extend(f"workflow map {map_path} {e}" for e in read_steps(map_text)[1])
     return errors
 
 
@@ -1738,13 +2025,6 @@ def workflow_map_rows(block):
     rows = [[cell.strip() for cell in line.strip().strip("|").split("|")]
             for line in block.splitlines() if line.startswith("|") and not map_separator(line)]
     return (rows[0], rows[1:]) if rows else ([], [])
-
-
-def workflow_claims(body):
-    """One parsing rule for the opt-in brief and acceptance claim surface."""
-    done = find_section(sections(body, 2), "Done means") or ""
-    return [tuple(part.strip() for part in line.strip()[2:].partition(":"))
-            for line in done.splitlines() if line.strip().startswith("- ")]
 
 
 CHECKBOX_RE = re.compile(r"^\s*- \[[ xX]\]\s+\S")
@@ -1882,6 +2162,9 @@ def workflow_snapshot(value, record, body_digest=None, read_text=None, guard=Fal
         except OSError as e:
             return [f"Snapshot cannot be checked: {e}"]
         return [] if digest == artifact.group(1).lower() else ["Snapshot artifact changed; review the affected work again"]
+    if value.lstrip().startswith(("{", "[")):
+        return ["Snapshot takes the path of the saved review-snapshot.py JSON file, not its contents: save the "
+                "tool's output to a file and record 'Snapshot: <that file's absolute path>'"]
     snapshot = workflow_path(value, record)
     if guard and read_text:
         try:
@@ -1933,23 +2216,29 @@ def workflow_digest(path):
 TICK_RE = re.compile(r"^(\s*- \[)[xX](\])")
 
 
+def lines_digest(lines):
+    """The pin's line rule: every `- [x]` or `- [X]` reads as `- [ ]`; line endings, trailing whitespace and closing
+    blank lines do not count, and every other character does."""
+    lines = [TICK_RE.sub(r"\1 \2", line.rstrip(" \t")) for line in lines]
+    while lines and not lines[-1]:
+        lines.pop()
+    return hashlib.sha256("".join(line + "\n" for line in lines).encode("utf-8")).hexdigest()
+
+
 def brief_parts(text):
     """(digest, unclosed): the sha256 over the brief text above its first '## Return' line, which no code fence
-    hides, and whether an unclosed fence left no such line to find. Every `- [x]` or `- [X]` reads as `- [ ]`, so
-    a worker can tick its Phase checklist without changing the digest; line endings, trailing whitespace and
-    closing blank lines do not count, and every other character does."""
+    hides, and whether an unclosed fence left no such line to find. It follows `lines_digest`, so a worker can tick
+    its Phase checklist without changing the digest."""
     rows, unclosed, _ = scan_markdown(text)
     lines = []
     for row in rows:
         if not row.fenced and RETURN_LABEL_RE.match(row.line):
             break
-        lines.append(TICK_RE.sub(r"\1 \2", row.line.rstrip(" \t")))
+        lines.append(row.line)
     else:
         if unclosed == "fence":
             return None, True
-    while lines and not lines[-1]:
-        lines.pop()
-    return hashlib.sha256("".join(line + "\n" for line in lines).encode("utf-8")).hexdigest(), False
+    return lines_digest(lines), False
 
 
 def brief_pin_errors(text, name, pinned):
@@ -2049,8 +2338,20 @@ def run_snapshot_tool():
         tool = Path.home() / ".agents" / "mifal" / "tools" / "review-snapshot.py"
     spec = importlib.util.spec_from_file_location("run_snapshot", tool)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    dont_write, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = dont_write
     return module
+
+
+def uncommitted(tool, repo):
+    """The tracked files that hold an uncommitted change, as Git counts it. A snapshot compares raw bytes, so it also
+    lists what a checkout itself changes or leaves out: line endings, LFS and other filters, modes, a sparse checkout.
+    Like any `git status` this may run the repository's clean filters; the snapshot never does."""
+    rows = tool.git(repo, "status", "--porcelain", "-z", "--untracked-files=no", "--no-renames", "--ignore-submodules=dirty")
+    return sorted(os.fsdecode(row[3:]) for row in rows.split(b"\0") if row)
 
 
 def run_identity(tool, repo, paths):
@@ -2137,9 +2438,13 @@ def execute_run(args):
         tool = run_snapshot_tool()
         cwd = Path.cwd().resolve()
         repo = Path(os.fsdecode(tool.git(Path(args.repo or cwd).resolve(), "rev-parse", "--show-toplevel")).strip())
+        try:
+            tool.git(repo, "rev-parse", "--verify", "HEAD")
+        except ValueError:
+            raise ValueError("this repository has no commit yet | fix: git commit --allow-empty -m start") from None
         paths = sorted({(repo / path).parent.resolve() / (repo / path).name for path in args.path})
         ignored = run_ignore_checker(tool, repo)
-        before = run_identity(tool, repo, paths)
+        before, edited = run_identity(tool, repo, paths), uncommitted(tool, repo)
         output = args.out.expanduser().parent.resolve() / args.out.name
         stdout, stderr = (output.with_name(output.name + suffix) for suffix in (".stdout", ".stderr"))
         run_output_scope(tool, repo, (output, stdout, stderr), paths, ignored)
@@ -2161,7 +2466,7 @@ def execute_run(args):
                 "Collection is not atomic; submodule worktrees are not inspected.",
                 "Hashes identify bytes, not behavioral correctness or authenticated execution.",
             ]},
-            "before": before, "after": after, "startedAt": started, "endedAt": ended,
+            "before": before, "after": after, "uncommitted": edited, "startedAt": started, "endedAt": ended,
             "candidate": {"head": before["head"], "identity": "sha256:" + before["snapshotSha256"]},
             "exitStatus": status if status >= 0 else None, "signal": -status if status < 0 else None,
             "execution": "producer", "producer": "unknown",
@@ -2189,6 +2494,67 @@ def execute_run(args):
             temporary.unlink()
 
 
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[mK]")
+# What flow knows of test runners: the summary each prints, and whether such a summary reports no test that ran.
+TEST_SUMMARIES = {
+    "unittest": (r"^Ran (\d+) tests? in [\d.]+s\n\n(\w+)(?: \((?:skipped=(\d+))?.*\))?$",
+                 lambda ran, result, skipped: result == "OK" and int(skipped or 0) >= int(ran)),
+    "pytest": (r"^(?:=+ )?((?:\d+ [a-z ]+, )*\d+ [a-z ]+) in [\d.]+s(?: \([\d:]+\))?(?: =+)?$",
+               lambda counts: "skipped" in summary_words(counts)
+               and summary_words(counts) <= {"skipped", "deselected", "warning", "warnings"}),
+    "jest": (r"^Tests: +((?:\d+ [a-z ]+, )*)\d+ total$", lambda counts: summary_words(counts) <= {"skipped", "todo"}),
+    "vitest": (r"^ *Tests +(\d+ [a-z ]+(?: \| \d+ [a-z ]+)*) \(\d+\)$",
+               lambda counts: summary_words(counts) <= {"skipped", "todo"}),
+    "jest or vitest": (r"^No test(?: file)?s found, exiting with code 0$", lambda: True),
+    "node": (r"^(?:\u2139|#) tests (\d+)\n(?:(?:\u2139|#) (?:suites|pass|fail|cancelled) \d+\n)+"
+             r"(?:\u2139|#) skipped (\d+)$", lambda tests, skipped: tests == skipped),
+    "cargo": (r"^test result: \w+\. (\d+) passed; (\d+) failed; \d+ ignored; (\d+) measured;.*$",
+              lambda *counts: not any(int(count) for count in counts)),
+    # go prints the same line for a pass and for a skip.
+    "go": (r"^ok[ \t]+\S+[ \t]+(?:\(cached\)|[\d.]+s).*$", lambda: False),
+}
+# Past this much saved output flow says nothing: it is read while a step closes or a return is accepted.
+SUMMARY_BYTES = 4_000_000
+
+
+def summary_words(counts):
+    return {word.strip() for word in re.findall(r"\d+ ([a-z ]+)", counts)}
+
+
+def test_summaries(output):
+    """[(the summary on one line, whether it reports no test that ran)] of the runners known here, in `output`."""
+    found = []
+    for pattern, quiet in TEST_SUMMARIES.values():
+        for match in re.finditer(pattern, output, re.M):
+            lines = [" ".join(line.strip("=\u2139# ").split()) for line in match[0].splitlines()]
+            found.append((", ".join(filter(None, lines)), quiet(*match.groups())))
+    return found
+
+
+def quiet_summaries(record):
+    """A quote of the test summaries in a passed run's saved output (a `complete_run_record`) when each one known here
+    reports no test that ran, or "". It says what was printed, not what happened: another runner may have run tests."""
+    if record["outcome"] != "passed":
+        return ""
+    found, left = [], SUMMARY_BYTES
+    for stream in (record["stdout"], record["stderr"]):
+        try:
+            with regular_stream(Path(stream["path"])) as source:
+                data = source.read(left + 1)
+        except OSError:
+            return ""
+        left -= len(data)
+        if left < 0 or hashlib.sha256(data).hexdigest() != stream["sha256"]:
+            return ""
+        found += test_summaries(re.sub(r"\r\n?", "\n", ANSI_RE.sub("", data.decode("utf-8", errors="replace"))))
+    if not found or not all(quiet for _, quiet in found):
+        return ""
+    said = list(dict.fromkeys(text for text, _ in found))
+    more = [f"and {len(said) - 3} more"] if len(said) > 3 else []
+    return ("the only test summary flow knows in it says: " if len(found) == 1 else
+            "the test summaries flow knows in it say: ") + " / ".join(said[:3] + more)
+
+
 CLAIM_RE = re.compile(r"^-\s*(?P<claim>[^:]+?):\s*(?P<status>passed|failed|untested)\b")
 RUN_CITATION_RE = re.compile(
     r"\s*\|\s*run:(?P<path>\S+)\s+head:(?P<head>[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"
@@ -2212,6 +2578,9 @@ def complete_run_record(path):
                 "exitStatus", "signal", "execution", "producer", "outcome", "stdout", "stderr"}
     if not required <= record.keys():
         raise ValueError("incomplete run record fields")
+    edited = record.get("uncommitted", [])
+    if not isinstance(edited, list) or not all(isinstance(name, str) for name in edited):
+        raise ValueError("invalid run record uncommitted")
     argv = record["argv"]
     if not isinstance(argv, list) or not argv or not all(isinstance(arg, str) for arg in argv) or not argv[0]:
         raise ValueError("invalid run record argv")
@@ -2360,15 +2729,43 @@ def check_run_record(args):
         return 1
 
 
-def validate_run_citations(claims, task):
+CLAIM_STATUS_RE = re.compile(r":\s*(passed|failed|untested)\b")
+
+
+def claim_line(line, names=()):
+    """(claim, status, end) of a Claims line, or None.
+
+    `- CLAIM: CHECK: passed` counts as CLAIM when CLAIM is one of the Done-means `names`; a line that could also
+    be read as another claim, or that holds two statuses, counts for none.
+    """
+    strict = CLAIM_RE.match(line)
+    if strict:
+        return strict["claim"].strip(), strict["status"], strict.end()
+    head = line.split("|", 1)[0]
+    name, colon, rest = head[1:].partition(":")
+    name = name.strip()
+    statuses = list(CLAIM_STATUS_RE.finditer(head, head.find(":")))
+    if (not line.startswith("-") or not colon or len(statuses) != 1 or list(names).count(name) != 1
+            or any(part.strip() in names and part.strip() != name for part in rest.split(":"))):
+        return None
+    return name, statuses[0].group(1), statuses[0].end()
+
+
+def done_means_names(text):
+    """The claim names of a task file's Done means, above its Return."""
+    return [name for name, _, _ in parse_requirements(workflow_text(text).split("\n## Return", 1)[0])[1].claims]
+
+
+def validate_run_citations(claims, task, names=()):
     errors = []
     for line in claims.splitlines():
         item = line.strip()
-        claim = CLAIM_RE.match(item)
-        if not claim:
+        found = claim_line(item, names)
+        if not found:
             continue
-        tail = item[claim.end():]
-        name, status = run_display_path(claim["claim"].strip()), claim["status"]
+        claim, status, end = found
+        tail = item[end:]
+        name = run_display_path(claim)
         if not re.search(r"(?:^|[\s|])run:", tail):
             if status == "passed":
                 READ_NOTES.append(f"passed claim '{name}' has no run record")
@@ -2430,9 +2827,10 @@ def split_returns(text: str):
     return returns
 
 
-def validate_receipt(text: str, name: str):
+def validate_receipt(text: str, name: str, names=None):
     errors = []
     returns = split_returns(text)
+    names = done_means_names(text) if names is None else names  # a caller holding only the return names them
     multi = len(returns) > 1
 
     # Cross-check 'Closes:' ids against the file's own frontmatter, when
@@ -2476,6 +2874,11 @@ def validate_receipt(text: str, name: str):
                     f"present in this file ({known})"
                 )
 
+        if label == "Return — your receipt":
+            for blank in flow_module("flow_briefs").unfilled(visible(portion)):
+                errors.append(prefix + f"the receipt form still holds {blank}; write what it asks for, or put a quoted one "
+                              "in a code fence")
+
         secs = sections(portion, 3)
         for name_ in REQUIRED_RECEIPT_SECTIONS:
             if find_section(secs, name_) is None:
@@ -2500,7 +2903,7 @@ def validate_receipt(text: str, name: str):
                     "revision checked"
                 )
             for item in items:
-                if not CLAIM_RE.match(item):
+                if not claim_line(item, names):
                     errors.append(
                         prefix +
                         f"claim line '{item}' has no status; end it with "
@@ -2600,6 +3003,14 @@ def pinned_digest(value):
         raise argparse.ArgumentTypeError(f"'{value}' is not a pin; use the sha256:<64 hex digits> "
                                          "that brief-digest prints")
     return value.lower()
+
+
+def write_body(target, data):
+    """One whole body and the footer that proves it: what `read` and `flow load` print."""
+    footer = shown(f"-- end of body {target} | sha256:{hashlib.sha256(data).hexdigest()} bytes:{len(data)} --")
+    sys.stdout.flush()
+    sys.stdout.buffer.write(data + f"\n{footer}\n".encode("utf-8"))
+    sys.stdout.flush()
 
 
 def main(argv) -> int:
@@ -2722,8 +3133,7 @@ def main(argv) -> int:
         except (OSError, UnicodeError) as e:
             print(shown(f"error: {e}"), file=sys.stderr)
             return 2
-        footer = shown(f"-- end of body {target} | sha256:{hashlib.sha256(data).hexdigest()} bytes:{len(data)} --")
-        sys.stdout.buffer.write(data + f"\n{footer}\n".encode("utf-8"))
+        write_body(target, data)
         return 0
 
     if args.cmd == "doorbell":

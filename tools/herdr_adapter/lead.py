@@ -11,6 +11,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import signal
 import stat
@@ -56,6 +57,7 @@ def load_contract_module(name):
 
 contracts = load_contract_module("validate_contracts")
 compliance = load_contract_module("check_compliance")
+briefs = load_contract_module("flow_briefs")
 # QUIET outranks nothing: it is attended only when no other moment, review or escalation is due.
 PRIORITY = {"HELP": 300, "HELD": 300, "STOPPED": 300, "DONE": 200, "assign": 100, "QUIET": 0}
 MATT_CONTEXT = {"route": "Route", "next_gate": "Next gate", "start": "Start",
@@ -136,8 +138,8 @@ def write_json(root, name, value):
     return write(root, name, json.dumps(value, indent=2, allow_nan=False) + "\n")
 
 
-def checked(kind, text, path=None, matt=False, read_text=None, body_digest=None):
-    errors = getattr(contracts, "validate_" + kind)(text, kind)
+def checked(kind, text, path=None, matt=False, read_text=None, body_digest=None, claims=None):
+    errors = getattr(contracts, "validate_" + kind)(text, kind, *([list(claims)] if claims is not None else []))
     if matt:
         if kind == "receipt":
             errors += contracts.validate_brief(text, str(path))
@@ -1072,6 +1074,18 @@ def deliver(root, task, path):
     return rows, relative
 
 
+def ready_receipt(task, path):
+    """The receipt the member fills in below the brief: the same part `mifal flow brief` writes."""
+    workflow = task.get("workflow") or {}
+    matt = matt_task(task)
+    phase = str(workflow.get("phase") or "").split()
+    check = (f"python3 {shlex.quote(str(SCRIPTS / 'validate_contracts.py'))} receipt {shlex.quote(str(path))}"
+             + (" --matt" if matt else ""))
+    return briefs.receipt_part(task["active"], list(task["claims"]),
+                               workflow.get("skills", []) if matt else [], task["owner"],
+                               phase[0] if matt and phase else None, check)
+
+
 def brief(task, path=None, delivery=None):
     attempt = f"attempt: {task['active']}\n" if "." in task["active"] else ""
     kind = f"kind: {task['kind']}\n" if task.get("kind") else ""
@@ -1120,7 +1134,7 @@ def brief(task, path=None, delivery=None):
         text += "".join(f"- {row['selected']} | sha256:{row['sha256']} bytes:{row['bytes']} | "
                         f"{row['copy']}\n" for row in rows)
     return checked("brief", text + f"\n## Stop rule\n{task['stop_rule']}\n\n"
-                   f"## Return\nAppend your receipt here. Ring DONE {task['active']} {task['return']}.\n",
+                   f"## Return\nFill in the receipt below. Ring DONE {task['active']} {task['return']}.\n",
                    path, matt=matt_task(task))
 
 
@@ -1334,7 +1348,7 @@ def send_task(client, root, state, task, options):
     delivery = deliver(root, task, path) if matt_task(task) else None
     text = brief(task, path, delivery)
     task.setdefault("git_base", {})[task["active"]] = git_head(state["project_root"])
-    write(root, task["return"], text)
+    write(root, task["return"], text + "\n" + ready_receipt(task, path))
     task["brief_text"] = text
     task["status"] = "dispatching"
     record(root, state, {"moment": "M2", "action": "prepared", "task": task["active"],
@@ -1550,7 +1564,7 @@ def review_receipt(root, task, ring, text=None, contract_read_text=None, contrac
     full_text = text if text is not None else BoundedReader(max_reads=1).text(path)
     text = receipt_suffix(task, full_text)
     checked("receipt", full_text if matt_task(task) else text, contract_path or path, matt=matt_task(task),
-            read_text=contract_read_text, body_digest=contract_body_digest)
+            read_text=contract_read_text, body_digest=contract_body_digest, claims=task["claims"])
     portions = [p for _, p in contracts.split_returns(text)
                 if contracts.CLOSES_LINE_RE.findall(p) == [task["active"]]]
     if len(portions) != 1 or contracts.CLOSES_LINE_RE.findall(text) != [task["active"]]:
@@ -1558,12 +1572,12 @@ def review_receipt(root, task, ring, text=None, contract_read_text=None, contrac
     claims = contracts.find_section(contracts.sections(portions[0], 3), "Claims")
     reported = {}
     for line in claims.splitlines():
-        match = contracts.CLAIM_RE.match(line.strip())
-        if match:
-            name = match["claim"]
+        found = contracts.claim_line(line.strip(), list(task["claims"]))
+        if found:
+            name = found[0]
             if name in reported:
                 raise Refusal("receipt_mismatch", "duplicate claim: " + name)
-            reported[name] = (match["status"], line)
+            reported[name] = (found[1], line)
     errors, evidence = [], []
     for name, check in task["claims"].items():
         status, line = reported.get(name, ("untested", ""))

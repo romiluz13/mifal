@@ -211,7 +211,7 @@ class ReleaseRehearsal(RehearsalFixture, unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(f"PASS candidate: {self.candidate}", result.stdout)
 
-    def test_an_uninstall_that_loses_a_backed_up_link_fails_both_verdicts(self):
+    def lose_the_user_link(self):
         path = self.repo / "lib/mifal/uninstall.py"
         text = path.read_text()
         target = '    fs.remove(h.manifest, f"remove {h.show(h.manifest)}")'
@@ -220,6 +220,9 @@ class ReleaseRehearsal(RehearsalFixture, unittest.TestCase):
                        '    fs.remove(h.home / ".claude/skills/rehearsal-new-skill")\n' + target))
         self.git(self.repo, "add", "lib/mifal/uninstall.py")
         self.git(self.repo, "commit", "-q", "-m", "remove the user link after restoring its backup")
+
+    def test_an_uninstall_that_loses_a_backed_up_link_fails_both_verdicts(self):
+        self.lose_the_user_link()
         result = self.rehearse("v0.2.1")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertRegex(result.stdout, r"(?m)^FAIL \(e\).*restored Claude link")
@@ -227,11 +230,7 @@ class ReleaseRehearsal(RehearsalFixture, unittest.TestCase):
         self.assertNotIn("REHEARSAL OK:", result.stdout)
 
     def test_a_candidate_caused_rollback_doctor_failure_is_named_as_fail(self):
-        for name in ("install", "uninstall"):
-            path = f"lib/mifal/{name}.py"
-            (self.repo / path).write_text(self.git(self.repo, "show", f"v0.3.1:{path}").stdout)
-            self.git(self.repo, "add", path)
-        self.git(self.repo, "commit", "-q", "--allow-empty", "-m", "restore the user-link loss control")
+        self.lose_the_user_link()
         result = self.rehearse("v0.1.2")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("FAIL rollback to v0.1.2: doctor exited", result.stdout)

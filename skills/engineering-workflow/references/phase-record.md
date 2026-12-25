@@ -1,615 +1,234 @@
-# Active phase record and checks
+# Phase record: what a refusal means
 
-Reference for work that keeps its state in a record file. Start from the
-[record card](record-card.md); open the section here that a check's refusal
-names, not the whole file. Keep this information in the existing task note or
-native task state. This is a checkable surface for the engineering contract,
-not another workflow or tracker.
+Reference for the refusals of `validate_contracts.py`. Open the section whose words the refusal uses, not the whole file. Flow writes these lines itself; in a record
+kept by hand you do, starting from the [record card](record-card.md). Keep the information in the existing task note or
+native task state: this is a checkable surface, not another workflow or tracker.
 
-## Prepare the active record
+The checker reads form, files, digests and order. It cannot tell whether something was read, understood, applied or
+really said. What it leaves to you is marked **Yours**.
 
-Create `## Phase checklist` with ordered checkbox items from the selected
-route in Engineering Workflow. Each item names its completion evidence;
-mark it complete only after checking that evidence. Any line there
-that looks like a list item (`*`, `+`, a number, or a `-` with no space) must be exactly
-`- [ ] <item>` or `- [x] <item>`; malformed or blocked markers hold the check
-instead of disappearing from it. Prose lines stay legal. Maintain the active
-state separately from historical summaries so superseded statements cannot
-govern a return. A worker uses `State: <parent task-state path>` and records
-only its assigned phase. A solo task needs neither a team folder nor Herdr.
+## The commands
 
-Put one `## Workflow` section in the active note or before the brief's
-return. Use plain `Key: value` lines; a leading `- ` is also accepted.
-Resolve placeholders before checking. Example shape:
-
-This section is reserved for the fields shown below, repeated `Procedure`,
-`Loaded` and `Check`, their documented aliases, and optional `Snapshot`,
-`Scheduler`, `Integration owner`, `Implement`, `Grilling`, `Route decision`, `Cut` and `Retro`. Unknown colon-delimited keys are refused
-to catch typos; put explanatory prose outside this section. The section ends
-at the next `## ` heading, so a note heading placed between Workflow lines
-would hide every line below it: a Workflow-field line under a later heading
-is refused at the gates and `brief --matt`, and printed as a `note:` by
-`receipt --matt`. Under `Done means` and `Phase checklist` only an unlisted
-field line counts, since `- <claim>: <check>` and `- [x] <item>` are theirs.
-
-```text
-## Workflow
-Methodology: matt
-Executor: <accountable agent name>
-Route: build
-Phase: plan
-Next gate: <observable condition before implementation>
-Start: <full starting commit SHA or sha256:digest>
-DDD: n/a: <why no documentation-validation trigger applies>
-UX: applies: <affected journey or interaction>
-Procedure: ~/.agents/skills/engineering-workflow/SKILL.md
-Procedure: ~/.agents/skills/ask-matt/SKILL.md
-Procedure: <selected planning procedure path>
-Procedure: ~/.agents/skills/team-lead/references/ux-acceptance.md
-Loaded: ~/.agents/skills/engineering-workflow/SKILL.md | <executor>: sha256:<body digest> <complete-read pointer>
-Loaded: ~/.agents/skills/ask-matt/SKILL.md | <executor>: sha256:<body digest> <complete-read tool/event pointer>
-Loaded: <selected planning procedure path> | <executor>: sha256:<body digest> <complete-read pointer>
-Loaded: ~/.agents/skills/team-lead/references/ux-acceptance.md | <executor>: sha256:<body digest> <complete-read pointer>
-State: <parent task-state path, only when the checklist is elsewhere>
+```sh
+v=~/.agents/skills/team-lead/scripts/validate_contracts.py
+python3 $v workflow <state.md> --gate entry|review|accept
+python3 $v brief <brief.md> --matt
+python3 $v receipt <brief.md> --matt [--brief-digest sha256:<digest>]
+python3 $v read <SKILL.md>            # prints one complete body and its digest
+python3 $v stamp <record> "<step> | passed | <evidence>"
+python3 $v design-digest <plan>
+python3 $v brief-digest <brief.md>
+python3 $v loads-proof <brief.md> --log <session.jsonl>
 ```
 
-`Route` is research, plan, build, debug or review. Begin `Phase` with the
-local route's phase word, for example `plan`, `implement`, `review`, `verify`
-or `report`; research uses `investigate` and `synthesize`, debug uses
-`reproduce`, `hypothesis`, `diagnose` or `fix`. The checker lists legal words
-on refusal. Add detail after the word, such as `implement slice 2`.
-`Phase` and `Next gate` describe current work, not permission to advance;
-writing a legal word cannot establish that the agent actually stayed in it. Methodology owner
-Matt is distinct from `Executor`, which matches the brief's `owner`.
+`--matt` holds the file to `Methodology: matt` and refuses another; a file under another methodology keeps that one's
+lifecycle. A caller that does not run the check can bypass it: nothing intercepts tools. When a harness keeps its own
+record (a Pi journal, a native task tool), use that record or its export and make no second file; if it cannot be
+checked, say that file validation was not run.
 
-`Start` is a full 40-character commit SHA or `sha256:<64-character digest>`.
-Research/plan work that has no code baseline can use `none: <reason>`.
-Moving labels such as HEAD or main do not pin work. The checker validates
-the identity's form; the agent must compare it with the actual starting
-code/artifact and reconcile uncommitted work before acting.
+## Sections and keys
 
-DDD and UX each require `applies: <trigger>` or `n/a: <reason>`. Unresolved
-applicability holds the gate. When applicable, list and load the relevant
-DDD procedure or UX acceptance reference in the selected phase. Research
-and planning define affected checks without authorizing a build. Motion is
-selected only when affected, through the existing interface branch.
+- One `## Workflow` section, in the active note or above the brief's return, of `Key: value` lines (a leading `- ` is
+  accepted). It ends at the next `## ` heading, so a Workflow line under a later heading is refused.
+- Keys: `Methodology`, `Executor`, `Route`, `Phase`, `Next gate`, `Start`, `DDD`, `UX`, `State`, repeated `Procedure`,
+  `Loaded` and `Check`, and optional `Snapshot`, `Scheduler`, `Integration owner`, `Implement`, `Grilling`,
+  `Route decision`, `Cut` and `Retro`. An unknown key is refused as a typo; prose goes outside the section.
+- `## Phase checklist` items are exactly `- [ ] <item>` or `- [x] <item>`. `## Done means` holds one unique
+  `- <claim>: <check>` per outcome. Any other list marker in either section is refused; prose is legal.
+- `Phase` begins with the route's phase word, such as `implement slice 2`; the refusal lists the legal words. It
+  describes current work and gives no permission to advance.
+- `Executor` matches the brief's `owner`.
+- `Start` is a full commit SHA or `sha256:<digest>`; research and plan work with no code can say `none: <reason>`. HEAD
+  and main pin nothing. **Yours:** compare it with the code you actually start from. A person's
+  uncommitted edits stay out of the task's commits: `flow start` prints the way.
+- `DDD` and `UX` each say `applies: <trigger>` or `n/a: <reason>`. When one applies, its body is listed and loaded:
+  `ddd` with `ddd-scope` (context, research), `ddd-ground` (planning) or `ddd-verify` (review, verification, report), or
+  the UX acceptance reference. Research and planning define the checks; they authorize no build.
+- **Yours:** keep the active state apart from old summaries, so that nothing superseded governs a return, and keep
+  optional opportunities out of the required checklist.
 
-## Select procedures for this phase
+## Grilling
 
-For build work, record `Grilling: interview: <unsettled decisions>` while planning,
-and select/load Matt's grilling wrapper and dependencies in the planning phase.
-Before implementation, replace it with
-`Grilling: accepted: sha256:<digest> | <existing plan/ticket artifact>`.
-The evidence contains one `## Accepted scope` that describes the accepted work
-in its own words, plus
-`Accepted: <actual user approval or accepted-ticket id> | <source pointer>`, and one nonempty
-`## Design decisions`. Both a completed interview and a pre-agreed ticket use
-this evidence; calling work concrete does not establish acceptance. Keep it in
-the existing plan, not a new tracker. The checker verifies the current bytes
-and required sections; the lead verifies the approval, decisions and task fit.
-The same evidence is required when a debug task starts a fix. A worker brief copies
-the parent's `Grilling:` line (it is not read from `State:`) rather than
-conducting another interview. Matt adapter
-task JSON forwards the optional `workflow.grilling` value into the brief.
+| Line | When |
+|---|---|
+| `Grilling: interview: <unsettled decisions>` | while planning; refused from `implement`, and on a plan from `review` |
+| `Grilling: accepted: sha256:<digest> \| <plan or ticket>` | before implementation, and on a plan from `review` |
+| `Grilling: n/a: stated: <the request's words> \| <where>` | a small build whose request states the behaviour; needs `Route decision: multi-session: no`; a source file must hold the words and cannot be the record |
 
-Accepted means grilled by someone else. The human's quote covers scope only:
-it sits in `## Accepted scope` with a source pointer (a file, a session log
-path or a message location), and an `Accepted:` line inside any
-`## Design decisions` or `## Design decisions <suffix>` section, written plainly
-or as a list item, is refused. The design decisions rest on a griller:
-`## Design decisions` carries at least one
-`Griller: sha256:<digest> | <griller task file>` line (a relative path resolves
-from the evidence artifact), or one `Human-grilled:` line (below). The named
-griller task must hold up on every point:
+A debug record owes no line. A plan record owes one from `resolve` on. A worker brief copies the parent's `Grilling:`
+line with its path made absolute instead of repeating the interview.
 
-- the file still hashes to the pinned digest;
-- its latest return passes `receipt --matt`, and none of the claims in that
-  return is `failed` or `untested`;
-- its `owner` differs from this record's Executor and, when the record has a
-  `State:`, from the Executor recorded there (compared without case). A
-  `State:` file whose `## Workflow` section has no readable `Executor:` line
-  (a bold field, a variant heading, the owner only in frontmatter, an
-  unreadable file) is refused with "cannot determine the parent's Executor",
-  whoever owns the griller. A record with no `State:` checks its own Executor;
-- its Workflow lists the canonical `grilling/SKILL.md` as a `Procedure`, and
-  its latest return records the complete read;
-- its latest return says `Frontier: empty` exactly once. Code fences and HTML
-  comments (an unclosed one runs to the end) hide a line from this check. Any
-  other value, such as `Frontier: 2 open (Q3, Q4)`, is a nonempty frontier;
-- its latest return names the plan it grilled and the design decisions it
-  grilled, as two lines outside code fences and HTML comments:
-  `Plan path: <the plan>` (a relative path resolves from the griller task, and
-  the file must be the very file the record pins) and
-  `Design digest: sha256:<digest>`.
+The accepted artifact holds one `## Accepted scope` that describes the work in its own words, with
+`Accepted: <the human's approval or ticket id> | <source>`, and one nonempty `## Design decisions`. The human's quote
+covers scope only: an `Accepted:` line among the design decisions is refused. Those rest on one of two lines:
 
-The design digest binds the griller to the design decisions. It is the sha256
-of every `## Design decisions*` section of the plan, heading and lines, with
-each `Griller:` line removed (the plan's own `Griller:` lines sit inside the
-section, so a hash of the whole plan would be circular). Line endings, trailing
-whitespace and a section's closing blank lines do not count; every other
-character does, fenced text included. Print it with
-`validate_contracts.py design-digest <plan>`, which prints `sha256:<digest>`
-(exit 1 when the plan has no design section or leaves a comment or fence open
-inside one). The gate recomputes it and refuses
-a mismatch with "the griller did not grill these design decisions". Editing the
-design after the griller closed, or naming a griller of another plan, therefore
-needs a new griller return; editing `## Accepted scope` does not. A worked
-example: the section `## Design decisions`, `Use the existing interface.`, an
-empty line and `Second line.` hashes the bytes
-`## Design decisions\nUse the existing interface.\n\nSecond line.\n`.
+- `Griller: sha256:<digest> | <griller task file>`, at least one that holds on every point: the file still has that digest; its latest
+  return passes `receipt --matt` with no claim failed or untested; its `owner` is neither this record's Executor nor the
+  parent `State:`'s (a parent with no readable `Executor:` is refused); it lists `grilling/SKILL.md` as a `Procedure` and
+  records the read; its latest return says, outside fences and comments, `Frontier: empty` once, `Plan path: <this plan>`
+  and `Design digest: sha256:<digest>`.
+- `Human-grilled: <skill> <id> | <source> | sha256:<design digest>`, exactly one, for a design the human settled in
+  `grill-with-docs`, `grill-me`, `triage` or `wayfinder`. The source is a web address or a file other than the plan.
+  **Yours:** it counts only for what the human answered, not for a brief or map the agent wrote alone.
 
-Fences and HTML comments are read by one scanner, as CommonMark reads them: a
-comment and a fence never nest. Inside a comment only `-->` counts (so a
-backtick line inside a comment opens no fence, and `<!-->` is a whole comment);
-inside a fence only its closing fence counts (so a literal `<!--` there opens no
-comment); otherwise openings are detected. A backtick line with a backtick in its
-info string is a code span, not a fence, and a `<!--` in a code span opens no
-comment. A comment or fence left open inside a `## Design decisions*` section, or
-anywhere in a griller's latest return, is refused with "unclosed comment or
-fence in <file>; the gate cannot tell what is visible", because the gate cannot
-tell what a reader sees.
+`design-digest` covers every `## Design decisions*` section, heading and lines, without the `Griller:` lines, line-ending
+differences and trailing whitespace. Editing the design after the grilling therefore needs a new return; editing the
+scope does not. A comment or fence left open inside the section, or in the griller's latest return, is refused, because
+the gate cannot tell what is visible.
 
-A design that Matt's own interview skills settled with the human needs no second
-griller: `## Design decisions` carries exactly one
-`Human-grilled: <skill> <id> | <source> | sha256:<design digest>` line, where the
-skill is `grill-with-docs`, `grill-me`, `triage` or `wayfinder`, and counts only for
-what the human answered (a grilling session, a wayfinder human-in-the-loop ticket,
-a triage interview, not a brief or map the agent wrote alone). The source is a web
-address or an existing file other than the plan, and the digest is the design
-digest (`validate_contracts.py design-digest <plan>`), so a design edited after the
-interview is refused until the human has seen it. This is weaker than a griller:
-the checker proves the form, the source and the digest, not that the interview
-happened, as for `Accepted:`; the lead verifies that, and the lead's reviewer reads
-the source. An `Accepted:` line in the design stays refused.
+**Yours:** verify that the approval, the decisions and the fit with the task are real; your reviewer reads the griller's
+rounds and a `Human-grilled:` source. Bring an old record up to today's rules with a real griller or the human's recorded
+grant, never with invented rounds. A closed receipt is never rewritten or re-gated.
 
-One passing griller is enough; when none passes, the refusal lists why each
-failed. The checker proves this structure, not that the named task was a real
-interview of the lead: the lead's reviewer reads the griller's rounds. A griller
-brief therefore tells the griller to list and load the bodies in the
-[griller template](../../team-lead/references/communication.md#the-grillers-brief), to write
-`Plan path:`, `Design digest:` and `Frontier: empty` in its latest return's
-Result, and to pass its own claims.
-
-Cutover. The rule applies at the `brief --matt` and `workflow --gate` checks
-(entry, review and accept), which run before a dispatch, a review or an
-acceptance. `receipt --matt` on an already closed return is not re-gated by it:
-that brief passed the check at dispatch, and a closed receipt is never rewritten
-or re-gated (inspect old receipts as historical). There is no version, legacy
-or opt-out key: an unknown Workflow key is refused, and evidence that calls
-itself legacy still needs a griller. An open record, and old evidence reused to
-justify a new transition, meet the rule at their next gate: reconcile them with
-a real griller task or the human's recorded grant for scope, never with
-invented rounds. A passing worker receipt does not make a parent's
-`--gate accept` pass.
-
-The plan route needs grilling too. A plan record at `resolve` or later
-(`resolve`, `plan`, `review`, `verify`, `deliver`, `report`) carries a
-`Grilling` line: `interview: <unsettled decisions>` while the interview runs,
-`accepted: sha256:<digest> | <artifact>` when it is done. An unfinished
-interview is refused from `review` on, delivery included. The phases before
-`resolve` need none. The cutover above holds here: `receipt --matt` on a
-closed plan return is not asked for a Grilling line it never had.
-
-Record Ask Matt's multi-session branch in one `Route decision` line, before
-acting on it:
+## Route decision
 
 ```text
 Route decision: multi-session: yes; spec: <path>; tickets: <path> at:<UTC>
 Route decision: multi-session: no; reason: <why this work needs no spec and tickets> at:<UTC>
 ```
 
-Stamp the line with the time you record it: a record with stamped start Checks
-refuses an unstamped branch, and one stamped after its earliest `implement` start
-Check (see below).
-
-`yes` names both outputs, once each, before they exist. Pin each when it is
-made, as `sha256:<digest> | <path>`; one digest covers one file, so name the
-tickets index or artifact, not a folder (the local tracker has none: write one
-that lists each ticket file and its sha256). `no` states a reason, and neither a
-placeholder nor punctuation alone is one: it needs a letter or digit. The gate
-checks only what the proposed next action needs, read from `Phase` and the
-selected `Procedure` bodies, so a producer is legal while its own output is
-still unpinned:
+Record the branch before acting on it, stamped no later than the first `start implement` Check. A build past the fork
+without it is refused, and so is a worker's line that differs from its parent's. `yes` names both outputs before they
+exist; pin each when it is made as `sha256:<digest> | <path>`. One digest covers one file, so with the local tracker write
+an index that lists each ticket file and its sha256. `no` needs a reason in words.
 
 | Next action | Ready first |
 |---|---|
-| spec producer (`to-spec` selected) | Grilling accepted |
-| ticket producer (`to-tickets` selected) | Grilling accepted, spec pinned |
-| build `implement` onward, or a review or accept gate on a build | spec and tickets pinned |
+| `to-spec` selected | grilling accepted |
+| `to-tickets` selected | grilling accepted, spec pinned |
+| build `implement` onward, or a review or accept gate | spec and tickets pinned |
 
-A pinned output must be readable, nonempty and unchanged since the pin. A
-record that selects both producers is held to the ticket producer's needs:
-give each producer its own phase. A plan under review is not held for the spec
-it leads to. A selected producer is held to its needs whatever the `Route
-decision` says, and when none is recorded: the branch is no way round the
-interview. With `no` or no line, `to-tickets` has no spec to pin and is
-refused until a `yes` line pins one. A plan record selects a producer only at
-`resolve` or later; at `scope`, `inspect`, `context` or `research` it is
-refused, because a spec or ticket producer runs after resolve. A build record
-keeps the build phases and is not a plan record. The check validates a branch
-that is recorded; it does not require one, though a selected producer is
-checked either way. It applies at `brief --matt` and `workflow --gate`, and a
-closed `receipt --matt` is not re-gated by either rule.
+A pinned file must be readable, nonempty and unchanged. Give each producer its own phase. On a plan record a producer
+runs at `resolve` or later.
 
-Ask Matt owns semantic branches. The checker enforces the execution
-contract's mandatory minima, not a second copy of Matt's route graph:
+## Procedures and reads
 
-- Behavioral build `implement`, `implementation` or `remediate`: select
-  both canonical `implement` and `tdd` bodies.
-- Code review or final build/debug acceptance: select `code-review`.
-- Debug reproduction, hypothesis, diagnosis or fix: select `diagnosing-bugs`.
-- Debug fix: also select `tdd`; the `Implement: n/a:` exemptions lift it as they do on build.
-- Build/fix retrospective phase and whole-mission acceptance: select `retro`
-  and `writing-for-agents`, and record their actual complete reads.
-- DDD applies: select `ddd` and the current DDD phase body: `ddd-scope` for
-  context/research, `ddd-ground` for planning, `ddd-verify` for review,
-  verification and final reporting. An unrelated DDD body cannot substitute.
+List only the current phase's bodies, one `Procedure` per path (`Procedures`, comma separated, is accepted), each with
+`Loaded: <path> | <executor>: sha256:<body digest> [bytes:<n>] <read pointer> at:<UTC>`.
 
-For a build phase containing only documentation changes, record
-`Implement: n/a: docs-only: <concrete reason>`. A coordinating lead can use
-`Implement: n/a: coordination: <what workers own>` and must select/load
-Team Lead. This exception concerns implement/TDD, not review, DDD, UX or
-acceptance. Compare the actual diff and worker assignments with the reason;
-an agent's exemption declaration is not proof that the work qualifies.
-The executing worker still selects and loads its own required procedures.
+- Required bodies: `implement` and `tdd` for a behavioural build; `code-review` for a review and for a build's or fix's
+  acceptance; `diagnosing-bugs` in debug, with `tdd` for the fix; `retro` and `writing-for-agents` for the retrospective
+  and acceptance. The lead's own record also lists `engineering-workflow` and `ask-matt`; a worker's brief leaves those
+  two out when its `State:` names a record that lists and loaded both.
+- A path resolves to the body in `~/.agents/skills`; a link to it is accepted, a copy is not.
+- The digest is that of the body you read. A changed body is refused until it is read again: read it first, because a
+  freshly computed hash does not make an old or partial read complete. A pointer that begins `partial`, `truncated`,
+  `excerpt`, `snippet`, `metadata-only`, `description-only` or `frontmatter-only`, or says `coverage: partial`, fails.
+- **Yours:** the pointer names the tool event or log of a complete read. Keep one body per call, and finish a truncated
+  read before the work.
+- A worker puts its `Loaded` lines in its own return's Evidence. **Yours, as a lead:** name your record as `State:` in
+  every brief.
+- The executor loads its own procedure; a lead does not read every worker's references.
+- To reload a body (after a compaction or a changed hash), add a new `Loaded:` line beside the original; the original
+  stays. After a compaction a worker reloads what its brief lists, a lead or solo agent what the entry says, and Ask Matt
+  while a routing decision is ahead.
 
-The obligation starts with the work, not with the `Phase` word. A build record
-with a passed `Check: start implement` (or `implementation`, `remediate`),
-stamped or not, is held to implement and tdd whatever its `Phase` says, unless
-it has an `Implement: n/a:` line or a cut of `implement`. Stamp that line
-(`Implement: n/a: coordination: <what workers own> at:<UTC time>`): one stamped
-after the earliest such Check is refused, and an unstamped one passes with a
-`note:`. Before an implement dispatch, `brief --matt` on a build brief at
-`implement`, `implementation` or `remediate` reads the lead's `State:` and
-refuses unless that record has an `Implement: n/a:` line or its Executor's
-implement and tdd `Loaded:` lines whose digests match the current bodies. A
-brief with no `State:` is a standalone brief: it passes with a `note:`, since
-no lead is named, so a lead names its record in every brief it dispatches.
-Herdr adapter Matt task JSON forwards the optional `implement` value into
-the brief; tasks under another methodology keep their own contract.
+**The order of reads.** `Check: start <step> | passed | <evidence> at:<UTC>` opens a step, a new one as each step begins.
+`<step>` is a name from the workflow map's Required steps, or the route's phase word where the route has no such step; an
+unknown name such as `start entry` is refused. A held body is on time when at least one `Loaded:` line for it is stamped
+no later than the earliest start Check of its step. A later reload never makes an earlier on-time read late; a body whose
+only read is late stays refused. Held bodies are those with a `Procedure:` line, the two routers, and the bodies a step
+names; any other read was reached mid-step and is never late.
 
-List only the selected phase's procedures/references, one `Procedure` per
-path, including the current Engineering Workflow and Ask Matt. A worker brief
-whose `State:` names a parent record that lists both as `Procedure` and has a
-`Loaded:` line for each leaves those two out, since the parent took the routing
-decision; `brief --matt` and `receipt --matt` refuse the omission, naming what
-the parent lacks, when it lacks either line for either body or cannot be read.
-`workflow --gate` still requires both in the lead's own record. `Procedures` and the adapter's `Required skill
-paths` are accepted aliases for comma-separated paths. Each selected path
-must exist and have a matching `Loaded: <path> | <executor>: sha256:<body digest> <read pointer>` record.
-Core and applicable DDD/UX paths must resolve to the canonical bodies in
-`~/.agents/skills`; symlink aliases resolving to those bodies are accepted.
-A local stub with the same filename or directory name is insufficient.
-Use a tool event, session-log location or declared return that identifies
-the actual complete read. Metadata, partial reads and a late read do not
-establish earlier compliance. Record the SHA-256 of the body that was read (for example, `shasum -a 256`
-on that file). The checker compares it with the current body and holds a
-changed version for reload. This detects stale recorded source identity;
-it does not retrieve a trace or certify comprehension, timing or application.
-Explicit read pointers beginning `partial`, `truncated`, `excerpt`, `snippet`,
-`metadata-only`, `description-only` or `frontmatter-only`, or declaring
-`coverage: partial`/`coverage: truncated`, fail the read check. Silent partial
-reads are not detected by this declaration check.
-Computing a current hash alone cannot turn an old/partial read into a new
-complete read. When the source changes, read the changed body first.
+| Body | Held to the start of |
+|---|---|
+| grilling, grill-with-docs and domain-modeling | `grilling` (grill-me also `resolve`) |
+| to-spec; to-tickets | the step of that name |
+| implement and tdd, ddd-scope, ddd-ground | `implement` (`tdd` on debug: `fix`) |
+| team-lead | the same step as tdd; a route with no such step leaves the `team-lead` read unverified |
+| code-review; retro and writing-for-agents | `review`; `retro` |
+| ask-matt, engineering-workflow | the earliest start Check of any step |
 
-For a filesystem retrieval, this optional command prints one complete UTF-8
-body and a footer hashing the exact buffer printed:
+A line without a stamp is not refused; a `note:` counts it as unverified. The writer of the record writes its times, so
+this is order evidence, not authentication.
 
-```sh
-python3 ~/.agents/skills/team-lead/scripts/validate_contracts.py read ~/.agents/skills/implement/SKILL.md
-```
+## Exemptions from implement and tdd
 
-Keep one body per call and allocate enough output for the whole body.
-If the tool reports truncation, read the missing content before work;
-preserve the combined full-read trace. Record the real tool/event pointer.
-The footer supplies `sha256:<digest>` and optional `bytes:<n>` for a line
-like `Loaded: <path> | <executor>: sha256:<digest> bytes:<n> <read pointer>`.
-When supplied, bytes must match the complete current body; the validator
-uses the existing bounded reader during resume. Old digest/pointer records
-remain supported. The command proves retrieval and printing, not exposure
-through a truncating harness, comprehension, timing or procedure application.
+`Implement: n/a: docs-only: <reason>`, or for a lead whose workers write the code
+`Implement: n/a: coordination: <what workers own> at:<UTC>`, with `team-lead` loaded. Stamp it before the first
+`start implement` Check. It lifts implement and tdd only, not review, DDD, UX or acceptance. A build with a passed
+`start implement` Check is held to those bodies whatever its `Phase` says. Before an implement dispatch, `brief --matt`
+reads the lead's `State:` and wants this line or the lead's own reads. **Yours:** compare the actual diff and assignments
+with the reason. The worker that writes the code still loads its own procedures.
 
-The executor loads its assigned procedure. The coordinating lead loads its
-router and selection/acceptance references, checks decisive worker evidence,
-and does not read every technical reference merely to duplicate the worker.
+## Steps and cuts
 
-## Only the human cuts; reads come before the work
-
-`workflow-map.md` ends with a `## Required steps` section: one line per route,
-and for build one per Ask Matt branch (`- build, multi-session yes: scope,
-grilling, to-spec, ...`). The Phase checklist is the record of the phase
-sequence. A step shows as done when a checked item's label, or its words
-before the first colon, are the step's name (`- [x] To-spec: ...`; case,
-punctuation and a leading "to" do not matter). `- [x] To-spec skipped` and
-`- [x] Review later` are not the steps `to-spec` and `review`. Only the record's
-own checklist is held to its own route; a parent `State:` checklist is held at
-the parent's gates against the parent's route, and a worker with no checklist of
-its own gets no step check. The branch is the record's `Route decision` (read
-from `State:` when the record has none), so record it before the work that
-depends on it. A build past the steps where its branches differ, with no
-`Route decision`, is refused. A worker's `Route decision` that differs from the
-parent State's is refused. When the record carries stamped start Checks (see
-below), its `Route decision` carries an `at:<UTC time>` no later than the
-earliest start Check of `implement`: an unstamped or later-stamped branch is
-refused, because the branch must be recorded before execution began.
-
-A step is **due**, and refused when not done, when a later step is already
-done, at the `review` gate (every step before `review`), and at the `accept`
-gate or in the `report` or `deliver` phase (every step). A step still ahead of
-the record is pending, never a skip. A step that is listed but unchecked while
-a later one is done is a skip, and the message says it is listed but not done.
-
-A brief that keeps its own checklist copies its route's step names from that
-section, in order, and ticks them as the phases finish. A research brief:
-
-```text
-## Phase checklist
-- [x] Scope: questions named
-- [ ] Source: sources chosen
-- [ ] Investigate: sources read
-- [ ] Synthesize: findings written
-- [ ] Review: claims checked
-- [ ] Verify: report matches the sources
-```
-
-A list such as Scope, Investigate, Report is refused once Investigate is
-ticked, because `source`, a required step before it, is owed. Every other route
-builds its checklist the same way from its own line of the section.
-
-Only the human cuts a step. Record it as
+The one list of a route's steps is the Required steps table at the end of [workflow-map.md](workflow-map.md). A step is
+done when a checked item's label, or its words before the first colon, are its name: `- [x] To-spec: ...` counts,
+`- [x] To-spec skipped` does not. A step is due when a later one is done, at the `review` gate (every step before review)
+and at the `accept` gate (every step). A brief that keeps its own checklist copies its route's names in order.
 
 ```text
 Cut: <steps> | <the human's own words> | <where they said it>
 ```
 
-`<steps>` are step names from the map, comma separated; the line may repeat. A
-cut without a quote and a source pointer, with a placeholder in either, or
-naming a step the map does not require for the record's own route and branch
-is refused, and so is a cut with no `|` parts. When the source is a path (with
-an optional `#anchor`), the file must exist and contain the quote. A cut also
-lifts the independent minimum behind its step: `grilling` (or `resolve` on the
-plan route) the Grilling line, `implement` the implement
-and tdd bodies, `review` the code-review body on build and debug, `retro`
-the retrospective at accept, and `to-spec` or `to-tickets` the pinned output
-that `Route decision: multi-session: yes` holds implementation for. A cut in
-the parent `State:` covers the worker. `receipt --matt` honours the same cut,
-read with the same checks from the brief (above its Return) or the parent
-`State:`, and waives the same minima for the worker (Grilling, implement and
-tdd, code-review): a worker dispatched under a cut can be accepted, a cut inside
-its own Return counts for nothing, and a cut that lifts nothing for the worker
-changes nothing. A relative source resolves from the folder of the file that
-holds the Cut line: the parent State for a cut it holds, the brief for the
-brief's own. A path source larger than 2 MiB (2097152 bytes) is refused the same
-way at every check; cite the part the human wrote in a smaller file. The check
-proves the line has a quote and
-a source, not that the human said it: the lead's reviewer reads the source. A
-branch is not a cut: Ask Matt's branches shorten the path by its own rules, and
-the entry's `Path:` line shows the human what a branch drops.
+Only the human cuts. The line needs a step of the record's own route, the quote and a source; a source that is a path must
+exist, hold the quote and be at most 2 MiB (cite a smaller file). A relative source resolves from the file that holds the
+line. A cut lifts what stands behind its step: the Grilling line, the implement and tdd bodies, the code-review body, the
+retrospective, or the pinned spec or tickets. A parent's cut covers the worker; one inside the worker's return counts for
+nothing. **Yours:** your reviewer reads the source, since the check cannot prove who said it. Ask Matt's branch is not a
+cut; it shows on the `Path:` line.
 
-Reads carry their time. Write a `Loaded:` line's read pointer with
-`at:<UTC time>` (`at:2026-10-17T10:00:00Z`; seconds optional), and log the gate
-run that opens a step as `Check: start <step> | passed | <evidence> at:<UTC time>`,
-a new one as each step begins: `Check: start to-spec` when the lead runs
-to-spec itself after the griller closes. `<step>` is a name from the workflow map's Required steps
-(scope, grilling, to-spec, to-tickets, implement, review, retro, and each
-route's own), or the route's phase word where the route has no such step; an
-unknown name such as `start entry` is refused, because it would leave every read
-unheld.
+Ticket-level reviews sit inside Implement. A review of one ticket's diff, its re-reviews and their acceptances are part of
+building that ticket, so the Checks that open them say `Check: start implement`. The two-thirds review says the same.
+`Check: start review` opens the Review step, which begins with the whole-branch review of the integrated work. A ticket
+review logged that way makes your later code-review read late.
 
-Ticket-level reviews sit inside Implement. A review of one ticket's diff, its
-re-reviews and their acceptances are part of building that ticket, so the
-Checks that open them say `Check: start implement`. `Check: start review`
-opens the Review step, which begins with the whole-branch review of the
-integrated work. The two-thirds review is still Implement. A read is held to the earliest start Check of its step, so a
-ticket review logged as `start review` opens Review early and makes the lead's
-later code-review read late.
+## The workflow map
 
-To write a Check with the clock's time instead of a typed one, run
-`validate_contracts.py stamp <record> "<step> | passed | <evidence>"`: it
-appends `Check: <value> at:<UTC now>` as the last line of the record's
-`## Workflow` section and prints it. It refuses a value that is not a passed
-Check or already carries an `at:`.
+Every Matt check reads [workflow-map.md](workflow-map.md) and holds when Ask Matt's installed body differs from the hash
+the map was reviewed against, when the map is missing or malformed, or when a shipped skill has no row. That check covers
+structure, coverage, category and body freshness; whether a row's prose is right stays a reviewer's call. To clear a
+changed body, review the map against it, then update its `Ask Matt body:` line with the digest that `read` prints.
 
-A read is held when the work promised it: the body has a `Procedure:` line in
-the record or brief, or it is `ask-matt`, `engineering-workflow` or a body with
-a step listed below. Any other body with a `Loaded:` line was reached mid-step:
-it is recorded and never refused as late, though a malformed stamp still is. A
-held body is on time when at least one `Loaded:` line for it is stamped no later
-than the earliest start Check of the step its row governs. A later reload never
-makes an earlier on-time read late; a late read is refused only when no read of
-that body is on time, and it stays refused after the record's `Phase` moves on.
-The steps: grilling, grill-with-docs and domain-modeling govern `grilling`;
-to-spec governs `to-spec`; to-tickets governs `to-tickets`; implement governs
-`implement`; tdd governs `implement`, and `fix` on the debug route (a debug record
-with no `fix` start Check leaves the read unverified); `team-lead` governs the
-same step as tdd, so a lead may begin alone and load it once tickets exist;
-code-review governs `review`; retro and writing-for-agents govern `retro`;
-ddd-scope and ddd-ground govern `implement`.
-`ask-matt` and `engineering-workflow` are held to the earliest start
-Check of any step. Any other held body is held to the phase word its row in
-`workflow-map.md` names, and a body whose row names none to the record's `Phase`.
-To reload a body (after a compaction, a resume or a changed hash), add a new
-`Loaded:` line beside the original; the original stays, and a body whose only
-read is late stays refused. The stamp is read whatever its case, and a space after the
-colon is allowed; a form that starts with a digit but is not an ISO-8601 UTC
-time is refused. A worker's own receipt is held the same way, its start Check
-read from the brief or from its return. An unstamped line, or a step with no
-stamped start Check, is not refused: it stays unverified, and the check prints a
-`note:` saying how many lines. This is self-recorded order evidence, not authentication; whoever
-writes the record writes its times. A closed `receipt --matt` is not re-gated by
-the step or cut rules, as for every rule here; the read-order rule only bites
-when a line carries a stamp.
+## Briefs and returns
 
-## Hold the gates to Ask Matt's body
+- A worker runs its brief check before the work, so that a missing field can be challenged. `receipt --matt` takes the
+  whole brief with its returns and judges the latest one.
+- **Pin a brief you dispatch by hand** (flow does it for its own). `brief-digest` prints the digest of the text above its
+  first `## Return` line, with every `- [x]` or `- [X]` read as `- [ ]`; line endings, trailing whitespace and closing
+  blank lines do not count. Stamp it in the dispatch's line,
+  `Check: start implement | passed | brief --matt exit 0 brief=sha256:<digest> at:<UTC>`, and accept with
+  `receipt <brief> --matt --brief-digest sha256:<digest>`: a mismatch means the worker changed what it was asked. When you
+  amend the brief yourself, run `brief-digest` again and stamp the new digest in a new Check line before the return is
+  checked. The flag is opt-in; without it `receipt` behaves as before.
+- **A Claude Code worker's reads** can be held to its session log with `loads-proof`, before acceptance. The log must have
+  received the brief, and each body must be loaded completely there after the last compaction and before the start Check.
+  Find the log yourself, from the pane, session id or agent id. A sub-agent has a log of its own,
+  `subagents/agent-<id>.jsonl` in the folder named after the session that launched it: pass that one, because the
+  session's own log leaves sub-agents out. There a message that gives an idle sub-agent its next task counts as a prompt,
+  one that reaches it while it works does not, and it must have opened the brief itself before that Check. A worker that
+  writes files could write a log too, so this raises the cost of a false claim; other harnesses have no such check yet.
+- A passing receipt is a worker's return. It does not pass the parent's `accept`; the final phase and the comparison with
+  the requirements stay the lead's.
 
-`workflow-map.md` (beside this file) lists every shipped skill with its route
-and phase, invoker, invocation path, dependencies and evidence, and records the
-Ask Matt body hash it was reviewed against. Every Matt check (`brief --matt`,
-`receipt --matt`, `workflow`) reads it. The gate holds, with a message naming
-the map, when the installed Ask Matt body differs from that hash, the map is
-missing or malformed (including a repeated authoritative section or an extra
-table, read as GitHub-flavored Markdown reads headings and delimiter rows;
-raw HTML and blockquote or list nesting are not recognised), a shipped skill has no row, a row is not shipped, or a row places a
-skill Ask Matt does not place. That check covers structure, coverage, category
-and body freshness; whether a row's prose is right stays a reviewer's call, and
-no gate proves it. To clear a changed body, review the
-map against it, then update its `Ask Matt body:` line with the digest that
-`validate_contracts.py read` prints. The map restates and attaches; it never
-decides a branch.
+## Snapshot
 
-## Reach the checks before proceeding
+Before a review, `Snapshot: <absolute path of the JSON>` from
+`~/.agents/mifal/tools/review-snapshot.py --repo <repo> --base <fixed point>`, with `--path` for every owned file,
+untracked ones included. The review and accept checks run its `--check`; changed content holds the gate, so pin again after
+a commit. A committed comparison can be recorded the same way and still records its scope and evidence.
 
-Use the shared, stdlib-only validator:
+Outside Git, `Snapshot: sha256:<digest> | <the reviewed artifact>`. On build and debug an artifact named `.diff` or
+`.patch`, and a snapshot whose `reviewable` is `false`, are refused. **Yours:** the digest of a manifest or a frozen copy
+is not the identity of changing code; check every artifact a manifest names on its own.
 
-```sh
-python3 ~/.agents/skills/team-lead/scripts/validate_contracts.py workflow <existing-state.md> --gate entry
-python3 ~/.agents/skills/team-lead/scripts/validate_contracts.py brief <brief.md> --matt
-python3 ~/.agents/skills/team-lead/scripts/validate_contracts.py brief-digest <brief.md>
-python3 ~/.agents/skills/team-lead/scripts/validate_contracts.py receipt <brief.md> --matt
-python3 ~/.agents/skills/team-lead/scripts/validate_contracts.py receipt <brief.md> --matt --brief-digest sha256:<digest>
-python3 ~/.agents/skills/team-lead/scripts/validate_contracts.py workflow <existing-state.md> --gate review
-python3 ~/.agents/skills/team-lead/scripts/validate_contracts.py workflow <existing-state.md> --gate accept
-```
+## Retro
 
-The lead runs entry before build/dispatch. Workers run their brief check
-before work, so a missing field can be challenged independently. The brief
-check validates preparation and selected paths; the lead does not invent
-the future worker's reads. Workers load before work and put their `Loaded`
-lines in their own current return's Evidence section. The Matt receipt
-check uses that latest return, not the parent's reads or an old attempt.
-`receipt --matt` takes the complete brief with its return(s); a standalone
-return without the governing brief cannot supply this preparation check.
-The worker can use its existing task/journal to preserve a read at entry;
-no second tracker is needed. Reconcile
-the same active record after compaction: a worker reloads what its brief lists;
-a solo agent or a lead reloads the engineering entry and the current specialist
-(a lead also `team-lead`); anyone reloads Ask Matt when a routing decision is
-still ahead. Record the reads, and resume the first incomplete phase. Preserve passed evidence only while its inputs hold.
+After verification: `Retro: sha256:<digest> | <file>` and `Check: retro | passed | <evidence>`. The file holds nonempty
+`## Sources` and `## Findings` (text may follow the heading); zero findings are valid when explained. It is owed at
+acceptance, not before starting retro. Debug work that delivered a diagnosis only may record
+`Retro: n/a: diagnosis-only: <why no fix was made>`; a build may not. **Yours:** compare that reason with the actual
+changes. A retro's proposals authorize no edits, and an edit it leads to goes through review again.
 
-Pin the brief when you dispatch it. `brief-digest <brief>` prints
-`sha256:<digest>` of the brief text above its first `## Return` line (one inside
-a code fence is not that line), with every `- [x]` or `- [X]` read as `- [ ]`. A
-worker can therefore tick its Phase checklist and append its return without
-changing the digest. Line endings, trailing whitespace and closing blank
-lines do not count; every other edit does, a cut Done-means line or a rewritten
-Outcome included. Stamp it in the dispatch's Check line, for example
-`Check: start implement | passed | brief --matt exit 0 brief=sha256:<digest> at:<UTC>`,
-and accept the return with `receipt <brief> --matt --brief-digest sha256:<digest>`.
-A mismatch is refused: the worker changed what it was asked. When you amend the
-brief yourself, run `brief-digest` again and stamp the new digest in a new Check
-line before the return is checked. The flag is opt-in, and without it `receipt`
-behaves as before. The pin ends at the first `## Return` line, so the brief's own
-return instructions and the worker's returns are not pinned; it shows that the
-text above is the text you stamped, not that the worker followed it.
+## Acceptance
 
-A `Loaded:` line is the worker's own word. For a worker running in Claude Code,
-check it against the harness's record before acceptance:
-`validate_contracts.py loads-proof <brief> --log <the worker's session .jsonl>`.
-The log must have received the brief (a prompt naming its file before the
-first start Check), and each selected body must be loaded completely there
-after the last compaction before that Check and no later than it: a Skill call,
-a Read of every line, `validate_contracts.py read`, or shell output holding the
-whole body. A `Loaded:` time before that load is refused. Locate the log
-yourself from the worker's pane or session id; a worker that can write files
-could write a log too, so this raises the cost of a false claim rather than
-authenticating one. Other harnesses have no adapter yet.
+`--gate accept` runs once, on the whole task. Every claim under `## Done means`, a parent's included, has a passed
+`Check: <claim> | passed | <evidence at the final identity>`; every checklist item is ticked except a final, bare
+`- [ ] Report`, whose content goes in `Next gate`.
 
-Before review dispatch, add `Snapshot: <absolute review JSON path>` from
-`~/.agents/mifal/tools/review-snapshot.py --repo <repo> --base <fixed point>`
-with explicit owned `--path` scope, including owned untracked files.
-The review/accept check calls that tool's `--check`; changed working/index
-content holds the gate. This verifies identity, not review quality or scope
-completeness. A fixed committed comparison still needs recorded scope and
-evidence; the snapshot tool can record its identity without making a commit.
-
-For non-Git work, use `Snapshot: sha256:<digest> | <actual reviewed artifact path>`.
-The checker hashes that artifact's current bytes. It does not follow a
-manifest's pointers; verify all named live artifacts separately when a
-manifest describes multi-file work. Do not substitute a static manifest's
-digest for the identity of changing code. On build and debug routes, the
-checker refuses a pinned artifact whose name ends `.diff` or `.patch`, without
-opening it: a frozen diff does not identify live code. This is a filename
-heuristic; a renamed copy still passes, so reviewers decide whether the pinned
-file is the deliverable. It also refuses a JSON snapshot whose `reviewable` is
-`false` (its `--path` scope holds no changed file). Review, plan and research
-routes and a diagnosis-only debug record keep both forms.
-
-## Close the outcome, not a worker return
-
-After build/fix verification, apply Matt's `retro` to the actual session/logs.
-Enter the retrospective phase after loading `retro` and `writing-for-agents`;
-the completed report is required at whole-task acceptance, not before starting it.
-Record `Retro: sha256:<digest> | <retrospective artifact>` and
-`Check: retro | passed | <session review evidence>` in the existing Workflow.
-The artifact contains nonempty `## Sources` and `## Findings` (a heading may
-go on after a space or punctuation, as in `## Findings, most severe first`);
-zero findings are valid when explained. Acceptance checks its current bytes and the selected
-procedure reads. These declarations do not certify retrospective quality.
-One parent retrospective closes a coordinated build; bounded worker receipts
-still validate their assigned phase without claiming parent completion.
-Debug work that delivered diagnosis only can record
-`Retro: n/a: diagnosis-only: <why no fix was made>`; a build cannot use that
-exception. The lead compares the exception with actual changes. Proposals
-do not authorize new environment edits; affected edits reenter review/verification.
-
-Before execution, put the original required outcomes in the same authoritative
-state's single active `## Done means`, one unique `- <claim>: <decisive check>` per outcome.
-Any other list form in that section (`*`, `+`, numbered, or `-claim:` with no space)
-is refused; prose lines stay legal.
-Compare that list with the original request, accepted plan and open findings;
-the checker cannot discover omitted requirements or certify the comparison.
-Record blockers honestly. Scope changes need the actual user/project authority;
-a blocked requirement cannot become an optional limitation to obtain a pass.
-
-At whole-mission `workflow --gate accept`, nonempty named outcomes are
-mandatory, including those in a referenced `State`. Every declared required
-claim needs a matching passed Check. Duplicate requirement sections or
-duplicate names on either the parent or local surface hold acceptance. Every Phase checklist execution item
-must be checked. Only the final checklist item, exactly `- [ ] Report`
-with no description, may remain open so acceptance occurs before delivery;
-mark it after reporting and put what to report in `Next gate`. The older
-`- [ ] Report: <text>` form is refused; migrate it by changing the line to
-`- [ ] Report` and moving `<text>` to `Next gate`. `Verify/report` is
-execution work and cannot use that exception.
-Keep optional opportunities and historical checklists outside the active
-required checklist. A failed gate holds completion; partial/blocked reporting
-remains allowed and must describe the remaining work.
-
-A worker's `receipt --matt` checks the assigned brief and its latest own
-reads. It may pass while the parent's checklist remains open: that is a
-worker return, not whole-mission acceptance. The lead still owns the final
-phase and requirement reconciliation. Adapter `complete` means its registered
-required tasks passed; it does not certify unregistered product scope or
-replace the authoritative final workflow check.
-
-Before accepting the active work, add one line per required claim:
-`Check: <claim> | passed | <evidence at the final identity>`.
-Missing claims or failed/untested/pending required checks hold acceptance.
-Optional limitations belong in the existing limits, not a fabricated pass.
-The lead compares these claims with the brief/requirements and checks their
-meaning; the checker cannot discover requirements absent from the record.
-Receipt checks test preparation, executor-specific read declarations and
-structure; they do not themselves accept work or prove pre-work timing.
-
-## Native authority and coverage
-
-General brief/receipt validation stays unchanged. Use the explicit Matt
-mode for Matt engineering; it refuses another methodology rather than
-changing the selected owner. Another methodology keeps its own lifecycle.
-
-An active Pi interpreter owns transitions and its journal. Bind this
-information to its existing record and native gates; do not manufacture
-another file/tracker just to run the Markdown checker. For a native/session
-task tool, use its existing export or authorized persistence when available;
-otherwise keep the short checklist there and report file validation unrun.
-
-No universal hook or native-tool interception is installed. A caller that
-does not run the check can bypass it. Herdr adapter tasks explicitly selecting
-Matt now use these existing preparation and worker-receipt checks at init,
-dispatch and acceptance, including bounded resume inspection. Generic tasks
-retain their earlier contract. The parent still owns phase advancement, pinned
-review snapshots and final acceptance checks; receipt shape and read records
-do not prove all behavior occurred. Report configured,
-recorded, observed and untested separately. A passing checker cannot turn
-an unsupported skill-use claim into verified execution.
+**Yours:** put the original outcomes there before execution, and compare them with the request, the accepted plan and the
+open findings, because the checker cannot see an outcome nobody wrote down. Record blockers honestly: a scope change needs
+the human's or the project's authority, a blocked requirement never becomes an optional limitation, and a limitation goes
+under limits, not into a pass. Passed evidence stands only while its inputs hold. A failed gate holds completion; a
+partial report is allowed and names the work that remains.
