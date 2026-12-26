@@ -39,12 +39,13 @@ def baseline(state):
 
 
 def pane_changes(names, before, picture):
-    """Panes whose signature moved. `names` maps pane to member for a lead record; None reports every pane."""
-    live = member_states(picture)
+    """Panes whose signature moved or whose agent is gone (`after` is None).
+
+    `names` maps pane to member for a lead record; None reports every pane."""
+    live = {pane: {key: member[key] for key in WATCHED} for pane, member in member_states(picture).items()}
     return [{"pane_id": pane, "member": pane if names is None else names[pane], "before": before[pane],
-             "after": {key: live[pane][key] for key in WATCHED}}
-            for pane in before if (names is None or pane in names) and pane in live
-            and any(live[pane][key] != before[pane][key] for key in WATCHED)]
+             "after": live.get(pane)}
+            for pane in before if (names is None or pane in names) and live.get(pane) != before[pane]]
 
 
 def journal(root, reason, changes):
@@ -113,6 +114,7 @@ def wait(options, max_seconds, slice_seconds, workspace_id, find_returns, names,
             before = {pane: {key: m[key] for key in WATCHED} for pane, m in member_states(picture).items()}
         changes["panes"] = pane_changes(names, before, picture)
         if changes["panes"]:
+            changes["returns"] = find_returns()  # a worker can close its return and exit within one slice
             break
     reason = "new_return" if changes["returns"] else "pane_status" if changes["panes"] else "deadline"
     return reason, changes, round(time.monotonic() - started, 2)

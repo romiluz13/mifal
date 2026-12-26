@@ -156,6 +156,56 @@ class WakeTest(unittest.TestCase):
         change = woke["changes"]["panes"][0]
         self.assertEqual((change["pane_id"], change["after"]["agent_status"]), ("scratch:p1", "working"))
 
+    def test_an_assigned_pane_that_disappears_wakes_the_lead(self):
+        self.init()
+        self.turn()
+        for gone in (("agents", "panes"), ("agents",)):  # the pane closed or exited; the agent left its pane
+            with self.subTest(gone=gone):
+                saved = {key: self.snapshot[key] for key in gone}
+                self.snapshot.update({key: [] for key in gone})
+                calls = len(self.peer.requests)
+                woke = self.wake(max_seconds=8, slice_seconds=0.3)
+                self.snapshot.update(saved)
+                self.assertEqual(woke["reason"], "pane_status", woke)
+                change, = woke["changes"]["panes"]
+                self.assertEqual((change["pane_id"], change["member"], change["after"]), ("scratch:p1", "alpha", None))
+                self.assertLess(woke["waited_seconds"], 5)
+                self.assertTrue(woke["journaled"])
+                self.assertFalse({r["method"] for r in self.peer.requests[calls:]} & SEND_OR_READ)
+
+    def test_a_return_closed_just_before_the_pane_disappeared_is_still_reported_as_a_return(self):
+        self.init()
+        self.turn()
+        reply = self.peer.reply
+
+        def closes_then_goes(request):  # after the waiter's first check of the return files
+            if request["method"] == "session.snapshot" and self.snapshot["panes"]:
+                self.receipt()
+                self.snapshot.update(agents=[], panes=[])
+            return reply(request)
+        self.peer.reply = closes_then_goes
+        woke = self.wake(max_seconds=8, slice_seconds=0.3)
+        self.assertEqual(woke["reason"], "new_return", woke)
+        self.assertEqual([r["task"] for r in woke["changes"]["returns"]], ["7"])
+        self.assertEqual([c["after"] for c in woke["changes"]["panes"]], [None])
+        refused = self.command("lead", {"record_root": str(self.root), "wait_seconds": 0.03}, expected=1)
+        self.assertEqual(refused["error"]["code"], "member_missing", "LEAD.md says so")
+
+    def test_an_unassigned_pane_that_disappears_does_not_wake_the_lead(self):
+        self.init()
+        other = {**self.snapshot["agents"][0], "pane_id": "scratch:p9", "name": "bystander"}
+        self.snapshot["agents"].append(other)
+        self.turn()
+        self.snapshot["agents"].remove(other)
+        self.assertEqual(self.wake(max_seconds=1, slice_seconds=0.3)["reason"], "deadline")
+
+    def test_a_failed_snapshot_is_a_refusal_and_not_a_vanished_pane(self):
+        self.init()
+        self.turn()
+        self.peer.reply = lambda request: b"not json\n"
+        refused = self.wake(max_seconds=8, slice_seconds=0.3, expected=1)
+        self.assertEqual(refused["error"]["code"], "observation_unavailable")
+
     def test_the_deadline_wakes_the_lead_when_nothing_changes(self):
         self.init()
         self.turn()
