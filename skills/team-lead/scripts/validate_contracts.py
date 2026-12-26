@@ -2449,7 +2449,7 @@ def execute_run(args):
         stdout, stderr = (output.with_name(output.name + suffix) for suffix in (".stdout", ".stderr"))
         run_output_scope(tool, repo, (output, stdout, stderr), paths, ignored)
         for path in (output, stdout, stderr):
-            reserved.append((path, path.open("xb")))
+            reserved.append((path, open(path, "xb", opener=lambda name, flags: os.open(name, flags, 0o600))))
         started = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         child = subprocess.run(argv, stdout=reserved[1][1], stderr=reserved[2][1], cwd=cwd)
         ended = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")

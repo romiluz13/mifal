@@ -2126,6 +2126,12 @@ class RunRecordTests(unittest.TestCase):
             self.assertRegex(record[field], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$")
         self.assertTrue(record["scope"]["limits"])
 
+    def test_saved_output_is_readable_by_its_owner_only(self):
+        self.addCleanup(os.umask, os.umask(0o022))
+        path, record = self.run_ok()
+        saved = [path, Path(record["stdout"]["path"]), Path(record["stderr"]["path"])]
+        self.assertEqual([oct(file.stat().st_mode & 0o777) for file in saved], ["0o600"] * 3)
+
     def test_new_untracked_file_and_untracked_edit_change_identity(self):
         _, original = self.run_ok(name="original.json")
         (self.repo / "untracked").write_text("first")
