@@ -160,8 +160,8 @@ write_env() {
   if [[ "$value" == *\'* ]]; then
     if [[ "$value" != *[\"\$\`\\]* ]]; then line="\"$value\""
     else
-      SKIPPED+=("check that your app reads $key from $ENV_FILE in full")
-      warn "$key mixes ' with \" \$ \` or \\, so your app may read it cut short from $ENV_FILE"
+      SKIPPED+=("check the value your app reads for $key from $ENV_FILE")
+      warn "$key mixes ' with \" \$ \` or \\, so your app may read it wrongly from $ENV_FILE"
     fi
   fi
   printf '%s=%s\n' "$key" "$line" >> "$tmp"

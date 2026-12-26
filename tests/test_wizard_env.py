@@ -66,8 +66,10 @@ class WizardEnv(unittest.TestCase):
                 output = self.write(value)
                 self.assertTrue((self.folder / ".env").read_text().startswith("NAME='"))
                 self.assert_the_wizard_and_the_shell_read(value)
+                self.assertIn("NAME mixes", output)
+                self.assertIn("may read it wrongly", output)
                 self.assertIn("still to do by hand", output)
-                self.assertIn("check that your app reads NAME", output)
+                self.assertIn("check the value your app reads for NAME", output)
                 self.assertNotIn(value, output)
 
     def test_a_value_without_an_apostrophe_stays_single_quoted(self):

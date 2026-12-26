@@ -115,7 +115,7 @@ class ShippedSet(unittest.TestCase):
                 front = (REPO / p).read_text(encoding="utf-8").split("\n---\n")[0]
                 block = re.search(r"(?m)^metadata:\n((?:[ \t]+.*\n?)*)", front)
                 nested += [f"{p}: {line.strip()}" for line in (block.group(1).splitlines() if block else [])
-                           if not re.fullmatch(r"  [\w-]+: +\S.*", line)]
+                           if not re.fullmatch(r"  [\w-]+: +[^\s\[{].*", line)]
         self.assertEqual(nested, [])
 
     def test_left_out_parts_of_team_lead_are_absent(self):
