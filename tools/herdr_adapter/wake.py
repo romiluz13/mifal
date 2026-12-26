@@ -29,20 +29,24 @@ def bounded(params, name, default, ceiling):
     return value
 
 
+def signatures(picture):
+    return {pane: {key: member[key] for key in WATCHED} for pane, member in member_states(picture).items()}
+
+
 def baseline(state):
-    """What the lead last saw: its final watch picture, else the signatures its last look read."""
-    picture = state.get("last_watch", {}).get("picture")
-    if picture:
-        return {pane: {key: member[key] for key in WATCHED} for pane, member in member_states(picture).items()}
-    return {member["pane_id"]: dict(zip(WATCHED, state["read_states"][name]))
-            for name, member in state["members"].items() if name in state["read_states"]}
+    """What the lead last saw: the signatures its last look read, updated by its final watch picture.
+
+    A pane that went during that watch is missing from the picture, so the look's signature keeps it."""
+    looked = {member["pane_id"]: dict(zip(WATCHED, state["read_states"][name]))
+              for name, member in state["members"].items() if name in state["read_states"]}
+    return {**looked, **signatures(state.get("last_watch", {}).get("picture"))}
 
 
 def pane_changes(names, before, picture):
     """Panes whose signature moved or whose agent is gone (`after` is None).
 
     `names` maps pane to member for a lead record; None reports every pane."""
-    live = {pane: {key: member[key] for key in WATCHED} for pane, member in member_states(picture).items()}
+    live = signatures(picture)
     return [{"pane_id": pane, "member": pane if names is None else names[pane], "before": before[pane],
              "after": live.get(pane)}
             for pane in before if (names is None or pane in names) and live.get(pane) != before[pane]]
@@ -111,7 +115,7 @@ def wait(options, max_seconds, slice_seconds, workspace_id, find_returns, names,
         client = client or Client(options)
         picture = watch(client, {"workspace_id": workspace_id, "duration_seconds": duration})["picture"]
         if not before:
-            before = {pane: {key: m[key] for key in WATCHED} for pane, m in member_states(picture).items()}
+            before = signatures(picture)
         changes["panes"] = pane_changes(names, before, picture)
         if changes["panes"]:
             changes["returns"] = find_returns()  # a worker can close its return and exit within one slice

@@ -191,6 +191,22 @@ class WakeTest(unittest.TestCase):
         refused = self.command("lead", {"record_root": str(self.root), "wait_seconds": 0.03}, expected=1)
         self.assertEqual(refused["error"]["code"], "member_missing", "LEAD.md says so")
 
+    def test_a_pane_that_goes_while_the_lead_turn_is_still_watching_wakes_the_lead(self):
+        self.init()
+        self.turn()
+        reply = self.peer.reply
+
+        def goes_after_the_look(request):
+            response = reply(request)
+            if request["method"] == "pane.read":
+                self.snapshot.update(agents=[], panes=[])
+            return response
+        self.peer.reply = goes_after_the_look
+        self.turn()
+        self.assertEqual(self.lead_state()["last_watch"]["picture"]["members"], [], "control: the saved picture lacks it")
+        woke = self.wake(max_seconds=8, slice_seconds=0.3)
+        self.assertEqual((woke["reason"], [c["after"] for c in woke["changes"]["panes"]]), ("pane_status", [None]), woke)
+
     def test_an_unassigned_pane_that_disappears_does_not_wake_the_lead(self):
         self.init()
         other = {**self.snapshot["agents"][0], "pane_id": "scratch:p9", "name": "bystander"}

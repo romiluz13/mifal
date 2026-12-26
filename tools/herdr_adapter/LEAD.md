@@ -682,8 +682,8 @@ JSON
 (default 10, at most 60) is the length of each observation. One invocation:
 first checks the assigned return files, then repeats `event_loop.watch` for
 one slice at a time (so the existing loop is reused, not a second subscription
-loop) and compares each final picture with what the lead last saw (its last
-`last_watch` picture, else the signatures its last look read). It exits 0 as
+loop) and compares each final picture with what the lead last saw (the signatures
+its last look read, updated by its last `last_watch` picture). It exits 0 as
 soon as it finds a change, with
 `{"reason": "new_return" | "pane_status" | "deadline", "changes": {"panes": [...], "returns": [...]},
 "journaled": true|false, "waited_seconds": n}`. `new_return` means a return file
@@ -691,10 +691,11 @@ closes an in-flight attempt at a revision whose DONE the lead has not queued
 (the same key `look()` dedups on), whether or not any doorbell or pane
 transition happened. `pane_status` lists each member whose
 `state_change_seq` or `agent_status` differs, or whose agent is gone from the
-picture (`after` is `null`: the pane closed or exited, or the agent left it).
-The next lead turn then refuses with `member_missing`, even for a closed
-return, and needs a manual repair. `reason` names the first of
-those in that order; `changes` lists everything found. A pane change is seen
+picture (`after` is `null`: the pane closed, exited or left the workspace, or
+the agent left it). While it stays gone, a lead turn refuses with
+`member_missing`, even for a closed return, and needs a manual repair.
+`reason` names the first of those in that order; `changes` lists everything
+found. A pane change is seen
 within one slice; a return already on disk is seen at once.
 
 It journals `last_wake` (`at`, `reason`, `changes`) in `lead-state.json` under
@@ -740,7 +741,7 @@ example of a receipt inside a code fence (``` or ~~~) or an HTML comment do not 
 slice. With `workspace_id` it also watches that workspace one slice at a time
 and reports `pane_status` for any pane whose `state_change_seq` or
 `agent_status` differs from the first picture of this wait, or whose agent is
-gone (`after` is `null`) (every pane in the
+gone, with `after` `null` (every pane in the
 workspace is compared, including the caller's own, since no member list exists;
 a change during the first slice is not seen). It still never sends input, reads
 a pane, dispatches, answers or accepts.
