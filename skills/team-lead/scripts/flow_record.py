@@ -182,6 +182,7 @@ def keep(record, target, stem):
     while kept.exists() and kept.read_bytes() != target.read_bytes():
         n += 1
         kept = record.path.parent / f"{stem}-{n}{target.suffix}"
+    kept.touch(0o600)
     kept.write_bytes(target.read_bytes())
     return kept
 

@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -441,6 +442,21 @@ class RecordFolderTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertNotEqual(flow_place.seen(ctx, record, Path("/r"), {**empty, key: ["calc.py"]}), was)
                 self.assertEqual(flow_place.seen(ctx, record, Path("/r"), {**empty, key: [".team/state.md"]}), was)
+
+
+class KeptCopyTests(unittest.TestCase):
+    def test_flows_copies_of_a_run_record_are_readable_by_their_owner_only(self):
+        sys.path.insert(0, str(SCRIPTS))
+        self.addCleanup(sys.path.remove, str(SCRIPTS))
+        import flow_proof
+        import flow_record
+        self.addCleanup(os.umask, os.umask(0o022))
+        with tempfile.TemporaryDirectory() as temp:
+            run = Path(temp, "run.json")
+            run.write_text('{"stdout": {"tail": "printed"}}')
+            record = SimpleNamespace(path=Path(temp, "flow", "state.md"))
+            copies = [flow_proof.keep(record, Path(temp, "flow", "7.md"), run), flow_record.keep(record, run, "verify")]
+            self.assertEqual([oct(copy.stat().st_mode & 0o777) for copy in copies], ["0o600"] * 2)
 
 
 class TeamRunsTests(LeadCase):
