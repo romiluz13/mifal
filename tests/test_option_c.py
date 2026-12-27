@@ -3,6 +3,7 @@ developer_instructions key at the top of its own config.toml, in a disposable HO
 
 import json
 import os
+import shutil
 import stat
 import unittest
 
@@ -635,6 +636,13 @@ class Doctor(OptionC):
                 else:
                     config.write_text(text)
                 self.assertEqual(self.doctor(), [line])
+
+    def test_a_missing_parser_is_not_said_to_be_a_broken_config(self):
+        (self.workhome / "config.toml").write_text(CONFIG)
+        self.install_c()
+        shutil.rmtree(self.home / ".agents/mifal/third_party")
+        self.assertEqual(self.doctor(), ["FAIL guide codex: ~/.codex-work/config.toml cannot be checked: the TOML "
+                                         "parser is missing"])
 
     def test_a_pending_home_warns_and_an_unreadable_hooks_file_fails(self):
         hook = self.personal / "hooks.json"

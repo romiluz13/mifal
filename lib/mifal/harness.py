@@ -270,6 +270,10 @@ def _codex_filters(reads, result, home, root, pool, skills, show):
         result.warnings.append((f"{where} has TOML nesting too deep to parse; exclusions unknown",
                                 f"repair the TOML in {where}, then run mifal doctor again"))
         return result
+    except cc.NoParser as e:
+        result.warnings.append((f"{where} {e}; exclusions unknown",
+                                "restore Mifal's files as the manifest check says, then run mifal doctor again"))
+        return result
     except cc.Invalid:
         result.warnings.append((f"{where} is not valid UTF-8 TOML; exclusions unknown",
                                 f"repair the TOML in {where}, then run mifal doctor again"))

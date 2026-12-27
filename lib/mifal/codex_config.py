@@ -28,6 +28,10 @@ class Invalid(Exception):
     """A config.toml that is not UTF-8 TOML."""
 
 
+class NoParser(Invalid):
+    """Mifal's own TOML parser is gone, so nothing is known about the file."""
+
+
 def _tomli():
     name = "mifal_vendored_tomli"
     if name not in sys.modules:
@@ -37,10 +41,10 @@ def _tomli():
         sys.modules[name] = module
         try:
             spec.loader.exec_module(module)
-        except OSError:
+        except (OSError, ImportError):
             # Left registered, the empty module would pass for the parser on the next call.
             del sys.modules[name]
-            raise Invalid("cannot be checked: the TOML parser is missing")
+            raise NoParser("cannot be checked: the TOML parser is missing")
     return sys.modules[name]
 
 

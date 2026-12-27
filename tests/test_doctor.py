@@ -305,7 +305,16 @@ class NoTomlParser(Doctor):
         result = self.doctor()
         self.assertNotIn("Traceback", result.stderr)
         self.assertIn("the TOML parser is missing", result.stdout)
+        self.assertNotIn("is not valid UTF-8 TOML", result.stdout)
         self.assertRegex(result.stdout, r"(?m)^PASS herdr protocol: 22")
+
+
+    def test_a_parser_with_a_file_gone_is_reported_as_missing(self):
+        (self.home / ".codex/config.toml").write_text('model = "x"\n')
+        (self.home / ".agents/mifal/third_party/tomli/_parser.py").unlink()
+        result = self.doctor()
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("the TOML parser is missing", result.stdout)
 
 
 class CodexSkillFilters(Doctor):

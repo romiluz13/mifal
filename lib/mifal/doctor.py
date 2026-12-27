@@ -501,6 +501,9 @@ def _key(r, rec, entry, guide_sha, h, data, fix_all):
         r.line("WARN", check, f"{show(config)} has TOML nesting too deep to parse; Guide delivery unknown",
                f"repair the TOML in {show(config)}, then run mifal doctor again")
         return
+    except cc.NoParser as e:
+        r.line("FAIL", check, f"{show(config)} {e}", f"restore Mifal's files: {fix_all}")
+        return
     except cc.Invalid:
         r.line("FAIL", check, f"{show(config)} is not UTF-8 TOML any more",
                f"fix it so Codex can read it, then {fix_all}")
