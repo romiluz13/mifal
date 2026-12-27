@@ -10,7 +10,7 @@ Mifal's rules for every session. Repository instructions add to them; the user's
 - Load skills one per call; a cut or truncated skill read is read again completely before acting. A skill that says to call the Skill tool means the same loading.
 - Invoke a skill on your own when its description matches the task, and load only the specialist you selected. Its external actions still need their own authorization, except the tracker writes repository setup recorded.
 - Skip a skill whose required tool, CLI or harness you lack, and say that you skipped it and why.
-- After a compaction, run `mifal flow` if a record is open; reload `engineering-workflow` completely first.
+- After a compaction, reload `engineering-workflow` completely, then run `mifal flow`; a lead adds `--record` and the state file.
 - `~/.agents/skills/` holds the skills Mifal installed: update with `mifal update`, check with `mifal doctor`.
 
 ## Working style
