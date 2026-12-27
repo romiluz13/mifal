@@ -855,7 +855,9 @@ self-consistent return that the worker wrote or edited gets `preflight-ok`. That
 accepts on it. The lead's own receipt check and review are what accept.
 
 **Hook.** `hooks/team-stop.sh <record-root>` is a template for a project's `.claude/settings.json` (see
-`hooks/settings.example.json`, `timeout` 20). Installing it is an integration step. Order: no `HERDR_PANE_ID`, no
+`hooks/settings.example.json`, `timeout` 20). Installing it is an integration step. Keep the
+single quotes around both paths in its command: without them a path with a space is split, and the hook finds no
+record and does nothing, silently. Order: no `HERDR_PANE_ID`, no
 record, or `stop_hook_active` true exits 0. Claude Code fires Stop at every turn end, so the hook gives feedback
 only when the worker claims completion: any line of the last assistant message that starts `DONE <attempt>`, with
 optional `.`, `,`, `:`, `;` or `!` after the attempt (`DONE 9.` and `DONE 9.2.` are claims), or a return file that
