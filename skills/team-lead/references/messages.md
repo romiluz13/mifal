@@ -7,6 +7,9 @@ template sounds copied.
 
 ## Briefs
 
+A brief cannot name a path with a space, so in such a project start the record with
+`--record` in a folder without one.
+
 > **Weak:** "Please fix the flaky auth test and make sure all tests pass. Let
 > me know when done!"
 >

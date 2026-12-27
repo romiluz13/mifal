@@ -91,8 +91,7 @@ direction is cheap there.
    green with it (a claim only a reader can judge gets a reviewer); the stop rule; the latitude (`--latitude`) when it
    isn't the role's default; what you are least sure of; and with
    `--how` the workspace, the files to read and when, and the specialists that apply, saying why a relevant one is left
-   out. Could a strong engineer holding only this message do it right? A brief cannot name a path with a space, so in
-   such a project start the record with `--record` in a folder without one.
+   out. Could a strong engineer holding only this message do it right?
 2. **Reserved.** What the human reserves beyond the entry's list goes under `## Reserved` in `state.md`, and `flow brief`
    adds it to every worker's list. Each brief that uses a grant quotes it,
    `--granted "WHAT" --quote "WORDS" --source FILE`; nothing else in a brief is a grant.
