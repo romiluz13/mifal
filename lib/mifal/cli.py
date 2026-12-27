@@ -241,7 +241,11 @@ def main(argv) -> int:
             _interrupted(h, False)
             print("Rolled back. Run mifal update again to see the update.")
             return 1
-        return upd.update(h, loaded[0], args, _out)
+        try:
+            return upd.update(h, loaded[0], args, _out)
+        except harness.Refused as e:
+            print(e)
+            return 1
     if args.command == "uninstall":
         loaded = mf.load(h)
         if loaded is None:

@@ -804,3 +804,16 @@ class Ignored(Update):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BadAgentVariables(Update):
+    def test_an_empty_or_relative_agent_variable_is_explained_without_a_traceback(self):
+        self.publish("a new release", **{"skills/grilling/NOTE.md": "new\n"})
+        for variable, value in (("CODEX_HOME", "rel"), ("CODEX_HOME", ""), ("XDG_CONFIG_HOME", "rel"),
+                                ("CLAUDE_CONFIG_DIR", "")):
+            with self.subTest(variable=variable, value=value):
+                result = self.update("--yes", unchecked=(variable,), **{variable: value})
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertIn(f"{variable} is set to", result.stdout)
+                self.assertEqual(snapshot(self.home), self.installed)
