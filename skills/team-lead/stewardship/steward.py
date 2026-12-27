@@ -201,7 +201,16 @@ def scan_pool():
         skill_md = entry / "SKILL.md"
         if not skill_md.exists():
             continue
-        fm, _ = read_frontmatter(skill_md)
+        try:
+            # One skill of the user's own that cannot be read must not stop every command.
+            fm, _ = read_frontmatter(skill_md)
+            invocation.declared(skill_md.resolve().read_bytes(), "SKILL.md")
+            metadata = skill_md.resolve().parent / "agents/openai.yaml"
+            if metadata.exists():
+                invocation.declared(metadata.read_bytes(), "agents/openai.yaml")
+        except (OSError, ValueError) as error:
+            print(f"warning: skill '{entry.name}' is left out: {error}", file=sys.stderr)
+            continue
         found[entry.name] = {
             "description": fm.get("description", ""),
             "path": str(skill_md),

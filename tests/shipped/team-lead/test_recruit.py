@@ -145,6 +145,22 @@ class StewardWriteTests(RecruitCase):
         self.steward("ledger", "verify", "kai", "chrome", record=False, code=1)
 
 
+class OddSkillTests(RecruitCase):
+    def test_a_skill_the_steward_cannot_read_is_named_and_left_out(self):
+        odd = {"no-frontmatter": b"Just text.\n",
+               "quoted-flag": b'---\nname: quoted-flag\ndisable-model-invocation: "true"\n---\n',
+               "not-utf8": b"---\nname: not-utf8\ndescription: caf\xe9\n---\n"}
+        for name, content in odd.items():
+            (self.pool / name).mkdir()
+            (self.pool / name / "SKILL.md").write_bytes(content)
+        result = self.steward("build")
+        inventory = (self.record / "stewardship/generated/skill-inventory.json").read_text()
+        for name in odd:
+            self.assertIn(name, result.stderr)
+            self.assertNotIn(f'"{name}"', inventory)
+        self.assertIn('"zorbing-maps"', inventory)
+
+
 class InsideTheSkillTests(RecruitCase):
     def test_a_record_inside_the_skill_is_refused(self):
         alias = self.home / "alias"
