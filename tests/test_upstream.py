@@ -372,6 +372,24 @@ class Unreachable(Upstream2):
         self.assertIn("more", (self.mifal / "skills/bar/SKILL.md").read_text())
 
 
+class RenamedAndEdited(Upstream):
+    def test_the_record_can_name_the_old_path_so_the_skill_can_be_pulled(self):
+        self.git(self.work, "mv", "skills/engineering/foo", "skills/engineering/fu")
+        head = self.publish("rename and reword", {
+            "skills/engineering/fu/SKILL.md": SKILL.replace("Step three.", "Step three, tightened.")})
+        data = self.provenance()
+        data["components"][0]["skills"]["foo"].update(upstream="skills/engineering/fu", was="skills/engineering/foo")
+        self.provenance(data)
+        self.assertIn("Step one, as Mifal says it.", self.tool("diff", "foo").stdout)
+        result = self.tool("pull", "foo")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        text = (self.mifal / "skills/foo/SKILL.md").read_text()
+        self.assertIn("Step one, as Mifal says it.", text)
+        self.assertIn("Step three, tightened.", text)
+        self.assertEqual(self.foo()["commit"], head)
+        self.assertNotIn("was", self.foo())
+
+
 class Diff(Upstream):
     def test_diff_shows_mifals_change_against_the_recorded_upstream(self):
         result = self.tool("diff", "foo")

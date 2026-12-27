@@ -267,7 +267,8 @@ def pull(repo: Path, names, every=False, clean=False) -> int:
             continue
         executable = set()
         try:
-            base = files_at(git_dir, s["commit"], s["upstream"])
+            # "was": where the folder sat at the recorded commit, when upstream has moved it since.
+            base = files_at(git_dir, s["commit"], s.get("was", s["upstream"]))
             theirs = files_at(git_dir, head, s["upstream"], executable)
         except Failed as e:
             if not every:
@@ -294,6 +295,7 @@ def pull(repo: Path, names, every=False, clean=False) -> int:
         for note in notes:
             print(note)
         s.update(commit=head, tree=now, modified=modified(files_on_disk(folder), theirs))
+        s.pop("was", None)
         print(f"{name}: now at {component['repo']} {head[:12]}")
     save(repo, data)
     ask_matt_pin(repo)
@@ -356,7 +358,7 @@ def merge(ours: bytes, base: bytes, theirs: bytes):
 def diff(repo: Path, name) -> int:
     component, s = find(load(repo), name)
     git_dir, _ = fetch(component["repo"])
-    base = files_at(git_dir, s["commit"], s["upstream"])
+    base = files_at(git_dir, s["commit"], s.get("was", s["upstream"]))
     ours = files_on_disk(repo / "skills" / name)
     for rel in sorted(set(base) | set(ours)):
         if base.get(rel) == ours.get(rel):
