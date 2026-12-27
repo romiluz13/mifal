@@ -2,7 +2,7 @@
 
 ## 0.7.1
 
-**Fixes from the reviews of 0.7.0: a Herdr lead hears about a member that is gone, your saved words and output stay private, and several checks no longer lose or overwrite what they should keep.**
+**Fixes from the reviews of 0.7.0: a Herdr lead hears about a member that is gone, the copies flow keeps and the output it saves are readable by you only, and several checks no longer lose or overwrite what they should keep.**
 
 Herdr
 
@@ -27,7 +27,7 @@ The step tracker
 
 Other checks
 
-- The compliance check reads a rule that wraps onto further lines whole, and refuses evidence that is not a list where a list is expected.
+- The compliance check reads a rule that wraps onto further indented lines whole, and refuses evidence that is not a list where a list is expected.
 - A skill of your own that the steward cannot read is left out and named, instead of stopping the command.
 - A second hire of the same member name is refused, instead of overwriting that member's onboarding files.
 - An HTML tag in Ask Matt is no longer read as a skill name.
@@ -39,18 +39,20 @@ The wizard and `pr`
 
 Installer, update and upstream
 
-- Mifal finds its block again after an editor drops the last line break or uses Windows line endings, and your own text around the block stays.
-- A second Mifal run stops and says so while one is changing the install. 0.7.0 takes no lock, so a 0.7.0 run beside a newer one is not held back.
+The update that installs 0.7.1 still runs 0.7.0's code, so the fixes to `mifal update` below apply from the next update. If 0.7.0 says your Mifal block changed only because an editor changed its line breaks, restore them: `--overwrite-edits` would add a second block.
+
+- Mifal recognises its block after an editor drops the last line break or uses Windows line endings: `--overwrite-edits` replaces it instead of adding a second, `uninstall` says it kept it, and your own text around the block stays.
+- A second Mifal run stops and says so while one is changing the install, or while another program holds a lock on your home folder. 0.7.0 takes no lock, so a 0.7.0 run beside a newer one is not held back.
 - An update made from 0.7.1 or later never takes files from a skill folder you replaced with a link.
 - `mifal doctor` no longer crashes on an unexpected answer from Herdr, and says so when its TOML parser is missing.
 - `mifal update` explains an empty or relative agent setting instead of crashing, and restores missing files also on an install newer than the latest release.
 - The message about an edited Codex key gives steps that work, the install guide gives a way out of a late hook that works, and a printed command works when a folder name has a space or a quote.
-- An installing agent shows you the whole preview.
-- For maintainers: the weekly upstream check goes on past a source it cannot reach, says when it did not finish, and takes renamed, removed and new skills and changed executable bits correctly.
+- An installing agent is told to also show you what the preview prints after its count, such as agents not wired.
+- For maintainers: the weekly upstream check goes on past a source it cannot reach, says when it did not finish, names new, renamed and removed skills for a person to take, and takes changed executable bits.
 
 What the releases' tests leave out
 
-- The tests that need a real mounted disk skip on GitHub's macOS and Linux machines, so no release has been tested against one.
+- The tests that need a real mounted disk skip on GitHub's macOS and Linux machines, so GitHub has not tested a release against one.
 
 ## 0.7.0
 

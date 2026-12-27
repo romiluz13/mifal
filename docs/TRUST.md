@@ -50,7 +50,7 @@ The lead is an agent too, so Mifal trusts it no further than its evidence. The G
 
 ## What is not proven yet
 
-The installer, update, uninstall, doctor and validator are covered by tests, and for this release GitHub's macOS and Linux machines run the whole test suite, except the tests that need a real mounted disk: they skip on both, so no release has been tested against one. Real agents ran four builds on Linux, in a prepared home, on commits before the 0.7.0 release. Each got a person's request and was told where Mifal's rules are. Each result passed a test the agent never saw. The maintainer keeps the records, not this repository:
+The installer, update, uninstall, doctor and validator are covered by tests, and for this release GitHub's macOS and Linux machines run the whole test suite, except the tests that need a real mounted disk: they skip on both, so GitHub has not tested a release against one. Real agents ran four builds on Linux, in a prepared home, on commits before the 0.7.0 release. Each got a person's request and was told where Mifal's rules are. Each result passed a test the agent never saw. The maintainer keeps the records, not this repository:
 
 - **A feature, with Claude Code sub-agents.** The agent did not point out a gap between the person's notes and the request.
 - **A bug fix, with Claude Code sub-agents.** The review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.
