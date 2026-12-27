@@ -111,7 +111,7 @@ Matt Pocock wrote these skills. He has no part in Mifal and has not endorsed it.
 
 ## What Mifal changes in Matt's flow
 
-His text ships word for word, except for one setting in 15 of the skills. If you would rather drive each step yourself, install [his skills](https://github.com/mattpocock/skills) and skip Mifal. The main differences:
+His text ships word for word, except for one setting in 15 of the skills and two small fixes: `pr` writes the credit to its source on one line, and `wizard` saves a value with an apostrophe so that `.env` readers load it whole. If you would rather drive each step yourself, install [his skills](https://github.com/mattpocock/skills) and skip Mifal. The main differences:
 
 - **The agent starts the skills.** Matt marks those 15 for you to start by hand. Mifal turns that setting off, so the agent can start them too.
 - **A team lead is questioned by another agent.** Matt's interview is with you. When an agent leads a team, a different agent questions its plan, and only what the lead cannot settle comes to you.

@@ -32,5 +32,10 @@ recorded in third_party/provenance.json.
 
 Changes Mifal made to vendored skills: invocation blockers removed so every
 skill is model-invoked; agents/openai.yaml interface metadata added;
-frontend-design extended with a local interface appendix. Apache-2.0 files
-Mifal changed say so at their end.
+frontend-design extended with a local interface appendix; the four ddd skills
+reworded so that DDD checks documentation inside the running workflow, when
+asked for or selected, instead of running its own; herdr-core's description
+narrowed to herdr-core terminals and explicit mentions; in Matt Pocock's pr,
+the credit metadata written as one line of text; in his wizard, template.sh
+saves a value holding an apostrophe so that .env readers load it whole, and
+warns when it cannot. Apache-2.0 files Mifal changed say so at their end.
