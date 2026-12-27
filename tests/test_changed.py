@@ -208,7 +208,9 @@ class DocsConsumers(unittest.TestCase):
                   ("MAINTAINING.md", "maint/upstream.py"): "prints the file's name",
                   ("MAINTAINING.md", ".github/workflows/upstream.yml"): "prints the file's name",
                   ("docs/INSTALL.md", "tests/test_homes.py"): "a docstring",
-                  ("README.md", "tests/shipped/team-lead/test_reading_budget.py"): "names READMEs inside team-lead"}
+                  ("README.md", "tests/shipped/team-lead/test_reading_budget.py"): "names READMEs inside team-lead",
+                  ("README.md", "tests/shipped/herdr_adapter/test_cli.py"): "reads the adapter's own README",
+                  ("README.md", "tests/test_upstream.py"): "writes a README into a fixture skill"}
 
     def code(self):
         files = subprocess.run(["git", "-C", str(REPO), "ls-files", "--cached", "--others", "--exclude-standard",
