@@ -1,8 +1,10 @@
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
+import sys
 import unittest
 
 from support import Sandbox, changed, snapshot, PYTHON, REPO, git as fixture_git
@@ -817,3 +819,15 @@ class BadAgentVariables(Update):
                 self.assertNotIn("Traceback", result.stderr)
                 self.assertIn(f"{variable} is set to", result.stdout)
                 self.assertEqual(snapshot(self.home), self.installed)
+
+
+class PrintedCommands(unittest.TestCase):
+    def test_the_upstream_command_survives_a_clone_path_with_a_space_and_an_apostrophe(self):
+        sys.path.insert(0, str(REPO / "lib"))
+        self.addCleanup(sys.path.remove, str(REPO / "lib"))
+        from mifal import update
+        clone = "/somewhere/o'neil mifal"
+        with self.assertRaises(update.Refused) as refused:
+            update.candidate({"path": clone})
+        command = str(refused.exception).split("`")[1]
+        self.assertEqual(shlex.split(command)[:3], ["git", "-C", clone])

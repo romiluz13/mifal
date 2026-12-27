@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -72,7 +73,7 @@ def candidate(source: dict, branch: bool = False, data=None) -> tuple:
     upstream = source.get("upstream")
     if not upstream:
         raise Refused(f"{clone} has no upstream branch recorded; set one with "
-                      f"`git -C {clone} branch --set-upstream-to=origin/main` and run `{mf.installer_for(data or {'source': source})}`.")
+                      f"`git -C {shlex.quote(str(clone))} branch --set-upstream-to=origin/main` and run `{mf.installer_for(data or {'source': source})}`.")
     if _git(clone, "status", "--porcelain", "--untracked-files=no").stdout.strip():
         raise Refused(f"{clone} has uncommitted changes to tracked files; commit or stash them first.")
     remote = upstream.split("/", 1)[0]
