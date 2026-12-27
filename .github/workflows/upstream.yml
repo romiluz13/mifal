@@ -105,6 +105,10 @@ jobs:
             exit 0
           fi
           report="$RUNNER_TEMP/report"
+          if [ ! -f "$report/status.txt" ]; then
+            echo "The check's report did not arrive, so nothing is changed." >&2
+            exit 1
+          fi
           branch=upstream/weekly
           bot="41898282+github-actions[bot]@users.noreply.github.com"
           attention="$RUNNER_TEMP/attention.txt"

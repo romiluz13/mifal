@@ -667,6 +667,15 @@ class Workflow(unittest.TestCase):
                     self.assertNotIn("issue close", calls)
                     self.assertNotIn("pr create", calls)
 
+    def test_a_report_that_did_not_arrive_closes_nothing(self):
+        (self.stub / "issue").write_text("14\n")
+        for report in self.report.iterdir():
+            report.unlink()
+        result = subprocess.run(["bash", "-e", "-c", run_block("Open or refresh the pull request and the issue")],
+                                cwd=self.repo, env=self.env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse((self.stub / "calls").exists() and "issue" in (self.stub / "calls").read_text())
+
     def test_publish_runs_after_a_failed_or_cancelled_check(self):
         check, publish = WORKFLOW.read_text().split("\n  publish:\n")
         self.assertIn("if: always() && needs.check.result != 'skipped'", publish)
