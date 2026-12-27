@@ -390,6 +390,36 @@ class RenamedAndEdited(Upstream):
         self.assertNotIn("was", self.foo())
 
 
+class FailedDownload(Upstream):
+    """The cache is a partial clone, so reading a file can need the network."""
+
+    def setUp(self):
+        super().setUp()
+        self.publish("new notes", {"skills/engineering/foo/notes.md": "new notes\n"})
+        fake = self.root / "bin/git"
+        fake.parent.mkdir()
+        fake.write_text('#!/bin/sh\ncase "$*" in *"cat-file blob"*) echo "fatal: could not fetch" >&2; exit 128;; '
+                        'esac\nexec /usr/bin/git "$@"\n')
+        fake.chmod(0o755)
+        self.env["PATH"] = f"{fake.parent}:{self.env['PATH']}"
+
+    def test_pull_all_names_the_skill_it_left_out(self):
+        result = self.tool("pull", "--all", "--clean")
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertRegex(result.stdout, r"(?m)^foo: left out: .*could not fetch")
+        self.assertEqual((self.mifal / "skills/foo/notes.md").read_text(), NOTES)
+
+    def test_pull_of_one_skill_exits_3(self):
+        result = self.tool("pull", "foo")
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_any_other_failure_exits_3_and_never_reads_as_behind(self):
+        (self.mifal / "third_party/provenance.json").write_text("{")
+        result = self.tool("status")
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+
+
 class Diff(Upstream):
     def test_diff_shows_mifals_change_against_the_recorded_upstream(self):
         result = self.tool("diff", "foo")

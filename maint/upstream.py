@@ -88,8 +88,12 @@ def files_at(git_dir, commit, path, executable=None):
                          "upstream.py copies regular files only, so take this skill by hand")
         if mode == "100755" and executable is not None:
             executable.add(rel)
-        files[rel] = subprocess.run(["git", "--git-dir", str(git_dir), "cat-file", "blob", sha],
-                                    capture_output=True, check=True).stdout
+        # The cache is a partial clone, so this read can need the network.
+        blob = subprocess.run(["git", "--git-dir", str(git_dir), "cat-file", "blob", sha], capture_output=True,
+                              stdin=subprocess.DEVNULL)
+        if blob.returncode:
+            raise Failed(f"cannot read {path}/{rel} at {commit[:12]}: {blob.stderr.decode(errors='replace').strip()}")
+        files[rel] = blob.stdout
     return files
 
 
@@ -274,7 +278,7 @@ def pull(repo: Path, names, every=False, clean=False) -> int:
             if not every:
                 raise
             left_out += 1
-            print(f"{name}: left out: {e}")
+            print(f"{name}: left out: {one_line(e)}")
             continue
         planned.append((name, component, s, head, now, base, theirs, executable))
     for name, component, s, head, now, base, theirs, executable in planned:
@@ -394,6 +398,10 @@ def main(argv=None) -> int:
         return diff(args.repo, args.skill)
     except Failed as e:
         print(f"upstream.py: {e}", file=sys.stderr)
+        return 3
+    except Exception as e:
+        # Python would exit 1, which the weekly job reads as "some skills are behind".
+        print(f"upstream.py: {type(e).__name__}: {e}", file=sys.stderr)
         return 3
 
 
