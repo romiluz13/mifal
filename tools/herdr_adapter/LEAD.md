@@ -683,8 +683,8 @@ JSON
 first checks the assigned return files, then repeats `event_loop.watch` for
 one slice at a time (so the existing loop is reused, not a second subscription
 loop) and compares each final picture with what the lead last saw (the signatures
-its last look read, updated by its last `last_watch` picture). It exits 0 as
-soon as it finds a change, with
+its last look read, and its last `last_watch` picture for the other panes). It
+exits 0 as soon as it finds a change, with
 `{"reason": "new_return" | "pane_status" | "deadline", "changes": {"panes": [...], "returns": [...]},
 "journaled": true|false, "waited_seconds": n}`. `new_return` means a return file
 closes an in-flight attempt at a revision whose DONE the lead has not queued
@@ -698,10 +698,13 @@ any other member stays gone, a lead turn refuses with `member_missing`, even for
 a closed return: see [A worker that is gone](#a-worker-that-is-gone).
 `reason` names the first of those in that order; `changes` lists everything
 found. A pane change is seen
-within one slice; a return already on disk is seen at once.
+within one slice; a return already on disk is seen at once. That includes a
+change that lands while a lead turn is still watching, after it read the pane:
+one wait reports it, and no later wait repeats it.
 
 It journals `last_wake` (`at`, `reason`, `changes`) in `lead-state.json` under
-the record lock. If a lead turn holds the lock the wake is still reported with
+the record lock, and under `told` the last signature it reported for each pane.
+If a lead turn holds the lock the wake is still reported with
 `"journaled": false`. `state.md` shows the entry after the next lead turn. It
 never sends input, reads a pane, dispatches, answers or accepts: its only
 writes are that journal entry. A refused observation (for example

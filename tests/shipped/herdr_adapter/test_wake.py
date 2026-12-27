@@ -209,6 +209,61 @@ class WakeTest(unittest.TestCase):
         woke = self.wake(max_seconds=8, slice_seconds=0.3)
         self.assertEqual((woke["reason"], [c["after"] for c in woke["changes"]["panes"]]), ("pane_status", [None]), woke)
 
+    def rings_while_the_lead_turn_watches(self):
+        """alpha asks for help after the lead turn has read its pane, while that turn is still watching."""
+        reply = self.peer.reply
+
+        def rings_after_the_read(request):
+            response = reply(request)
+            if request["method"] == "pane.read":
+                self.peer.reply = reply
+                self.ring("HELP 7 which greeting")
+            return response
+
+        self.init()
+        self.turn()
+        self.peer.reply = rings_after_the_read
+        self.assertEqual(self.turn()["action"], "wait", "control: the turn did not see the ring")
+
+    def test_a_ring_while_the_lead_turn_is_still_watching_wakes_the_lead(self):
+        self.rings_while_the_lead_turn_watches()
+        woke = self.wake(max_seconds=8, slice_seconds=0.3)
+        self.assertEqual((woke["reason"], [c["member"] for c in woke["changes"]["panes"]]),
+                         ("pane_status", ["alpha"]), woke)
+        self.assertEqual(self.turn()["action"], "answer-help")
+        woke = self.wake(max_seconds=1, slice_seconds=0.3)
+        self.assertEqual(woke["reason"], "deadline", woke)
+
+    def test_a_ring_that_no_lead_turn_can_read_wakes_the_lead_only_once(self):
+        self.rings_while_the_lead_turn_watches()
+        state = self.lead_state()
+        state["resume_gate"] = {"id": "stuck", "status": "hold"}  # every lead turn now refuses
+        (self.root / "lead-state.json").write_text(json.dumps(state))
+        self.assertEqual(self.wake(max_seconds=8, slice_seconds=0.3)["reason"], "pane_status")
+        for _ in range(3):  # neither at once nor every other time
+            refused = self.command("lead", {"record_root": str(self.root), "wait_seconds": 0.03}, expected=1)
+            self.assertEqual(refused["error"]["code"], "resume_required")
+            woke = self.wake(max_seconds=1, slice_seconds=0.3)
+            self.assertEqual(woke["reason"], "deadline", woke)
+
+    def test_a_finished_members_old_reading_does_not_wake_the_lead_for_the_worker_now_in_its_pane(self):
+        self.add_member("beta", "scratch:p2")
+        self.init([self.task(value=30), self.task("8", "beta", value=20)])
+        self.turn()
+        self.turn()
+        self.receipt("8")
+        self.assertEqual(self.turn()["action"], "accept")
+        # alpha's worker is lost, and LEAD.md's repair puts the new one in the finished beta's pane
+        state = self.lead_state()
+        state["members"]["alpha"].update(pane_id="scratch:p2", identity=state["members"]["beta"]["identity"])
+        (self.root / "lead-state.json").write_text(json.dumps(state))
+        self.leave("closed")
+        self.snapshot["agents"][0]["state_change_seq"] += 5
+        self.assertEqual(self.turn()["action"], "wait")
+        for _ in range(2):
+            woke = self.wake(max_seconds=1, slice_seconds=0.3)
+            self.assertEqual((woke["reason"], woke["changes"]["panes"]), ("deadline", []), woke)
+
     def finished_worker_leaves(self, how):
         self.alpha_accepted_beta_working()
         self.leave(how)
