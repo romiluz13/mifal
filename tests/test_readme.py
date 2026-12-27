@@ -218,6 +218,10 @@ class MaintainerPages(unittest.TestCase):
         sentence = re.search(r"(?m)^   The (.*?) jobs end with a step", text(REPO / "MAINTAINING.md"))[1]
         self.assertEqual(sorted(re.findall(r"`([\w-]+)`", sentence)), sorted(j for jobs in TIMED.values() for j in jobs))
 
+    def test_the_way_out_of_a_late_hook_is_one_that_works(self):
+        row = next(line for line in text(REPO / "docs/INSTALL.md").splitlines()
+                   if line.startswith("| A hook that appears later"))
+        self.assertIn("Remove the hook, or run `mifal uninstall`", row)
 
 class RunScript(unittest.TestCase):
     """Any argument to tests/run.sh skips the shipped suites; the person running it is told, and so is a contributor."""
