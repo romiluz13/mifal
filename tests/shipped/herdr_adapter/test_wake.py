@@ -44,6 +44,8 @@ class WakeTest(unittest.TestCase):
     receipt = test_lead.LeadTest.receipt
     lead_state = test_lead.LeadTest.lead_state
     age = test_lead.LeadTest.age
+    alpha_accepted_beta_working = test_lead.LeadTest.alpha_accepted_beta_working
+    leave = test_lead.LeadTest.leave
 
     def wake(self, max_seconds=30, slice_seconds=0.2, expected=0, **params):
         return run_wake(self, {"record_root": str(self.root), "max_seconds": max_seconds,
@@ -206,6 +208,55 @@ class WakeTest(unittest.TestCase):
         self.assertEqual(self.lead_state()["last_watch"]["picture"]["members"], [], "control: the saved picture lacks it")
         woke = self.wake(max_seconds=8, slice_seconds=0.3)
         self.assertEqual((woke["reason"], [c["after"] for c in woke["changes"]["panes"]]), ("pane_status", [None]), woke)
+
+    def finished_worker_leaves(self, how):
+        self.alpha_accepted_beta_working()
+        self.leave(how)
+        for _ in range(2):  # not once and not again: nothing is expected from that pane
+            woke = self.wake(max_seconds=1, slice_seconds=0.3)
+            self.assertEqual((woke["reason"], woke["changes"]["panes"]), ("deadline", []), woke)
+            self.assertEqual(self.turn()["action"], "wait")
+        self.receipt("8")
+        self.assertEqual(self.turn()["action"], "accept")
+        self.assertEqual(self.turn()["action"], "complete")
+
+    def test_a_pane_closed_after_its_work_was_accepted_neither_wakes_the_lead_nor_stops_the_mission(self):
+        self.finished_worker_leaves("closed")
+
+    def test_an_agent_ended_after_its_work_was_accepted_neither_wakes_the_lead_nor_stops_the_mission(self):
+        self.finished_worker_leaves("ended")
+
+    def test_a_pane_reused_after_its_work_was_accepted_neither_wakes_the_lead_nor_stops_the_mission(self):
+        self.finished_worker_leaves("reused")
+
+    def test_a_one_task_mission_completes_after_the_accepted_workers_pane_is_closed(self):
+        self.init()
+        self.turn()
+        self.receipt()
+        self.assertEqual(self.turn()["action"], "accept")
+        self.leave("closed")
+        self.assertEqual(self.turn()["action"], "complete")
+
+    def test_a_pane_that_goes_mid_task_still_wakes_the_lead_after_a_finished_one_left(self):
+        self.alpha_accepted_beta_working()
+        self.leave("closed")
+        self.leave("closed", "scratch:p2")
+        woke = self.wake(max_seconds=8, slice_seconds=0.3)
+        self.assertEqual((woke["reason"], [c["member"] for c in woke["changes"]["panes"]]), ("pane_status", ["beta"]))
+        self.assertLess(woke["waited_seconds"], 5)
+        refused = self.command("lead", {"record_root": str(self.root), "wait_seconds": 0.03}, expected=1)
+        self.assertEqual((refused["error"]["code"], refused["error"]["message"]),
+                         ("member_missing", "member absent: beta"))
+
+    def test_a_finished_task_does_not_excuse_a_member_that_still_has_queued_work(self):
+        self.init([self.task(), self.task("8", after=["7"])])
+        self.turn()
+        self.receipt()
+        self.assertEqual(self.turn()["action"], "accept")
+        self.leave("closed")
+        self.assertEqual(self.wake(max_seconds=8, slice_seconds=0.3)["reason"], "pane_status")
+        refused = self.command("lead", {"record_root": str(self.root), "wait_seconds": 0.03}, expected=1)
+        self.assertEqual(refused["error"]["code"], "member_missing")
 
     def test_an_unassigned_pane_that_disappears_does_not_wake_the_lead(self):
         self.init()

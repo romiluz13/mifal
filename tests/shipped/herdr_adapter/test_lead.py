@@ -117,6 +117,25 @@ class LeadTest(unittest.TestCase):
                          f"### Evidence\n{sidecar}\n\n### Sidecars\n- tasks/{base}/result.txt\n")
         return path
 
+    def alpha_accepted_beta_working(self):
+        """Two members, both tasks dispatched and alpha's accepted, each by a real lead turn."""
+        self.add_member("beta", "scratch:p2")
+        self.init([self.task(value=30), self.task("8", "beta", value=20)])
+        self.assertEqual(self.turn()["task"], "7")
+        self.assertEqual(self.turn()["task"], "8")
+        self.receipt("7")
+        self.assertEqual(self.turn()["action"], "accept")
+
+    def leave(self, how, pane="scratch:p1"):
+        """What a lead can do with a finished worker's pane: close it, end the agent in it, or reuse it."""
+        if how == "reused":
+            for row in self.snapshot["panes"] + self.snapshot["agents"]:
+                if row["pane_id"] == pane:
+                    row["terminal_id"] = "a-new-agent"
+            return
+        for key in ("agents", "panes") if how == "closed" else ("agents",):
+            self.snapshot[key] = [row for row in self.snapshot[key] if row["pane_id"] != pane]
+
     def test_dispatch_records_task_before_guarded_send(self):
         self.init()
         result = self.turn()

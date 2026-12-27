@@ -692,8 +692,9 @@ closes an in-flight attempt at a revision whose DONE the lead has not queued
 transition happened. `pane_status` lists each member whose
 `state_change_seq` or `agent_status` differs, or whose agent is gone from the
 picture (`after` is `null`: the pane closed, exited or left the workspace, or
-the agent left it). While it stays gone, a lead turn refuses with
-`member_missing`, even for a closed return, and needs a manual repair.
+the agent left it). A member whose tasks are all `accepted` is not watched. While
+any other member stays gone, a lead turn refuses with `member_missing`, even for
+a closed return: see [A worker that is gone](#a-worker-that-is-gone).
 `reason` names the first of those in that order; `changes` lists everything
 found. A pane change is seen
 within one slice; a return already on disk is seen at once.
@@ -705,7 +706,49 @@ never sends input, reads a pane, dispatches, answers or accepts: its only
 writes are that journal entry. A refused observation (for example
 `observation_unavailable`) exits 1 with the error, so a failed wait is never
 mistaken for a quiet one. The caller then runs one lead turn; the lead should
-not end a turn without a wake source.
+not end a turn without a wake source, except for a worker that is gone (below).
+
+### A worker that is gone
+
+Once every task a member owns is `accepted`, nothing more is expected from its
+pane: close it, end its agent or reuse it, and `lead.py`, `wake.py` and
+`resume.py` carry on. A member with any other task is still needed. While its
+pane or agent is gone or replaced, every lead turn refuses (`member_missing` or
+`identity_mismatch`) and `resume.py` holds. `wake.py` reports a gone one at once,
+every time, so **do not run `wake.py` again until the record is repaired.**
+
+Repair by hand, with no lead turn, wake or resume running:
+
+1. Start a new agent of the same kind in a pane of the mission's workspace, and
+   wait until it is idle with an empty input box.
+2. Copy `lead-state.json` aside.
+3. Read what is in the new pane, with the record's `workspace_id`:
+
+   ```sh
+   python3 "$HOME/.agents/mifal/tools/herdr_adapter/adapter.py" <<'JSON'
+   {"command":"observe","params":{"workspace_id":"w2X"}}
+   JSON
+   ```
+
+4. In `lead-state.json`, under `members.<name>`, set `pane_id` to the new pane
+   and `identity` to that pane's `pane_id`, `workspace_id`, `tab_id`,
+   `terminal_id`, `cwd`, `agent` and `name` from `result.members`. Remove the
+   entries of `pending` whose `member` is this name, and the strings of `seen`
+   that start with `<name>\u0000`.
+5. For each attempt of this member's tasks, move
+   `~/.local/state/herdr-adapter/dispatches/<namespace>-<attempt>/` (under your
+   `--state-dir` when you pass one; `namespace` is in `lead-state.json`) out of
+   `dispatches/`. It names the old pane, and `resume.py` would hold on it.
+6. For each of its tasks that is `dispatching`, `sent`, `uncertain`,
+   `help-answered` or `review-pending`: move its return file and claim files
+   aside, set its `status` to `queued` and remove its `delivery_observed`. The
+   lead then sends the brief to the new agent. Leave a task alone when its return
+   already closes the attempt and it is not `review-pending`: the next turn
+   reviews that return. Leave `queued` tasks as they are. A `held` task waits for
+   its escalation: record the answer, run the lead turn that reads it, then
+   repeat this step.
+7. Run one lead turn. If `resume.py` ran while the worker was gone, run it first
+   with a new `resume_id`; it holds until every other task in flight has returned.
 
 Restart is unchanged: `resume.py` reconciles existing returns before any
 waiting, accepts a checked receipt and never redispatches. A receipt-only

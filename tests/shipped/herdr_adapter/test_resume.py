@@ -45,6 +45,8 @@ class ResumeTest(unittest.TestCase):
     quiet = test_lead.LeadTest.quiet
     quiet_log = test_lead.LeadTest.quiet_log
     lead_state = test_lead.LeadTest.lead_state
+    alpha_accepted_beta_working = test_lead.LeadTest.alpha_accepted_beta_working
+    leave = test_lead.LeadTest.leave
 
     def resume(self, resume_id="return-1", expected=0, **params):
         result = subprocess.run(
@@ -89,6 +91,133 @@ class ResumeTest(unittest.TestCase):
         self.resume("again")
         self.assertEqual(len(self.quiet_log()), 1, "resuming writes no second log line")
         self.assertEqual(len(self.sent_states), 1)
+
+    def finished_worker_leaves(self, how):
+        self.alpha_accepted_beta_working()
+        self.leave(how)
+        self.receipt("8")
+        result = self.resume()
+        self.assertEqual([(r["task"], r["trigger"]) for r in result["plan"]], [("7", "none"), ("8", "accept")], result)
+        self.assertEqual((result["outcome"]["action"], result["handoff"]), ("accept", "lead"), result)
+        self.assertEqual(self.turn()["action"], "complete")
+
+    def test_resume_is_not_held_by_a_pane_closed_after_its_work_was_accepted(self):
+        self.finished_worker_leaves("closed")
+
+    def test_resume_is_not_held_by_a_pane_reused_after_its_work_was_accepted(self):
+        self.finished_worker_leaves("reused")
+
+    def test_resume_still_holds_for_a_pane_that_went_mid_task(self):
+        self.alpha_accepted_beta_working()
+        self.leave("closed", "scratch:p2")
+        result = self.resume()
+        self.assertEqual(result["plan"][1]["code"], "identity_mismatch", result)
+        self.assertEqual(result["handoff"], "hold")
+
+    def observed_identity(self, pane):
+        """LEAD.md, "A worker that is gone", step 3."""
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve().parents[3] / "tools/herdr_adapter" / "adapter.py"),
+             "--socket", self.peer.path],
+            input=json.dumps({"command": "observe", "params": {"workspace_id": "scratch"}}),
+            text=True, capture_output=True, timeout=10)
+        row, = [m for m in json.loads(result.stdout)["result"]["members"] if m["pane_id"] == pane]
+        return {key: row.get(key) for key in resume.IDENTITY}
+
+    def replace_alpha(self):
+        """LEAD.md, "A worker that is gone", steps 1 to 5, as a lead does them by hand."""
+        self.add_member("alpha", "scratch:p3")
+        state = self.state()
+        state["members"]["alpha"].update(pane_id="scratch:p3", identity=self.observed_identity("scratch:p3"))
+        state["pending"] = [ring for ring in state["pending"] if ring["member"] != "alpha"]
+        state["seen"] = [key for key in state["seen"] if not key.startswith("alpha\0")]
+        for task in state["tasks"].values():
+            record = self.project / "adapter-state" / "dispatches" / (state["namespace"] + "-" + task["active"])
+            if task["owner"] == "alpha" and record.exists():
+                record.rename(self.project / ("lost-" + record.name))
+        self.update_state(state)
+
+    def requeue(self, task_id):
+        """Step 6 of the same repair."""
+        state = self.state()
+        task = state["tasks"][task_id]
+        for path in [task["return"]] + [c["path"] for c in task["claims"].values() if "path" in c]:
+            if (self.root / path).exists():
+                (self.root / path).rename(self.project / ("lost-" + path.replace("/", "-")))
+        task["status"] = "queued"
+        task.pop("delivery_observed", None)
+        self.update_state(state)
+
+    def sent_to(self):
+        return [r["params"]["pane_id"] for r in self.peer.requests if r["method"] == "pane.send_input"]
+
+    def test_the_manual_repair_gives_a_task_lost_part_way_to_a_new_worker(self):
+        self.add_member("beta", "scratch:p2")
+        self.init([self.task("6", value=30), self.task("7"), self.task("8", "beta", value=20)])
+        self.assertEqual(self.turn()["task"], "6")
+        self.assertEqual(self.turn()["task"], "8")
+        self.receipt("6")
+        self.assertEqual(self.turn()["action"], "accept")
+        self.assertEqual(self.turn()["task"], "7")
+        self.ring("HELP 7 which greeting")
+        self.assertEqual(self.turn()["action"], "answer-help")
+        (self.root / "tasks/7").mkdir(parents=True, exist_ok=True)
+        (self.root / "tasks/7/result.txt").write_text("half\n")
+        self.leave("closed")
+        refused = self.command("lead", {"record_root": str(self.root), "wait_seconds": 0.03}, expected=1)
+        self.assertEqual(refused["error"]["code"], "member_missing")
+        self.assertEqual(self.resume("while-gone")["handoff"], "hold")
+        self.replace_alpha()
+        self.requeue("7")
+        self.receipt("8")  # resume holds until every other task in flight has returned
+        result = self.resume("repaired")
+        self.assertEqual((result["outcome"]["action"], result["handoff"]), ("accept", "lead"), result)
+        again = self.turn()
+        self.assertEqual((again["action"], again["task"]), ("dispatch", "7"), again)
+        self.assertEqual(self.sent_to(), ["scratch:p1", "scratch:p2", "scratch:p1", "scratch:p3"])
+        self.ring("HELP 7 which greeting", "scratch:p3")  # the new worker asks what the lost one asked
+        self.assertEqual(self.turn()["action"], "answer-help")
+        self.receipt("7")
+        self.assertEqual(self.turn()["action"], "accept")
+        self.assertEqual(self.turn()["action"], "complete")
+
+    def test_the_manual_repair_keeps_a_return_the_lost_worker_had_closed(self):
+        for resumed_while_gone in (False, True):
+            with self.subTest(resumed_while_gone=resumed_while_gone):
+                if resumed_while_gone:
+                    self.tearDown()
+                    self.setUp()
+                self.init()
+                self.turn()
+                self.receipt()
+                self.leave("closed")
+                if resumed_while_gone:
+                    self.assertEqual(self.resume("while-gone")["handoff"], "hold")
+                self.replace_alpha()
+                if resumed_while_gone:
+                    self.assertEqual(self.resume("repaired")["outcome"]["action"], "accept")
+                else:
+                    self.assertEqual(self.turn()["action"], "accept")
+                self.assertEqual(self.turn()["action"], "complete")
+                self.assertEqual(len(self.sent_states), 1, "the brief is not sent again")
+
+    def test_the_manual_repair_of_a_held_task_reads_the_human_answer_first(self):
+        self.init()
+        self.turn()
+        self.ring("HELD 7 which colour")
+        held = self.turn()
+        self.assertEqual(held["action"], "escalate")
+        self.leave("closed")
+        self.replace_alpha()
+        self.command("answer", {"record_root": str(self.root), "escalation": held["escalation"], "by": "human",
+                                "decision": "continue", "answer": "Blue."})
+        self.assertEqual(self.turn()["action"], "human-answer")
+        self.requeue("7")
+        again = self.turn()
+        self.assertEqual((again["action"], again["task"]), ("dispatch", "7"), again)
+        self.assertEqual(self.sent_to(), ["scratch:p1", "scratch:p3"])
+        self.receipt("7")
+        self.assertEqual(self.turn()["action"], "accept")
 
     def test_resume_never_accepts_a_review_refused_task(self):
         path, good = self.refused_then_restored()

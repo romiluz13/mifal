@@ -141,7 +141,8 @@ def wake(params, options):
         invalid("workspace_id belongs to returns mode; a lead record names its own workspace")
     root = Path(identifier(params["record_root"], "record_root")).resolve()
     state = lead.load_state(lead.local_path(root, "lead-state.json").read_text())
-    names = {member["pane_id"]: name for name, member in state["members"].items()}
+    # A finished member is not watched: its pane is free to close, and a gone one would end every wait at once.
+    names = {member["pane_id"]: name for name, member in state["members"].items() if not lead.finished(state, name)}
     reason, changes, waited = wait(options, max_seconds, slice_seconds, state["workspace_id"],
                                    lambda: lead.new_returns(root, state), names, baseline(state))
     return {"reason": reason, "changes": changes, "journaled": journal(root, reason, changes),

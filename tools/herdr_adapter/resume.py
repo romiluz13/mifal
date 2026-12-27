@@ -227,13 +227,20 @@ def inspect_task(client, root, state, task, options, budget, picture, screens):
     if record:
         pins.append(record["guard"]["identity"])
         row["dispatch_status"] = record["status"]
-    if not pins and task["status"] != "queued":
-        raise Refusal("identity_mismatch", "in-flight task has no historical identity")
-    identity, live = verified_identity(picture, member, pins)
-    if identity["workspace_id"] != state["workspace_id"]:
-        raise Refusal("identity_mismatch", "member left the mission workspace")
-    row["identity"] = identity
-    member["identity"], member["status"] = identity, live.get("agent_status")
+    try:
+        if not pins and task["status"] != "queued":
+            raise Refusal("identity_mismatch", "in-flight task has no historical identity")
+        identity, live = verified_identity(picture, member, pins)
+        if identity["workspace_id"] != state["workspace_id"]:
+            raise Refusal("identity_mismatch", "member left the mission workspace")
+    except Refusal:
+        # An accepted task asks nothing more of its pane, which may be closed or reused; its receipt is still checked.
+        # A member with other work is refused on that task's own row.
+        if task["status"] != "accepted":
+            raise
+    else:
+        row["identity"] = identity
+        member["identity"], member["status"] = identity, live.get("agent_status")
     data = budget.read(lead.local_path(root, task["return"]))
     text = data.decode() if data is not None else ""
     closes = lead.contracts.CLOSES_LINE_RE.findall(text)
