@@ -629,6 +629,14 @@ class CloseTests(unittest.TestCase):
                                                          "test_t3.py"])
         self.assertEqual(build.validator("workflow", build.record, "--gate", "entry").returncode, 0)
 
+    def test_a_reverted_ticket_that_shares_no_file_closes_and_its_files_are_named(self):
+        build = Tickets(self, count=2)
+        build.ticket(7, 1)
+        build.ticket(8, 2)
+        build.git("revert", "--no-edit", "-m", "1", "HEAD")
+        out = build.ok(*self.done(build))
+        self.assertIn("Ticket 02: these files read here as before it: t2.py, test_t2.py", out)
+
     def test_an_accepted_return_that_changed_is_accepted_again_or_refused_later(self):
         build = Tickets(self, count=1)
         build.ticket(7, 1)
