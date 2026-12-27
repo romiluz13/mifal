@@ -273,6 +273,15 @@ class WakeTest(unittest.TestCase):
         refused = self.wake(max_seconds=8, slice_seconds=0.3, expected=1)
         self.assertEqual(refused["error"]["code"], "observation_unavailable")
 
+    def test_a_wake_against_another_herdr_protocol_says_that_is_the_reason(self):
+        self.init()
+        self.turn()
+        self.snapshot["protocol"] = 23
+        refused = self.wake(max_seconds=8, slice_seconds=0.3, expected=1)["error"]
+        self.assertEqual(refused["code"], "observation_unavailable", refused)
+        self.assertIn("unsupported_protocol", refused["message"])
+        self.assertIn("protocol-22", refused["message"])
+
     def test_the_deadline_wakes_the_lead_when_nothing_changes(self):
         self.init()
         self.turn()
