@@ -387,6 +387,11 @@ class NotShippedTests(MapFixture):
         result = self.gate()
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_an_html_tag_in_ask_matt_is_not_a_skill_name(self):
+        self.name_in_ask_matt("details", "<details><summary>more</summary>text<{}>")
+        result = self.gate()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_a_name_is_found_however_ask_matt_writes_it(self):
         for form in ("/{}", "**/{}**", "`run /{}`", "(/{})"):
             with self.subTest(form=form):
