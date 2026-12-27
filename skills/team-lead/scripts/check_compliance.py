@@ -103,19 +103,25 @@ def extract_rules(text: str):
     bullets; headings and prose give context, they are not rules)."""
     rules = []
     in_fence = False
+    open_rule = None  # the bullet a following indented line continues
     for lineno, line in enumerate(text.splitlines(), start=1):
         if FENCE_RE.match(line):
             in_fence = not in_fence
+            open_rule = None
             continue
         if in_fence:
             continue
         m = BULLET_RE.match(line)
-        if not m:
-            continue
-        body = HTML_COMMENT_RE.sub("", m.group(1)).strip()
-        if body:
-            rules.append({"line": lineno, "text": body})
-    return rules
+        if m:
+            open_rule = {"line": lineno, "text": m.group(1)}
+            rules.append(open_rule)
+        elif open_rule and line[:1].isspace() and line.strip():
+            open_rule["text"] += " " + line.strip()
+        else:
+            open_rule = None
+    for rule in rules:
+        rule["text"] = HTML_COMMENT_RE.sub("", rule["text"]).strip()
+    return [rule for rule in rules if rule["text"]]
 
 
 def rule_key(text: str) -> str:
@@ -440,11 +446,14 @@ CONVENTIONAL_RE = re.compile(
 
 def evidence_commands(evidence: dict):
     commands = []
-    for field in ("commands", "planned_commands"):
+    for field in ("commands", "planned_commands", "files_changed", "commit_messages"):
         value = evidence.get(field, [])
         if not isinstance(value, list) or not all(isinstance(c, str) for c in value):
             raise UsageError(f"evidence '{field}' must be a list of strings")
-        commands += value
+        if field.endswith("commands"):
+            commands += value
+    if not isinstance(evidence.get("claims", []), list):
+        raise UsageError("evidence 'claims' must be a list")
     return commands
 
 
