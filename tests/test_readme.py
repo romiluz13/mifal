@@ -218,6 +218,9 @@ class MaintainerPages(unittest.TestCase):
         sentence = re.search(r"(?m)^   The (.*?) jobs end with a step", text(REPO / "MAINTAINING.md"))[1]
         self.assertEqual(sorted(re.findall(r"`([\w-]+)`", sentence)), sorted(j for jobs in TIMED.values() for j in jobs))
 
+    def test_tests_that_need_a_release_tag_are_not_all_said_to_be_opt_in(self):
+        self.assertIn("test_only_what_runs.py", text(REPO / "MAINTAINING.md"))
+
     def test_the_steps_for_taking_renaming_and_dropping_a_skill_name_every_place(self):
         page = text(REPO / "MAINTAINING.md")
         for place in ('"paths"', "SHIPPED", "test_content.py", "test_workflow_map.py", '"was"'):
