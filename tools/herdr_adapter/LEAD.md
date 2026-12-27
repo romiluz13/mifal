@@ -313,7 +313,8 @@ JSON
   whole-line doorbells with the contract validator, excluding the editable
   input frame. The frame begins at a line that is exactly its start token, or at
   the upper rule of Claude's box. On a Claude screen the mark before an answer (`⏺`
-  or `●`) is ignored, a prompt's own rows are not doorbells, and without the box none is read;
+  or `●`) is ignored, the rows of a prompt or of a command's output are not doorbells
+  while its first row is visible, and without the box none is read;
   prose that mentions the token does not hide the lines below it. Resume uses
   the same parse. Read durable returns too, so a wrapped/missed DONE cannot erase
   a receipt. The return file is authoritative, not the doorbell: a lead checks

@@ -1178,13 +1178,14 @@ def above_input(text, box):
     if "start" not in box:
         lines = [line.rstrip() for line in text.splitlines()]
         found = claude_box(lines)
-        heard, prompt = [], False
+        heard, quoted = [], False
         # Without its box nothing tells a draft from an answer. A mark (⏺, or ● on some systems) starts an answer;
-        # the rows of a prompt look like an answer's, so they count only from the next mark on.
+        # the rows of a prompt (❯) or of a command's output (⎿) look like an answer's, so nothing counts until the
+        # next mark.
         for line in lines[:found[0]] if found else []:
             answer = re.match(r"[⏺●] ", line)
-            prompt = not answer and (prompt or line.startswith("❯"))
-            if not prompt:
+            quoted = not answer and (quoted or line.lstrip().startswith(("❯", "⎿")))
+            if not quoted:
                 heard.append(line[2:] if answer else line)
         return heard
     start, lines = box["start"], []
