@@ -437,6 +437,22 @@ class WakeTest(unittest.TestCase):
         self.assertTrue(methods and not methods & SEND_OR_READ, methods)
         self.assertFalse(self.root.exists())
 
+    def test_returns_mode_with_a_workspace_wakes_for_a_pane_that_disappears(self):
+        path = self.brief_file()
+        reply, looks = self.peer.reply, []
+
+        def gone_after_the_first_look(request):
+            if request["method"] == "session.snapshot":
+                if looks:
+                    self.snapshot.update(agents=[], panes=[])
+                looks.append(request)
+            return reply(request)
+        self.peer.reply = gone_after_the_first_look
+        woke = self.wake_returns([{"path": str(path), "attempt": "9.2"}], max_seconds=8, slice_seconds=0.3,
+                                 workspace_id="scratch")
+        self.assertEqual(woke["reason"], "pane_status", woke)
+        self.assertEqual([(c["pane_id"], c["after"]) for c in woke["changes"]["panes"]], [("scratch:p1", None)])
+
     def test_returns_mode_with_a_workspace_still_wakes_on_a_receipt_during_the_watch(self):
         path = self.brief_file()
         timer = threading.Timer(0.5, self.close, (path, "9.2"))
