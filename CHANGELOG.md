@@ -17,6 +17,7 @@ Herdr
 
 - The lead is woken when an assigned pane disappears, also one that goes while the lead is still watching (#39).
 - The lead also wakes for a worker that vanished before the lead's first turn.
+- A change that lands after a lead turn has read a pane, while it is still watching, now wakes the lead: a HELP rung then was counted as seen, and the waiter slept to its deadline.
 - You can close or reuse a worker's pane once all its work is accepted, and the guide says how to replace one that vanishes mid-task.
 - When the waiter cannot observe Herdr, it says why.
 - The Stop hook reads dispatch times ending in `Z` on Python 3.9, and its example works when your folders have spaces.
