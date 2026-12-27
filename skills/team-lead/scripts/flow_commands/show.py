@@ -1,4 +1,4 @@
-"""The bare view: the step, what it needs and the next command, in at most LIMIT bytes."""
+"""The bare view: the step, what it needs and the next command, in at most LIMIT bytes besides the paths."""
 from __future__ import annotations
 
 import re
@@ -13,6 +13,8 @@ NAME = "show"
 ORDER = 0
 HELP = "show the current step (also `flow` alone)"
 LIMIT = 1500
+# A path is as long as the user's folders are: counted, a long one would push lines out of the view.
+PATHS = re.compile(r"(?<!\S)'[^'\n]*/[^'\n]*'|[^\s'\"(]*/[^\s'\")]+")
 
 
 def add_arguments(parser):
@@ -34,6 +36,10 @@ def run(ctx, args):
     moved = flow_place.settle(ctx, record)
     print(view(ctx, record, moved))
     return 0
+
+
+def in_paths(text):
+    return sum(len(p.encode("utf-8")) for p in PATHS.findall(text))
 
 
 def clip(text, size):
@@ -109,11 +115,11 @@ def view(ctx, record, moved=""):
         head.append("Skills if you interview: " + ", ".join(optional))
     head.append("Evidence: " + owed)
     rest = []
+    if row and row.offers:
+        rest.append("Offers: " + "; ".join(f"if {c}: {s}" for c, s in row.offers))
     later = [s for s in steps[steps.index(step) + 1:] if not record.is_cut(s)] + ["report"] if step in steps else []
     if later:
         rest.append("Then: " + ", ".join(later))
-    if row and row.offers:
-        rest.append("Offers: " + "; ".join(f"if {c}: {s}" for c, s in row.offers))
     if row:
         rest.append(f"Boundary: {row.boundary} (flow never clears your context)")
     holds = record.gate() + [line.strip()[5:].strip() for line in record.text.splitlines()
@@ -122,18 +128,21 @@ def view(ctx, record, moved=""):
     more = [f"Hold: {clip(h, 160)}" for h in holds] + [f"Waiting on you: {clip(w, 140)}" for w in waiting]
     commands = "\n".join(tail)
     # The next command is never cut: what is above it gives way first.
-    above = clip("\n".join(head), LIMIT - len(commands.encode("utf-8")) - 2)
+    limit = LIMIT + in_paths("\n".join([*head, commands]))
+    above = clip("\n".join(head), limit - len(commands.encode("utf-8")) - 2)
     essential = above + "\n" + commands
-    room = LIMIT - len(essential.encode("utf-8")) - 1
+    room = limit - len(essential.encode("utf-8")) - 1
     note = f"(more in {records.tilde(record.path)})"
+    words = len(note.encode("utf-8")) - in_paths(note)
     extra, dropped = [], False
     for line in more + rest:
         size = len(line.encode("utf-8")) + 1
-        if size <= room - len(note.encode("utf-8")) - 1:
+        if size <= room - words - 1:
             extra.append(line)
             room -= size
         else:
-            dropped = True
-    if dropped and len(note.encode("utf-8")) < room:
+            dropped = dropped or line in more
+    # The record holds the holds and what waits, and nothing else that could be left out here.
+    if dropped and words < room:
         extra.append(note)
     return "\n".join([essential, *extra])

@@ -225,7 +225,7 @@ class Lines(Closing):
     def test_the_view_names_the_judged_folder_from_review_on(self):
         env = self.built()
         self.assertIn(f"Judged: {env.repo} at {env.git('rev-parse', '--short=12', 'HEAD')}", self.ok(env.flow()))
-        self.assertLessEqual(len(self.ok(env.flow()).encode()), 1500)
+        self.assertLessEqual(env.words(self.ok(env.flow())), 1500)
 
     def test_r12_the_line_says_what_was_compared(self):
         env = self.built()

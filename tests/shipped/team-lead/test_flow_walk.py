@@ -177,7 +177,7 @@ class Walker:
         view = env.flow()
         env.record.write_bytes(saved)
         self.test.assertEqual(view.returncode, 0, view.stderr)
-        self.test.assertLessEqual(len(view.stdout.encode("utf-8")), VIEW_LIMIT, label)
+        self.test.assertLessEqual(env.words(view.stdout), VIEW_LIMIT, label)
         self.test.assertIn("Next: ", view.stdout, label)
         self.test.assertIn("Hold: ", view.stdout, label)
 

@@ -1,8 +1,11 @@
 """What an agent leaves out with a reason is in the report, and what the workflow map offers is on the screen."""
 import argparse
 import re
+import shutil
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 import flow_walks.build
 import flow_walks.code
@@ -215,6 +218,29 @@ class Offers(Routes):
                     self.assertLessEqual(wanted, self.printed(out), out)
                     self.assertEqual("setup-matt-pocock-skills" in out, not tracker and route not in ("review", "research"))
                     self.assertNotIn("wait-what", self.ok(env))
+
+    def offered_at_diagnose(self, view):
+        self.assertEqual(self.printed(view), set(self.rows()["debug", None, "diagnose"]), view)
+
+    def test_a_long_folder_for_flow_itself_costs_no_offer(self):
+        far = Path(tempfile.mkdtemp(prefix="flow-far-")).resolve()
+        self.addCleanup(shutil.rmtree, far)
+        copy = far / ("a-checkout-with-a-long-name-" * 6)
+        shutil.copytree(SCRIPTS.parents[1], copy / "skills", ignore=shutil.ignore_patterns("__pycache__"))
+        (copy / "tools").mkdir()
+        shutil.copy(SCRIPTS.parents[2] / "tools" / "review-snapshot.py", copy / "tools")
+        env = self.env(scripts=copy / "skills" / "team-lead" / "scripts")
+        self.diagnosed(env)
+        self.have(env, "tdd")
+        self.offered_at_diagnose(self.ok(env))
+
+    def test_a_long_named_record_costs_no_offer(self):
+        env = self.env()
+        self.diagnosed(env)
+        self.have(env, "tdd")
+        named = env.repo / ("a-team-folder-with-a-long-name-" * 6)
+        shutil.copytree(env.repo / ".mifal", named)
+        self.offered_at_diagnose(self.ok(env, "--record", str(named / "flow.md")))
 
     def test_each_step_prints_the_offers_of_its_row(self):
         rows, seen = self.rows(), set()

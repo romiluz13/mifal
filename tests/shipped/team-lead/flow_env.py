@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -42,6 +43,10 @@ class Env:
             if path.is_dir() and not path.is_symlink():
                 path.chmod(0o755)
         shutil.rmtree(self.tmp)
+
+    def words(self, view):
+        """The bytes of `view` that its limit counts: a path is as long as the folders are, so none does."""
+        return len(re.sub(r"\S*/\S*", "", view.replace(str(self.tmp), "/")).encode("utf-8"))
 
     def write(self, name, text):
         path = self.repo / name
