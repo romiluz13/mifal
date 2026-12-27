@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from support import REPO, Sandbox, changed, snapshot, git
+from test_ci_time import TIMED
 from test_content import SHIPPED, denied, tracked
 from test_lifecycle import planned_paths
 
@@ -210,6 +211,12 @@ class CurrentText(unittest.TestCase):
         for name in ("README.md", "site/index.html"):
             with self.subTest(name=name):
                 self.assertNotIn("Superpowers", text(REPO / name))
+
+
+class MaintainerPages(unittest.TestCase):
+    def test_the_jobs_said_to_report_their_time_are_the_ones_that_do(self):
+        sentence = re.search(r"(?m)^   The (.*?) jobs end with a step", text(REPO / "MAINTAINING.md"))[1]
+        self.assertEqual(sorted(re.findall(r"`([\w-]+)`", sentence)), sorted(j for jobs in TIMED.values() for j in jobs))
 
 
 class RunScript(unittest.TestCase):
