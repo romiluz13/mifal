@@ -230,6 +230,28 @@ class AlteredBlockLineEndings(Sandbox):
                 self.assertEqual(rules.read_bytes(), held)
                 rules.unlink()
 
+    def test_a_marker_you_quote_above_the_block_is_yours(self):
+        for name, newline in (("LF", b"\n"), ("CRLF", b"\r\n")):
+            with self.subTest(name):
+                self.setUp()
+                rules = self.home / ".codex/AGENTS.md"
+                rules.parent.mkdir(parents=True, exist_ok=True)
+                mine = (b"Mifal writes this line:\n<!-- mifal:begin x -->\nand closes with `<!-- mifal:end -->`\n"
+                        .replace(b"\n", newline))
+                rules.write_bytes(mine)
+                self.install("--harness", "codex")
+                self.mifal("doctor")
+                self.assertIn("Nothing to change", self.install("--harness", "codex").stdout)
+                self.mifal("uninstall")
+                self.assertEqual(rules.read_bytes(), mine)
+
+    def test_a_line_typed_onto_the_end_marker_stays_yours(self):
+        rules = self.altered(lambda data: data.rstrip(b"\n") + b"my new rule\n")
+        self.install("--harness", "codex", "--overwrite-edits")
+        self.assertEqual(rules.read_bytes().count(b"mifal:begin"), 1)
+        self.assertIn(b"\nmy new rule\n", rules.read_bytes())
+        self.mifal("doctor")
+
     def test_overwrite_edits_replaces_it_and_the_next_release_still_installs(self):
         for name, edit in self.EDITS:
             with self.subTest(name):

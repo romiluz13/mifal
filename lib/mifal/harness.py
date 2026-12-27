@@ -28,7 +28,9 @@ SKILL_PATTERN_LIMIT = 1024
 SKILL_SELECTOR_LIMIT = 1024
 SKILL_PATTERN_BUDGET = 8192
 OPENCODE_FALLBACK_OFF = ("OPENCODE_DISABLE_CLAUDE_CODE", "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT")
-BLOCK = re.compile(r"<!-- mifal:begin [^\n]*-->\r?\n.*?<!-- mifal:end -->(?:\r?\n|\Z)", re.S)
+BEGIN_LINE = r"<!-- mifal:begin [^\n]*-->\r?\n"
+# A begin line quoted in the person's own text is not where the block starts.
+BLOCK = re.compile(BEGIN_LINE + rf"(?:(?!{BEGIN_LINE}).)*?(?<=\n)<!-- mifal:end -->(?:\r?\n)?", re.S)
 FENCE = re.compile(r"^ {0,3}(```|~~~)")
 
 
