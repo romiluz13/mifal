@@ -235,6 +235,19 @@ class OnboardTests(RecruitCase):
         self.assertFalse((self.record / "people").exists())
         self.assertNotIn("FILLED", (self.record / "stewardship/gaps.md").read_text())
 
+    def test_a_second_hire_for_a_member_overwrites_nothing(self):
+        self.recruit("pitch", "--mission", self.mission("zorbing-maps", "quux-tuning"), "--member", "kai")
+        first, second = sorted((self.record / "stewardship/pitches").glob("*.md"))
+        self.approve(first)
+        self.approve(second)
+        self.recruit("onboard", str(first))
+        starter = self.record / "people/kai/starter-brief.md"
+        starter.write_text(starter.read_text() + "\nWhat the lead added.\n")
+        before = {p: (self.record / p).read_bytes() for p in self.record_files()}
+        result = self.recruit("onboard", str(second), code=1)
+        self.assertIn("--member", result.stderr)
+        self.assertEqual({p: (self.record / p).read_bytes() for p in self.record_files()}, before)
+
     def test_a_pool_skill_is_hired_and_recorded(self):
         pitch = self.pitch("zorbing-maps")["zorbing-maps"]
         self.approve(pitch)

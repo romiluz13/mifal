@@ -579,6 +579,10 @@ def cmd_onboard(args):
               f"{ROLE_NAME_RE.pattern} — a bare role-folder name, never a "
               f"flag or path); refusing to run the resolver", file=sys.stderr)
         return 1
+    if any((folder / f"{member}.md").exists() for folder in steward.briefs_dirs()):
+        print(f"REFUSED: member {member!r} already has a brief, and a second hire would overwrite their onboarding "
+              f"files; run `pitch` again with --member and another name. Nothing was recorded.", file=sys.stderr)
+        return 1
     if steward.RECORD:
         out = Path(args.out) if args.out else steward.RECORD.parent / "people" / member
         return hire(args, pitch, decided_by, out)
