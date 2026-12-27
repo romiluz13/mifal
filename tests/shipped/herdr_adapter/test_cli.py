@@ -238,6 +238,32 @@ class CLITest(unittest.TestCase):
                 self.assertEqual(status, 1, response)
         self.assert_no_writes()
 
+    def test_an_agent_that_is_not_ready_for_input_is_refused_by_the_check_that_names_why(self):
+        for field, value, why in (
+            ("launch_pending", True, "readiness is not observable"),
+            ("screen_detection_skipped", True, "readiness is not observable"),
+            ("state_change_seq", None, "idle transition sequence is unreadable"),
+            ("input_box", "other", "input-box profile does not match agent"),
+        ):
+            with self.subTest(field=field):
+                self.ready_peer()
+                changes = {}
+                if field == "input_box":
+                    changes["input_box"] = {"agent": value, "start": "[INPUT]", "end": "[/INPUT]"}
+                else:
+                    normal = self.peer.reply
+
+                    def reply(request, normal=normal, field=field, value=value):
+                        result = json.loads(json.dumps(normal(request)))
+                        if request["method"] == "session.snapshot":
+                            result["snapshot"]["agents"][0][field] = value
+                        return result
+                    self.peer.reply = reply
+                status, response = self.dispatch(dispatch_id="not-ready-" + field, **changes)
+                self.assertEqual(status, 1, response)
+                self.assertIn(why, response["error"]["message"])
+        self.assert_no_writes()
+
     def test_wrong_workspace_cannot_target_a_real_pane(self):
         self.ready_peer()
         status, response = self.dispatch(workspace_id="human")

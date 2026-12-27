@@ -352,6 +352,18 @@ print(json.dumps({'id': 'fixture', 'result': result}))
                 self.agent['agent_status'] = self.pane['agent_status'] = state
                 self.assert_refusal(self.send(), 'blocked' if state == 'blocked' else 'not_idle')
 
+    def test_an_agent_or_pane_that_is_not_ready_for_input_refuses(self):
+        self.frame = (FRAMES / 'codex-empty-composer.txt').read_text()
+        for side in ('agent', 'pane'):
+            for field, value, why in (('launch_pending', True, 'readiness is not observable'),
+                                      ('screen_detection_skipped', True, 'readiness is not observable'),
+                                      ('foreground_cwd', '/elsewhere', 'foreground identity is ambiguous')):
+                with self.subTest(side=side, field=field):
+                    item = getattr(self, side)
+                    item[field] = value
+                    self.assert_refusal(self.send(), why)
+                    del item[field]
+
     def test_truncated_or_wrong_pane_read_refuses(self):
         self.frame = (FRAMES / 'codex-empty-composer.txt').read_text()
         self.truncated = True
