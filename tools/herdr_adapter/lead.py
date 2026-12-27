@@ -1233,6 +1233,8 @@ def look(client, root, state):
         # value a Stop hook's session_id can equal (shown for Claude panes: the id names the transcript).
         member["agent_session"] = (session["value"] if isinstance(session, dict) and session.get("kind") == "id" and
                                    isinstance(session.get("value"), str) and session["value"] else None)
+        if finished(state, name):
+            continue  # nothing is asked of that pane, and whatever uses it now may not be readable
         signature = [live.get("state_change_seq"), live.get("agent_status")]
         unfinished = any(t["owner"] == name and t["status"] not in
                          {"queued", "accepted", "refused", "stopped", "review-refused"}

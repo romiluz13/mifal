@@ -248,6 +248,22 @@ class WakeTest(unittest.TestCase):
         self.assertEqual((refused["error"]["code"], refused["error"]["message"]),
                          ("member_missing", "member absent: beta"))
 
+    def test_a_finished_members_pane_that_cannot_be_read_stops_no_lead_turn(self):
+        self.alpha_accepted_beta_working()
+        normal = self.peer.reply
+
+        def reply(request):
+            response = normal(request)
+            if request["method"] == "pane.read" and request["params"]["pane_id"] == "scratch:p1":
+                response["read"]["truncated"] = True
+            return response
+
+        self.peer.reply = reply
+        self.snapshot["agents"][0]["state_change_seq"] += 1  # the pane is in use for something else
+        self.receipt("8")
+        self.assertEqual(self.turn()["action"], "accept")
+        self.assertEqual(self.turn()["action"], "complete")
+
     def test_a_finished_task_does_not_excuse_a_member_that_still_has_queued_work(self):
         self.init([self.task(), self.task("8", after=["7"])])
         self.turn()
