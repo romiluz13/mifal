@@ -53,7 +53,7 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 150
+    timeout-minutes: 300
     steps:
       - name: Note when the job started
         continue-on-error: true

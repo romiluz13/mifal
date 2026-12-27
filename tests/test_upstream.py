@@ -542,7 +542,8 @@ class Workflow(unittest.TestCase):
                     "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
                     "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com", **NO_GIT_MAINTENANCE,
                     "STUB": str(self.stub), "RUNNER_TEMP": str(self.root / "tmp"), "GH_TOKEN": "stub",
-                    "GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "acme/mifal"}
+                    "GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "acme/mifal",
+                    "GITHUB_RUN_ID": "99", "CHECK": "success"}
         self.git(self.root, "init", "-q", "--bare", "-b", "main", self.root / "origin.git")
         self.git(self.root, "clone", "-q", self.root / "origin.git", self.repo)
         (self.repo / "skills").mkdir()
@@ -649,6 +650,28 @@ class Workflow(unittest.TestCase):
                 if "tests/run.sh" in job:
                     with self.subTest(workflow=workflow.name, job=job.split(":")[0].strip()):
                         self.assertIn("fetch-depth: 0", job)
+
+    def test_a_check_that_did_not_finish_is_reported_and_closes_nothing(self):
+        for result in ("cancelled", "failure"):
+            for number in ("", "14\n"):
+                with self.subTest(result=result, open_issue=bool(number)):
+                    (self.stub / "issue").write_text(number)
+                    (self.stub / "calls").unlink(missing_ok=True)
+                    for report in self.report.iterdir():
+                        report.unlink()
+                    self.env["CHECK"] = result
+                    calls = self.publish()
+                    self.assertIn("issue comment 14" if number else "issue create", calls)
+                    self.assertIn("did not finish", calls)
+                    self.assertIn("/acme/mifal/actions/runs/99", calls)
+                    self.assertNotIn("issue close", calls)
+                    self.assertNotIn("pr create", calls)
+
+    def test_publish_runs_after_a_failed_or_cancelled_check(self):
+        check, publish = WORKFLOW.read_text().split("\n  publish:\n")
+        self.assertIn("if: always() && needs.check.result != 'skipped'", publish)
+        self.assertIn("CHECK: ${{ needs.check.result }}", publish)
+        self.assertIn("timeout-minutes: 300", check)
 
     def test_the_job_that_runs_upstream_content_cannot_write(self):
         check, publish = WORKFLOW.read_text().split("\n  publish:\n")
