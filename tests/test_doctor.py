@@ -298,6 +298,16 @@ class HerdrStatusShape(Doctor):
                 self.assertRegex(result.stdout, r"(?m)^PASS herdr protocol: 22")
 
 
+class NoTomlParser(Doctor):
+    def test_a_missing_third_party_folder_is_reported_and_the_later_checks_still_run(self):
+        (self.home / ".codex/config.toml").write_text('model = "x"\n')
+        shutil.rmtree(self.home / ".agents/mifal/third_party")
+        result = self.doctor()
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("the TOML parser is missing", result.stdout)
+        self.assertRegex(result.stdout, r"(?m)^PASS herdr protocol: 22")
+
+
 class CodexSkillFilters(Doctor):
     def test_plain_homes_with_no_config_or_no_skill_setting_add_no_warning(self):
         for text in (None, '', 'model = "placeholder"\n'):

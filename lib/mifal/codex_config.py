@@ -35,7 +35,12 @@ def _tomli():
                                                       submodule_search_locations=[str(VENDOR)])
         module = importlib.util.module_from_spec(spec)
         sys.modules[name] = module
-        spec.loader.exec_module(module)
+        try:
+            spec.loader.exec_module(module)
+        except OSError:
+            # Left registered, the empty module would pass for the parser on the next call.
+            del sys.modules[name]
+            raise Invalid("cannot be checked: the TOML parser is missing")
     return sys.modules[name]
 
 
@@ -52,9 +57,10 @@ def read(path: Path) -> str:
 
 
 def parse(text: str) -> dict:
+    toml = _tomli()
     try:
-        return _tomli().loads(text)
-    except _tomli().TOMLDecodeError:
+        return toml.loads(text)
+    except toml.TOMLDecodeError:
         raise Invalid("does not parse as TOML")
 
 
