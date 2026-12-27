@@ -110,6 +110,19 @@ class MapFixture(unittest.TestCase):
 
 
 class AskMattHashTests(MapFixture):
+    def test_flow_sends_a_changed_ask_matt_to_the_doctor(self):
+        for error in ("Ask Matt changed since the workflow map /x/workflow-map.md was reviewed",
+                      "Ask Matt body unavailable, so workflow map /x/workflow-map.md cannot be held to it (gone)",
+                      "workflow map unavailable: /x/workflow-map.md (gone)",
+                      "workflow map /x/workflow-map.md: Ask Matt names /juggling, which has no row"):
+            with self.subTest(error=error):
+                code = ("import sys, flow_record as r; "
+                        "c = r.Context(None, 'flow', None, '.'); "
+                        "print(r.Record(c, __import__('pathlib').Path('rec.md'), '').refusals([sys.argv[1]])[0])")
+                out = subprocess.run([sys.executable, "-B", "-c", code, error], cwd=SCRIPTS,
+                                     capture_output=True, text=True, check=True).stdout
+                self.assertTrue(out.strip().endswith("| fix: mifal doctor"), out)
+
     def test_record_passes_while_the_map_hash_matches_the_installed_body(self):
         result = self.gate()
         self.assertEqual(result.returncode, 0, result.stderr)

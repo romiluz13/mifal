@@ -781,6 +781,8 @@ class Record:
         for error in errors:
             stale = re.match(rf"Loaded body changed: .*/(?:([^/]+)/SKILL|({UX}))\.md", error)
             repair = self.ctx.command(f"load {stale.group(1) or stale.group(2)}") if stale else fix
+            if error.startswith(("Ask Matt ", "workflow map ")):
+                repair = "mifal doctor"  # the installed map and body disagree: the record is sound
             lines.append(error if error.startswith("refused: ") else f"refused: {error} | fix: {repair}")
         return lines
 
