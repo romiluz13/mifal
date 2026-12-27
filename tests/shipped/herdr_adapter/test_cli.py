@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -107,6 +108,12 @@ class CLITest(unittest.TestCase):
         self.assertEqual(response["result"]["members"][0]["agent_status"], "idle")
         self.assertEqual(response["result"]["panes"][0]["pane_id"], "scratch:p1")
         self.assertEqual([r["method"] for r in self.peer.requests], ["session.snapshot"])
+
+    def test_a_snapshot_of_another_herdr_protocol_is_refused(self):
+        self.peer.reply = lambda request: {"type": "session_snapshot", "snapshot": {**SNAPSHOT, "protocol": 23}}
+        status, response = self.cli({"command": "observe", "params": {"workspace_id": "scratch"}})
+        self.assertEqual(status, 1, response)
+        self.assertEqual(response["error"]["code"], "unsupported_protocol", response)
 
     def dispatch_payload(self, **changes):
         params = {
@@ -229,6 +236,32 @@ class CLITest(unittest.TestCase):
                 self.peer.reply = reply
                 status, response = self.dispatch()
                 self.assertEqual(status, 1, response)
+        self.assert_no_writes()
+
+    def test_an_agent_that_is_not_ready_for_input_is_refused_by_the_check_that_names_why(self):
+        for field, value, why in (
+            ("launch_pending", True, "readiness is not observable"),
+            ("screen_detection_skipped", True, "readiness is not observable"),
+            ("state_change_seq", None, "idle transition sequence is unreadable"),
+            ("input_box", "other", "input-box profile does not match agent"),
+        ):
+            with self.subTest(field=field):
+                self.ready_peer()
+                changes = {}
+                if field == "input_box":
+                    changes["input_box"] = {"agent": value, "start": "[INPUT]", "end": "[/INPUT]"}
+                else:
+                    normal = self.peer.reply
+
+                    def reply(request, normal=normal, field=field, value=value):
+                        result = json.loads(json.dumps(normal(request)))
+                        if request["method"] == "session.snapshot":
+                            result["snapshot"]["agents"][0][field] = value
+                        return result
+                    self.peer.reply = reply
+                status, response = self.dispatch(dispatch_id="not-ready-" + field, **changes)
+                self.assertEqual(status, 1, response)
+                self.assertIn(why, response["error"]["message"])
         self.assert_no_writes()
 
     def test_wrong_workspace_cannot_target_a_real_pane(self):
@@ -595,6 +628,34 @@ class RequestDeadlineTest(unittest.TestCase):
                 self.assertEqual(client.request("ping", {}), {"type": "pong"})
             finally:
                 peer.close()
+
+
+class GuideTest(unittest.TestCase):
+    """The adapter's two pages, held to what the code and the rest of Mifal say."""
+
+    def test_the_adapter_pages_contradict_neither_the_code_nor_the_other_pages(self):
+        pages = {name: " ".join((CLI.parent / name).read_text().split()) for name in ("LEAD.md", "README.md")}
+        for name, page in pages.items():
+            with self.subTest(page=name):
+                self.assertIn("Python 3.9+", page)
+                self.assertNotIn("~/Dev/", page, "a folder no user has")
+        scripts = re.findall(r'load_contract_module\("(\w+)"\)', (CLI.parent / "lead.py").read_text())
+        for script in scripts:
+            with self.subTest(imported=script):
+                self.assertRegex(pages["LEAD.md"], r"team-lead/scripts/\{[\w,]*\b" + script + r"\b")
+        self.assertNotIn("no attention row", pages["LEAD.md"], "attention row 6 announces the hold")
+
+    def lead_page(self):
+        return " ".join((CLI.parent / "LEAD.md").read_text().split())
+
+    def test_the_lead_page_says_to_run_turns_until_one_waits_before_the_waiter(self):
+        self.assertIn("run lead turns until one answers `wait`", self.lead_page())
+
+    def test_the_repair_does_not_replace_a_worker_that_is_still_running(self):
+        self.assertIn("First make sure the old worker has ended", self.lead_page())
+
+    def test_the_repair_has_a_pending_stop_read_before_it_is_removed(self):
+        self.assertIn("Read the `pending` entries of this name before you remove them", self.lead_page())
 
 
 if __name__ == "__main__":

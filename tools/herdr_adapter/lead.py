@@ -163,8 +163,10 @@ def record_lock(root):
 
 def parse_stamp(value):
     try:
+        if value.endswith("Z"):  # Python 3.9 and 3.10 read no Z
+            value = value[:-1] + "+00:00"
         moment = datetime.fromisoformat(value)
-    except (TypeError, ValueError):
+    except (AttributeError, TypeError, ValueError):
         return None
     return moment if moment.tzinfo else None
 
@@ -1191,21 +1193,39 @@ def pane_rings(text, start):
     return rings
 
 
+def finished(state, name):
+    """Every task this member owns is accepted, so nothing more is expected from its pane: the pane may be closed or
+    reused, or its agent ended. A member with any other task is still needed."""
+    return all(task["status"] == "accepted" for task in state["tasks"].values() if task["owner"] == name)
+
+
+def live_member(picture, name, member):
+    """The agent now in the member's pane and its identity; refused when it is gone or is not the one pinned."""
+    matches = [m for m in picture["members"] if m["pane_id"] == member["pane_id"]]
+    if len(matches) != 1:
+        raise Refusal("member_missing", "member absent: " + name)
+    live = matches[0]
+    identity = {k: live.get(k) for k in ("pane_id", "workspace_id", "tab_id", "terminal_id",
+                                        "cwd", "agent", "name")}
+    if any(not isinstance(v, str) or not v for k, v in identity.items() if k != "name"):
+        raise Refusal("identity_mismatch", "member identity incomplete")
+    if identity["agent"] != member["input_box"]["agent"]:
+        raise Refusal("identity_mismatch", "agent kind changed")
+    if "identity" in member and member["identity"] != identity:
+        raise Refusal("identity_mismatch", "member replaced; reconcile explicitly")
+    return live, identity
+
+
 def look(client, root, state):
     picture = observe(client, {"workspace_id": state["workspace_id"]})
     for name, member in state["members"].items():
-        matches = [m for m in picture["members"] if m["pane_id"] == member["pane_id"]]
-        if len(matches) != 1:
-            raise Refusal("member_missing", "member absent: " + name)
-        live = matches[0]
-        identity = {k: live.get(k) for k in ("pane_id", "workspace_id", "tab_id", "terminal_id",
-                                            "cwd", "agent", "name")}
-        if any(not isinstance(v, str) or not v for k, v in identity.items() if k != "name"):
-            raise Refusal("identity_mismatch", "member identity incomplete")
-        if identity["agent"] != member["input_box"]["agent"]:
-            raise Refusal("identity_mismatch", "agent kind changed")
-        if "identity" in member and member["identity"] != identity:
-            raise Refusal("identity_mismatch", "member replaced; reconcile explicitly")
+        try:
+            live, identity = live_member(picture, name, member)
+        except Refusal:
+            if not finished(state, name):
+                raise
+            member["status"] = member["agent_session"] = None
+            continue
         member["identity"] = identity
         member["status"] = live.get("agent_status")
         session = live.get("agent_session")
@@ -1213,6 +1233,8 @@ def look(client, root, state):
         # value a Stop hook's session_id can equal (shown for Claude panes: the id names the transcript).
         member["agent_session"] = (session["value"] if isinstance(session, dict) and session.get("kind") == "id" and
                                    isinstance(session.get("value"), str) and session["value"] else None)
+        if finished(state, name):
+            continue  # nothing is asked of that pane, and whatever uses it now may not be readable
         signature = [live.get("state_change_seq"), live.get("agent_status")]
         unfinished = any(t["owner"] == name and t["status"] not in
                          {"queued", "accepted", "refused", "stopped", "review-refused"}

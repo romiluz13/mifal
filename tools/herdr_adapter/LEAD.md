@@ -5,9 +5,9 @@
 turn. It does not spawn members, schedule itself, switch models, execute task
 commands, or call an LLM. Run it from the lead's pane.
 
-Python 3.10+, standard library only. The relative skills tree must contain
-`team-lead/scripts/{validate_contracts,check_compliance}.py`; these are imported
-directly, not reimplemented. No network installation.
+Python 3.9+, standard library only. The relative skills tree must contain
+`team-lead/scripts/{validate_contracts,check_compliance,flow_briefs}.py`; these
+are imported directly, not reimplemented. No network installation.
 
 ## Resume before another lead turn
 
@@ -367,7 +367,7 @@ JSON
 
 `done` is herdr's idle-but-unseen state. Both picker and adapter treat it as idle,
 without focusing a pane. Provenance: protocol-22 research
-`~/Dev/herdr-socket-proto/research-socket-api.md`, §1.5, and the live fake's
+notes, §1.5 (not shipped), and the live fake's
 snapshot-confirmed `reported_state: idle` → `state: done` oracle.
 
 ## Receipts, corrections and human authority
@@ -615,7 +615,7 @@ dependent work. Only an `accepted` task with no `bounded` identity on its active
 attempt releases a dependent (`pick()`, the attention rows, the projection and
 `resume.py`'s dispatch plan share that one rule, `lead.satisfied`): a dependent of an `accepted-bounded` task stays queued and
 its gate reads `waits on 7 (accepted-bounded)`. **Limit:** no command lifts that
-hold, and no attention row or escalation announces it; a human decides whether
+hold, and no escalation announces it, only attention row 6; a human decides whether
 the recorded scope covers the dependent and starts a new mission.
 
 Measurement is per attempt and only what the record holds. `dispatched` and
@@ -692,8 +692,10 @@ closes an in-flight attempt at a revision whose DONE the lead has not queued
 transition happened. `pane_status` lists each member whose
 `state_change_seq` or `agent_status` differs, or whose agent is gone from the
 picture (`after` is `null`: the pane closed, exited or left the workspace, or
-the agent left it). While it stays gone, a lead turn refuses with
-`member_missing`, even for a closed return, and needs a manual repair.
+the agent left it; this holds before the first lead turn too, with `before`
+`null`). A member whose tasks are all `accepted` is not watched, and its pane is not read. While
+any other member stays gone, a lead turn refuses with `member_missing`, even for
+a closed return: see [A worker that is gone](#a-worker-that-is-gone).
 `reason` names the first of those in that order; `changes` lists everything
 found. A pane change is seen
 within one slice; a return already on disk is seen at once.
@@ -705,7 +707,66 @@ never sends input, reads a pane, dispatches, answers or accepts: its only
 writes are that journal entry. A refused observation (for example
 `observation_unavailable`) exits 1 with the error, so a failed wait is never
 mistaken for a quiet one. The caller then runs one lead turn; the lead should
-not end a turn without a wake source.
+not end a turn without a wake source, except for a worker that is gone (below).
+
+After any wake, run lead turns until one answers `wait`, `wait-human`,
+`complete`, `completion-refused` or `mission-failed`, and only then start
+`wake.py`: a turn does one thing, and no pane change announces the next one.
+
+### A worker that is gone
+
+Once every task a member owns is `accepted`, nothing more is expected from its
+pane: close it, end its agent or reuse it, and `lead.py`, `wake.py` and
+`resume.py` carry on. A member with any other task is still needed. While its
+pane or agent is gone or replaced, every lead turn refuses (`member_missing` or
+`identity_mismatch`) and `resume.py` holds. `wake.py` reports a gone one at once,
+every time, so **do not run `wake.py` again until the record is repaired.**
+
+First make sure the old worker has ended. A moved or renamed one is reported
+the same way and is still working, so a new one would get the same brief as a
+second worker. `herdr agent list` shows every workspace. Put it back as the
+record has it and the next lead turn takes it again; when it cannot go back,
+end it.
+
+Then repair by hand, with no lead turn, wake or resume running:
+
+1. Start a new agent of the same kind in a pane of the mission's workspace, and
+   wait until it is idle with an empty input box.
+2. Copy `lead-state.json` aside.
+3. Read what is in the new pane, with the record's `workspace_id`:
+
+   ```sh
+   python3 "$HOME/.agents/mifal/tools/herdr_adapter/adapter.py" <<'JSON'
+   {"command":"observe","params":{"workspace_id":"w2X"}}
+   JSON
+   ```
+
+4. In `lead-state.json`, under `members.<name>`, set `pane_id` to the new pane
+   and `identity` to that pane's `pane_id`, `workspace_id`, `tab_id`,
+   `terminal_id`, `cwd`, `agent` and `name` from `result.members`. Read the
+   `pending` entries of this name before you remove them, since the new worker
+   will not know of them: take a `STOPPED` or `HELD` one to the human, and when
+   they say not to redo the work, set that task to `stopped`. Remove also the
+   strings of `seen` that start with `<name>\u0000`.
+5. For each attempt of this member's tasks, move
+   `~/.local/state/herdr-adapter/dispatches/<namespace>-<attempt>/` (under your
+   `--state-dir` when you pass one; `namespace` is in `lead-state.json`) out of
+   `dispatches/`. It names the old pane, and `resume.py` would hold on it.
+6. Set back to `queued` each of its tasks that is `dispatching`, `sent`,
+   `uncertain`, `help-answered` or `review-pending`, and one that is `refused`
+   because the worker went while it was being sent (its return file holds only
+   the brief). For each, move its return file and claim files aside and remove
+   its `delivery_observed`, its `stale_rings` and the `returned_at` entry of its
+   `active` attempt. The lead then sends the brief to the new agent. Leave a task
+   alone when its return already closes the attempt and it is not
+   `review-pending`: the next turn reviews that return. Of a task that was
+   `queued` already, move only the claim files aside. A `held` task waits for its
+   escalation: record the answer, have it read, then repeat this step. The next
+   lead turn reads it, or `resume.py` with a new `resume_id` when `resume.py` ran
+   while the worker was gone.
+7. Run one lead turn. If `resume.py` ran while the worker was gone, run it first
+   with a new `resume_id`; it holds while another task has not returned, or is
+   `stopped`, `refused` or `review-refused`.
 
 Restart is unchanged: `resume.py` reconciles existing returns before any
 waiting, accepts a checked receipt and never redispatches. A receipt-only
@@ -812,7 +873,9 @@ self-consistent return that the worker wrote or edited gets `preflight-ok`. That
 accepts on it. The lead's own receipt check and review are what accept.
 
 **Hook.** `hooks/team-stop.sh <record-root>` is a template for a project's `.claude/settings.json` (see
-`hooks/settings.example.json`, `timeout` 20). Installing it is an integration step. Order: no `HERDR_PANE_ID`, no
+`hooks/settings.example.json`, `timeout` 20). Installing it is an integration step. Keep the
+single quotes around both paths in its command: without them a path with a space is split, and the hook finds no
+record and does nothing, silently. Order: no `HERDR_PANE_ID`, no
 record, or `stop_hook_active` true exits 0. Claude Code fires Stop at every turn end, so the hook gives feedback
 only when the worker claims completion: any line of the last assistant message that starts `DONE <attempt>`, with
 optional `.`, `,`, `:`, `;` or `!` after the attempt (`DONE 9.` and `DONE 9.2.` are claims), or a return file that

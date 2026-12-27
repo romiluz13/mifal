@@ -44,6 +44,8 @@ class WakeTest(unittest.TestCase):
     receipt = test_lead.LeadTest.receipt
     lead_state = test_lead.LeadTest.lead_state
     age = test_lead.LeadTest.age
+    alpha_accepted_beta_working = test_lead.LeadTest.alpha_accepted_beta_working
+    leave = test_lead.LeadTest.leave
 
     def wake(self, max_seconds=30, slice_seconds=0.2, expected=0, **params):
         return run_wake(self, {"record_root": str(self.root), "max_seconds": max_seconds,
@@ -207,6 +209,82 @@ class WakeTest(unittest.TestCase):
         woke = self.wake(max_seconds=8, slice_seconds=0.3)
         self.assertEqual((woke["reason"], [c["after"] for c in woke["changes"]["panes"]]), ("pane_status", [None]), woke)
 
+    def finished_worker_leaves(self, how):
+        self.alpha_accepted_beta_working()
+        self.leave(how)
+        for _ in range(2):  # not once and not again: nothing is expected from that pane
+            woke = self.wake(max_seconds=1, slice_seconds=0.3)
+            self.assertEqual((woke["reason"], woke["changes"]["panes"]), ("deadline", []), woke)
+            self.assertEqual(self.turn()["action"], "wait")
+        self.receipt("8")
+        self.assertEqual(self.turn()["action"], "accept")
+        self.assertEqual(self.turn()["action"], "complete")
+
+    def test_a_pane_closed_after_its_work_was_accepted_neither_wakes_the_lead_nor_stops_the_mission(self):
+        self.finished_worker_leaves("closed")
+
+    def test_an_agent_ended_after_its_work_was_accepted_neither_wakes_the_lead_nor_stops_the_mission(self):
+        self.finished_worker_leaves("ended")
+
+    def test_a_pane_reused_after_its_work_was_accepted_neither_wakes_the_lead_nor_stops_the_mission(self):
+        self.finished_worker_leaves("reused")
+
+    def test_a_one_task_mission_completes_after_the_accepted_workers_pane_is_closed(self):
+        self.init()
+        self.turn()
+        self.receipt()
+        self.assertEqual(self.turn()["action"], "accept")
+        self.leave("closed")
+        self.assertEqual(self.turn()["action"], "complete")
+
+    def test_a_pane_that_goes_mid_task_still_wakes_the_lead_after_a_finished_one_left(self):
+        self.alpha_accepted_beta_working()
+        self.leave("closed")
+        self.leave("closed", "scratch:p2")
+        woke = self.wake(max_seconds=8, slice_seconds=0.3)
+        self.assertEqual((woke["reason"], [c["member"] for c in woke["changes"]["panes"]]), ("pane_status", ["beta"]))
+        self.assertLess(woke["waited_seconds"], 5)
+        refused = self.command("lead", {"record_root": str(self.root), "wait_seconds": 0.03}, expected=1)
+        self.assertEqual((refused["error"]["code"], refused["error"]["message"]),
+                         ("member_missing", "member absent: beta"))
+
+    def test_a_finished_members_pane_that_cannot_be_read_stops_no_lead_turn(self):
+        self.alpha_accepted_beta_working()
+        normal = self.peer.reply
+
+        def reply(request):
+            response = normal(request)
+            if request["method"] == "pane.read" and request["params"]["pane_id"] == "scratch:p1":
+                response["read"]["truncated"] = True
+            return response
+
+        self.peer.reply = reply
+        self.snapshot["agents"][0]["state_change_seq"] += 1  # the pane is in use for something else
+        self.receipt("8")
+        self.assertEqual(self.turn()["action"], "accept")
+        self.assertEqual(self.turn()["action"], "complete")
+
+    def test_the_turn_after_an_accept_gives_the_next_task_without_a_wake(self):
+        self.add_member("beta", "scratch:p2")
+        self.init([self.task(), self.task("8", "beta", after=["7"])])
+        self.turn()
+        self.snapshot["agents"][0]["agent_status"] = "working"
+        self.receipt("7")
+        self.assertEqual(self.turn()["action"], "accept")
+        again = self.turn()
+        self.assertEqual((again["action"], again.get("task")), ("dispatch", "8"), again)
+        self.assertEqual(self.turn()["action"], "wait")
+
+    def test_a_finished_task_does_not_excuse_a_member_that_still_has_queued_work(self):
+        self.init([self.task(), self.task("8", after=["7"])])
+        self.turn()
+        self.receipt()
+        self.assertEqual(self.turn()["action"], "accept")
+        self.leave("closed")
+        self.assertEqual(self.wake(max_seconds=8, slice_seconds=0.3)["reason"], "pane_status")
+        refused = self.command("lead", {"record_root": str(self.root), "wait_seconds": 0.03}, expected=1)
+        self.assertEqual(refused["error"]["code"], "member_missing")
+
     def test_an_unassigned_pane_that_disappears_does_not_wake_the_lead(self):
         self.init()
         other = {**self.snapshot["agents"][0], "pane_id": "scratch:p9", "name": "bystander"}
@@ -221,6 +299,28 @@ class WakeTest(unittest.TestCase):
         self.peer.reply = lambda request: b"not json\n"
         refused = self.wake(max_seconds=8, slice_seconds=0.3, expected=1)
         self.assertEqual(refused["error"]["code"], "observation_unavailable")
+
+    def test_a_wake_against_another_herdr_protocol_says_that_is_the_reason(self):
+        self.init()
+        self.turn()
+        self.snapshot["protocol"] = 23
+        refused = self.wake(max_seconds=8, slice_seconds=0.3, expected=1)["error"]
+        self.assertEqual(refused["code"], "observation_unavailable", refused)
+        self.assertIn("unsupported_protocol", refused["message"])
+        self.assertIn("protocol-22", refused["message"])
+
+    def test_a_member_gone_before_the_first_lead_turn_wakes_the_lead(self):
+        self.init()
+        self.leave("closed")
+        woke = self.wake(max_seconds=8, slice_seconds=0.3)
+        self.assertEqual(woke["reason"], "pane_status", woke)
+        self.assertEqual(woke["changes"]["panes"],
+                         [{"pane_id": "scratch:p1", "member": "alpha", "before": None, "after": None}])
+        self.assertLess(woke["waited_seconds"], 5)
+
+    def test_members_that_are_there_before_the_first_lead_turn_do_not_wake_the_lead(self):
+        self.init()
+        self.assertEqual(self.wake(max_seconds=1, slice_seconds=0.3)["reason"], "deadline")
 
     def test_the_deadline_wakes_the_lead_when_nothing_changes(self):
         self.init()
@@ -376,6 +476,22 @@ class WakeTest(unittest.TestCase):
         methods = {r["method"] for r in self.peer.requests[calls:]}
         self.assertTrue(methods and not methods & SEND_OR_READ, methods)
         self.assertFalse(self.root.exists())
+
+    def test_returns_mode_with_a_workspace_wakes_for_a_pane_that_disappears(self):
+        path = self.brief_file()
+        reply, looks = self.peer.reply, []
+
+        def gone_after_the_first_look(request):
+            if request["method"] == "session.snapshot":
+                if looks:
+                    self.snapshot.update(agents=[], panes=[])
+                looks.append(request)
+            return reply(request)
+        self.peer.reply = gone_after_the_first_look
+        woke = self.wake_returns([{"path": str(path), "attempt": "9.2"}], max_seconds=8, slice_seconds=0.3,
+                                 workspace_id="scratch")
+        self.assertEqual(woke["reason"], "pane_status", woke)
+        self.assertEqual([(c["pane_id"], c["after"]) for c in woke["changes"]["panes"]], [("scratch:p1", None)])
 
     def test_returns_mode_with_a_workspace_still_wakes_on_a_receipt_during_the_watch(self):
         path = self.brief_file()
