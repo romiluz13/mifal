@@ -264,8 +264,8 @@ def plan(config: Path, version: str, guide_text: str, entry, show, restore: bool
     if entry and (not restore or MARKER.search(text or "")):
         found = split(text or "", entry["sha256"])
         if found is None:
-            k.conflict = (f"{where}: its Mifal {KEY} block changed since install; put it back as it was, or run "
-                          "mifal uninstall and install again")
+            k.conflict = (f"{where}: its Mifal {KEY} block changed since install; put it back as it was, or "
+                          "delete the lines from # mifal:begin to # mifal:end, then run the installer")
             k.keep = True
             return k
         old, rest = found

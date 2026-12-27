@@ -416,6 +416,17 @@ class Lifecycle(Update, OptionC):
             self.assertNotIn("--overwrite-edits", text)
             self.assertEqual(snapshot(self.home), before)
 
+    def test_the_way_out_printed_for_an_edited_block_works(self):
+        self.edit_inside()
+        text = self.checked(self.install(*self.flags(), check=False), 1)
+        self.assertIn("delete the lines from # mifal:begin to # mifal:end, then run the installer", text)
+        lines = self.config.read_text().splitlines(keepends=True)
+        begin = next(i for i, line in enumerate(lines) if line.startswith("# mifal:begin"))
+        end = next(i for i, line in enumerate(lines) if line.startswith("# mifal:end"))
+        self.config.write_text("".join(lines[:begin] + lines[end + 1:]))
+        self.checked(self.install(*self.flags(), check=False))
+        self.assertIn("developer_instructions", self.parsed(self.workhome))
+
     def test_uninstall_removes_a_clean_block_keeps_outside_edits_and_the_link(self):
         rest = self.edit_outside()
         text = self.checked(self.mifal("uninstall"))
