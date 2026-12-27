@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
 import importlib.util
 import json
 import os
@@ -204,6 +205,19 @@ def _flow(h, argv):
     return flow.main(argv, prog="mifal flow")
 
 
+def _only_run(h):
+    """Refuse a second run that would change the install. The lock is on the home folder, so no file is made, and the
+    system drops it when the process ends. Only a lock that another run holds refuses: a filesystem that cannot lock
+    must not turn every run away."""
+    try:
+        fcntl.flock(os.open(h.home, os.O_RDONLY), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise SystemExit("mifal: another mifal run is changing this install. Nothing was changed. Wait for it to "
+                         "finish, then run again.")
+    except OSError:
+        pass
+
+
 def main(argv) -> int:
     if argv[:1] == ["flow"]:
         return _flow(mf.Home(Path.home()), argv[1:])
@@ -214,6 +228,8 @@ def main(argv) -> int:
         return 0
     if args.command == "doctor":
         return doctor.doctor(h, os.environ, _out)
+    if not getattr(args, "dry_run", False):
+        _only_run(h)
     if args.command != "install" and not getattr(args, "dry_run", False):
         journal.tidy(h)
     if args.command == "update":
