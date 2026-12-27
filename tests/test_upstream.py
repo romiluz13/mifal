@@ -468,6 +468,13 @@ class NoLongerASkill(Upstream):
                 self.assertTrue((self.mifal / "skills/foo/SKILL.md").is_file())
 
 
+class NewCategory(Upstream):
+    def test_a_skill_in_a_new_category_folder_is_named(self):
+        self.publish("add design", {"skills/design/moodboard/SKILL.md": "---\nname: moodboard\n---\n"})
+        result = self.tool("status")
+        self.assertIn("acme/skills: new, not shipped: skills/design/moodboard", result.stdout)
+
+
 class Diff(Upstream):
     def test_diff_shows_mifals_change_against_the_recorded_upstream(self):
         result = self.tool("diff", "foo")

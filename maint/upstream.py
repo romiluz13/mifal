@@ -210,7 +210,19 @@ def status(repo: Path) -> int:
         git_dir, head = fetch(repo_name)
         skipped = component.get("skipped", {})
         parents = {str(Path(s["upstream"]).parent) for s in component["skills"].values()}
-        for parent in sorted(parents | set(component.get("watch", []))):
+        parents |= set(component.get("watch", []))
+        # A category folder beside the watched ones that nobody has decided about.
+        for root in sorted({str(Path(p).parent) for p in parents} - {"."}):
+            for child in git(git_dir, "ls-tree", "-d", "--name-only", f"{head}:{root}", check=False).stdout.split():
+                folder = f"{root}/{child}"
+                if folder in parents or folder in skipped:
+                    continue
+                for file in git(git_dir, "ls-tree", "-r", "--name-only", head, f"{folder}/").stdout.splitlines():
+                    path = file[:-len("/SKILL.md")]
+                    if (file.endswith("/SKILL.md") and path not in paths and path not in skipped
+                            and (repo_name, path) not in renamed):
+                        print(f"{repo_name}: new, not shipped: {path}")
+        for parent in sorted(parents):
             listing = git(git_dir, "ls-tree", "-d", "--name-only", f"{head}:{parent}", check=False).stdout.split()
             for child in listing:
                 path = f"{parent}/{child}"
