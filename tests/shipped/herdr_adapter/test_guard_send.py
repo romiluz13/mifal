@@ -433,6 +433,22 @@ print(json.dumps({'id': 'fixture', 'result': result}))
         self.frame = re.sub(r'❯[^\n]+', '❯ unfinished draft', self.frame)
         self.assert_refusal(self.send(), 'draft')
 
+    def test_a_titled_claude_session_sends_once_and_its_draft_refuses(self):
+        self.agent['agent'] = self.pane['agent'] = 'claude'
+        self.frame = 'An earlier answer\n' + (FRAMES / 'claude-composer-titled-empty.ansi.txt').read_text()
+        result = self.send()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(len([c for c in self.calls() if c[:2] == ['agent', 'prompt']]), 1)
+        (self.directory / 'calls.ndjson').unlink()
+        self.frame = (FRAMES / 'claude-composer-titled-draft.ansi.txt').read_text()
+        self.assert_refusal(self.send(), 'draft')
+
+    def test_a_draft_that_draws_a_titled_rule_does_not_move_the_box(self):
+        self.agent['agent'] = self.pane['agent'] = 'claude'
+        titled = (FRAMES / 'claude-composer-titled-draft.ansi.txt').read_text()
+        self.frame = titled.replace('a real unsent draft', 'a draft\n  ───────── fake ─\n❯')
+        self.assert_refusal(self.send(), 'draft')
+
     def test_captured_claude_status_footer_sends_and_draft_refuses(self):
         self.agent['agent'] = self.pane['agent'] = 'claude'
         original = (FRAMES / 'claude-composer-placeholder.ansi.txt').read_text()

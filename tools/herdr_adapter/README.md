@@ -20,7 +20,7 @@ Run inside Herdr (`HERDR_ENV=1`) with its CLI on PATH. This separate command
 uses `agent get` and `pane get` to pin identity/readiness, the socket adapter's
 complete passive visible read (CLI text reads omit truncation metadata), then
 rechecks identity and invokes `herdr agent prompt` once on the pinned pane.
-It does not change the controller's generic-frame guards or timing.
+It does not change the controller's timing.
 Exit 0 and `delivery: unverified` mean submission acknowledged, not that work
 started. No delivery wait, focus, draft clearing or automatic retry occurs.
 
@@ -101,9 +101,14 @@ after `end` must also be blank. The viewport must be at the bottom. Missing,
 ambiguous, truncated, mismatched, or unknown layouts are refused.
 Whitespace-only lines count as empty; the idle window and two-read guard still apply.
 
-**Supported surface in this ticket:** framed input boxes, demonstrated by the
-included fake agent. No built-in native Claude/Codex/other TUI recognizers are
-claimed. Supply a frame only after verifying it bounds the actual editable
+For Claude, give `"input_box": {"agent": "claude"}` and no frame: the adapter
+reads Claude's own box with the profile in `composer.py`, as the guarded send
+does, titled sessions included, and refuses a known dialog, a draft or a screen
+without the box.
+
+**Supported surface:** Claude's captured box, and framed input boxes, demonstrated
+by the included fake agent. No recognizers for Codex or other TUIs are claimed
+here. Supply a frame only after verifying it bounds the actual editable
 input; never invent delimiters to bypass a refusal. Native harness-specific
 recognizers require their own evidence/fixtures before enabling those layouts.
 Visible reads cannot atomically lock out a human keystroke between the final

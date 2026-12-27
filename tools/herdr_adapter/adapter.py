@@ -372,6 +372,15 @@ def target(snapshot, pane_id, workspace_id):
     return panes[0]
 
 
+def box_fields(box):
+    """Claude's box is recognized from captured screens (composer.py), so a claude box names no frame; every other
+    box names the two lines that enclose it."""
+    captured = isinstance(box, dict) and box.get("agent") == "claude" and not {"start", "end"} & set(box)
+    required = {"agent"} if captured else {"agent", "start", "end"}
+    object_fields(box, required, required)
+    return box
+
+
 def idle_identity(client, pane_id, workspace_id, box):
     snapshot = client.snapshot()
     pane = target(snapshot, pane_id, workspace_id)
@@ -400,14 +409,26 @@ def idle_identity(client, pane_id, workspace_id, box):
 
 
 def empty_box(client, pane_id, box):
+    captured = "start" not in box
     # visible is passive. Recent/history reads may page an alternate-screen agent.
+    # Only styling tells Claude's dim suggestion from a typed draft.
     result = client.request("pane.read", {
-        "pane_id": pane_id, "source": "visible", "format": "text", "strip_ansi": True,
+        "pane_id": pane_id, "source": "visible", "format": "ansi" if captured else "text",
+        "strip_ansi": not captured,
     })
     read = result.get("read", {})
     text = read.get("text")
     if read.get("pane_id") != pane_id or read.get("truncated") is not False or not isinstance(text, str):
         raise Refusal("guard_refused", "input box is unreadable")
+    if captured:
+        from composer import ansi_frame, empty_composer, refuse_dialog
+        frame, styles = ansi_frame(text)
+        try:
+            refuse_dialog(frame, styles)
+            empty_composer(box["agent"], frame, styles)
+        except Refusal as error:
+            raise Refusal("guard_refused", str(error)) from error
+        return
     lines = [line.rstrip(" ") for line in text.splitlines()]
     starts = [i for i, line in enumerate(lines) if line == box["start"]]
     ends = [i for i, line in enumerate(lines) if line == box["end"]]
@@ -466,12 +487,11 @@ def dispatch(client, params, options):
     dispatch_id = params.get("dispatch_id")
     if not isinstance(dispatch_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", dispatch_id):
         invalid("dispatch_id must be a stable, path-safe id (1–128 characters)")
-    box = params.get("input_box")
-    object_fields(box, {"agent", "start", "end"}, {"agent", "start", "end"})
+    box = box_fields(params.get("input_box"))
     for key, value in box.items():
         if not isinstance(value, str) or not value.strip() or any(ord(c) < 32 for c in value):
             invalid("input_box." + key + " must be a nonempty literal line")
-    if box["start"] == box["end"]:
+    if "start" in box and box["start"] == box["end"]:
         invalid("input-box frame delimiters must be distinct")
     if ("text" in params) == ("brief_file" in params):
         invalid("provide exactly one of text or brief_file")

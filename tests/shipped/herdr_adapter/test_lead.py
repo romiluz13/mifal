@@ -42,7 +42,10 @@ class LeadTest(unittest.TestCase):
                 return {"snapshot": self.snapshot}
             if request["method"] == "pane.read":
                 pane = request["params"]["pane_id"]
-                return {"read": {"pane_id": pane, "truncated": False, "text": self.screens[pane]}}
+                text = self.screens[pane]
+                if request["params"]["strip_ansi"]:
+                    text = re.sub(r"\x1b\[[0-9;]*m", "", text)
+                return {"read": {"pane_id": pane, "truncated": False, "text": text}}
             if request["method"] == "pane.send_input":
                 self.sent_states.append((self.root / "state.md").read_text())
             return {"type": "input_sent"}
@@ -494,6 +497,39 @@ class LeadTest(unittest.TestCase):
         self.assertIn("Keep existing models.", text)
         self.assertEqual(self.turn()["action"], "wait-human")
         self.assertEqual(len(self.sent_states), 2)
+
+    def claude_member(self):
+        for row in self.snapshot["panes"] + self.snapshot["agents"]:
+            row["agent"] = "claude"
+        params = self.init_params()
+        params["members"][0]["input_box"] = {"agent": "claude"}
+        self.command("init", params)
+
+    def assert_claude_is_heard(self, answer):
+        box = (Path(__file__).parent / "fixtures/composers/claude-composer-titled-empty.ansi.txt").read_text()
+        self.screens["scratch:p1"] = box
+        self.claude_member()
+        self.assertEqual(self.turn()["action"], "dispatch")
+        self.assertEqual(len(self.sent_states), 1)
+        echo = "❯ HELP 7 typed by a person\n"
+        self.screens["scratch:p1"] = echo + box
+        self.assertEqual(self.turn()["action"], "wait")
+        self.screens["scratch:p1"] = echo + answer + "✻ Baked for 1s\n" + box
+        self.assertEqual(self.turn()["action"], "answer-help")
+
+    def test_a_claude_member_is_sent_its_brief_and_a_ring_that_opens_its_answer_is_heard(self):
+        self.assert_claude_is_heard("⏺ HELP 7 which greeting\n")
+
+    def test_a_ring_further_down_a_claude_answer_is_heard(self):
+        self.assert_claude_is_heard("⏺ I need one answer.\n\n  HELP 7 which greeting\n")
+
+    def test_a_ring_typed_into_a_claude_box_is_a_draft_not_a_ring(self):
+        draft = (Path(__file__).parent / "fixtures/composers/claude-composer-titled-draft.ansi.txt").read_text()
+        self.claude_member()
+        self.screens["scratch:p1"] = draft.replace("a real unsent draft", "first line\n  HELP 7 which greeting")
+        self.assertEqual(self.turn()["action"], "refused")
+        self.assertEqual(self.sent_states, [])
+        self.assertEqual(json.loads((self.root / "lead-state.json").read_text())["pending"], [])
 
     def test_late_rendered_help_is_read_without_state_sequence_change(self):
         self.init()
