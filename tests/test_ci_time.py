@@ -154,6 +154,9 @@ class Limits(unittest.TestCase):
     def test_the_job_that_runs_every_suite_on_one_computer_has_room(self):
         self.assertGreaterEqual(self.limit(".github/workflows/test.yml", "shipped"), 300)
 
+    def test_a_mac_release_part_has_room_for_more_tests(self):
+        self.assertGreaterEqual(self.limit(".github/workflows/release.yml", "mac"), 240)
+
 
 if __name__ == "__main__":
     unittest.main()
