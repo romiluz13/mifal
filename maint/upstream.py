@@ -286,10 +286,10 @@ def pull(repo: Path, names, every=False, clean=False) -> int:
             if not every:
                 print(f"{name}: up to date")
             continue
-        executable = set()
+        executable, base_executable = set(), set()
         try:
             # "was": where the folder sat at the recorded commit, when upstream has moved it since.
-            base = files_at(git_dir, s["commit"], s.get("was", s["upstream"]))
+            base = files_at(git_dir, s["commit"], s.get("was", s["upstream"]), base_executable)
             theirs = files_at(git_dir, head, s["upstream"], executable)
         except Failed as e:
             if not every:
@@ -297,8 +297,8 @@ def pull(repo: Path, names, every=False, clean=False) -> int:
             left_out += 1
             print(f"{name}: left out: {one_line(e)}")
             continue
-        planned.append((name, component, s, head, now, base, theirs, executable))
-    for name, component, s, head, now, base, theirs, executable in planned:
+        planned.append((name, component, s, head, now, base, theirs, executable, executable ^ base_executable))
+    for name, component, s, head, now, base, theirs, executable, moded in planned:
         folder = repo / "skills" / name
         writes, notes, clashes = plan_merge(name, base, theirs, files_on_disk(folder))
         if clean and clashes:
@@ -320,6 +320,10 @@ def pull(repo: Path, names, every=False, clean=False) -> int:
                 (folder / rel).chmod(0o755 if rel in executable else 0o644)
         for note in notes:
             print(note)
+        for rel in sorted((moded & set(base) & set(theirs)) - set(writes)):
+            if (folder / rel).is_file():
+                (folder / rel).chmod(0o755 if rel in executable else 0o644)
+                print(f"mode skills/{name}/{rel}")
         s.update(commit=head, tree=now, modified=modified(files_on_disk(folder), theirs))
         s.pop("was", None)
         print(f"{name}: now at {component['repo']} {head[:12]}")

@@ -475,6 +475,15 @@ class NewCategory(Upstream):
         self.assertIn("acme/skills: new, not shipped: skills/design/moodboard", result.stdout)
 
 
+class ExecutableBit(Upstream):
+    def test_a_change_of_the_bit_alone_is_taken(self):
+        (self.work / "skills/engineering/foo/notes.md").chmod(0o755)
+        self.publish("make notes runnable", {})
+        result = self.tool("pull", "foo")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.mifal / "skills/foo/notes.md").stat().st_mode & stat.S_IXUSR)
+
+
 class Diff(Upstream):
     def test_diff_shows_mifals_change_against_the_recorded_upstream(self):
         result = self.tool("diff", "foo")
