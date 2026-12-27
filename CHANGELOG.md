@@ -41,7 +41,7 @@ Other checks
 - A skill of your own that the steward cannot read is left out and named, instead of stopping the command.
 - A second hire of the same member name is refused, instead of overwriting that member's onboarding files.
 - An HTML tag in Ask Matt is no longer read as a skill name.
-- After a compaction, the Guide, which every session gets, now says to load the entry skill again and run `mifal flow`. A team lead adds `--record` with the team's state file, which bare `flow` does not find; the entry and Team Lead say the same.
+- After a compaction, the Guide, which every session gets, now says to load the entry skill again and run `mifal flow`. A team lead adds `--record` with the team's state file, which bare `flow` does not find; the entry says the same.
 
 The wizard and `pr`
 

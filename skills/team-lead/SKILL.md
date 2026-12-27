@@ -19,7 +19,7 @@ when a teammate wrote the bug. If a teammate did something excellent, that's the
 
 ## Hard lines
 
-- **After a compaction, reload team-lead** through the native skill tool, then follow the entry's reload rule. Run `flow --record TEAM/state.md`.
+- **After a compaction, reload team-lead** through the native skill tool, then follow the entry's reload rule.
 - **Gate before every dispatch, review and acceptance.** `flow` runs it, and a refusal holds the step. For a record kept
   by hand, the entry's record card has the commands.
 - **Pane checks before every prompt** when Herdr is the channel: read [herdr](references/herdr.md) before the first
@@ -45,6 +45,7 @@ when a teammate wrote the bug. If a teammate did something excellent, that's the
 
 - **Answer the interview from sources** (the request, the repository, the glossary, ADRs, the agreement) and name the
   source. An answer without one is an assumption: log it under `## Waiting on you`.
+- **The design decisions are yours;** another agent grills them.
 - An action that cannot be undone, or a gate at its cap, waits under `## Waiting on you` while other work continues.
 
 ## One agent or a team
@@ -117,8 +118,7 @@ ambiguous or consequential, or agents run in parallel; [messages](references/mes
    past its expected time, a reflection that's due.
 3. **Act** on that moment: open its section in [moments](references/moments.md) when it comes. On a return, say exactly
    what was good and what to change, and write it in `people/`.
-4. **Record** it in `state.md` in the same turn, a human's instruction and your own decision included. Later comes after
-   compaction.
+4. **Record** it in `state.md` in the same turn, a human's instruction and your own decision included.
 5. **Wait** with a limit, never on a signal alone: every assignment has a deadline, and a bounded wait wakes you by then. Never poll in a bare loop.
 
 Spend your context on judgment: open the artifact that decides the question, and take returns as claims with pointers,
