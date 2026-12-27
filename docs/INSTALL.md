@@ -155,7 +155,7 @@ It works in three steps:
 2. It picks the newest release tag (`vX.Y.Z`, never a pre-release), so commits on `main` that are not released yet are not offered. If the clone's remote has no release tags, it follows the recorded upstream branch instead.
 3. It shows the changes and asks before it applies them, unless you pass `--yes`.
 
-A release the install already includes is never downgraded. A file of Mifal's that you edited, or a skill of yours with a newly reserved name, stops the update with nothing changed; see [Your own skills and edits](#your-own-skills-and-edits).
+A release the install already includes is never downgraded. A file of Mifal's that you edited, or a skill of yours with a newly reserved name, stops the update with nothing changed; see [Your own skills and edits](#your-own-skills-and-edits). From 0.7.0, read [Updating from 0.7.0](#updating-from-070) first.
 
 **Every agent and Home is planned again,** also one that was skipped before, so all your Homes move to the new release in one run. An install from before 0.3.0 that skipped OpenCode picks it up this way if its folder exists. A skipped Home whose folder is gone stays skipped, with nothing written there, until you name it with `--home`.
 
@@ -198,6 +198,10 @@ Other untracked files do not stop an update.
 ### After an interrupted install or update
 
 The next `mifal update` or `mifal uninstall` rolls it back. If either ends in an error or the shell finds no `mifal`, run `./install.sh` in the clone Mifal was installed from, which rolls it back too. So does an install from a clone of the version you had before, or a newer one. An install from an older clone, of 0.3.0 or later, refuses while an interrupted one is pending.
+
+### Updating from 0.7.0
+
+The update from 0.7.0 runs 0.7.0's code. If it stops because a Mifal block changed, or because a skill folder is now a link of yours, do not use `mifal update --overwrite-edits`: it breaks the install. Run `git pull --ff-only` in your clone, then `./install.sh --overwrite-edits`. The [0.7.1 changelog entry](../CHANGELOG.md) says how to repair an install where the flag already ran.
 
 ### Updating from 0.2.3
 
