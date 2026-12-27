@@ -296,6 +296,7 @@ def receive(ctx, record, path, rules):
         n += 1
         kept = record.path.parent / f"review-{n}.md"
     kept.touch(0o600)
+    kept.chmod(0o600)
     kept.write_bytes(target.read_bytes())
     named = {os.path.realpath(ctx.cwd / os.path.expanduser(part)) for part in (said["spec"], *said["spec"].split(", "))}
     beside = pinned if pinned and os.path.realpath(pinned) not in named else ""

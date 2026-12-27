@@ -183,6 +183,7 @@ def keep(record, target, stem):
         n += 1
         kept = record.path.parent / f"{stem}-{n}{target.suffix}"
     kept.touch(0o600)
+    kept.chmod(0o600)  # one an earlier version left open
     kept.write_bytes(target.read_bytes())
     return kept
 
