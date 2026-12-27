@@ -37,9 +37,23 @@ def git(git_dir, *args, check=True):
 
 
 def fetch(repo, fetched={}):
-    """The cache's bare clone of repo, fetched once per run."""
-    if repo in fetched:
-        return fetched[repo]
+    """The cache's bare clone of repo, fetched once per run; a repo that failed is not tried again."""
+    if repo not in fetched:
+        try:
+            fetched[repo] = _fetch(repo)
+        except Failed as e:
+            fetched[repo] = e
+    if isinstance(fetched[repo], Failed):
+        raise fetched[repo]
+    return fetched[repo]
+
+
+def one_line(error) -> str:
+    """The weekly job picks what needs a person by line."""
+    return " ".join(str(error).split())
+
+
+def _fetch(repo):
     base = os.environ.get("MIFAL_UPSTREAM_BASE", "https://github.com")
     cache = Path(os.environ.get("MIFAL_UPSTREAM_CACHE") or Path.home() / ".cache" / "mifal-upstream")
     git_dir = cache / (repo.replace("/", "__") + ".git")
@@ -54,8 +68,7 @@ def fetch(repo, fetched={}):
         git(git_dir, "fetch", "--quiet", "--prune", url, "+HEAD:refs/heads/mifal-upstream-head")
     if not git(git_dir, "rev-parse", "--verify", "--quiet", "refs/heads/mifal-upstream-head", check=False).stdout:
         git(git_dir, "fetch", "--quiet", url, "+HEAD:refs/heads/mifal-upstream-head")
-    fetched[repo] = (git_dir, git(git_dir, "rev-parse", "refs/heads/mifal-upstream-head").stdout.strip())
-    return fetched[repo]
+    return git_dir, git(git_dir, "rev-parse", "refs/heads/mifal-upstream-head").stdout.strip()
 
 
 def tree_of(git_dir, commit, path):
@@ -142,8 +155,23 @@ def plural(n, word):
 
 def status(repo: Path) -> int:
     data, behind, shipped, renamed = load(repo), 0, {}, set()
+    unreachable = set()
+
+    def reachable(repo_name):
+        if repo_name in unreachable:
+            return False
+        try:
+            fetch(repo_name)
+            return True
+        except Failed as e:
+            unreachable.add(repo_name)
+            print(f"{repo_name}: left out: {one_line(e)}")
+            return False
+
     for component, name, s in skills(data):
         shipped.setdefault(component["repo"], set()).add(s["upstream"])
+        if not reachable(component["repo"]):
+            continue
         git_dir, head = fetch(component["repo"])
         now = tree_of(git_dir, head, s["upstream"])
         if now is None:
@@ -168,7 +196,7 @@ def status(repo: Path) -> int:
             print(f"    {verbs.get(code[0], code)} {rel}")
     for component in data["components"]:
         repo_name, paths = component["repo"], shipped.get(component["repo"])
-        if "skills" not in component:
+        if "skills" not in component or not reachable(repo_name):
             continue
         git_dir, head = fetch(repo_name)
         skipped = component.get("skipped", {})
@@ -184,7 +212,7 @@ def status(repo: Path) -> int:
             if not tree_of(git_dir, head, f"{path}/SKILL.md"):
                 print(f"{repo_name}: skipped {path} is gone upstream; drop it from provenance.json")
     for component in data["components"]:
-        if "skills" in component or not _commit(component.get("revision", "")):
+        if "skills" in component or not _commit(component.get("revision", "")) or not reachable(component["repo"]):
             continue
         git_dir, head = fetch(component["repo"])
         count = int(git(git_dir, "rev-list", "--count", f"{component['revision']}..{head}").stdout)
@@ -193,9 +221,12 @@ def status(repo: Path) -> int:
                   f"read them and adapt by hand ({component.get('adaptations', 'adapted')})")
         else:
             print(f"{component['name']}: up to date")
-    print(f"{plural(behind, 'vendored skill')} behind upstream." if behind
-          else "Every vendored skill is current with upstream.")
-    return 1 if behind else 0
+    if unreachable:
+        print(f"{plural(len(unreachable), 'upstream')} could not be checked.")
+    if behind or not unreachable:
+        print(f"{plural(behind, 'vendored skill')} behind upstream." if behind
+              else "Every vendored skill is current with upstream.")
+    return 1 if behind or unreachable else 0
 
 
 def _commit(text):
@@ -217,7 +248,14 @@ def pull(repo: Path, names, every=False, clean=False) -> int:
     for name in names:
         component, s = find(data, name)
         refuse_links(repo, name)
-        git_dir, head = fetch(component["repo"])
+        try:
+            git_dir, head = fetch(component["repo"])
+        except Failed as e:
+            if not every:
+                raise
+            left_out += 1
+            print(f"{name}: left out: {one_line(e)}")
+            continue
         now = tree_of(git_dir, head, s["upstream"])
         if now is None:
             left_out += 1

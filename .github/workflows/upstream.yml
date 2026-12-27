@@ -89,7 +89,7 @@ jobs:
           # Lines that start without a space are upstream.py's own; upstream's words are always indented under them.
           {
             grep -E '^[^ ].*(: left out: |; not pulled$)' "$report/pull.txt" || true
-            grep -E '^[^ ]+: (new, not shipped: |skipped )' "$report/status.txt" || true
+            grep -E '^[^ ]+: (new, not shipped: |skipped |left out: )' "$report/status.txt" || true
             grep -E '^The workflow map pins another Ask Matt body' "$report/pull.txt" || true
             if grep -qE '^ask-matt: (behind|.* upstream)' "$report/status.txt"; then
               echo "ask-matt changed upstream: review skills/engineering-workflow/references/workflow-map.md against it."

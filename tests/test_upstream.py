@@ -343,6 +343,34 @@ class PullSeveral(Upstream2):
         self.assertEqual((self.mifal / "third_party/provenance.json").read_bytes(), before)
 
 
+class Unreachable(Upstream2):
+    """One upstream is deleted or cannot be reached."""
+
+    def setUp(self):
+        super().setUp()
+        data = self.provenance()
+        data["components"].append({"name": "gone", "repo": "gone/repo", "licence": "MIT", "skills": {"baz": {
+            "upstream": "skills/baz", "commit": self.base, "tree": "0" * 40, "modified": {}}}})
+        data["components"].append({"name": "gone-prose", "repo": "gone/prose", "licence": "MIT",
+                                   "revision": self.base, "paths": []})
+        self.provenance(data)
+        self.head = self.publish("grow bar", {"skills/engineering/bar/SKILL.md": "---\nname: bar\n---\nmore\n"})
+
+    def test_status_names_it_and_checks_the_others(self):
+        result = self.tool("status")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("bar: behind acme/skills", result.stdout)
+        self.assertRegex(result.stdout, r"(?m)^gone/repo: left out: cannot clone ")
+        self.assertRegex(result.stdout, r"(?m)^gone/prose: left out: cannot clone ")
+        self.assertNotIn("Every vendored skill is current", result.stdout)
+
+    def test_pull_all_takes_the_others_and_says_what_it_left_out(self):
+        result = self.tool("pull", "--all", "--clean")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertRegex(result.stdout, r"(?m)^baz: left out: cannot clone ")
+        self.assertIn("more", (self.mifal / "skills/bar/SKILL.md").read_text())
+
+
 class Diff(Upstream):
     def test_diff_shows_mifals_change_against_the_recorded_upstream(self):
         result = self.tool("diff", "foo")
@@ -495,6 +523,12 @@ class Workflow(unittest.TestCase):
         (self.stub / "issue").write_text("14\n")
         calls = self.publish()
         self.assertIn("issue close 14", calls)
+
+    def test_an_upstream_that_could_not_be_checked_is_said_in_the_issue(self):
+        self.reports("gone/prose: left out: cannot clone it\n", "")
+        calls = self.publish()
+        self.assertIn("issue create", calls)
+        self.assertIn("gone/prose: left out", (self.stub / "issue.md").read_text())
 
     def test_the_job_that_runs_upstream_content_cannot_write(self):
         check, publish = WORKFLOW.read_text().split("\n  publish:\n")
