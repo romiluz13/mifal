@@ -722,7 +722,13 @@ pane or agent is gone or replaced, every lead turn refuses (`member_missing` or
 `identity_mismatch`) and `resume.py` holds. `wake.py` reports a gone one at once,
 every time, so **do not run `wake.py` again until the record is repaired.**
 
-Repair by hand, with no lead turn, wake or resume running:
+First make sure the old worker has ended. A moved or renamed one is reported
+the same way and is still working, so a new one would get the same brief as a
+second worker. `herdr agent list` shows every workspace. Put it back as the
+record has it and the next lead turn takes it again; when it cannot go back,
+end it.
+
+Then repair by hand, with no lead turn, wake or resume running:
 
 1. Start a new agent of the same kind in a pane of the mission's workspace, and
    wait until it is idle with an empty input box.
@@ -737,23 +743,30 @@ Repair by hand, with no lead turn, wake or resume running:
 
 4. In `lead-state.json`, under `members.<name>`, set `pane_id` to the new pane
    and `identity` to that pane's `pane_id`, `workspace_id`, `tab_id`,
-   `terminal_id`, `cwd`, `agent` and `name` from `result.members`. Remove the
-   entries of `pending` whose `member` is this name, and the strings of `seen`
-   that start with `<name>\u0000`.
+   `terminal_id`, `cwd`, `agent` and `name` from `result.members`. Read the
+   `pending` entries of this name before you remove them, since the new worker
+   will not know of them: take a `STOPPED` or `HELD` one to the human, and when
+   they say not to redo the work, set that task to `stopped`. Remove also the
+   strings of `seen` that start with `<name>\u0000`.
 5. For each attempt of this member's tasks, move
    `~/.local/state/herdr-adapter/dispatches/<namespace>-<attempt>/` (under your
    `--state-dir` when you pass one; `namespace` is in `lead-state.json`) out of
    `dispatches/`. It names the old pane, and `resume.py` would hold on it.
-6. For each of its tasks that is `dispatching`, `sent`, `uncertain`,
-   `help-answered` or `review-pending`: move its return file and claim files
-   aside, set its `status` to `queued` and remove its `delivery_observed`. The
-   lead then sends the brief to the new agent. Leave a task alone when its return
-   already closes the attempt and it is not `review-pending`: the next turn
-   reviews that return. Leave `queued` tasks as they are. A `held` task waits for
-   its escalation: record the answer, run the lead turn that reads it, then
-   repeat this step.
+6. Set back to `queued` each of its tasks that is `dispatching`, `sent`,
+   `uncertain`, `help-answered` or `review-pending`, and one that is `refused`
+   because the worker went while it was being sent (its return file holds only
+   the brief). For each, move its return file and claim files aside and remove
+   its `delivery_observed`, its `stale_rings` and the `returned_at` entry of its
+   `active` attempt. The lead then sends the brief to the new agent. Leave a task
+   alone when its return already closes the attempt and it is not
+   `review-pending`: the next turn reviews that return. Of a task that was
+   `queued` already, move only the claim files aside. A `held` task waits for its
+   escalation: record the answer, have it read, then repeat this step. The next
+   lead turn reads it, or `resume.py` with a new `resume_id` when `resume.py` ran
+   while the worker was gone.
 7. Run one lead turn. If `resume.py` ran while the worker was gone, run it first
-   with a new `resume_id`; it holds until every other task in flight has returned.
+   with a new `resume_id`; it holds while another task has not returned, or is
+   `stopped`, `refused` or `review-refused`.
 
 Restart is unchanged: `resume.py` reconciles existing returns before any
 waiting, accepts a checked receipt and never redispatches. A receipt-only

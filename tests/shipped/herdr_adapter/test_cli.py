@@ -651,6 +651,12 @@ class GuideTest(unittest.TestCase):
     def test_the_lead_page_says_to_run_turns_until_one_waits_before_the_waiter(self):
         self.assertIn("run lead turns until one answers `wait`", self.lead_page())
 
+    def test_the_repair_does_not_replace_a_worker_that_is_still_running(self):
+        self.assertIn("First make sure the old worker has ended", self.lead_page())
+
+    def test_the_repair_has_a_pending_stop_read_before_it_is_removed(self):
+        self.assertIn("Read the `pending` entries of this name before you remove them", self.lead_page())
+
 
 if __name__ == "__main__":
     unittest.main()

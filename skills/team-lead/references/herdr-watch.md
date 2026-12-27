@@ -99,7 +99,8 @@ thread. On every agent a new process in a shell pane is a fresh context. An agen
 once you have looked at the pane and seen an empty session. Record the new session in `state.md`, and close the pane
 you made for a ticket when its work is accepted (`herdr pane close <id>`). The development record belongs to the
 member, not the session, so carry it into the next brief. Under `lead.py`, close or reuse a member's pane only once
-every task that member owns is accepted: with work left, a gone pane stops every lead turn.
+every task that member owns is accepted: until then a gone pane stops every lead turn, also
+when the task left over was stopped or refused.
 
 To end an agent and reuse its pane, look first, as before every prompt: it is `idle` or `done`, its composer is empty
 and nothing is running. When you see anything else, leave it and make a new pane. Then `herdr agent send-keys <name>
