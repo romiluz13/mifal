@@ -41,6 +41,26 @@ class LeadCase(unittest.TestCase):
         return text.split(f"\n## {name}\n", 1)[1].split("\n## ", 1)[0]
 
 
+class SpaceInThePathTests(unittest.TestCase):
+    def test_the_start_says_that_no_worker_can_be_briefed_and_the_way_out_works(self):
+        env = Env(name="my project")
+        self.addCleanup(env.close)
+        started = env.flow(*START, *STATED, *READ_ENTRY)
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertIn("path with a space", started.stdout)
+        self.assertIn("--record", started.stdout)
+        team = ["--record", str(env.tmp / "team" / "state.md")]
+        stopped = env.flow("stop", "--reason", "a team needs a record outside this folder")
+        self.assertEqual(stopped.returncode, 0, stopped.stderr)
+        outside = env.flow(*START, *STATED[:-1], str(env.repo / "request.md"), *READ_ENTRY, *team)
+        self.assertEqual(outside.returncode, 0, outside.stderr)
+        self.assertNotIn("path with a space", outside.stdout)
+        for name in ("implement", "tdd"):
+            env.flow("load", name, "--have", *team)
+        briefed = env.flow("brief", "7", "--role", "implementer", *MINIMAL, *team)
+        self.assertEqual(briefed.returncode, 0, briefed.stderr)
+
+
 class ReservedCase(LeadCase):
     DEFAULT = "Pushing, publishing, deploying, merging to a main branch, messaging anyone outside the team,"
 
