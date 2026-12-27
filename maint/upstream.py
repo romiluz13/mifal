@@ -289,9 +289,14 @@ def pull(repo: Path, names, every=False, clean=False) -> int:
             print(f"{name}: left out: conflict in {', '.join(clashes)}; run `python3 maint/upstream.py pull {name}`")
             continue
         conflicts += len(clashes)
-        for rel, content in writes.items():
+        # Removals first: on a disk that ignores case, a new spelling and the old one are the same file.
+        for rel, content in sorted(writes.items(), key=lambda item: item[1] is not None):
             if content is None:
                 (folder / rel).unlink()
+                parent = (folder / rel).parent
+                while parent != folder and not any(parent.iterdir()):
+                    parent.rmdir()
+                    parent = parent.parent
             else:
                 (folder / rel).parent.mkdir(parents=True, exist_ok=True)
                 (folder / rel).write_bytes(content)
@@ -333,6 +338,14 @@ def plan_merge(name, base, theirs, ours):
                 continue
             notes.append(f"conflict {shown}: both changed the same lines; resolve the markers")
         clashes.append(shown)
+    kept = {rel.casefold(): rel for rel in ours if writes.get(rel, b"") is not None}
+    for rel in [r for r, content in writes.items() if content is not None and r not in ours]:
+        other = kept.get(rel.casefold())
+        if other:
+            del writes[rel]
+            notes.append(f"conflict skills/{name}/{rel}: the same file as {other} on a disk that ignores case; kept "
+                         f"{other}")
+            clashes.append(f"skills/{name}/{rel}")
     return writes, notes, clashes
 
 

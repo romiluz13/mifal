@@ -37,8 +37,10 @@ jobs:
           python3 maint/upstream.py pull --all --clean > "$report/pull.txt" 2>&1 || code=$?
           cat "$report/pull.txt"
           [ "$code" -le 1 ]
-          if [ -n "$(git status --porcelain -- skills)" ]; then /bin/bash maint/rebuild-inventory.sh; fi
+          # Staged afresh: on a disk that ignores case, git keeps the old spelling of a renamed file otherwise.
+          git rm -r -q --cached --ignore-unmatch -- skills third_party
           git add -A -- skills third_party
+          if ! git diff --cached --quiet -- skills; then /bin/bash maint/rebuild-inventory.sh; git add -A -- skills; fi
           git diff --cached --binary > "$report/change.patch"
       - uses: actions/upload-artifact@v4
         with:

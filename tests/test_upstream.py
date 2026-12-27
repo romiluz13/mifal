@@ -420,6 +420,35 @@ class FailedDownload(Upstream):
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
 
 
+class CaseOnlyRename(Upstream):
+    """notes.md becomes NOTES.md upstream; on a Mac's disk the two names are one file."""
+
+    def rename(self, text=None):
+        self.git(self.work, "mv", "skills/engineering/foo/notes.md", "skills/engineering/foo/NOTES.md")
+        if text:
+            (self.work / "skills/engineering/foo/NOTES.md").write_text(text)
+        self.publish("shout", {})
+
+    def names(self):
+        return sorted(os.listdir(self.mifal / "skills/foo"))
+
+    def test_the_file_arrives_under_its_new_name(self):
+        self.rename()
+        result = self.tool("pull", "foo")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.names(), ["NOTES.md", "SKILL.md"])
+        self.assertEqual((self.mifal / "skills/foo/NOTES.md").read_text(), NOTES)
+        self.assertEqual(self.foo()["modified"], {"changed": ["SKILL.md"]})
+
+    def test_a_file_mifal_changed_is_not_overwritten_by_its_new_spelling(self):
+        (self.mifal / "skills/foo/notes.md").write_text("Mifal's notes\n")
+        self.rename("upstream's notes\n")
+        result = self.tool("pull", "foo")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual((self.mifal / "skills/foo/notes.md").read_text(), "Mifal's notes\n")
+        self.assertIn("conflict skills/foo/", result.stdout)
+
+
 class Diff(Upstream):
     def test_diff_shows_mifals_change_against_the_recorded_upstream(self):
         result = self.tool("diff", "foo")
@@ -623,6 +652,21 @@ class WorkflowCheck(Upstream2):
         self.assertEqual((report / "tests.code").read_text(), "1\n")
         self.assertFalse((self.mifal / "pwned").exists())
 
+    def test_a_rename_that_only_changes_case_reaches_the_patch(self):
+        self.write(self.mifal / "maint/upstream.py", TOOL.read_text())
+        self.write(self.mifal / "maint/rebuild-inventory.sh", "true\n")
+        self.git(self.root, "init", "-q", "-b", "main", self.mifal)
+        self.git(self.mifal, "add", "-A")
+        self.git(self.mifal, "commit", "-q", "-m", "mifal")
+        self.git(self.work, "mv", "skills/engineering/foo/notes.md", "skills/engineering/foo/NOTES.md")
+        self.publish("shout", {})
+        env = {**self.env, "RUNNER_TEMP": str(self.root / "tmp")}
+        for step in ("What changed upstream since each recorded commit", "Take every clean change"):
+            result = subprocess.run(["bash", "-e", "-c", run_block(step)], cwd=self.mifal, env=env,
+                                    capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            self.assertEqual(result.returncode, 0, step + result.stdout + result.stderr)
+        names = self.git(self.mifal, "ls-files", "skills/foo").splitlines()
+        self.assertEqual(names, ["skills/foo/NOTES.md", "skills/foo/SKILL.md"])
 
 class RealProvenance(unittest.TestCase):
     def test_every_vendored_skill_names_a_github_repo_and_a_folder_the_tool_can_fetch(self):
