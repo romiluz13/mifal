@@ -1184,7 +1184,7 @@ def above_input(text, box):
         # next mark.
         for line in lines[:found[0]] if found else []:
             answer = re.match(r"[⏺●] ", line)
-            quoted = not answer and (quoted or line.lstrip().startswith(("❯", "⎿")))
+            quoted = not answer and (quoted or line.startswith("❯") or line.lstrip().startswith("⎿"))
             if not quoted:
                 heard.append(line[2:] if answer else line)
         return heard

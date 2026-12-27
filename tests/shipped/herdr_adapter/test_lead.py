@@ -531,6 +531,9 @@ class LeadTest(unittest.TestCase):
         self.assert_claude_is_heard("⏺ HELP 7 which greeting\n",
                                     prompt="go\n⏺ Bash(cat notes)\n  ⎿  Rings\n     DONE 7 .team/tasks/7.md\n  HELP 7 printed")
 
+    def test_a_claude_answer_that_quotes_a_shell_prompt_still_rings(self):
+        self.assert_claude_is_heard("⏺ I ran:\n\n  ❯ npm test\n\n  HELP 7 which greeting\n")
+
     def test_a_claude_screen_without_its_box_rings_nothing(self):
         self.claude_member()
         self.screens["scratch:p1"] = "❯ first line\n⏺ HELP 7 which greeting\n" + "─" * 60 + "\n"
