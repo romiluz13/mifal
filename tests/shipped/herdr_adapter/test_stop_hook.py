@@ -204,6 +204,16 @@ class StopHookTest(unittest.TestCase):
         self.stop(says, expected=0)
         self.assertFalse((self.root / "lead-state.json").exists())
 
+    def test_a_pin_whose_dispatch_time_ends_in_z_is_read_like_any_other(self):
+        """Python 3.9 and 3.10 read no `Z`, and the hook's default interpreter can be one of them."""
+        path = self.manual_return(closes=False)
+        pin = self.pin(path)
+        pin["dispatched_at"] = "2026-12-27T07:00:00Z"
+        (self.root / "assignments" / f"{PANE}.json").write_text(json.dumps(pin))
+        says = {"last_assistant_message": "DONE 3 manual-3.md"}
+        self.assertIn("no Return section closes attempt 3", self.stop(says, expected=2).stderr)
+        self.assertEqual(self.hook_log(), "")
+
     # ---- T2-O1: feedback only when the worker claims completion ---------------------------------------------
 
     def said(self, text):

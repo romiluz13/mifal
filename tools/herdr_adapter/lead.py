@@ -163,8 +163,10 @@ def record_lock(root):
 
 def parse_stamp(value):
     try:
+        if value.endswith("Z"):  # Python 3.9 and 3.10 read no Z
+            value = value[:-1] + "+00:00"
         moment = datetime.fromisoformat(value)
-    except (TypeError, ValueError):
+    except (AttributeError, TypeError, ValueError):
         return None
     return moment if moment.tzinfo else None
 
