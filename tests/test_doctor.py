@@ -286,6 +286,18 @@ class Broken(Doctor):
         self.assert_fails_with_fix(self.doctor(), "guide codex")
 
 
+class HerdrStatusShape(Doctor):
+    def test_an_answer_of_another_shape_is_a_server_that_is_not_running(self):
+        for answer in ('{"server": null}', '{"server": "up"}', "[]", "null"):
+            with self.subTest(answer):
+                self.fake("herdr", 'case "$1" in --version) echo "herdr 0.9.5";; status) echo \'%s\';; '
+                                   'api) cat "%s";; esac' % (answer, SCHEMA))
+                result = self.doctor()
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertRegex(result.stdout, r"(?m)^PASS herdr: 0\.9\.5, server not running")
+                self.assertRegex(result.stdout, r"(?m)^PASS herdr protocol: 22")
+
+
 class CodexSkillFilters(Doctor):
     def test_plain_homes_with_no_config_or_no_skill_setting_add_no_warning(self):
         for text in (None, '', 'model = "placeholder"\n'):

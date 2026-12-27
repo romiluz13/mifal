@@ -551,9 +551,11 @@ def _herdr(r, h, data):
     try:
         status = subprocess.run([req.path, "status", "--json"], capture_output=True, text=True,
                                 stdin=subprocess.DEVNULL, timeout=10)
-        server = json.loads(status.stdout).get("server", {})
+        reply = json.loads(status.stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired):
-        server = {}
+        reply = None
+    server = reply.get("server") if isinstance(reply, dict) else None
+    server = server if isinstance(server, dict) else {}
     if server.get("running"):
         r.line("PASS", "herdr", f"{version}, server {server.get('version')}")
     else:
