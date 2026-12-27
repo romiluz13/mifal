@@ -2,6 +2,15 @@
 
 ## 0.7.1
 
+**Updating from 0.7.0: do not use `mifal update --overwrite-edits`.** That update still runs 0.7.0's code, which suggests the flag in two cases where it breaks the install:
+
+- Mifal's block in a rules file changed, for example in its line breaks: the flag adds a second block, and every later update and install then refuses.
+- You replaced a Mifal skill folder with a link of yours: the flag removes Mifal's files from the folder your link leads to, then fails, and the skill is left broken.
+
+Instead, in the clone you installed from, run `git pull --ff-only`, then `./install.sh --overwrite-edits`. Your own text and your own folder stay as they are; a link of yours is saved aside and Mifal's folder takes its place.
+
+If you already ran the flag: with two blocks, delete the older one (from `mifal:begin version=0.7.0` to its `mifal:end`) and run `./install.sh`; with a broken linked skill, run the two commands above. Files you had edited are in `~/.agents/mifal-saved/`, and files you added stay in your folder.
+
 **Fixes from the reviews of 0.7.0: a Herdr lead hears about a member that is gone, the copies flow keeps and the output it saves are readable by you only, and several checks no longer lose or overwrite what they should keep.**
 
 Herdr
@@ -39,7 +48,7 @@ The wizard and `pr`
 
 Installer, update and upstream
 
-The update that installs 0.7.1 still runs 0.7.0's code, so the fixes to `mifal update` below apply from the next update. If 0.7.0 says your Mifal block changed only because an editor changed its line breaks, restore them: `--overwrite-edits` would add a second block.
+The update that installs 0.7.1 still runs 0.7.0's code, so the fixes to `mifal update` below apply from the next update.
 
 - Mifal recognises its block after an editor drops the last line break or uses Windows line endings: `--overwrite-edits` replaces it instead of adding a second, `uninstall` says it kept it, and your own text around the block stays.
 - A second Mifal run stops and says so while one is changing the install, or while another program holds a lock on your home folder. 0.7.0 takes no lock, so a 0.7.0 run beside a newer one is not held back.
