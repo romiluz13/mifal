@@ -444,10 +444,7 @@ class SoloEntry(unittest.TestCase):
         "<role> --cwd <worktree> -- \"$SHELL\" -lc 'exec <agent>'`.",
         "so a bare `claude` or `pi` fails with `spawn_failed`. Start Codex with `codex --no-daemon`, or its "
         "commands run outside hc.",
-        "A Desktop terminal gets your login environment, not yours as you run now: when `echo "
-        "\"$CLAUDE_CONFIG_DIR\"` prints a folder, start Claude with `exec env CLAUDE_CONFIG_DIR=\"<folder>\" "
-        "claude`, and when it prints nothing with `exec env -u CLAUDE_CONFIG_DIR claude`, or it can open on another "
-        "account.",
+        "Start Claude on your account: `exec env CLAUDE_CONFIG_DIR=\"<yours>\" claude` (`env -u` if you have none).",
         "Record each name and its `t` address in `state.md`: a later lead session reaches the team by those "
         "names, and kills and removes each teammate (`hc kill <role>; hc rm <role>`) when its last related work "
         "is accepted.",

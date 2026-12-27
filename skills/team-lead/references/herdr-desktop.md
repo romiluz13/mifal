@@ -6,13 +6,10 @@ of the installed `hc`, for syntax. The duties in herdr.md and [herdr-watch](herd
 change:
 
 - **Roster.** Start each teammate named for its role, through your login shell: `hc run --bg --outlive-parent --name
-  <role> --cwd <worktree> -- "$SHELL" -lc 'exec <agent>'`. On macOS a command herdr-core runs directly gets only
-  `/usr/bin:/bin:/usr/sbin:/sbin`, so a bare `claude` or `pi` fails with `spawn_failed`. Start Codex with
-  `codex --no-daemon`, or its commands run outside hc. A Desktop terminal gets your login environment, not yours as you
-  run now: when `echo "$CLAUDE_CONFIG_DIR"` prints a folder, start Claude with
-  `exec env CLAUDE_CONFIG_DIR="<folder>" claude`, and when it prints nothing with `exec env -u CLAUDE_CONFIG_DIR claude`,
-  or it can open on another account. Without `--outlive-parent` a teammate ends when your session
-  ends. `hc ls` shows every live terminal; others' terminals aren't yours to onboard or message. Record each name and
+  <role> --cwd <worktree> -- "$SHELL" -lc 'exec <agent>'`. Run directly on macOS it gets only the system PATH,
+  so a bare `claude` or `pi` fails with `spawn_failed`. Start Codex with `codex --no-daemon`, or its commands run
+  outside hc. Start Claude on your account: `exec env CLAUDE_CONFIG_DIR="<yours>" claude` (`env -u` if you have none).
+  Without `--outlive-parent` a teammate ends when your session ends. `hc ls` shows every live terminal; others' terminals aren't yours to onboard or message. Record each name and
   its `t` address in `state.md`: a later lead session reaches the team by those names, and kills and removes each
   teammate (`hc kill <role>; hc rm <role>`) when its last related work is accepted.
 - **Read before every send.** `hc send` refuses a `blocked` teammate, but only Claude Code reports its status (checked
