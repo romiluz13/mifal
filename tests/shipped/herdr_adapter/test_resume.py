@@ -219,6 +219,18 @@ class ResumeTest(unittest.TestCase):
         self.receipt("7")
         self.assertEqual(self.turn()["action"], "accept")
 
+    def test_resume_holds_a_sequence_regression_that_only_an_accepted_task_pinned(self):
+        self.snapshot["agents"][0]["state_change_seq"] = 40
+        self.init([self.task(value=30), self.task("8", value=20)])
+        self.turn()
+        self.receipt("7")
+        self.assertEqual(self.turn()["action"], "accept")
+        self.snapshot["agents"][0]["state_change_seq"] = 2  # the server restarted
+        result = self.resume()
+        self.assertEqual(result["handoff"], "hold", result)
+        self.assertIn("sequence regressed", result["plan"][0]["reason"])
+        self.assertEqual(len(self.sent_to()), 1)
+
     def test_resume_never_accepts_a_review_refused_task(self):
         path, good = self.refused_then_restored()
         path.write_text(good)
