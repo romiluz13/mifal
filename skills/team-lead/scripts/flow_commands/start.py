@@ -172,6 +172,10 @@ def run(ctx, args):
     flow_request.keep(copy)
     record.write()
     print("\n".join([show.view(ctx, record), *scope_offers(ctx, record)]))
+    if len(str(path.parent).split()) > 1:
+        print("No worker or griller can be briefed from this record: a brief cannot name a path with a space. For a "
+              f"team or a grilling, {ctx.command('stop --reason WHY')}, then start again with --record in a folder "
+              "without one.")
     folder = path.parent.relative_to(root).as_posix() if root and path.parent.is_relative_to(root) else "."
     if folder != "." and ctx.tool.git(root, "ls-files", "-z", "--", f":(top,literal){folder}"):
         own = shlex.quote(ctx.typed(path.parent / "record" / path.name))

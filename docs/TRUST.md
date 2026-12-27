@@ -23,7 +23,7 @@ Relying on the agent following the Guide: that it reads the engineering workflow
 - **The Guide is an instruction.** It tells the agent to load `engineering-workflow` before an engineering request. That skill tells it to open a `mifal flow` record before the first edit, name its owner, route, phase and next gate, and say in one `Path:` line which steps will run. Mifal does not force that.
 - **Doctor starts no agent.** `mifal doctor` checks the recorded install, the Guide blocks, the configured skill paths and declared skill-setting files; it does not start agents or prove they loaded the Guide or the skills.
 - **The validator reads records.** It does not run your tests or prove an agent loaded a skill. For a Claude Code worker, `validate_contracts.py loads-proof` also checks the session log for a complete load of each skill its brief selects; that shows the skill was read, not that it was followed, and other agents' logs are not checked.
-- **An omitted claim is never a pass.** A worker answers every claim in its brief with passed, failed or untested and names the revision it checked; a claim left out keeps the receipt invalid.
+- **`receipt --matt` refuses a claim left out.** A worker is asked to answer every claim in its brief with passed, failed or untested and to name the revision it checked; a claim left out keeps a `receipt --matt` invalid, while a plain `receipt` does not look for it.
 
 ## What `mifal flow` proves
 
@@ -34,6 +34,7 @@ Flow proves files, digests and order, not that anyone read or thought, or that a
 - **It quotes a run that ran no test.** When a passed run's own summary says so, in a format flow knows, the report repeats the summary beside the run. It does not refuse the run, and an unknown format goes unnoticed.
 - **It takes the agent's word for:** that a skill's text was read, the reason for a ruling, the reason a change has no behaviour to test, why nobody could answer the interview, that a saved request holds your words, who judged a new screen, and the words quoted from you. Where the source of a quote is not a file, the report adds that flow could not check it. A review whose file says `Reviewer: self` is reported as a self-review; any other name is reported as that file says. A claim with no run behind it is reported as stated by the agent.
 - **It only covers records it made.** A record kept by hand, and every record from 0.6.0 or earlier, passes under the older rules with the note `hand-kept record: ticks are not proven`.
+- **Saved output can hold secrets.** `validate_contracts.py run` stores what a command printed, unredacted, so do not run a command that prints a secret. The files it writes are readable by your account only.
 - **It sees the edits Git sees.** An edit hidden from Git with `assume-unchanged` or `skip-worktree` is not named, although a check may have run on it. Asking Git may run the clean filters the repository has configured, as any `git status` does.
 - **It costs reading and time.** In one trial, a one-line fix took about 9,000 words of instructions and four run records. In a repository of 30,000 files, one run record took about 7 seconds.
 - **It never clears a context.** It prints the recommended boundary between two steps, and the agent or you act on it.
@@ -49,14 +50,14 @@ The lead is an agent too, so Mifal trusts it no further than its evidence. The G
 
 ## What is not proven yet
 
-The installer, update, uninstall, doctor and validator are covered by tests, and for this release GitHub's macOS and Linux machines run the whole test suite. Real agents ran four builds on Linux, in a prepared home, on commits before the release. Each got a person's request and was told where Mifal's rules are. Each result passed a test the agent never saw. The maintainer keeps the records, not this repository:
+The installer, update, uninstall, doctor and validator are covered by tests, and for this release GitHub's macOS and Linux machines run the whole test suite, except the tests that need a real mounted disk: they skip on both, so GitHub has not tested a release against one. Real agents ran four builds on Linux, in a prepared home, on commits before the 0.7.0 release. Each got a person's request and was told where Mifal's rules are. Each result passed a test the agent never saw. The maintainer keeps the records, not this repository:
 
 - **A feature, with Claude Code sub-agents.** The agent did not point out a gap between the person's notes and the request.
 - **A bug fix, with Claude Code sub-agents.** The review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.
-- **Three tickets built by a team of Claude Code sub-agents.** Its lead pointed out what the person's notes left out, which the feature run had not. The build took 27 minutes and 11 helpers, among them a griller and one judge who saw the screen in pictures. The upheld findings of the first review were fixed, and two were rejected with a reason. The second look's one finding was left and is named in the report. The run exposed two bugs in Mifal, both fixed in this version. The hidden test first asked for name before count in a row, which the request never said, and was corrected.
+- **Three tickets built by a team of Claude Code sub-agents.** Its lead pointed out what the person's notes left out, which the feature run had not. The build took 27 minutes and 11 helpers, among them a griller and one judge who saw the screen in pictures. The upheld findings of the first review were fixed, and two were rejected with a reason. The second look's one finding was left and is named in the report. The run exposed two bugs in Mifal, both fixed in 0.7.0. The hidden test first asked for name before count in a row, which the request never said, and was corrected.
 - **A typo fix, with Codex 0.180.0.** The agent called `mifal flow` 13 times, where the target was four.
 
-Four builds are not a measure of reliability. These parts of 0.7.0 were not tried with a real agent, or are limits of the design:
+Four builds are not a measure of reliability. These parts were not tried with a real agent in those builds, or are limits of the design:
 
 - **Matt's interview with a person did not run.** In all four builds the person was away.
 - **No agent ran on a Mac.** For Droid, Pi and OpenCode, only the installed files and commands were checked.

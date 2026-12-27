@@ -135,7 +135,12 @@
         "pr": {
           "upstream": "skills/engineering/pr",
           "commit": "49dd158d1076134a641b33efb035946536778336",
-          "tree": "00b896d811adffad747c7ca30078d909d60c7f93"
+          "tree": "00b896d811adffad747c7ca30078d909d60c7f93",
+          "modified": {
+            "changed": [
+              "SKILL.md"
+            ]
+          }
         },
         "prototype": {
           "upstream": "skills/engineering/prototype",
@@ -247,7 +252,11 @@
           "upstream": "skills/engineering/wizard",
           "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
           "tree": "911dd23e736b0e9446790281d29c69e4413c7113",
-          "modified": {}
+          "modified": {
+            "changed": [
+              "template.sh"
+            ]
+          }
         },
         "writing-for-agents": {
           "upstream": "skills/productivity/writing-for-agents",

@@ -6,7 +6,7 @@ A hand-written table of the shipped skills: where each one runs, who invokes it,
 
 ## Keeping it true
 
-The `Ask Matt body:` line pins the Ask Matt body this map was reviewed against. When the installed body differs, every Matt gate holds with a message naming this map. To clear it, read the new Ask Matt body, fix the rows that no longer match, then replace the digest with the one that `validate_contracts.py read ~/.agents/skills/ask-matt/SKILL.md` prints in its footer.
+The `Ask Matt body:` line pins the Ask Matt body this map was reviewed against. When the installed body differs, every Matt gate holds with a message naming this map. `mifal doctor` names the repair for a user, whose map comes with a release; Mifal's maintainer clears it: read the new Ask Matt body, fix the rows that no longer match, then replace the digest with the one that `validate_contracts.py read ~/.agents/skills/ask-matt/SKILL.md` prints in its footer.
 
 The same check refuses a map that omits a shipped skill, lists one that is not shipped, gives a `/skill` that Ask Matt names neither a row nor a line under **Named by Ask Matt, not shipped**, lists a shipped skill there, or places a skill the wrong way:
 

@@ -51,7 +51,7 @@ def verify(ctx, said, rules):
 
 def shown(said):
     return f"\"{said['quote'].strip(chr(34))}\" | {records.tilde(said['source'])} ({NOTE}" \
-        + ("; that file holds the words)" if said["seen"] else ")")
+        + ("; that file holds the words)" if said["seen"] else "; flow could not check the source)")
 
 
 def interviews(record):

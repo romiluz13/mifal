@@ -61,7 +61,7 @@ def _edited(h, data) -> bool:
             return True
         if e["kind"] == "block" and os.path.isfile(path) and not os.path.islink(path):
             try:
-                found = harness.BLOCK.findall(path.read_text(encoding="utf-8", errors="replace"))
+                found = harness.BLOCK.findall(path.read_bytes().decode("utf-8", errors="replace"))
             except OSError:
                 continue  # _guide reports it
             # A block removed from a file that is still there stops a plain reinstall too.
@@ -421,7 +421,7 @@ def _guide(r, name, rules: Path, root: Path, entry, guide_sha, h, env, data, fix
     show, check = h.show, f"guide {name}"
     try:
         now = harness.reads_now(name, h.home, env, root)
-        text = rules.read_text(encoding="utf-8") if rules.is_file() else ""
+        text = mf.read_rules(rules) if rules.is_file() else ""
     except UnicodeDecodeError:
         r.line("WARN", check, f"{show(rules)} is not UTF-8; Guide status unknown",
                f"save it as UTF-8, then run mifal doctor again")
@@ -501,6 +501,9 @@ def _key(r, rec, entry, guide_sha, h, data, fix_all):
         r.line("WARN", check, f"{show(config)} has TOML nesting too deep to parse; Guide delivery unknown",
                f"repair the TOML in {show(config)}, then run mifal doctor again")
         return
+    except cc.NoParser as e:
+        r.line("FAIL", check, f"{show(config)} {e}", f"restore Mifal's files: {fix_all}")
+        return
     except cc.Invalid:
         r.line("FAIL", check, f"{show(config)} is not UTF-8 TOML any more",
                f"fix it so Codex can read it, then {fix_all}")
@@ -551,9 +554,11 @@ def _herdr(r, h, data):
     try:
         status = subprocess.run([req.path, "status", "--json"], capture_output=True, text=True,
                                 stdin=subprocess.DEVNULL, timeout=10)
-        server = json.loads(status.stdout).get("server", {})
+        reply = json.loads(status.stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired):
-        server = {}
+        reply = None
+    server = reply.get("server") if isinstance(reply, dict) else None
+    server = server if isinstance(server, dict) else {}
     if server.get("running"):
         r.line("PASS", "herdr", f"{version}, server {server.get('version')}")
     else:

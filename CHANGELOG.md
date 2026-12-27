@@ -1,5 +1,70 @@
 # Changelog
 
+## 0.7.1
+
+**Updating from 0.7.0: do not use `mifal update --overwrite-edits`.** That update still runs 0.7.0's code, which suggests the flag in two cases where it breaks the install:
+
+- Mifal's block in a rules file changed, for example in its line breaks: the flag adds a second block, and every later update and install then refuses.
+- You replaced a Mifal skill folder with a link of yours: the flag removes Mifal's files from the folder your link leads to, then fails, and the skill is left broken.
+
+Instead, in the clone you installed from, run `git pull --ff-only`, then `./install.sh --overwrite-edits`. Your own text and your own folder stay as they are; a link of yours is saved aside and Mifal's folder takes its place.
+
+If you already ran the flag: with two blocks, delete the older one (from `mifal:begin version=0.7.0` to its `mifal:end`) and run `./install.sh`; with a broken linked skill, run the two commands above. Files you had edited are in `~/.agents/mifal-saved/`, and files you added stay in your folder.
+
+**Fixes from the reviews of 0.7.0: a Herdr lead hears about a member that is gone, the copies flow keeps and the output it saves are readable by you only, and several checks no longer lose or overwrite what they should keep.**
+
+Herdr
+
+- The lead is woken when an assigned pane disappears, also one that goes while the lead is still watching (#39).
+- The lead also wakes for a worker that vanished before the lead's first turn.
+- A change that lands after a lead turn has read a pane, while it is still watching, now wakes the lead: a HELP rung then was counted as seen, and the waiter slept to its deadline.
+- You can close or reuse a worker's pane once all its work is accepted, and the guide says how to replace one that vanishes mid-task.
+- When the waiter cannot observe Herdr, it says why.
+- The Stop hook reads dispatch times ending in `Z` on Python 3.9, and its example works when your folders have spaces.
+- The adapter's guide states the right Python version, script names and limits.
+
+Records and privacy
+
+- The output `validate_contracts.py run` saves, and the copies `mifal flow` keeps of run records, your message, your files, returns and findings, are readable by your account only. A copy 0.7.0 wrote changes when flow keeps it again. The output is stored as printed, unredacted.
+- The copy made for a review leaves out a folder named like a `.env` file, not only the files.
+
+The step tracker
+
+- A long path, such as a `--record` outside the project, no longer pushes the `Offers:` line out of what flow prints.
+- In a project whose path has a space, `mifal flow start` says that no worker can be briefed from that record, and how to start one that can.
+- A cut whose source flow could not check now says so.
+- A record stopped by an Ask Matt that no longer matches the workflow map now names `mifal doctor` as the repair.
+
+Other checks
+
+- The compliance check reads a rule that wraps onto further indented lines whole, and refuses evidence that is not a list where a list is expected.
+- A skill of your own that the steward cannot read is left out and named, instead of stopping the command.
+- A second hire of the same member name is refused, instead of overwriting that member's onboarding files.
+- An HTML tag in Ask Matt is no longer read as a skill name.
+- After a compaction, the Guide, which every session gets, now says to load the entry skill again and run `mifal flow`. A team lead adds `--record` with the team's state file, which bare `flow` does not find; the entry says the same.
+
+The wizard and `pr`
+
+- The wizard writes a value holding an apostrophe so that `.env` readers load it whole, and reads it back correctly with the Bash that ships with macOS. When the value also holds `"`, `$`, a backtick or a backslash, it keeps the shell form and tells you to check what your app reads (#15).
+- The `pr` skill's credit is one string, as the Agent Skills specification requires (#15). NOTICE and the README name this and the wizard change among the changes to Matt's skills.
+
+Installer, update and upstream
+
+The update that installs 0.7.1 still runs 0.7.0's code, so the fixes to `mifal update` below apply from the next update.
+
+- Mifal recognises its block after an editor drops the last line break or uses Windows line endings: `--overwrite-edits` replaces it instead of adding a second, `uninstall` says it kept it, and your own text around the block stays.
+- A second Mifal run stops and says so while one is changing the install, or while another program holds a lock on your home folder. 0.7.0 takes no lock, so a 0.7.0 run beside a newer one is not held back.
+- An update made from 0.7.1 or later never takes files from a skill folder you replaced with a link.
+- `mifal doctor` no longer crashes on an unexpected answer from Herdr, and says so when its TOML parser is missing.
+- `mifal update` explains an empty or relative agent setting instead of crashing, and restores missing files also on an install newer than the latest release.
+- The message about an edited Codex key gives steps that work, the install guide gives a way out of a late hook that works, and a printed command works when a folder name has a space or a quote.
+- An installing agent is told to also show you what the preview prints after its count, such as agents not wired.
+- For maintainers: the weekly upstream check goes on past a source it cannot reach, says when it did not finish, names new, renamed and removed skills for a person to take, and takes changed executable bits.
+
+What the releases' tests leave out
+
+- The tests that need a real mounted disk skip on GitHub's macOS and Linux machines, so GitHub has not tested a release against one.
+
 ## 0.7.0
 
 **A new command, `mifal flow`, holds a build to Matt's steps with evidence, and setup asks less of you.**
@@ -19,7 +84,7 @@ The step tracker
 - A worker's brief can name the screen it finishes (`mifal flow brief --screen`). The first one is judged by someone other than its author, or the return says why nobody could. When a passed run's own summary says that no test ran, `mifal flow` quotes it beside the run.
 - A build of several tickets runs in flow. The spec and tickets are recorded with their digests, and one brief builds each ticket. A ticket's return needs its own check, a commit and, where behaviour changes, a failing and a passing run.
 - With `implement`, each ticket's findings are ruled before its return is accepted. A review of the whole branch falls due at two thirds of the tickets; the report shows its findings, or says that it was skipped. With `implement-spec`, the one review comes at the end.
-- The view says where each ticket stands and offers what can be done next. The build closes when Git finds every ticket's work on the branch, or when you say where it is; work that was merged and later reverted still counts when other tickets share all its files.
+- The view says where each ticket stands and offers what can be done next. The build closes when Git finds every ticket's work on the branch, or when you say where it is; work that was merged and later reverted still counts, and the report names its files that read as before.
 - `mifal flow ticket` records a ticket added, changed or dropped while the build runs, with the reason and where it was decided. The final report names each one, and the retrospective must name a source for every ticket.
 
 The instructions

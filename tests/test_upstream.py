@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -343,6 +344,146 @@ class PullSeveral(Upstream2):
         self.assertEqual((self.mifal / "third_party/provenance.json").read_bytes(), before)
 
 
+class Unreachable(Upstream2):
+    """One upstream is deleted or cannot be reached."""
+
+    def setUp(self):
+        super().setUp()
+        data = self.provenance()
+        data["components"].append({"name": "gone", "repo": "gone/repo", "licence": "MIT", "skills": {"baz": {
+            "upstream": "skills/baz", "commit": self.base, "tree": "0" * 40, "modified": {}}}})
+        data["components"].append({"name": "gone-prose", "repo": "gone/prose", "licence": "MIT",
+                                   "revision": self.base, "paths": []})
+        self.provenance(data)
+        self.head = self.publish("grow bar", {"skills/engineering/bar/SKILL.md": "---\nname: bar\n---\nmore\n"})
+
+    def test_status_names_it_and_checks_the_others(self):
+        result = self.tool("status")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("bar: behind acme/skills", result.stdout)
+        self.assertRegex(result.stdout, r"(?m)^gone/repo: left out: cannot clone ")
+        self.assertRegex(result.stdout, r"(?m)^gone/prose: left out: cannot clone ")
+        self.assertNotIn("Every vendored skill is current", result.stdout)
+
+    def test_pull_all_takes_the_others_and_says_what_it_left_out(self):
+        result = self.tool("pull", "--all", "--clean")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertRegex(result.stdout, r"(?m)^baz: left out: cannot clone ")
+        self.assertIn("more", (self.mifal / "skills/bar/SKILL.md").read_text())
+
+
+class RenamedAndEdited(Upstream):
+    def test_the_record_can_name_the_old_path_so_the_skill_can_be_pulled(self):
+        self.git(self.work, "mv", "skills/engineering/foo", "skills/engineering/fu")
+        head = self.publish("rename and reword", {
+            "skills/engineering/fu/SKILL.md": SKILL.replace("Step three.", "Step three, tightened.")})
+        data = self.provenance()
+        data["components"][0]["skills"]["foo"].update(upstream="skills/engineering/fu", was="skills/engineering/foo")
+        self.provenance(data)
+        self.assertIn("Step one, as Mifal says it.", self.tool("diff", "foo").stdout)
+        result = self.tool("pull", "foo")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        text = (self.mifal / "skills/foo/SKILL.md").read_text()
+        self.assertIn("Step one, as Mifal says it.", text)
+        self.assertIn("Step three, tightened.", text)
+        self.assertEqual(self.foo()["commit"], head)
+        self.assertNotIn("was", self.foo())
+
+
+class FailedDownload(Upstream):
+    """The cache is a partial clone, so reading a file can need the network."""
+
+    def setUp(self):
+        super().setUp()
+        self.publish("new notes", {"skills/engineering/foo/notes.md": "new notes\n"})
+        fake = self.root / "bin/git"
+        fake.parent.mkdir()
+        fake.write_text('#!/bin/sh\ncase "$*" in *"cat-file blob"*) echo "fatal: could not fetch" >&2; exit 128;; '
+                        'esac\nexec /usr/bin/git "$@"\n')
+        fake.chmod(0o755)
+        self.env["PATH"] = f"{fake.parent}:{self.env['PATH']}"
+
+    def test_pull_all_names_the_skill_it_left_out(self):
+        result = self.tool("pull", "--all", "--clean")
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertRegex(result.stdout, r"(?m)^foo: left out: .*could not fetch")
+        self.assertEqual((self.mifal / "skills/foo/notes.md").read_text(), NOTES)
+
+    def test_pull_of_one_skill_exits_3(self):
+        result = self.tool("pull", "foo")
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_any_other_failure_exits_3_and_never_reads_as_behind(self):
+        (self.mifal / "third_party/provenance.json").write_text("{")
+        result = self.tool("status")
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+
+
+class CaseOnlyRename(Upstream):
+    """notes.md becomes NOTES.md upstream; on a Mac's disk the two names are one file."""
+
+    def rename(self, text=None):
+        self.git(self.work, "mv", "skills/engineering/foo/notes.md", "skills/engineering/foo/NOTES.md")
+        if text:
+            (self.work / "skills/engineering/foo/NOTES.md").write_text(text)
+        self.publish("shout", {})
+
+    def names(self):
+        return sorted(os.listdir(self.mifal / "skills/foo"))
+
+    def test_the_file_arrives_under_its_new_name(self):
+        self.rename()
+        result = self.tool("pull", "foo")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.names(), ["NOTES.md", "SKILL.md"])
+        self.assertEqual((self.mifal / "skills/foo/NOTES.md").read_text(), NOTES)
+        self.assertEqual(self.foo()["modified"], {"changed": ["SKILL.md"]})
+
+    def test_a_file_mifal_changed_is_not_overwritten_by_its_new_spelling(self):
+        (self.mifal / "skills/foo/notes.md").write_text("Mifal's notes\n")
+        self.rename("upstream's notes\n")
+        result = self.tool("pull", "foo")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual((self.mifal / "skills/foo/notes.md").read_text(), "Mifal's notes\n")
+        self.assertIn("conflict skills/foo/", result.stdout)
+
+
+class NoLongerASkill(Upstream):
+    def setUp(self):
+        super().setUp()
+        self.publish("foo keeps only a readme", {"skills/engineering/foo/SKILL.md": None,
+                                                  "skills/engineering/foo/README.md": "moved on\n"})
+
+    def test_status_says_it_is_gone(self):
+        result = self.tool("status")
+        self.assertIn("foo: skills/engineering/foo is gone upstream", result.stdout)
+
+    def test_pull_keeps_mifals_skill_and_says_so(self):
+        for args in (("foo",), ("--all", "--clean")):
+            with self.subTest(args=args):
+                result = self.tool("pull", *args)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("is gone upstream", result.stdout)
+                self.assertTrue((self.mifal / "skills/foo/SKILL.md").is_file())
+
+
+class NewCategory(Upstream):
+    def test_a_skill_in_a_new_category_folder_is_named(self):
+        self.publish("add design", {"skills/design/moodboard/SKILL.md": "---\nname: moodboard\n---\n"})
+        result = self.tool("status")
+        self.assertIn("acme/skills: new, not shipped: skills/design/moodboard", result.stdout)
+
+
+class ExecutableBit(Upstream):
+    def test_a_change_of_the_bit_alone_is_taken(self):
+        (self.work / "skills/engineering/foo/notes.md").chmod(0o755)
+        self.publish("make notes runnable", {})
+        result = self.tool("pull", "foo")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.mifal / "skills/foo/notes.md").stat().st_mode & stat.S_IXUSR)
+
+
 class Diff(Upstream):
     def test_diff_shows_mifals_change_against_the_recorded_upstream(self):
         result = self.tool("diff", "foo")
@@ -401,7 +542,8 @@ class Workflow(unittest.TestCase):
                     "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
                     "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com", **NO_GIT_MAINTENANCE,
                     "STUB": str(self.stub), "RUNNER_TEMP": str(self.root / "tmp"), "GH_TOKEN": "stub",
-                    "GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "acme/mifal"}
+                    "GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "acme/mifal",
+                    "GITHUB_RUN_ID": "99", "CHECK": "success"}
         self.git(self.root, "init", "-q", "--bare", "-b", "main", self.root / "origin.git")
         self.git(self.root, "clone", "-q", self.root / "origin.git", self.repo)
         (self.repo / "skills").mkdir()
@@ -496,6 +638,50 @@ class Workflow(unittest.TestCase):
         calls = self.publish()
         self.assertIn("issue close 14", calls)
 
+    def test_an_upstream_that_could_not_be_checked_is_said_in_the_issue(self):
+        self.reports("gone/prose: left out: cannot clone it\n", "")
+        calls = self.publish()
+        self.assertIn("issue create", calls)
+        self.assertIn("gone/prose: left out", (self.stub / "issue.md").read_text())
+
+    def test_every_job_that_runs_the_suite_has_the_release_tags_it_needs(self):
+        for workflow in sorted(WORKFLOW.parent.glob("*.yml")):
+            for job in re.split(r"(?m)^(?=  [\w-]+:\n)", workflow.read_text().split("\njobs:\n", 1)[1]):
+                if "tests/run.sh" in job:
+                    with self.subTest(workflow=workflow.name, job=job.split(":")[0].strip()):
+                        self.assertIn("fetch-depth: 0", job)
+
+    def test_a_check_that_did_not_finish_is_reported_and_closes_nothing(self):
+        for result in ("cancelled", "failure"):
+            for number in ("", "14\n"):
+                with self.subTest(result=result, open_issue=bool(number)):
+                    (self.stub / "issue").write_text(number)
+                    (self.stub / "calls").unlink(missing_ok=True)
+                    for report in self.report.iterdir():
+                        report.unlink()
+                    self.env["CHECK"] = result
+                    calls = self.publish()
+                    self.assertIn("issue comment 14" if number else "issue create", calls)
+                    self.assertIn("did not finish", calls)
+                    self.assertIn("/acme/mifal/actions/runs/99", calls)
+                    self.assertNotIn("issue close", calls)
+                    self.assertNotIn("pr create", calls)
+
+    def test_a_report_that_did_not_arrive_closes_nothing(self):
+        (self.stub / "issue").write_text("14\n")
+        for report in self.report.iterdir():
+            report.unlink()
+        result = subprocess.run(["bash", "-e", "-c", run_block("Open or refresh the pull request and the issue")],
+                                cwd=self.repo, env=self.env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse((self.stub / "calls").exists() and "issue" in (self.stub / "calls").read_text())
+
+    def test_publish_runs_after_a_failed_or_cancelled_check(self):
+        check, publish = WORKFLOW.read_text().split("\n  publish:\n")
+        self.assertIn("if: always() && needs.check.result != 'skipped'", publish)
+        self.assertIn("CHECK: ${{ needs.check.result }}", publish)
+        self.assertIn("timeout-minutes: 300", check)
+
     def test_the_job_that_runs_upstream_content_cannot_write(self):
         check, publish = WORKFLOW.read_text().split("\n  publish:\n")
         self.assertIn("persist-credentials: false", check)
@@ -533,6 +719,21 @@ class WorkflowCheck(Upstream2):
         self.assertEqual((report / "tests.code").read_text(), "1\n")
         self.assertFalse((self.mifal / "pwned").exists())
 
+    def test_a_rename_that_only_changes_case_reaches_the_patch(self):
+        self.write(self.mifal / "maint/upstream.py", TOOL.read_text())
+        self.write(self.mifal / "maint/rebuild-inventory.sh", "true\n")
+        self.git(self.root, "init", "-q", "-b", "main", self.mifal)
+        self.git(self.mifal, "add", "-A")
+        self.git(self.mifal, "commit", "-q", "-m", "mifal")
+        self.git(self.work, "mv", "skills/engineering/foo/notes.md", "skills/engineering/foo/NOTES.md")
+        self.publish("shout", {})
+        env = {**self.env, "RUNNER_TEMP": str(self.root / "tmp")}
+        for step in ("What changed upstream since each recorded commit", "Take every clean change"):
+            result = subprocess.run(["bash", "-e", "-c", run_block(step)], cwd=self.mifal, env=env,
+                                    capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            self.assertEqual(result.returncode, 0, step + result.stdout + result.stderr)
+        names = self.git(self.mifal, "ls-files", "skills/foo").splitlines()
+        self.assertEqual(names, ["skills/foo/NOTES.md", "skills/foo/SKILL.md"])
 
 class RealProvenance(unittest.TestCase):
     def test_every_vendored_skill_names_a_github_repo_and_a_folder_the_tool_can_fetch(self):

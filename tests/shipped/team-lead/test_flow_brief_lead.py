@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -38,6 +39,26 @@ class LeadCase(unittest.TestCase):
     def section(self, name, number="7"):
         text = (self.state.parent / "tasks" / f"{number}.md").read_text(encoding="utf-8")
         return text.split(f"\n## {name}\n", 1)[1].split("\n## ", 1)[0]
+
+
+class SpaceInThePathTests(unittest.TestCase):
+    def test_the_start_says_that_no_worker_can_be_briefed_and_the_way_out_works(self):
+        env = Env(name="my project")
+        self.addCleanup(env.close)
+        started = env.flow(*START, *STATED, *READ_ENTRY)
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertIn("path with a space", started.stdout)
+        self.assertIn("--record", started.stdout)
+        team = ["--record", str(env.tmp / "team" / "state.md")]
+        stopped = env.flow("stop", "--reason", "a team needs a record outside this folder")
+        self.assertEqual(stopped.returncode, 0, stopped.stderr)
+        outside = env.flow(*START, *STATED[:-1], str(env.repo / "request.md"), *READ_ENTRY, *team)
+        self.assertEqual(outside.returncode, 0, outside.stderr)
+        self.assertNotIn("path with a space", outside.stdout)
+        for name in ("implement", "tdd"):
+            env.flow("load", name, "--have", *team)
+        briefed = env.flow("brief", "7", "--role", "implementer", *MINIMAL, *team)
+        self.assertEqual(briefed.returncode, 0, briefed.stderr)
 
 
 class ReservedCase(LeadCase):
@@ -441,6 +462,21 @@ class RecordFolderTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertNotEqual(flow_place.seen(ctx, record, Path("/r"), {**empty, key: ["calc.py"]}), was)
                 self.assertEqual(flow_place.seen(ctx, record, Path("/r"), {**empty, key: [".team/state.md"]}), was)
+
+
+class KeptCopyTests(unittest.TestCase):
+    def test_flows_copies_of_a_run_record_are_readable_by_their_owner_only(self):
+        sys.path.insert(0, str(SCRIPTS))
+        self.addCleanup(sys.path.remove, str(SCRIPTS))
+        import flow_proof
+        import flow_record
+        self.addCleanup(os.umask, os.umask(0o022))
+        with tempfile.TemporaryDirectory() as temp:
+            run = Path(temp, "run.json")
+            run.write_text('{"stdout": {"tail": "printed"}}')
+            record = SimpleNamespace(path=Path(temp, "flow", "state.md"))
+            copies = [flow_proof.keep(record, Path(temp, "flow", "7.md"), run), flow_record.keep(record, run, "verify")]
+            self.assertEqual([oct(copy.stat().st_mode & 0o777) for copy in copies], ["0o600"] * 2)
 
 
 class TeamRunsTests(LeadCase):

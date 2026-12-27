@@ -40,7 +40,7 @@ One agent is the default. For a team request, or parallel writers on independent
 - Run the retro on every build and fix, from the session's record, not memory.
 - You cannot clear your own window: use a sub-agent or an allowed new session, else ask the human, and never claim you cleared.
 - Material decisions and multi-session state go in the repository's existing task or document location.
-- **After a compaction,** run `flow` and show the lines of step 3 again. Reload this skill, the bodies of the open step and every skill still in use (a lead also `team-lead`; Ask Matt when a routing decision is still ahead), then resume at the first open step.
+- **After a compaction,** run `flow` and show the lines of step 3 again. Reload this skill, the bodies of the open step and every skill still in use (a lead also `team-lead`; Ask Matt when a routing decision is still ahead), then resume at the first open step. A lead adds `--record TEAM/state.md`; find it before `flow start`.
 
 When flow does not run, or the open record is an older one without `Flow: 1`, say so, follow the [record card](references/record-card.md) (only for a record kept by hand) and report the work as hand-kept. Open the [phase record](references/phase-record.md) when a refusal is unclear.
 
@@ -55,10 +55,10 @@ When flow does not run, or the open record is an older one without `Flow: 1`, sa
 
 ## Beside the flow
 
-- **Specialists.** At the start and when scope or technology changes, pick those that apply from your harness's skill descriptions, load only those, and record a consequential omission.
+- **Specialists.** At the start and when scope or technology changes, pick those that apply from your harness's skill descriptions and record a consequential omission.
 - **DDD** is Mifal's documentation check. Select it when the user asks, technology is unfamiliar, a consequential API, lifecycle or security assumption lacks evidence, or behaviour contradicts one: show `Validation: DDD`, and load `ddd` with `ddd-scope` in research, `ddd-ground` in planning, `ddd-verify` in review.
 - **UI and UX.** For changed user journeys, visual direction or interaction, backend changes with user-visible effects included, read [UI/UX acceptance](../team-lead/references/ux-acceptance.md) at planning and before acceptance, solo too.
-- **Many tickets.** Use `implement-spec` when parallel execution is authorized and the harness supports it, never inside an active Pi run; otherwise one writer in dependency order, each ticket in a fresh context. Record one scheduler and one integration owner.
+- **Many tickets.** Use `implement-spec` when parallel execution is authorized and the harness supports it, never inside an active Pi run; otherwise one writer in dependency order, each ticket in a fresh context.
 - **Setup.** Run `setup-matt-pocock-skills` before a repository's first engineering flow. Without it a one-off fix still goes on, with the request as its spec, and says so. Once setup records a tracker, Matt's skills write to it, comments to reporters included: the one exception to the outside-post rule.
 - **Local overrides of Matt's procedures** (record any other here): under Team Lead, the grilled user is the lead: another agent grills them; only what the lead cannot settle goes to the human. Distributed grilling feeds to-spec: the lead runs `to-spec` and `to-tickets` itself, with the round and answer files as the conversation. `implement-spec`'s fix step takes the findings you upheld; read its [workflow map](references/workflow-map.md) row before you start it.
 - Report a skill installed, loaded and seen to work as three claims.

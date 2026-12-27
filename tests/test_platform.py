@@ -106,41 +106,41 @@ class Workflows(unittest.TestCase):
         self.assertRegex((REPO / ".github/workflows/release.yml").read_text(), r"(?m)^  pull_request:")
         names = re.findall(r"(?m)^    name: (.*)$", (REPO / ".github/workflows/release.yml").read_text())
         self.assertEqual([n for n in names if n in ("release", "release (Linux)")], ["release (Linux)", "release"])
-        linux = self.job("release.yml", "linux")
-        self.assertIn("runs-on: ubuntu-24.04", linux)
-        self.assertIn("run: /bin/bash tests/run.sh\n", linux)
-        self.assertNotRegex(linux, r"(?m)^    (if|needs):")  # a skipped required check counts as passed
 
-    def test_the_mac_parts_are_all_there_and_the_upgrade_is_rehearsed_in_one(self):
-        mac = self.job("release.yml", "mac")
-        self.assertIn("runs-on: macos-latest", mac)
-        parts = [int(n) for n in re.search(r"part: \[([\d, ]+)\]", mac).group(1).split(",")]
-        self.assertEqual(parts, list(range(1, len(parts) + 1)))
-        self.assertIn("MIFAL_PART: ${{ matrix.part }}/${{ strategy.job-total }}\n", mac)
-        self.assertIn("run: /bin/bash tests/run.sh\n", mac)
-        self.assertIn("if: needs.need.outputs.run == 'true'", mac)
-        # The shorter part: the files of part 2 took 14% less here than those of part 1.
-        self.assertIn("if: matrix.part == 2\n", mac)
-        self.assertIn("maint/rehearse-upgrade.sh", mac)
+    def test_the_parts_are_all_there_and_the_upgrade_is_rehearsed_in_one(self):
+        for job, system, count in (("mac", "macos-latest", 4), ("linux", "ubuntu-24.04", 2)):
+            with self.subTest(job=job):
+                block = self.job("release.yml", job)
+                self.assertIn(f"runs-on: {system}", block)
+                parts = [int(n) for n in re.search(r"part: \[([\d, ]+)\]", block).group(1).split(",")]
+                self.assertEqual(parts, list(range(1, count + 1)))
+                self.assertIn("MIFAL_PART: ${{ matrix.part }}/${{ strategy.job-total }}\n", block)
+                self.assertIn("run: /bin/bash tests/run.sh\n", block)
+                self.assertIn("if: needs.need.outputs.run == 'true'", block)
+                self.assertIn("if: matrix.part == 2\n", block)
+                self.assertIn("maint/rehearse-upgrade.sh", block)
 
-    def test_the_mac_check_passes_only_when_every_part_that_had_to_run_passed(self):
-        gate = self.job("release.yml", "release")
-        self.assertIn("if: always()", gate)
-        self.assertIn("needs: [need, mac]", gate)
-        for line in ("NEED: ${{ needs.need.result }}", "RUN: ${{ needs.need.outputs.run }}",
-                     "PARTS: ${{ needs.mac.result }}"):
-            self.assertIn(line, gate)
-        script = textwrap.dedent(gate.split("run: |\n")[1])
-        results = ("success", "failure", "cancelled", "skipped", "")
-        passed = []
-        for need in results:
-            for run in ("true", "false", ""):
-                for parts in results:
-                    done = subprocess.run(["/bin/bash", "-eo", "pipefail", "-c", script], capture_output=True,
-                                          env={"PATH": "/usr/bin:/bin", "NEED": need, "RUN": run, "PARTS": parts})
-                    if done.returncode == 0:
-                        passed.append((need, run, parts))
-        self.assertEqual(passed, [("success", "true", "success"), ("success", "false", "skipped")])
+    def test_a_required_check_passes_only_when_every_part_that_had_to_run_passed(self):
+        for name, job in (("release", "mac"), ("release_linux", "linux")):
+            with self.subTest(job=job):
+                gate = self.job("release.yml", name)
+                self.assertIn("if: always()", gate)  # a skipped required check counts as passed
+                self.assertIn(f"needs: [need, {job}]", gate)
+                for line in ("NEED: ${{ needs.need.result }}", "RUN: ${{ needs.need.outputs.run }}",
+                             f"PARTS: ${{{{ needs.{job}.result }}}}"):
+                    self.assertIn(line, gate)
+                script = textwrap.dedent(gate.split("run: |\n")[1].split("\n\n")[0])
+                results = ("success", "failure", "cancelled", "skipped", "")
+                passed = []
+                for need in results:
+                    for run in ("true", "false", ""):
+                        for parts in results:
+                            done = subprocess.run(
+                                ["/bin/bash", "-eo", "pipefail", "-c", script], capture_output=True,
+                                env={"PATH": "/usr/bin:/bin", "NEED": need, "RUN": run, "PARTS": parts})
+                            if done.returncode == 0:
+                                passed.append((need, run, parts))
+                self.assertEqual(passed, [("success", "true", "success"), ("success", "false", "skipped")])
 
 
 if __name__ == "__main__":

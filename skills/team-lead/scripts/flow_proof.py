@@ -53,6 +53,8 @@ def keep(record, brief, path):
     while kept.exists() and kept.read_bytes() != data:
         n += 1
         kept = folder / f"{path.stem}-{n}{path.suffix}"
+    kept.touch(0o600)
+    kept.chmod(0o600)
     kept.write_bytes(data)
     return kept
 

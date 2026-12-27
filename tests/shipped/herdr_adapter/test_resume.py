@@ -45,6 +45,9 @@ class ResumeTest(unittest.TestCase):
     quiet = test_lead.LeadTest.quiet
     quiet_log = test_lead.LeadTest.quiet_log
     lead_state = test_lead.LeadTest.lead_state
+    alpha_accepted_beta_working = test_lead.LeadTest.alpha_accepted_beta_working
+    leave = test_lead.LeadTest.leave
+    age = test_lead.LeadTest.age
 
     def resume(self, resume_id="return-1", expected=0, **params):
         result = subprocess.run(
@@ -89,6 +92,255 @@ class ResumeTest(unittest.TestCase):
         self.resume("again")
         self.assertEqual(len(self.quiet_log()), 1, "resuming writes no second log line")
         self.assertEqual(len(self.sent_states), 1)
+
+    def finished_worker_leaves(self, how):
+        self.alpha_accepted_beta_working()
+        self.leave(how)
+        self.receipt("8")
+        result = self.resume()
+        self.assertEqual([(r["task"], r["trigger"]) for r in result["plan"]], [("7", "none"), ("8", "accept")], result)
+        self.assertEqual((result["outcome"]["action"], result["handoff"]), ("accept", "lead"), result)
+        self.assertEqual(self.turn()["action"], "complete")
+
+    def test_resume_is_not_held_by_a_pane_closed_after_its_work_was_accepted(self):
+        self.finished_worker_leaves("closed")
+
+    def test_resume_is_not_held_by_a_pane_reused_after_its_work_was_accepted(self):
+        self.finished_worker_leaves("reused")
+
+    def test_resume_still_holds_for_a_pane_that_went_mid_task(self):
+        self.alpha_accepted_beta_working()
+        self.leave("closed", "scratch:p2")
+        result = self.resume()
+        self.assertEqual(result["plan"][1]["code"], "identity_mismatch", result)
+        self.assertEqual(result["handoff"], "hold")
+
+    def observed_identity(self, pane):
+        """LEAD.md, "A worker that is gone", step 3."""
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve().parents[3] / "tools/herdr_adapter" / "adapter.py"),
+             "--socket", self.peer.path],
+            input=json.dumps({"command": "observe", "params": {"workspace_id": "scratch"}}),
+            text=True, capture_output=True, timeout=10)
+        row, = [m for m in json.loads(result.stdout)["result"]["members"] if m["pane_id"] == pane]
+        return {key: row.get(key) for key in resume.IDENTITY}
+
+    def replace_alpha(self):
+        """LEAD.md, "A worker that is gone", steps 1 to 5, as a lead does them by hand."""
+        self.add_member("alpha", "scratch:p3")
+        state = self.state()
+        state["members"]["alpha"].update(pane_id="scratch:p3", identity=self.observed_identity("scratch:p3"))
+        state["pending"] = [ring for ring in state["pending"] if ring["member"] != "alpha"]
+        state["seen"] = [key for key in state["seen"] if not key.startswith("alpha\0")]
+        for task in state["tasks"].values():
+            record = self.project / "adapter-state" / "dispatches" / (state["namespace"] + "-" + task["active"])
+            if task["owner"] == "alpha" and record.exists():
+                record.rename(self.project / ("lost-" + record.name))
+        self.update_state(state)
+
+    def requeue(self, task_id):
+        """Step 6 of the same repair."""
+        state = self.state()
+        task = state["tasks"][task_id]
+        paths = [c["path"] for c in task["claims"].values() if "path" in c]
+        if task["status"] != "queued":
+            if task["status"] not in {"dispatching", "sent", "uncertain", "help-answered", "review-pending",
+                                      "refused"}:
+                return
+            paths.append(task["return"])
+            task["status"] = "queued"
+            task.pop("delivery_observed", None)
+            task.pop("stale_rings", None)
+            task.get("returned_at", {}).pop(task["active"], None)
+        for path in paths:
+            if (self.root / path).exists():
+                (self.root / path).rename(self.project / ("lost-" + path.replace("/", "-")))
+        self.update_state(state)
+
+    def sent_to(self):
+        return [r["params"]["pane_id"] for r in self.peer.requests if r["method"] == "pane.send_input"]
+
+    def test_the_manual_repair_gives_a_task_lost_part_way_to_a_new_worker(self):
+        self.add_member("beta", "scratch:p2")
+        self.init([self.task("6", value=30), self.task("7"), self.task("8", "beta", value=20)])
+        self.assertEqual(self.turn()["task"], "6")
+        self.assertEqual(self.turn()["task"], "8")
+        self.receipt("6")
+        self.assertEqual(self.turn()["action"], "accept")
+        self.assertEqual(self.turn()["task"], "7")
+        self.ring("HELP 7 which greeting")
+        self.assertEqual(self.turn()["action"], "answer-help")
+        (self.root / "tasks/7").mkdir(parents=True, exist_ok=True)
+        (self.root / "tasks/7/result.txt").write_text("half\n")
+        self.leave("closed")
+        refused = self.command("lead", {"record_root": str(self.root), "wait_seconds": 0.03}, expected=1)
+        self.assertEqual(refused["error"]["code"], "member_missing")
+        self.assertEqual(self.resume("while-gone")["handoff"], "hold")
+        self.replace_alpha()
+        self.requeue("7")
+        self.receipt("8")  # resume holds until every other task in flight has returned
+        result = self.resume("repaired")
+        self.assertEqual((result["outcome"]["action"], result["handoff"]), ("accept", "lead"), result)
+        again = self.turn()
+        self.assertEqual((again["action"], again["task"]), ("dispatch", "7"), again)
+        self.assertEqual(self.sent_to(), ["scratch:p1", "scratch:p2", "scratch:p1", "scratch:p3"])
+        self.ring("HELP 7 which greeting", "scratch:p3")  # the new worker asks what the lost one asked
+        self.assertEqual(self.turn()["action"], "answer-help")
+        self.receipt("7")
+        self.assertEqual(self.turn()["action"], "accept")
+        self.assertEqual(self.turn()["action"], "complete")
+
+    def test_the_manual_repair_keeps_a_return_the_lost_worker_had_closed(self):
+        for resumed_while_gone in (False, True):
+            with self.subTest(resumed_while_gone=resumed_while_gone):
+                if resumed_while_gone:
+                    self.tearDown()
+                    self.setUp()
+                self.init()
+                self.turn()
+                self.receipt()
+                self.leave("closed")
+                if resumed_while_gone:
+                    self.assertEqual(self.resume("while-gone")["handoff"], "hold")
+                self.replace_alpha()
+                if resumed_while_gone:
+                    self.assertEqual(self.resume("repaired")["outcome"]["action"], "accept")
+                else:
+                    self.assertEqual(self.turn()["action"], "accept")
+                self.assertEqual(self.turn()["action"], "complete")
+                self.assertEqual(len(self.sent_states), 1, "the brief is not sent again")
+
+    def test_the_manual_repair_of_a_held_task_reads_the_human_answer_first(self):
+        self.init()
+        self.turn()
+        self.ring("HELD 7 which colour")
+        held = self.turn()
+        self.assertEqual(held["action"], "escalate")
+        self.leave("closed")
+        self.replace_alpha()
+        self.command("answer", {"record_root": str(self.root), "escalation": held["escalation"], "by": "human",
+                                "decision": "continue", "answer": "Blue."})
+        self.assertEqual(self.turn()["action"], "human-answer")
+        self.requeue("7")
+        again = self.turn()
+        self.assertEqual((again["action"], again["task"]), ("dispatch", "7"), again)
+        self.assertEqual(self.sent_to(), ["scratch:p1", "scratch:p3"])
+        self.receipt("7")
+        self.assertEqual(self.turn()["action"], "accept")
+
+    def test_resume_holds_a_sequence_regression_that_only_an_accepted_task_pinned(self):
+        self.snapshot["agents"][0]["state_change_seq"] = 40
+        self.init([self.task(value=30), self.task("8", value=20)])
+        self.turn()
+        self.receipt("7")
+        self.assertEqual(self.turn()["action"], "accept")
+        self.snapshot["agents"][0]["state_change_seq"] = 2  # the server restarted
+        result = self.resume()
+        self.assertEqual(result["handoff"], "hold", result)
+        self.assertIn("sequence regressed", result["plan"][0]["reason"])
+        self.assertEqual(len(self.sent_to()), 1)
+
+    def read_the_answer(self, resumed_while_gone):
+        """Step 6 of the same repair, for a held task whose human answer has arrived."""
+        if resumed_while_gone:
+            self.assertEqual(self.resume("answered")["outcome"]["action"], "human-answer")
+        else:
+            self.assertEqual(self.turn()["action"], "human-answer")
+
+    def answer(self, escalation):
+        self.command("answer", {"record_root": str(self.root), "escalation": escalation, "by": "human",
+                                "decision": "continue", "answer": "Blue."})
+
+    def test_the_manual_repair_frees_a_correction_that_was_still_queued(self):
+        self.init()
+        self.turn()
+        self.receipt(content=b"wrong\n")
+        self.assertEqual(self.turn()["action"], "correct")
+        self.leave("closed")
+        self.assertEqual(self.resume("while-gone")["handoff"], "hold")
+        self.replace_alpha()
+        self.requeue("7")
+        result = self.resume("repaired")
+        self.assertEqual((result["outcome"]["action"], result["handoff"]), ("dispatch", "lead"), result)
+        self.assertEqual(self.sent_to(), ["scratch:p1", "scratch:p3"])
+
+    def test_the_manual_repair_sends_a_task_refused_because_the_worker_went(self):
+        self.init()
+        normal, snapshots = self.peer.reply, []
+
+        def reply(request):
+            if request["method"] == "session.snapshot":
+                snapshots.append(1)
+                if len(snapshots) == 3:  # the pane closes while the send is being guarded
+                    self.leave("closed")
+            return normal(request)
+
+        self.peer.reply = reply
+        self.assertEqual(self.turn()["action"], "refused")
+        self.replace_alpha()
+        self.requeue("7")
+        again = self.turn()
+        self.assertEqual((again["action"], again.get("task")), ("dispatch", "7"), again)
+        self.assertEqual(self.sent_to(), ["scratch:p3"])
+
+    def test_the_manual_repair_lets_the_new_worker_ask_what_the_lost_one_asked(self):
+        self.init()
+        self.turn()
+        self.ring("HELD 7 which colour")
+        held = self.turn()
+        self.answer(held["escalation"])
+        self.assertEqual(self.turn()["action"], "human-answer")
+        self.leave("closed")
+        self.assertEqual(self.resume("while-gone")["handoff"], "hold")
+        self.replace_alpha()
+        self.requeue("7")
+        self.assertEqual(self.resume("repaired")["outcome"]["action"], "dispatch")
+        self.ring("HELD 7 which colour", "scratch:p3")
+        self.assertEqual(self.turn()["action"], "escalate")
+
+    def test_the_manual_repair_forgets_the_lost_workers_half_return(self):
+        self.init()
+        self.turn()
+        path = self.root / "tasks/7.md"
+        with path.open("a") as stream:
+            stream.write("\n## Return — attempt 7\n\nCloses: 7\n\n### Result\nhalf\n")
+        self.age(path, 3600)
+        self.assertEqual(self.turn()["action"], "receipt-pending")
+        self.leave("closed")
+        self.replace_alpha()
+        self.requeue("7")
+        self.assertEqual(self.turn()["action"], "dispatch")
+        self.assertNotIn("is not reviewed", (self.root / "state.md").read_text())
+
+    def test_the_manual_repair_of_a_held_task_resumed_while_the_worker_was_gone(self):
+        self.init()
+        self.turn()
+        self.ring("HELD 7 which colour")
+        held = self.turn()
+        self.leave("closed")
+        self.resume("while-gone")
+        self.replace_alpha()
+        self.answer(held["escalation"])
+        self.read_the_answer(resumed_while_gone=True)
+        self.requeue("7")
+        result = self.resume("repaired")
+        self.assertEqual((result["outcome"]["action"], result["handoff"]), ("dispatch", "lead"), result)
+        self.assertEqual(self.sent_to(), ["scratch:p1", "scratch:p3"])
+
+    def test_a_worker_moved_to_another_tab_works_again_once_it_is_moved_back(self):
+        self.init()
+        self.turn()
+        rows = self.snapshot["panes"] + self.snapshot["agents"]
+        tab = rows[0]["tab_id"]
+        for row in rows:
+            row["tab_id"] = "scratch:t9"
+        refused = self.command("lead", {"record_root": str(self.root), "wait_seconds": 0.03}, expected=1)
+        self.assertEqual(refused["error"]["code"], "identity_mismatch")
+        for row in rows:
+            row["tab_id"] = tab
+        self.receipt()
+        self.assertEqual(self.turn()["action"], "accept")
+        self.assertEqual(len(self.sent_to()), 1)
 
     def test_resume_never_accepts_a_review_refused_task(self):
         path, good = self.refused_then_restored()

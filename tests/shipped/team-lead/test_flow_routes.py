@@ -573,7 +573,21 @@ class Turns(Routes):
         report = self.ok(env, "done", "report", "--met", "sum: read")
         self.assertIn(f'Cut by the human: review: "{SAID}"', report)
         self.assertIn("as the agent recorded it", report)
+        self.assertNotIn("could not check", report)
         self.finished(env, report)
+
+    def test_a_cut_on_words_that_are_in_no_file_says_flow_could_not_check_them(self):
+        env = self.env()
+        self.start(env, "research")
+        out = self.ok(env, "cut", "review", "--quote", SAID, "--source", "a phone call")
+        self.have(env, "research")
+        self.ok(env, "done", "source", "--source", "https://example.invalid/0")
+        self.ok(env, "done", "investigate", "--source", "https://example.invalid/a")
+        env.write("docs/out.md", "found\n")
+        self.ok(env, "done", "synthesize", "--file", "docs/out.md")
+        self.ok(env, "done", "verify", "--source", "https://example.invalid/b")
+        report = self.ok(env, "done", "report", "--met", "sum: read")
+        self.assertRegex(report, r"Cut by the human: review: .*a phone call \(.*flow could not check the source")
 
     def test_a_cut_review_and_retro_still_name_what_was_delivered(self):
         env = self.env()

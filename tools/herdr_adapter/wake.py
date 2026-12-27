@@ -29,22 +29,36 @@ def bounded(params, name, default, ceiling):
     return value
 
 
+def signatures(picture):
+    return {pane: {key: member[key] for key in WATCHED} for pane, member in member_states(picture).items()}
+
+
 def baseline(state):
-    """What the lead last saw: its final watch picture, else the signatures its last look read."""
-    picture = state.get("last_watch", {}).get("picture")
-    if picture:
-        return {pane: {key: member[key] for key in WATCHED} for pane, member in member_states(picture).items()}
-    return {member["pane_id"]: dict(zip(WATCHED, state["read_states"][name]))
-            for name, member in state["members"].items() if name in state["read_states"]}
+    """What the lead last saw: the signatures its last look read, and the final watch picture for the other panes.
+
+    A pane that went during that watch is missing from the picture, so the look's signature keeps it. A pane that
+    moved during it was not read, so the look's signature also stands until one wait has told of the new one. Only
+    once: a refused lead turn reads nothing, and the waiter would otherwise return at once after each."""
+    looked = {member["pane_id"]: dict(zip(WATCHED, state["read_states"][name]))
+              for name, member in state["members"].items()
+              if name in state["read_states"] and not lead.finished(state, name)}
+    watched = signatures(state.get("last_watch", {}).get("picture"))
+    told = state.get("told", {})
+    unread = {pane: signature for pane, signature in looked.items()
+              if watched.get(pane, signature) not in (signature, told.get(pane))}
+    return {**looked, **watched, **unread}
 
 
 def pane_changes(names, before, picture):
-    """Panes whose signature moved. `names` maps pane to member for a lead record; None reports every pane."""
-    live = member_states(picture)
-    return [{"pane_id": pane, "member": pane if names is None else names[pane], "before": before[pane],
-             "after": {key: live[pane][key] for key in WATCHED}}
-            for pane in before if (names is None or pane in names) and pane in live
-            and any(live[pane][key] != before[pane][key] for key in WATCHED)]
+    """Panes whose signature moved or whose agent is gone (`after` is None).
+
+    `names` maps pane to member for a lead record: each of those panes is expected, also one no lead turn has read
+    yet (`before` is then None). None reports every pane the wait started with."""
+    live = signatures(picture)
+    return [{"pane_id": pane, "member": pane if names is None else names[pane], "before": before.get(pane),
+             "after": live.get(pane)}
+            for pane in (before if names is None else names)
+            if pane not in live or (pane in before and live[pane] != before[pane])]
 
 
 def journal(root, reason, changes):
@@ -53,6 +67,7 @@ def journal(root, reason, changes):
         with lead.record_lock(root):
             state = lead.load_state(lead.local_path(root, "lead-state.json").read_text())
             state["last_wake"] = {"at": lead.stamp(), "reason": reason, "changes": changes}
+            state.setdefault("told", {}).update({change["pane_id"]: change["after"] for change in changes["panes"]})
             lead.write_json(root, "lead-state.json", state)
     except Refusal as error:
         if error.code != "lead_in_progress":
@@ -110,9 +125,10 @@ def wait(options, max_seconds, slice_seconds, workspace_id, find_returns, names,
         client = client or Client(options)
         picture = watch(client, {"workspace_id": workspace_id, "duration_seconds": duration})["picture"]
         if not before:
-            before = {pane: {key: m[key] for key in WATCHED} for pane, m in member_states(picture).items()}
+            before = signatures(picture)
         changes["panes"] = pane_changes(names, before, picture)
         if changes["panes"]:
+            changes["returns"] = find_returns()  # a worker can close its return and exit within one slice
             break
     reason = "new_return" if changes["returns"] else "pane_status" if changes["panes"] else "deadline"
     return reason, changes, round(time.monotonic() - started, 2)
@@ -135,7 +151,8 @@ def wake(params, options):
         invalid("workspace_id belongs to returns mode; a lead record names its own workspace")
     root = Path(identifier(params["record_root"], "record_root")).resolve()
     state = lead.load_state(lead.local_path(root, "lead-state.json").read_text())
-    names = {member["pane_id"]: name for name, member in state["members"].items()}
+    # A finished member is not watched: its pane is free to close, and a gone one would end every wait at once.
+    names = {member["pane_id"]: name for name, member in state["members"].items() if not lead.finished(state, name)}
     reason, changes, waited = wait(options, max_seconds, slice_seconds, state["workspace_id"],
                                    lambda: lead.new_returns(root, state), names, baseline(state))
     return {"reason": reason, "changes": changes, "journaled": journal(root, reason, changes),

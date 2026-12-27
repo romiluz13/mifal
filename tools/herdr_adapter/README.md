@@ -309,6 +309,5 @@ Binding sources read for this implementation:
 - `docs/team-lead/specs/0001/tickets/04-event-loop.md` in the Mifal repository (not installed)
 - `docs/team-lead/specs/0001/spec.md` in the Mifal repository (not installed): Transport / Testing Decisions
 - `~/.agents/skills/team-lead/docs/adr/0001-socket-transport.md`
-- `~/Dev/herdr-socket-proto/{VERDICT.md,proto_probe.py,fake_agent.sh,api-schema.json,research-socket-api.md}`
 
-The prototype and skills repositories remain read-only references.
+The skills repository remains a read-only reference.

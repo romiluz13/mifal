@@ -1,8 +1,10 @@
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
+import sys
 import unittest
 
 from support import Sandbox, changed, snapshot, PYTHON, REPO, git as fixture_git
@@ -802,5 +804,65 @@ class Ignored(Update):
         self.assertEqual(self.head(), new)
 
 
+class FolderYouLinkedIn(Update):
+    """A folder Mifal made, replaced since by a link of yours: what it leads to is yours."""
+
+    def linked(self, rel):
+        inside, mine = self.home / ".agents/skills" / rel, self.root / "my-copy"
+        shutil.copytree(inside, mine)
+        shutil.rmtree(inside)
+        inside.symlink_to(mine)
+        return mine, snapshot(mine)
+
+    def test_a_release_that_drops_the_skill_leaves_what_your_link_leads_to(self):
+        mine, held = self.linked("to-questionnaire")
+        self.git(self.work, "rm", "-rq", "skills/to-questionnaire")
+        self.publish("drop a skill")
+        result = self.update("--yes")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(snapshot(mine), held)
+        self.mifal("uninstall")
+        self.assertEqual(snapshot(mine), held)
+
+    def test_overwriting_edits_leaves_a_changed_file_behind_your_link(self):
+        mine, held = self.linked("tdd")
+        self.publish(**{"skills/tdd/tests.md": "new text\n"})
+        before = snapshot(self.home)
+        result = self.update("--yes")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(snapshot(self.home), before)
+        result = self.update("--overwrite-edits", "--yes")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(snapshot(mine), held)
+        self.assertEqual((self.home / ".agents/skills/tdd/tests.md").read_text(), "new text\n")
+        self.assertNotIn("FAIL", self.mifal("doctor", check=False).stdout)
+        self.assertIn("Nothing to change", self.run_cmd("/bin/bash", self.clone / "install.sh").stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class BadAgentVariables(Update):
+    def test_an_empty_or_relative_agent_variable_is_explained_without_a_traceback(self):
+        self.publish("a new release", **{"skills/grilling/NOTE.md": "new\n"})
+        for variable, value in (("CODEX_HOME", "rel"), ("CODEX_HOME", ""), ("XDG_CONFIG_HOME", "rel"),
+                                ("CLAUDE_CONFIG_DIR", "")):
+            with self.subTest(variable=variable, value=value):
+                result = self.update("--yes", unchecked=(variable,), **{variable: value})
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertIn(f"{variable} is set to", result.stdout)
+                self.assertEqual(snapshot(self.home), self.installed)
+
+
+class PrintedCommands(unittest.TestCase):
+    def test_the_upstream_command_survives_a_clone_path_with_a_space_and_an_apostrophe(self):
+        sys.path.insert(0, str(REPO / "lib"))
+        self.addCleanup(sys.path.remove, str(REPO / "lib"))
+        from mifal import update
+        clone = "/somewhere/o'neil mifal"
+        with self.assertRaises(update.Refused) as refused:
+            update.candidate({"path": clone})
+        command = str(refused.exception).split("`")[1]
+        self.assertEqual(shlex.split(command)[:3], ["git", "-C", clone])

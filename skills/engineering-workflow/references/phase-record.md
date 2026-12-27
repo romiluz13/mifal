@@ -178,8 +178,9 @@ review logged that way makes your later code-review read late.
 
 Every Matt check reads [workflow-map.md](workflow-map.md) and holds when Ask Matt's installed body differs from the hash
 the map was reviewed against, when the map is missing or malformed, or when a shipped skill has no row. That check covers
-structure, coverage, category and body freshness; whether a row's prose is right stays a reviewer's call. To clear a
-changed body, review the map against it, then update its `Ask Matt body:` line with the digest that `read` prints.
+structure, coverage, category and body freshness; whether a row's prose is right stays a reviewer's call. A user repairs
+it with `mifal doctor`. Mifal's maintainer clears a changed body: review the map against it, then update its
+`Ask Matt body:` line with the digest that `read` prints.
 
 ## Briefs and returns
 

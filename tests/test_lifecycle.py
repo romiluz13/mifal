@@ -130,6 +130,18 @@ class Uninstall(Sandbox):
         self.assertEqual(snapshot(self.home), before)
 
 
+class InstallingAgentPreview(Sandbox):
+    def test_the_agent_is_told_to_show_what_the_dry_run_prints_after_its_count(self):
+        self.harness_fakes("codex")
+        (self.home / ".codex").mkdir()
+        (self.home / ".codex/AGENTS.override.md").write_text("mine\n")
+        lines = self.install("--dry-run").stdout.splitlines()
+        count = next(i for i, line in enumerate(lines) if line.startswith("Dry run: "))
+        self.assertTrue(any(line.startswith("Not wired: Codex") for line in lines[count + 1:]), lines)
+        step = (self.clone / "AGENTS.md").read_text().split("3. **Preview.**")[1].split("4. **Install.**")[0]
+        self.assertIn("and every line after it", step)
+
+
 class InterruptedUninstall(Sandbox):
     def setUp(self):
         super().setUp()

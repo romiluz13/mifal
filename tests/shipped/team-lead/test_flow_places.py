@@ -196,7 +196,7 @@ class ViewTests(FlowCase):
         below = env.repo / "below"
         below.mkdir()
         shown = self.ok(env.flow(cwd=below))
-        self.assertLessEqual(len(shown.encode("utf-8")), 1500)
+        self.assertLessEqual(env.words(shown), 1500)
         self.assertRegex(shown, r"(?m)^Next: .* -- COMMAND$")
         command = next(line for line in shown.splitlines() if line.startswith("then: "))
         self.assertIn(str(env.repo / ".mifal" / "check.json"), command)

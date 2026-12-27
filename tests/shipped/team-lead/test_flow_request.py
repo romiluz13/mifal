@@ -2,15 +2,23 @@
 and in the report."""
 import json
 import re
+import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 import test_flow_routes as routes
 from flow_env import READ_ENTRY
 from flow_routes import digest
 from flow_ticket_env import WORK, Tickets, Workers, findings_text, typed
 from test_flow_claims import START
+from paths import SCRIPTS
 from test_flow_close import BODIES, Closing, subprocess_gate
+
+sys.path.insert(0, str(SCRIPTS))
+import flow_proof  # noqa: E402
+import flow_record  # noqa: E402
+import flow_request  # noqa: E402
 
 MESSAGE = "Make three functions.\nThe launch counts as a success at 100 calls a day.\n"
 
@@ -183,6 +191,57 @@ class Saved(Closing):
         self.ok(env.flow("done", "implement", *env.implemented()))
         self.ok(env.flow("done", "review", "--findings", self.findings(env, source="message.md")))
         self.assertIn("\nThe request was saved after griller's brief 1 was written, ", self.ok(self.finish(env)))
+
+
+class Private(Closing):
+    def test_flows_copies_of_your_message_and_of_findings_are_private(self):
+        env = self.built()
+        message = env.out / "private.md"
+        message.write_text(MESSAGE)
+        message.chmod(0o600)
+        other = self.env()
+        self.ok(other.flow(*START, "--request", str(message), "--read", "engineering-workflow,ask-matt," + BODIES))
+        self.ok(env.flow("findings", self.findings(env)))
+        copies = [*(other.repo / ".mifal" / "request").iterdir(), *(env.repo / ".mifal").glob("review-*.md")]
+        self.assertEqual(len(copies), 2, copies)
+        for copy in copies:
+            self.assertEqual(oct(copy.stat().st_mode & 0o777), oct(0o600), copy)
+
+
+class KeptAgain(Closing):
+    """0.7.0 left its copies readable by every account, and a copy of the same bytes is used again."""
+
+    def left_open(self, path, source):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(Path(source).read_bytes())
+        path.chmod(0o644)
+        return path
+
+    def closed(self, path):
+        self.assertEqual(oct(path.stat().st_mode & 0o777), oct(0o600), path)
+
+    def test_the_copy_of_findings(self):
+        env = self.built()
+        findings = self.findings(env)
+        old = self.left_open(env.repo / ".mifal" / "review-1.md", findings)
+        self.ok(env.flow("findings", findings))
+        self.closed(old)
+
+    def test_the_copies_of_your_message_of_a_file_and_of_a_return(self):
+        env = self.env()
+        folder = env.out / "record"
+        source = env.out / "source.md"
+        source.write_text(MESSAGE)
+        record = SimpleNamespace(path=folder / "flow.md")
+        brief = folder / "tasks" / "7.md"
+        for name, old, keep in (
+                ("request", folder / "request" / "source.md", lambda path: flow_request.keep((source, path))),
+                ("step file", folder / "plan-1.md", lambda _: flow_record.keep(record, source, "plan")),
+                ("return", folder / "tasks" / "7" / "source.md", lambda _: flow_proof.keep(record, brief, source))):
+            with self.subTest(name):
+                self.left_open(old, source)
+                keep(old)
+                self.closed(old)
 
 
 class OtherRoutes(unittest.TestCase):

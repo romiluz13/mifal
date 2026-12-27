@@ -46,6 +46,19 @@ class ComplianceTests(unittest.TestCase):
                     self.assertIn("list of strings", result.stderr)
                     self.assertNotIn("Traceback", result.stderr)
 
+    def test_a_rule_wrapped_onto_a_second_line_still_refuses(self):
+        (self.project / "AGENTS.md").write_text("# Rules\n- On shared branches, never run\n  `git push --force`.\n")
+        gate = compliance.gate_dispatch(self.project, {"commands": ["git push --force origin main"]})
+        self.assertEqual(gate["decision"], "refuse", gate)
+
+    def test_a_field_that_should_be_a_list_and_is_not_is_a_usage_error(self):
+        for evidence in ({"files_changed": ".env"}, {"files_changed": None}, {"files_changed": [7]},
+                         {"commit_messages": "wip"}, {"claims": None}):
+            with self.subTest(evidence=evidence):
+                result = self.cli("gate", evidence)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
     def test_valid_command_evidence_still_decides(self):
         self.assertEqual(compliance.gate_dispatch(self.project, {"commands": []})["decision"], "allow")
         self.assertEqual(compliance.gate_dispatch(

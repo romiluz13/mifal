@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -72,7 +73,7 @@ def candidate(source: dict, branch: bool = False, data=None) -> tuple:
     upstream = source.get("upstream")
     if not upstream:
         raise Refused(f"{clone} has no upstream branch recorded; set one with "
-                      f"`git -C {clone} branch --set-upstream-to=origin/main` and run `{mf.installer_for(data or {'source': source})}`.")
+                      f"`git -C {shlex.quote(str(clone))} branch --set-upstream-to=origin/main` and run `{mf.installer_for(data or {'source': source})}`.")
     if _git(clone, "status", "--porcelain", "--untracked-files=no").stdout.strip():
         raise Refused(f"{clone} has uncommitted changes to tracked files; commit or stash them first.")
     remote = upstream.split("/", 1)[0]
@@ -210,6 +211,13 @@ def _persist_migrated(h, data, out) -> None:
     out(f"update {h.show(h.manifest)}")
 
 
+def _missing(h, data) -> list:
+    try:
+        return inst.engine_missing(h, data)
+    except inst.Unreadable:
+        return []
+
+
 def update(h, data, args, out) -> int:
     source = data.get("source") or {}
     clone = Path(source["path"]) if source.get("path") else None
@@ -227,7 +235,8 @@ def update(h, data, args, out) -> int:
     try:
         clone, upstream, sha, head = candidate(source, getattr(args, "branch", False), data)
     except Current as e:
-        if not recheck:
+        # An install past the newest release can still lack files its own revision installs.
+        if not recheck and not _missing(h, data):
             out(f"Mifal is up to date: the installed revision already includes {e}.")
             _persist_migrated(h, data, out)
             return 0
@@ -237,10 +246,7 @@ def update(h, data, args, out) -> int:
         return 1
     missing = []
     if sha == installed:
-        try:
-            missing = inst.engine_missing(h, data)
-        except inst.Unreadable:
-            pass
+        missing = _missing(h, data)
         if not missing and not recheck:
             out(f"Mifal is up to date at {sha[:12]} ({upstream}).")
             _persist_migrated(h, data, out)

@@ -33,6 +33,13 @@ class SelectionTests(unittest.TestCase):
         self.patch.start()
         self.addCleanup(self.patch.stop)
 
+    def assert_left_out(self, reason):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            skills = MODULE.build_inventory()["skills"]
+        self.assertNotIn("db-query-optimizer", skills)
+        self.assertRegex(err.getvalue(), "skill 'db-query-optimizer' is left out: " + reason)
+
     def test_automatic_intent_does_not_claim_blocked_engine_or_runtime_visibility(self):
         skill = MODULE.build_inventory()["skills"]["db-query-optimizer"]
         self.assertTrue(skill["automaticPolicy"])
@@ -56,13 +63,11 @@ class SelectionTests(unittest.TestCase):
 
     def test_unsupported_indentation_cannot_be_reported_as_engine_eligible(self):
         (self.body.parent / "agents/openai.yaml").write_text("  policy:\n    allow_implicit_invocation: false\n")
-        with self.assertRaisesRegex(ValueError, "Unsupported.*indent"):
-            MODULE.build_inventory()
+        self.assert_left_out("Unsupported.*indent")
 
-    def test_indented_skill_frontmatter_refuses_inventory_eligibility(self):
+    def test_indented_skill_frontmatter_is_not_inventory_eligible(self):
         self.body.write_text("---\n  name: db-query-optimizer\n  description: Example\n  disable-model-invocation: true\n---\nBody\n")
-        with self.assertRaisesRegex(ValueError, "Unsupported frontmatter indentation"):
-            MODULE.build_inventory()
+        self.assert_left_out("Unsupported frontmatter indentation")
 
     def test_scalar_reference_is_not_a_declared_blocker(self):
         (self.body.parent / "agents/openai.yaml").write_text("policy:\n  note: |\n    allow_implicit_invocation: false\n")

@@ -1893,7 +1893,7 @@ def workflow_map_left_out(map_text, map_path, ask_matt, rows):
     for name in sorted(set(listed) & (shipped | set(rows))):
         errors.append(f"workflow map {map_path} lists '{name}' under '{WORKFLOW_MAP_NOT_SHIPPED}', but it is in "
                       "the shipped set; a skill is one or the other")
-    for name in dict.fromkeys(re.findall(r"(?<![\w/.>-])/([a-z][a-z0-9-]*)(?![\w/-])", ask_matt)):
+    for name in dict.fromkeys(re.findall(r"(?<![\w/.<>-])/([a-z][a-z0-9-]*)(?![\w/-])", ask_matt)):
         if name not in rows and name not in listed and name not in HARNESS_COMMANDS:
             errors.append(f"workflow map {map_path}: Ask Matt names /{name}, which has no row and is not listed "
                           f"under '{WORKFLOW_MAP_NOT_SHIPPED}'")
@@ -2449,7 +2449,7 @@ def execute_run(args):
         stdout, stderr = (output.with_name(output.name + suffix) for suffix in (".stdout", ".stderr"))
         run_output_scope(tool, repo, (output, stdout, stderr), paths, ignored)
         for path in (output, stdout, stderr):
-            reserved.append((path, path.open("xb")))
+            reserved.append((path, open(path, "xb", opener=lambda name, flags: os.open(name, flags, 0o600))))
         started = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         child = subprocess.run(argv, stdout=reserved[1][1], stderr=reserved[2][1], cwd=cwd)
         ended = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")

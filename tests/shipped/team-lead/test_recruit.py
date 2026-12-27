@@ -145,6 +145,22 @@ class StewardWriteTests(RecruitCase):
         self.steward("ledger", "verify", "kai", "chrome", record=False, code=1)
 
 
+class OddSkillTests(RecruitCase):
+    def test_a_skill_the_steward_cannot_read_is_named_and_left_out(self):
+        odd = {"no-frontmatter": b"Just text.\n",
+               "quoted-flag": b'---\nname: quoted-flag\ndisable-model-invocation: "true"\n---\n',
+               "not-utf8": b"---\nname: not-utf8\ndescription: caf\xe9\n---\n"}
+        for name, content in odd.items():
+            (self.pool / name).mkdir()
+            (self.pool / name / "SKILL.md").write_bytes(content)
+        result = self.steward("build")
+        inventory = (self.record / "stewardship/generated/skill-inventory.json").read_text()
+        for name in odd:
+            self.assertIn(name, result.stderr)
+            self.assertNotIn(f'"{name}"', inventory)
+        self.assertIn('"zorbing-maps"', inventory)
+
+
 class InsideTheSkillTests(RecruitCase):
     def test_a_record_inside_the_skill_is_refused(self):
         alias = self.home / "alias"
@@ -218,6 +234,19 @@ class OnboardTests(RecruitCase):
         self.assertFalse((self.record / "stewardship/briefs").exists())
         self.assertFalse((self.record / "people").exists())
         self.assertNotIn("FILLED", (self.record / "stewardship/gaps.md").read_text())
+
+    def test_a_second_hire_for_a_member_overwrites_nothing(self):
+        self.recruit("pitch", "--mission", self.mission("zorbing-maps", "quux-tuning"), "--member", "kai")
+        first, second = sorted((self.record / "stewardship/pitches").glob("*.md"))
+        self.approve(first)
+        self.approve(second)
+        self.recruit("onboard", str(first))
+        starter = self.record / "people/kai/starter-brief.md"
+        starter.write_text(starter.read_text() + "\nWhat the lead added.\n")
+        before = {p: (self.record / p).read_bytes() for p in self.record_files()}
+        result = self.recruit("onboard", str(second), code=1)
+        self.assertIn("--member", result.stderr)
+        self.assertEqual({p: (self.record / p).read_bytes() for p in self.record_files()}, before)
 
     def test_a_pool_skill_is_hired_and_recorded(self):
         pitch = self.pitch("zorbing-maps")["zorbing-maps"]

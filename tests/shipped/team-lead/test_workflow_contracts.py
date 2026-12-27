@@ -1430,14 +1430,18 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("changed", after.stderr)
 
     def test_final_gate_refuses_failed_or_missing_required_checks(self):
-        _, snapshot = self.artifact_snapshot()
-        for check in ("", "Check: behavior | failed | failing trace\n",
-                      "Check: behavior | untested | browser unavailable\n",
-                      "Check: behavior | passed | TBD\n"):
+        passing = "Check: behavior | passed | reviewed fixture behavior\n"
+        base = self.completed_workflow() + "- [ ] Report\n"
+        result = self.run_check("workflow", base, "--gate", "accept")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for check, says in (("", "claim 'behavior'"),
+                            ("Check: behavior | failed | failing trace\n", "failed/untested stays held"),
+                            ("Check: behavior | untested | browser unavailable\n", "failed/untested stays held"),
+                            ("Check: behavior | passed | TBD\n", "failed/untested stays held")):
             with self.subTest(check=check):
-                text = self.workflow().replace("\n## Phase checklist", "\n" + snapshot + check + "\n## Phase checklist")
-                result = self.run_check("workflow", text, "--gate", "accept")
+                result = self.run_check("workflow", base.replace(passing, check), "--gate", "accept")
                 self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(says, result.stderr)
 
     def test_final_acceptance_refuses_unfinished_execution_phases(self):
         _, snapshot = self.artifact_snapshot()
@@ -1515,6 +1519,8 @@ class WorkflowTests(unittest.TestCase):
             with self.subTest(name=name):
                 result = self.run_check("workflow", text, "--gate", "accept")
                 self.assertEqual(result.returncode, 1, result.stderr)
+                if text is duplicate_local:
+                    self.assertIn("unique", result.stderr)
 
     def test_final_gate_cannot_drop_a_declared_done_means_claim(self):
         _, snapshot = self.artifact_snapshot()
@@ -2125,6 +2131,12 @@ class RunRecordTests(unittest.TestCase):
         for field in ("startedAt", "endedAt"):
             self.assertRegex(record[field], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$")
         self.assertTrue(record["scope"]["limits"])
+
+    def test_saved_output_is_readable_by_its_owner_only(self):
+        self.addCleanup(os.umask, os.umask(0o022))
+        path, record = self.run_ok()
+        saved = [path, Path(record["stdout"]["path"]), Path(record["stderr"]["path"])]
+        self.assertEqual([oct(file.stat().st_mode & 0o777) for file in saved], ["0o600"] * 3)
 
     def test_new_untracked_file_and_untracked_edit_change_identity(self):
         _, original = self.run_ok(name="original.json")

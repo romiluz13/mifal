@@ -111,7 +111,7 @@ Matt Pocock wrote these skills. He has no part in Mifal and has not endorsed it.
 
 ## What Mifal changes in Matt's flow
 
-His text ships word for word, except for one setting in 15 of the skills. If you would rather drive each step yourself, install [his skills](https://github.com/mattpocock/skills) and skip Mifal. The main differences:
+His text ships word for word, except for one setting in 15 of the skills and two small fixes: `pr` writes the credit to its source on one line, and `wizard` saves a value with an apostrophe so that `.env` readers load it whole. If you would rather drive each step yourself, install [his skills](https://github.com/mattpocock/skills) and skip Mifal. The main differences:
 
 - **The agent starts the skills.** Matt marks those 15 for you to start by hand. Mifal turns that setting off, so the agent can start them too.
 - **A team lead is questioned by another agent.** Matt's interview is with you. When an agent leads a team, a different agent questions its plan, and only what the lead cannot settle comes to you.
@@ -167,11 +167,11 @@ The installer also installs Herdr if it is missing, with Homebrew or, after aski
 
 ## What is not proven yet
 
-**Alpha**, version 0.7.0. Tests on GitHub's macOS and Linux machines cover the installer and the checks. Real agents also ran four builds on Linux before the release. Each got a person's request and was told where Mifal's rules are, and each result passed a test the agent never saw:
+**Alpha**, version 0.7.1. Tests on GitHub's macOS and Linux machines cover the installer and the checks. Real agents also ran four builds on Linux before the 0.7.0 release. Each got a person's request and was told where Mifal's rules are, and each result passed a test the agent never saw:
 
 - **A feature, with Claude Code sub-agents.** The agent did not point out a gap between the person's notes and the request.
 - **A bug fix, with Claude Code sub-agents.** The review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.
-- **Three tickets built by a team, with Claude Code sub-agents.** Its lead pointed out what the person's notes left out, which the feature run had not. The build took 27 minutes and 11 helpers, and exposed two bugs in Mifal, both fixed in this version. The hidden test was corrected once, because it asked for something the request never said.
+- **Three tickets built by a team, with Claude Code sub-agents.** Its lead pointed out what the person's notes left out, which the feature run had not. The build took 27 minutes and 11 helpers, and exposed two bugs in Mifal, both fixed in 0.7.0. The hidden test was corrected once, because it asked for something the request never said.
 - **A typo fix, with Codex.** The agent called `mifal flow` 13 times, where the target was four.
 
 What remains open:

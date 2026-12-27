@@ -107,6 +107,17 @@ class ShippedSet(unittest.TestCase):
                                  (REPO / p).read_text(encoding="utf-8"))]
         self.assertEqual(blocked, [])
 
+    def test_every_skills_metadata_maps_a_name_to_one_string(self):
+        # The Agent Skills specification: metadata is "a map from string keys to string values".
+        nested = []
+        for p in tracked():
+            if p.startswith("skills/") and p.endswith("/SKILL.md"):
+                front = (REPO / p).read_text(encoding="utf-8").split("\n---\n")[0]
+                block = re.search(r"(?m)^metadata:\n((?:[ \t]+.*\n?)*)", front)
+                nested += [f"{p}: {line.strip()}" for line in (block.group(1).splitlines() if block else [])
+                           if not re.fullmatch(r"  [\w-]+: +[^\s\[{].*", line)]
+        self.assertEqual(nested, [])
+
     def test_left_out_parts_of_team_lead_are_absent(self):
         self.assertEqual([p for p in LEFT_OUT if (REPO / p).exists()], [])
 

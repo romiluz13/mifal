@@ -4,6 +4,7 @@ from datetime import datetime
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import unittest
@@ -204,6 +205,16 @@ class StopHookTest(unittest.TestCase):
         self.stop(says, expected=0)
         self.assertFalse((self.root / "lead-state.json").exists())
 
+    def test_a_pin_whose_dispatch_time_ends_in_z_is_read_like_any_other(self):
+        """Python 3.9 and 3.10 read no `Z`, and the hook's default interpreter can be one of them."""
+        path = self.manual_return(closes=False)
+        pin = self.pin(path)
+        pin["dispatched_at"] = "2026-12-27T07:00:00Z"
+        (self.root / "assignments" / f"{PANE}.json").write_text(json.dumps(pin))
+        says = {"last_assistant_message": "DONE 3 manual-3.md"}
+        self.assertIn("no Return section closes attempt 3", self.stop(says, expected=2).stderr)
+        self.assertEqual(self.hook_log(), "")
+
     # ---- T2-O1: feedback only when the worker claims completion ---------------------------------------------
 
     def said(self, text):
@@ -308,9 +319,29 @@ class StopHookTest(unittest.TestCase):
         settings = json.loads((HOOKS / "settings.example.json").read_text())
         hook = settings["hooks"]["Stop"][0]["hooks"][0]
         self.assertEqual((hook["type"], hook["timeout"]), ("command", 20))
-        self.assertTrue(hook["command"].split()[0].endswith("team-stop.sh"), hook["command"])
-        self.assertEqual(len(hook["command"].split()), 2, "the record root is fixed in the command")
+        self.assertTrue(shlex.split(hook["command"])[0].endswith("team-stop.sh"), hook["command"])
+        self.assertEqual(len(shlex.split(hook["command"])), 2, "the record root is fixed in the command")
         self.assertTrue(os.access(HOOK, os.X_OK))
+
+    def test_the_settings_template_still_works_when_both_paths_have_spaces(self):
+        self.root = self.project / "my project" / ".team"
+        self.admitted_with(claim_status="untested")
+        hook = self.project / "my hooks" / "team-stop.sh"
+        hook.parent.mkdir()
+        hook.symlink_to(HOOK)
+        settings = json.loads((HOOKS / "settings.example.json").read_text())
+        command = settings["hooks"]["Stop"][0]["hooks"][0]["command"]
+        command = command.replace("/absolute/path/to/.claude/hooks/team-stop.sh", str(hook))
+        command = command.replace("/absolute/path/to/project/.team", str(self.root))
+        result = subprocess.run(
+            ["/bin/sh", "-c", command], text=True, capture_output=True, timeout=60,
+            input=json.dumps({"session_id": "s", "prompt_id": "p1", "stop_hook_active": False,
+                              "last_assistant_message": "DONE 7 tasks/7.md",
+                              "background_tasks": [], "session_crons": []}),
+            env={"PATH": "/usr/bin:/bin", "HOME": os.environ["HOME"], "HERDR_PANE_ID": PANE,
+                 "TEAM_STOP_PREFLIGHT": str(PREFLIGHT), "TEAM_STOP_PYTHON": sys.executable})
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("greeting: missing passing claim", result.stderr)
 
 
     # ---- ticket 02: a silent stop leaves one QUIET event; today's feedback is unchanged ---------------------

@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from support import REPO, Sandbox, changed, snapshot, git
+from test_ci_time import TIMED
 from test_content import SHIPPED, denied, tracked
 from test_lifecycle import planned_paths
 
@@ -211,6 +212,25 @@ class CurrentText(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertNotIn("Superpowers", text(REPO / name))
 
+
+class MaintainerPages(unittest.TestCase):
+    def test_the_jobs_said_to_report_their_time_are_the_ones_that_do(self):
+        sentence = re.search(r"(?m)^   The (.*?) jobs end with a step", text(REPO / "MAINTAINING.md"))[1]
+        self.assertEqual(sorted(re.findall(r"`([\w-]+)`", sentence)), sorted(j for jobs in TIMED.values() for j in jobs))
+
+    def test_tests_that_need_a_release_tag_are_not_all_said_to_be_opt_in(self):
+        self.assertIn("test_only_what_runs.py", text(REPO / "MAINTAINING.md"))
+
+    def test_the_steps_for_taking_renaming_and_dropping_a_skill_name_every_place(self):
+        page = text(REPO / "MAINTAINING.md")
+        for place in ('"paths"', "SHIPPED", "test_content.py", "test_workflow_map.py", '"was"'):
+            with self.subTest(place):
+                self.assertIn(place, page)
+
+    def test_the_way_out_of_a_late_hook_is_one_that_works(self):
+        row = next(line for line in text(REPO / "docs/INSTALL.md").splitlines()
+                   if line.startswith("| A hook that appears later"))
+        self.assertIn("Remove the hook, or run `mifal uninstall`", row)
 
 class RunScript(unittest.TestCase):
     """Any argument to tests/run.sh skips the shipped suites; the person running it is told, and so is a contributor."""

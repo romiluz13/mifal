@@ -28,7 +28,9 @@ SKILL_PATTERN_LIMIT = 1024
 SKILL_SELECTOR_LIMIT = 1024
 SKILL_PATTERN_BUDGET = 8192
 OPENCODE_FALLBACK_OFF = ("OPENCODE_DISABLE_CLAUDE_CODE", "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT")
-BLOCK = re.compile(r"<!-- mifal:begin [^\n]*-->\n.*?<!-- mifal:end -->\n", re.S)
+BEGIN_LINE = r"<!-- mifal:begin [^\n]*-->\r?\n"
+# A begin line quoted in the person's own text is not where the block starts.
+BLOCK = re.compile(BEGIN_LINE + rf"(?:(?!{BEGIN_LINE}).)*?(?<=\n)<!-- mifal:end -->(?:\r?\n)?", re.S)
 FENCE = re.compile(r"^ {0,3}(```|~~~)")
 
 
@@ -267,6 +269,10 @@ def _codex_filters(reads, result, home, root, pool, skills, show):
     except RecursionError:
         result.warnings.append((f"{where} has TOML nesting too deep to parse; exclusions unknown",
                                 f"repair the TOML in {where}, then run mifal doctor again"))
+        return result
+    except cc.NoParser as e:
+        result.warnings.append((f"{where} {e}; exclusions unknown",
+                                "restore Mifal's files as the manifest check says, then run mifal doctor again"))
         return result
     except cc.Invalid:
         result.warnings.append((f"{where} is not valid UTF-8 TOML; exclusions unknown",

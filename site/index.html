@@ -101,7 +101,7 @@ Flow proves files, digests and order, not that anyone read or thought, or that a
 </ol>
 <p class="line-key">In green: Matt's three on-ramps. Under a station: skills the agent is offered when their moment comes. At any point, <code>wait-what</code> repeats a message that did not land.</p>
 <div class="differences">
-<div><h3>What Mifal changes</h3><p>His text ships word for word. Matt marks 15 of the 26 for you to start by hand, and Mifal lets the agent start them. A few of his steps also run differently: for example, the agent settles where the tests go and how the work is split. <a href="https://github.com/romiluz13/mifal#what-mifal-changes-in-matts-flow">The README lists the main differences</a>.</p></div>
+<div><h3>What Mifal changes</h3><p>His text ships word for word, apart from one setting and two small fixes, to the credit line in <code>pr</code> and to how <code>wizard</code> saves a value with an apostrophe. Matt marks 15 of the 26 for you to start by hand, and Mifal lets the agent start them. A few of his steps also run differently: for example, the agent settles where the tests go and how the work is split. <a href="https://github.com/romiluz13/mifal#what-mifal-changes-in-matts-flow">The README lists the main differences</a>.</p></div>
 <div><h3>Whose work this is</h3><p>Matt Pocock wrote these skills. He has no part in Mifal and has not endorsed it. If you want to drive each step yourself, use his skills without Mifal.</p></div>
 </div>
 </div>
@@ -245,7 +245,7 @@ F5  Herdr's script writes outside the Manifest,
         <li><b>Mifal is alpha.</b> Tests on GitHub's macOS and Linux machines cover the installer and the checks. Real agents also ran four builds on Linux. Each was told where Mifal's rules are, and each result passed a test the agent never saw.</li>
         <li><b>A feature, with Claude Code sub-agents.</b> The agent did not point out a gap between the person's notes and the request.</li>
         <li><b>A bug fix, with Claude Code sub-agents.</b> The review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.</li>
-        <li><b>Three tickets built by a team, with Claude Code sub-agents.</b> Its lead pointed out what the person's notes left out, which the feature run had not. The build took 27 minutes and 11 helpers, and exposed two bugs in Mifal, both fixed in this version. The hidden test was corrected once, because it asked for something the request never said.</li>
+        <li><b>Three tickets built by a team, with Claude Code sub-agents.</b> Its lead pointed out what the person's notes left out, which the feature run had not. The build took 27 minutes and 11 helpers, and exposed two bugs in Mifal, both fixed in 0.7.0. The hidden test was corrected once, because it asked for something the request never said.</li>
         <li><b>A typo fix, with Codex.</b> The agent called <code>mifal flow</code> 13 times, where the target was four.</li>
         <li><b>Much is untried with a real agent.</b> That covers Matt's interview, because the person was away in all four builds. It also covers Macs, Herdr, the routes other than build and debug, and whether an agent loads Mifal's rules by itself. For Droid, Pi and OpenCode, only the installed files and commands were checked.</li>
         <li><b>Nothing forces an agent to follow it.</b> An agent that never runs the program is not stopped, so look for the report.</li>

@@ -108,3 +108,18 @@ class RepairBeyondTheRelease(test_update.Update):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_an_install_past_the_newest_release_is_repaired_at_its_own_revision(self):
+        self.cut("0.2.0")
+        self.publish("after the release", **{"UNRELEASED": "x\n"})
+        self.git(self.clone, "pull", "-q", "--ff-only")
+        self.install()
+        installed = self.head()
+        self.drop_licences()
+        result = self.update("--yes")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("this install is missing 16 file(s)", result.stdout)
+        self.assertEqual(self.manifest()["source"]["revision"], installed)
+        self.assertEqual(self.head(), installed)
+        self.assertTrue((self.home / ".agents/mifal/NOTICE").is_file())
+        self.assertNotIn("WARN engine", self.mifal("doctor", check=False).stdout)

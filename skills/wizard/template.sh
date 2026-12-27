@@ -89,14 +89,14 @@ confirm() {
   [[ "$reply" =~ ^[Yy] ]]
 }
 
-# _existing KEY: current value of KEY in ENV_FILE, if any, with write_env's single
-# quotes or a plain dotenv double-quoted value undone. Returns 1 when KEY isn't
+# _existing KEY: current value of KEY in ENV_FILE, if any, with write_env's quotes
+# or a plain dotenv double-quoted value undone. Returns 1 when KEY isn't
 # saved, and 2 when it's saved but can't be decoded, so the caller asks again.
 _existing() {
   [[ -f "$ENV_FILE" ]] || return 1
-  local line value sq="'\\''"; line=$(grep -E "^${1}=" "$ENV_FILE" | tail -n1) || return 1
+  local line value sq="'\\''" q="'"; line=$(grep -E "^${1}=" "$ENV_FILE" | tail -n1) || return 1
   value="${line#*=}"
-  if [[ "$value" == \'*\' ]]; then value="${value:1:${#value}-2}"; value="${value//"$sq"/\'}"
+  if [[ "$value" == \'*\' ]]; then value="${value:1:${#value}-2}"; value="${value//"$sq"/$q}"
   elif [[ "$value" == \"*\" ]]; then
     value="${value:1:${#value}-2}"
     [[ "$value" == *[\\\$\"]* ]] && return 2   # escapes, $ or ": can't decode safely; ask again
@@ -149,12 +149,22 @@ ask_secret() {
 # write_env KEY VALUE upserts KEY='VALUE' into ENV_FILE (replaces any existing
 # line) and sets $KEY. Idempotent. Creates ENV_FILE at mode 0600; writes through
 # a symlink and keeps an existing file's mode.
+# dotenv readers don't decode the shell's '\'' for an apostrophe, so such a value
+# is double-quoted when double quotes change nothing in it.
 write_env() {
-  local key="$1" value="$2" tmp sq="'\\''"
+  local key="$1" value="$2" tmp line sq="'\\''"
   [[ -e "$ENV_FILE" ]] || (umask 077 && : > "$ENV_FILE")
   tmp=$(mktemp)
   grep -vE "^${key}=" "$ENV_FILE" > "$tmp" || true
-  printf "%s='%s'\n" "$key" "${value//\'/$sq}" >> "$tmp"
+  line="'${value//\'/$sq}'"
+  if [[ "$value" == *\'* ]]; then
+    if [[ "$value" != *[\"\$\`\\]* ]]; then line="\"$value\""
+    else
+      SKIPPED+=("check the value your app reads for $key from $ENV_FILE")
+      warn "$key mixes ' with \" \$ \` or \\, so your app may read it wrongly from $ENV_FILE"
+    fi
+  fi
+  printf '%s=%s\n' "$key" "$line" >> "$tmp"
   cat "$tmp" > "$ENV_FILE"
   rm -f "$tmp"
   printf -v "$key" '%s' "$value"

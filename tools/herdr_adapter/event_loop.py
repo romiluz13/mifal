@@ -70,6 +70,7 @@ class Loop:
         self.last_event = self.started
         self.last_snapshot = None
         self.snapshot_error = None
+        self.snapshot_failure = None
         self.next_floor = self.started + config["floor_seconds"]
         self.next_ping = self.started + config["ping_seconds"]
         self.retry_at = self.started
@@ -141,6 +142,7 @@ class Loop:
             picture = future.result()
         except Refusal as error:
             self.snapshot_error = error.code
+            self.snapshot_failure = f"{error.code}: {error}"
             self.log("snapshot_error", reason=reason, code=error.code)
             self.retry_at = time.monotonic() + self.config["retry_seconds"]
             return
@@ -280,7 +282,8 @@ class Loop:
                     except Refusal:
                         pass
         if self.picture is None:
-            raise Refusal("observation_unavailable", "no authoritative snapshot received")
+            why = f"; last error: {self.snapshot_failure}" if self.snapshot_failure else ""
+            raise Refusal("observation_unavailable", "no authoritative snapshot received" + why)
         result = {
             "picture": self.picture, "stats": self.stats,
             "snapshot_age_seconds": time.monotonic() - self.last_snapshot,

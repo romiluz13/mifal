@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
 import importlib.util
 import json
 import os
+import shlex
 import sys
 from pathlib import Path
 
@@ -204,6 +206,27 @@ def _flow(h, argv):
     return flow.main(argv, prog="mifal flow")
 
 
+def _only_run(h):
+    """Refuse a second run that would change the install. The lock is on the home folder, so no file is made, and the
+    system drops it when the process ends. Only a lock that somebody holds refuses: a filesystem that cannot lock must
+    not turn every run away."""
+    try:
+        fd = os.open(h.home, os.O_RDONLY)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        try:
+            # Mifal only locks exclusively, so a shared lock that can still be had means no run holds the folder.
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except OSError:
+            raise SystemExit("mifal: another mifal run is changing this install. Nothing was changed. Wait for it "
+                             "to finish, then run again.")
+        raise SystemExit("mifal: another program holds a lock on your home folder, so Mifal cannot lock it against a "
+                         "second run. Nothing was changed. Close that program, then run again "
+                         f"(`lsof {shlex.quote(str(h.home))}` lists what has the folder open).")
+    except OSError:
+        pass
+
+
 def main(argv) -> int:
     if argv[:1] == ["flow"]:
         return _flow(mf.Home(Path.home()), argv[1:])
@@ -214,6 +237,8 @@ def main(argv) -> int:
         return 0
     if args.command == "doctor":
         return doctor.doctor(h, os.environ, _out)
+    if not getattr(args, "dry_run", False):
+        _only_run(h)
     if args.command != "install" and not getattr(args, "dry_run", False):
         journal.tidy(h)
     if args.command == "update":
@@ -225,7 +250,11 @@ def main(argv) -> int:
             _interrupted(h, False)
             print("Rolled back. Run mifal update again to see the update.")
             return 1
-        return upd.update(h, loaded[0], args, _out)
+        try:
+            return upd.update(h, loaded[0], args, _out)
+        except harness.Refused as e:
+            print(e)
+            return 1
     if args.command == "uninstall":
         loaded = mf.load(h)
         if loaded is None:
