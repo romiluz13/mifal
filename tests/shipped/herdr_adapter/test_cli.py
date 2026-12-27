@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -595,6 +596,22 @@ class RequestDeadlineTest(unittest.TestCase):
                 self.assertEqual(client.request("ping", {}), {"type": "pong"})
             finally:
                 peer.close()
+
+
+class GuideTest(unittest.TestCase):
+    """The adapter's two pages, held to what the code and the rest of Mifal say."""
+
+    def test_the_adapter_pages_contradict_neither_the_code_nor_the_other_pages(self):
+        pages = {name: " ".join((CLI.parent / name).read_text().split()) for name in ("LEAD.md", "README.md")}
+        for name, page in pages.items():
+            with self.subTest(page=name):
+                self.assertIn("Python 3.9+", page)
+                self.assertNotIn("~/Dev/", page, "a folder no user has")
+        scripts = re.findall(r'load_contract_module\("(\w+)"\)', (CLI.parent / "lead.py").read_text())
+        for script in scripts:
+            with self.subTest(imported=script):
+                self.assertRegex(pages["LEAD.md"], r"team-lead/scripts/\{[\w,]*\b" + script + r"\b")
+        self.assertNotIn("no attention row", pages["LEAD.md"], "attention row 6 announces the hold")
 
 
 if __name__ == "__main__":

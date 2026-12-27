@@ -5,9 +5,9 @@
 turn. It does not spawn members, schedule itself, switch models, execute task
 commands, or call an LLM. Run it from the lead's pane.
 
-Python 3.10+, standard library only. The relative skills tree must contain
-`team-lead/scripts/{validate_contracts,check_compliance}.py`; these are imported
-directly, not reimplemented. No network installation.
+Python 3.9+, standard library only. The relative skills tree must contain
+`team-lead/scripts/{validate_contracts,check_compliance,flow_briefs}.py`; these
+are imported directly, not reimplemented. No network installation.
 
 ## Resume before another lead turn
 
@@ -367,7 +367,7 @@ JSON
 
 `done` is herdr's idle-but-unseen state. Both picker and adapter treat it as idle,
 without focusing a pane. Provenance: protocol-22 research
-`~/Dev/herdr-socket-proto/research-socket-api.md`, §1.5, and the live fake's
+notes, §1.5 (not shipped), and the live fake's
 snapshot-confirmed `reported_state: idle` → `state: done` oracle.
 
 ## Receipts, corrections and human authority
@@ -615,7 +615,7 @@ dependent work. Only an `accepted` task with no `bounded` identity on its active
 attempt releases a dependent (`pick()`, the attention rows, the projection and
 `resume.py`'s dispatch plan share that one rule, `lead.satisfied`): a dependent of an `accepted-bounded` task stays queued and
 its gate reads `waits on 7 (accepted-bounded)`. **Limit:** no command lifts that
-hold, and no attention row or escalation announces it; a human decides whether
+hold, and no escalation announces it, only attention row 6; a human decides whether
 the recorded scope covers the dependent and starts a new mission.
 
 Measurement is per attempt and only what the record holds. `dispatched` and
