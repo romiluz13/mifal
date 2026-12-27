@@ -5,8 +5,8 @@
 **A team lead reaches real Claude sessions: the lead's loop can send to one and hears its answer, the guarded send accepts a named session, and a teammate started in Herdr Desktop opens on the lead's own Claude account.**
 
 - The lead's loop (`lead.py`) and the adapter's `dispatch` can send to a real Claude pane. Before, they knew only boxes marked by two lines of their own, which Claude does not draw. Give the member `"input_box": {"agent": "claude"}`, with no `start` or `end`. A draft, a known dialog or a screen without the box is still refused.
-- The loop hears a doorbell on the first line of Claude's answer, which Claude marks with `⏺`.
-- The guarded send no longer refuses a Claude session that has a name. Claude writes the name inside the upper line of its input box.
+- The loop hears a doorbell on the first line of Claude's answer, after the mark Claude puts there (`⏺` or `●`), and does not take the lines of a prompt for a worker's doorbell.
+- The guarded send no longer refuses a Claude session that has a name. Claude writes the name inside the upper line of its input box, and a long one fills that line.
 - The Herdr Desktop guide says how to give a teammate the lead's `CLAUDE_CONFIG_DIR`. A Desktop terminal gets your login environment, so with more than one Claude setup a teammate could open on the wrong account.
 
 ## 0.7.1

@@ -151,12 +151,16 @@ def pi_composer(text):
 
 
 def claude_box(lines):
-    """The rows of the composer's two rules, or None. A named session draws its title inside the upper one."""
+    """The rows of the composer's two rules, or None. A named session draws its title inside the upper one; a title
+    too long for it leaves few or no dashes before it, and the row is then as wide as the lower rule."""
     plain = [i for i, line in enumerate(lines) if re.fullmatch(r'─{5,}', line)]
     if not plain:
         return None
-    above = [i for i, line in enumerate(lines[:plain[-1]]) if re.fullmatch(r'─{5,}(?: .+ ─+)?', line)]
-    return (above[-1], plain[-1]) if above else None
+    end = plain[-1]
+    # A draft's own lines start with two spaces, so none of them passes for a title.
+    above = [i for i, line in enumerate(lines[:end]) if re.fullmatch(r'─{5,}(?: .+ ─+)?', line)
+             or len(line) == len(lines[end]) and re.fullmatch(r'─* \S.* ─', line)]
+    return (above[-1], end) if above else None
 
 
 def claude_composer(text, styles):

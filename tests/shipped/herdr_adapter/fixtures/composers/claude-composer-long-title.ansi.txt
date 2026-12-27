@@ -1,0 +1,4 @@
+[0m[38;2;136;136;136m a very long session title that goes on and on and on so that it is certainly wider than the whole terminal window, … ─[0m
+❯ 
+[0m[38;2;136;136;136m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

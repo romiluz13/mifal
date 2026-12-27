@@ -10,7 +10,8 @@ change:
   `/usr/bin:/bin:/usr/sbin:/sbin`, so a bare `claude` or `pi` fails with `spawn_failed`. Start Codex with
   `codex --no-daemon`, or its commands run outside hc. A Desktop terminal gets your login environment, not yours as you
   run now: when `echo "$CLAUDE_CONFIG_DIR"` prints a folder, start Claude with
-  `exec env CLAUDE_CONFIG_DIR=<folder> claude`, or it opens on another account. Without `--outlive-parent` a teammate ends when your session
+  `exec env CLAUDE_CONFIG_DIR="<folder>" claude`, and when it prints nothing with `exec env -u CLAUDE_CONFIG_DIR claude`,
+  or it can open on another account. Without `--outlive-parent` a teammate ends when your session
   ends. `hc ls` shows every live terminal; others' terminals aren't yours to onboard or message. Record each name and
   its `t` address in `state.md`: a later lead session reaches the team by those names, and kills and removes each
   teammate (`hc kill <role>; hc rm <role>`) when its last related work is accepted.

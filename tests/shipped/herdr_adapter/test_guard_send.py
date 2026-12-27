@@ -443,6 +443,19 @@ print(json.dumps({'id': 'fixture', 'result': result}))
         self.frame = (FRAMES / 'claude-composer-titled-draft.ansi.txt').read_text()
         self.assert_refusal(self.send(), 'draft')
 
+    def test_a_title_that_fills_the_upper_rule_sends_and_its_draft_refuses(self):
+        self.agent['agent'] = self.pane['agent'] = 'claude'
+        frame = (FRAMES / 'claude-composer-long-title.ansi.txt').read_text()
+        self.frame = frame
+        result = self.send()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        (self.directory / 'calls.ndjson').unlink()
+        for draft in ('❯\u00a0unsent', '❯\u00a0unsent\n  ' + 'x' * 115 + ' ─\n❯'):
+            with self.subTest(draft=draft[:12]):
+                self.frame = frame.replace('❯\u00a0', draft)
+                self.assertNotEqual(self.frame, frame)
+                self.assert_refusal(self.send(), 'draft')
+
     def test_a_draft_that_draws_a_titled_rule_does_not_move_the_box(self):
         self.agent['agent'] = self.pane['agent'] = 'claude'
         titled = (FRAMES / 'claude-composer-titled-draft.ansi.txt').read_text()

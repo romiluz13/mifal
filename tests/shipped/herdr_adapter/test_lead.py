@@ -505,13 +505,13 @@ class LeadTest(unittest.TestCase):
         params["members"][0]["input_box"] = {"agent": "claude"}
         self.command("init", params)
 
-    def assert_claude_is_heard(self, answer):
+    def assert_claude_is_heard(self, answer, prompt="HELP 7 typed by a person"):
         box = (Path(__file__).parent / "fixtures/composers/claude-composer-titled-empty.ansi.txt").read_text()
         self.screens["scratch:p1"] = box
         self.claude_member()
         self.assertEqual(self.turn()["action"], "dispatch")
         self.assertEqual(len(self.sent_states), 1)
-        echo = "❯ HELP 7 typed by a person\n"
+        echo = f"❯ {prompt}\n"
         self.screens["scratch:p1"] = echo + box
         self.assertEqual(self.turn()["action"], "wait")
         self.screens["scratch:p1"] = echo + answer + "✻ Baked for 1s\n" + box
@@ -519,6 +519,19 @@ class LeadTest(unittest.TestCase):
 
     def test_a_claude_member_is_sent_its_brief_and_a_ring_that_opens_its_answer_is_heard(self):
         self.assert_claude_is_heard("⏺ HELP 7 which greeting\n")
+
+    def test_a_ring_is_heard_after_the_other_mark_claude_puts_before_an_answer(self):
+        self.assert_claude_is_heard("● HELP 7 which greeting\n")
+
+    def test_the_later_lines_of_a_prompt_are_not_the_workers_rings(self):
+        self.assert_claude_is_heard("⏺ HELP 7 which greeting\n",
+                                    prompt="When finished ring:\n  DONE 7 .team/tasks/7.md\nwrapped\n\n  HELP 7 echoed")
+
+    def test_a_claude_screen_without_its_box_rings_nothing(self):
+        self.claude_member()
+        self.screens["scratch:p1"] = "❯ first line\n⏺ HELP 7 which greeting\n" + "─" * 60 + "\n"
+        self.assertEqual(self.turn()["action"], "refused")
+        self.assertEqual(json.loads((self.root / "lead-state.json").read_text())["pending"], [])
 
     def test_a_ring_further_down_a_claude_answer_is_heard(self):
         self.assert_claude_is_heard("⏺ I need one answer.\n\n  HELP 7 which greeting\n")
