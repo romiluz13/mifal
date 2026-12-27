@@ -218,6 +218,12 @@ class MaintainerPages(unittest.TestCase):
         sentence = re.search(r"(?m)^   The (.*?) jobs end with a step", text(REPO / "MAINTAINING.md"))[1]
         self.assertEqual(sorted(re.findall(r"`([\w-]+)`", sentence)), sorted(j for jobs in TIMED.values() for j in jobs))
 
+    def test_the_steps_for_taking_renaming_and_dropping_a_skill_name_every_place(self):
+        page = text(REPO / "MAINTAINING.md")
+        for place in ('"paths"', "SHIPPED", "test_content.py", "test_workflow_map.py", '"was"'):
+            with self.subTest(place):
+                self.assertIn(place, page)
+
     def test_the_way_out_of_a_late_hook_is_one_that_works(self):
         row = next(line for line in text(REPO / "docs/INSTALL.md").splitlines()
                    if line.startswith("| A hook that appears later"))
