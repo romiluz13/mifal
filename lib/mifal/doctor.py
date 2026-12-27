@@ -61,7 +61,7 @@ def _edited(h, data) -> bool:
             return True
         if e["kind"] == "block" and os.path.isfile(path) and not os.path.islink(path):
             try:
-                found = harness.BLOCK.findall(path.read_text(encoding="utf-8", errors="replace"))
+                found = harness.BLOCK.findall(path.read_bytes().decode("utf-8", errors="replace"))
             except OSError:
                 continue  # _guide reports it
             # A block removed from a file that is still there stops a plain reinstall too.
@@ -421,7 +421,7 @@ def _guide(r, name, rules: Path, root: Path, entry, guide_sha, h, env, data, fix
     show, check = h.show, f"guide {name}"
     try:
         now = harness.reads_now(name, h.home, env, root)
-        text = rules.read_text(encoding="utf-8") if rules.is_file() else ""
+        text = mf.read_rules(rules) if rules.is_file() else ""
     except UnicodeDecodeError:
         r.line("WARN", check, f"{show(rules)} is not UTF-8; Guide status unknown",
                f"save it as UTF-8, then run mifal doctor again")

@@ -206,6 +206,45 @@ class Approval(Update):
         self.assertEqual(self.head(), self.old)
 
 
+class AlteredBlockLineEndings(Sandbox):
+    """An editor or script drops the final newline, or saves the file with Windows line endings."""
+
+    EDITS = (("no final newline", lambda data: data.rstrip(b"\n")),
+             ("Windows line endings", lambda data: data.replace(b"\n", b"\r\n")))
+
+    def altered(self, edit):
+        rules = self.home / ".codex/AGENTS.md"
+        rules.parent.mkdir(parents=True, exist_ok=True)
+        rules.write_text("my rules\n")
+        self.install("--harness", "codex")
+        rules.write_bytes(edit(rules.read_bytes()))
+        return rules
+
+    def test_uninstall_says_it_kept_the_block(self):
+        for name, edit in self.EDITS:
+            with self.subTest(name):
+                rules = self.altered(edit)
+                held = rules.read_bytes()
+                result = self.mifal("uninstall")
+                self.assertIn("kept the Mifal block in ~/.codex/AGENTS.md: changed since install", result.stdout)
+                self.assertEqual(rules.read_bytes(), held)
+                rules.unlink()
+
+    def test_overwrite_edits_replaces_it_and_the_next_release_still_installs(self):
+        for name, edit in self.EDITS:
+            with self.subTest(name):
+                self.setUp()
+                rules = self.altered(edit)
+                doctor = self.mifal("doctor", check=False)
+                self.assertRegex(doctor.stdout, r"(?m)^FAIL guide codex: .*\n     fix: .*--overwrite-edits")
+                self.install("--harness", "codex", "--overwrite-edits")
+                self.assertEqual(rules.read_bytes().count(b"mifal:begin"), 1)
+                self.mifal("doctor")
+                self.release("99.0.0")
+                self.install("--harness", "codex")
+                self.assertEqual(rules.read_bytes().count(b"mifal:begin"), 1)
+
+
 class LinkedRulesFile(Sandbox):
     """An agent's rules file that is a symbolic link: refuse, write nothing, and say honestly how to go on."""
 
