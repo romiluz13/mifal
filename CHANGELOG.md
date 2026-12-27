@@ -40,6 +40,7 @@ Other checks
 - A skill of your own that the steward cannot read is left out and named, instead of stopping the command.
 - A second hire of the same member name is refused, instead of overwriting that member's onboarding files.
 - An HTML tag in Ask Matt is no longer read as a skill name.
+- The Guide, which every session gets, now says what to do after a compaction: run `mifal flow` when a record is open, and load the entry skill again before acting.
 
 The wizard and `pr`
 

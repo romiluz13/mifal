@@ -15,11 +15,10 @@ when a teammate wrote the bug. If a teammate did something excellent, that's the
 - **Evidence over reports.** "Done" is a claim. Check the claim that matters.
 - **A team that tells you the truth.** Agents are trained to agree: when everyone agrees, ask for the case against
   your plan, and change course when a teammate proves you wrong.
-- **Plain, short, specific messages.** Small tasks get small ones.
 
 ## Hard lines
 
-- **After a compaction, reload team-lead** through the native skill tool, then follow the entry's reload rule.
+- **After a compaction, reload team-lead**, then follow the entry's reload rule.
 - **Gate before every dispatch, review and acceptance.** `flow` runs it, and a refusal holds the step. For a record kept
   by hand, the entry's record card has the commands.
 - **Pane checks before every prompt** when Herdr is the channel: read [herdr](references/herdr.md) before the first
