@@ -65,6 +65,8 @@ class OtherRoutes(unittest.TestCase):
         self.addCleanup(walk.doCleanups)
         return walk, walk.env()
 
+    PROVES = "Flow proves files, digests and order, not that anyone read or thought"
+
     def test_a_documents_check_and_claim_are_quoted(self):
         walk, env = self.walk(routes.Documents)
         result = walk.researched(env)
@@ -74,6 +76,7 @@ class OtherRoutes(unittest.TestCase):
         report = walk.ok(env, "done", "report", "--met", "sum: " + env.run("claim", *self.PRINTS))
         self.assertRegex(report, rf"(?m)^The verify run, .*: {self.QUOTE}$")
         self.assertRegex(report, rf"(?m)^Claim sum: passed, .*; {self.QUOTE}$")
+        self.assertIn(self.PROVES, report)
         walk.finished(env, report)
 
     def test_a_fixs_check_and_its_regression_are_quoted(self):
@@ -97,6 +100,7 @@ class OtherRoutes(unittest.TestCase):
         walk.have(env, "retro", "writing-for-agents")
         report = walk.ok(env, "done", "retro", "--smooth", "the diff", "--met", "sum: compared")
         self.assertEqual(report.count(self.QUOTE), 3)
+        self.assertIn(self.PROVES, report)
         walk.finished(env, report)
 
 
