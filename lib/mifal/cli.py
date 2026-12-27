@@ -6,6 +6,7 @@ import fcntl
 import importlib.util
 import json
 import os
+import shlex
 import sys
 from pathlib import Path
 
@@ -207,13 +208,21 @@ def _flow(h, argv):
 
 def _only_run(h):
     """Refuse a second run that would change the install. The lock is on the home folder, so no file is made, and the
-    system drops it when the process ends. Only a lock that another run holds refuses: a filesystem that cannot lock
-    must not turn every run away."""
+    system drops it when the process ends. Only a lock that somebody holds refuses: a filesystem that cannot lock must
+    not turn every run away."""
     try:
-        fcntl.flock(os.open(h.home, os.O_RDONLY), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fd = os.open(h.home, os.O_RDONLY)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        raise SystemExit("mifal: another mifal run is changing this install. Nothing was changed. Wait for it to "
-                         "finish, then run again.")
+        try:
+            # Mifal only locks exclusively, so a shared lock that can still be had means no run holds the folder.
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except OSError:
+            raise SystemExit("mifal: another mifal run is changing this install. Nothing was changed. Wait for it "
+                             "to finish, then run again.")
+        raise SystemExit("mifal: another program holds a lock on your home folder, so Mifal cannot lock it against a "
+                         "second run. Nothing was changed. Close that program, then run again "
+                         f"(`lsof {shlex.quote(str(h.home))}` lists what has the folder open).")
     except OSError:
         pass
 

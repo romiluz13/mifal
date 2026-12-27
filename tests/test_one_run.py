@@ -1,4 +1,5 @@
 import errno
+import fcntl
 import os
 import signal
 import subprocess
@@ -72,6 +73,17 @@ class OneRunAtATime(Sandbox):
         self.assertEqual(self.manifest()["state"], "complete")
         self.mifal("uninstall")
         self.assertEqual(snapshot(self.home), before)
+
+    def test_a_shared_lock_of_another_program_is_not_called_a_mifal_run(self):
+        fd = os.open(self.home, os.O_RDONLY)
+        self.addCleanup(os.close, fd)
+        fcntl.flock(fd, fcntl.LOCK_SH)
+        before = snapshot(self.home)
+        result = self.clone_mifal("install", check=False)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("another program holds a lock on your home folder", result.stderr)
+        self.assertNotIn(REFUSED, result.stderr)
+        self.assertEqual(changed(before, snapshot(self.home)), set())
 
     def test_dry_runs_doctor_version_and_flow_are_not_blocked(self):
         self.install()
