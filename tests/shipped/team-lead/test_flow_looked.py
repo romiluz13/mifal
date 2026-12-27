@@ -355,9 +355,10 @@ class Turned(Truth):
         env.write("new_module.py", "x = 1\n")
         env.write(".env", "KEY=1\n")
         env.write("app/.env.local", "KEY=1\n")
+        env.write(".envs/prod", "KEY=1\n")
         go = ["start", "review", "--goal", "g", "--done", "a: b", "--read", "engineering-workflow,ask-matt,code-review"]
         refused = self.no(env, "nothing to review", *go, "--base", "HEAD")
-        self.assertIn("leaves out .env, app/.env.local", refused)
+        self.assertIn("leaves out .env, .envs/prod, app/.env.local", refused)
         copy = refused.split("carries them: ")[1].split(", and start there")[0]
         for shell in ("sh", "bash"):
             subprocess.run([shell, "-c", copy], cwd=env.repo, check=True, capture_output=True, env=env.environment)
@@ -368,7 +369,7 @@ class Turned(Truth):
             if shell == "sh":
                 env.git("worktree", "remove", "--force", str(there))
         self.ok(env, *go, "--base", "HEAD~1", cwd=there)
-        self.assertIn('"files": [".env", "app/.env.local"]', (there / ".mifal" / "flow.md").read_text())
+        self.assertIn('"files": [".env", ".envs/prod", "app/.env.local"]', (there / ".mifal" / "flow.md").read_text())
         only = self.env()
         only.write(".env", "KEY=1\n")
         self.assertNotIn("worktree add", self.no(only, ".env", *go, "--base", "HEAD"))
