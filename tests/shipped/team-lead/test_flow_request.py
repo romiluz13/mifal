@@ -185,6 +185,21 @@ class Saved(Closing):
         self.assertIn("\nThe request was saved after griller's brief 1 was written, ", self.ok(self.finish(env)))
 
 
+class Private(Closing):
+    def test_flows_copies_of_your_message_and_of_findings_are_private(self):
+        env = self.built()
+        message = env.out / "private.md"
+        message.write_text(MESSAGE)
+        message.chmod(0o600)
+        other = self.env()
+        self.ok(other.flow(*START, "--request", str(message), "--read", "engineering-workflow,ask-matt," + BODIES))
+        self.ok(env.flow("findings", self.findings(env)))
+        copies = [*(other.repo / ".mifal" / "request").iterdir(), *(env.repo / ".mifal").glob("review-*.md")]
+        self.assertEqual(len(copies), 2, copies)
+        for copy in copies:
+            self.assertEqual(oct(copy.stat().st_mode & 0o777), oct(0o600), copy)
+
+
 class OtherRoutes(unittest.TestCase):
     """The other routes may be given a request; none is asked for."""
 

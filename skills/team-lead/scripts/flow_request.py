@@ -97,6 +97,7 @@ def free(path, source):
 def keep(copy):
     if copy:
         copy[1].parent.mkdir(parents=True, exist_ok=True)
+        copy[1].touch(0o600)
         copy[1].write_bytes(copy[0].read_bytes())
 
 
