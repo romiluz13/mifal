@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.7.1
+
+**Fixes from the reviews of 0.7.0: a Herdr lead hears about a member that is gone, your saved words and output stay private, and several checks no longer lose or overwrite what they should keep.**
+
+Herdr
+
+- The lead is woken when an assigned pane disappears, also one that goes while the lead is still watching (#39).
+
+Records and privacy
+
+- The output `validate_contracts.py run` saves, and the copies `mifal flow` keeps of run records, your message, your files, returns and findings, are readable by your account only. A copy 0.7.0 wrote changes when flow keeps it again. The output is stored as printed, unredacted.
+- The copy made for a review leaves out a folder named like a `.env` file, not only the files.
+
+The step tracker
+
+- A long path, such as a `--record` outside the project, no longer pushes the `Offers:` line out of what flow prints.
+- In a project whose path has a space, `mifal flow start` says that no worker can be briefed from that record, and how to start one that can.
+- A cut whose source flow could not check now says so.
+- A record stopped by an Ask Matt that no longer matches the workflow map now names `mifal doctor` as the repair.
+
+Other checks
+
+- The compliance check reads a rule that wraps onto further lines whole, and refuses evidence that is not a list where a list is expected.
+- A skill of your own that the steward cannot read is left out and named, instead of stopping the command.
+- A second hire of the same member name is refused, instead of overwriting that member's onboarding files.
+- An HTML tag in Ask Matt is no longer read as a skill name.
+
+The wizard and `pr`
+
+- The wizard writes a value holding an apostrophe so that `.env` readers load it whole, and reads it back correctly with the Bash that ships with macOS. When the value also holds `"`, `$`, a backtick or a backslash, it keeps the shell form and tells you to check what your app reads (#15).
+- The `pr` skill's credit is one string, as the Agent Skills specification requires (#15). NOTICE and the README name this and the wizard change among the changes to Matt's skills.
+
+Installer, update and upstream
+
+- Mifal finds its block again after an editor drops the last line break or uses Windows line endings, and your own text around the block stays.
+- A second Mifal run stops and says so while one is changing the install. 0.7.0 takes no lock, so a 0.7.0 run beside a newer one is not held back.
+- An update made from 0.7.1 or later never takes files from a skill folder you replaced with a link.
+- `mifal doctor` no longer crashes on an unexpected answer from Herdr, and says so when its TOML parser is missing.
+- `mifal update` explains an empty or relative agent setting instead of crashing, and restores missing files also on an install newer than the latest release.
+- The message about an edited Codex key gives steps that work, the install guide gives a way out of a late hook that works, and a printed command works when a folder name has a space or a quote.
+- An installing agent shows you the whole preview.
+- For maintainers: the weekly upstream check goes on past a source it cannot reach, says when it did not finish, and takes renamed, removed and new skills and changed executable bits correctly.
+
+What the releases' tests leave out
+
+- The tests that need a real mounted disk skip on GitHub's macOS and Linux machines, so no release has been tested against one.
+
 ## 0.7.0
 
 **A new command, `mifal flow`, holds a build to Matt's steps with evidence, and setup asks less of you.**
