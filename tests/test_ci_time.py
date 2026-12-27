@@ -144,5 +144,19 @@ class Workflows(unittest.TestCase):
                     self.assertIn(f"of its {limit}-minute limit", result.stdout)
 
 
+class Limits(unittest.TestCase):
+    """A job that reaches its limit is cancelled and says nothing."""
+
+    def limit(self, workflow, job):
+        block = job_block((REPO / workflow).read_text(), job)
+        return int(re.search(r"(?m)^    timeout-minutes: (\d+)$", block)[1])
+
+    def test_the_job_that_runs_every_suite_on_one_computer_has_room(self):
+        self.assertGreaterEqual(self.limit(".github/workflows/test.yml", "shipped"), 300)
+
+    def test_a_mac_release_part_has_room_for_more_tests(self):
+        self.assertGreaterEqual(self.limit(".github/workflows/release.yml", "mac"), 240)
+
+
 if __name__ == "__main__":
     unittest.main()

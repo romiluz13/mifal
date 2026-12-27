@@ -28,6 +28,10 @@ class Invalid(Exception):
     """A config.toml that is not UTF-8 TOML."""
 
 
+class NoParser(Invalid):
+    """Mifal's own TOML parser is gone, so nothing is known about the file."""
+
+
 def _tomli():
     name = "mifal_vendored_tomli"
     if name not in sys.modules:
@@ -35,7 +39,12 @@ def _tomli():
                                                       submodule_search_locations=[str(VENDOR)])
         module = importlib.util.module_from_spec(spec)
         sys.modules[name] = module
-        spec.loader.exec_module(module)
+        try:
+            spec.loader.exec_module(module)
+        except (OSError, ImportError):
+            # Left registered, the empty module would pass for the parser on the next call.
+            del sys.modules[name]
+            raise NoParser("cannot be checked: the TOML parser is missing")
     return sys.modules[name]
 
 
@@ -52,9 +61,10 @@ def read(path: Path) -> str:
 
 
 def parse(text: str) -> dict:
+    toml = _tomli()
     try:
-        return _tomli().loads(text)
-    except _tomli().TOMLDecodeError:
+        return toml.loads(text)
+    except toml.TOMLDecodeError:
         raise Invalid("does not parse as TOML")
 
 
@@ -258,8 +268,8 @@ def plan(config: Path, version: str, guide_text: str, entry, show, restore: bool
     if entry and (not restore or MARKER.search(text or "")):
         found = split(text or "", entry["sha256"])
         if found is None:
-            k.conflict = (f"{where}: its Mifal {KEY} block changed since install; put it back as it was, or run "
-                          "mifal uninstall and install again")
+            k.conflict = (f"{where}: its Mifal {KEY} block changed since install; put it back as it was, or "
+                          "delete the lines from # mifal:begin to # mifal:end, then run the installer")
             k.keep = True
             return k
         old, rest = found

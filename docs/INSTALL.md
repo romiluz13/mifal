@@ -304,7 +304,7 @@ Mifal never edits or runs a hook, a settings file or another tool's session-star
 | No `SessionStart` hook, or only Herdr's own: `bash 'CODEX-HOME/herdr-agent-state.sh' session`, from `herdr integration install codex` | The key is written | None needed |
 | A `SessionStart` command that names the Guide, or one Mifal cannot classify | The Home is **pending**: no key, the reason is recorded, doctor warns, and every run checks again | Remove the hook, then run `mifal update` |
 | A hook file or `[hooks]` table Mifal cannot read | The Home is **unknown**: no key, and doctor fails with the fix | Repair the file |
-| A hook that appears later, beside a key Mifal wrote | The next install or update is held | Remove the hook or the key |
+| A hook that appears later, beside a key Mifal wrote | The next install or update is held | Remove the hook, or run `mifal uninstall` |
 
 ## A skills folder on another disk
 

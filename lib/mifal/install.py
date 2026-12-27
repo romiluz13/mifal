@@ -577,6 +577,13 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
         moves.append(Step({"op": "move", "from": str(path), "to": str(dest), "why": why}, line))
         gone.append(path)
 
+    # A folder Mifal made that the person has since replaced with a link of theirs: what it leads to is theirs.
+    relinked = {path for path, entry in owned.items()
+                if entry["kind"] == "dir" and path.is_symlink() and path not in through}
+
+    def behind_link(path):
+        return any(parent in relinked for parent in path.parents)
+
     def vanishes(path):
         return any(_inside(path, g) for g in gone)
 
@@ -600,7 +607,8 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
 
     def claim(path, want):
         """The verb for making path hold want, after moving aside what is there, or None when it already does."""
-        if vanishes(path):
+        # Behind a link, the folder pass stops on the link itself or moves it aside.
+        if vanishes(path) or behind_link(path):
             return "create"
         now = state(path)
         if now == want:
@@ -845,6 +853,11 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     for step in blocks:
         rules = Path(step.op["path"])
         need(rules.parent, rules.parent, recorded)
+    # With --overwrite-edits what stands where a folder belongs is saved, and that move needs its folders planned too.
+    if overwrite_edits:
+        for path in sorted(recorded, key=_depth):
+            if not vanishes(path) and os.path.lexists(path) and state(path) != ("dir",):
+                conflict(path, "is not a folder")
     for step in list(moves):
         dest = Path(step.op["to"])
         if step.op["why"] == "backup":
@@ -865,7 +878,7 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
     for path, entry in sorted(owned.items(), key=lambda kv: _depth(kv[0]), reverse=True):
         if path in files or path == h.link or path in skill_links or path in recorded:
             continue
-        if vanishes(path) or physical(path) in stashed:
+        if vanishes(path) or behind_link(path) or physical(path) in stashed:
             continue
         now = state(path)
         if now == MISSING:

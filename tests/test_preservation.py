@@ -206,6 +206,67 @@ class Approval(Update):
         self.assertEqual(self.head(), self.old)
 
 
+class AlteredBlockLineEndings(Sandbox):
+    """An editor or script drops the final newline, or saves the file with Windows line endings."""
+
+    EDITS = (("no final newline", lambda data: data.rstrip(b"\n")),
+             ("Windows line endings", lambda data: data.replace(b"\n", b"\r\n")))
+
+    def altered(self, edit):
+        rules = self.home / ".codex/AGENTS.md"
+        rules.parent.mkdir(parents=True, exist_ok=True)
+        rules.write_text("my rules\n")
+        self.install("--harness", "codex")
+        rules.write_bytes(edit(rules.read_bytes()))
+        return rules
+
+    def test_uninstall_says_it_kept_the_block(self):
+        for name, edit in self.EDITS:
+            with self.subTest(name):
+                rules = self.altered(edit)
+                held = rules.read_bytes()
+                result = self.mifal("uninstall")
+                self.assertIn("kept the Mifal block in ~/.codex/AGENTS.md: changed since install", result.stdout)
+                self.assertEqual(rules.read_bytes(), held)
+                rules.unlink()
+
+    def test_a_marker_you_quote_above_the_block_is_yours(self):
+        for name, newline in (("LF", b"\n"), ("CRLF", b"\r\n")):
+            with self.subTest(name):
+                self.setUp()
+                rules = self.home / ".codex/AGENTS.md"
+                rules.parent.mkdir(parents=True, exist_ok=True)
+                mine = (b"Mifal writes this line:\n<!-- mifal:begin x -->\nand closes with `<!-- mifal:end -->`\n"
+                        .replace(b"\n", newline))
+                rules.write_bytes(mine)
+                self.install("--harness", "codex")
+                self.mifal("doctor")
+                self.assertIn("Nothing to change", self.install("--harness", "codex").stdout)
+                self.mifal("uninstall")
+                self.assertEqual(rules.read_bytes(), mine)
+
+    def test_a_line_typed_onto_the_end_marker_stays_yours(self):
+        rules = self.altered(lambda data: data.rstrip(b"\n") + b"my new rule\n")
+        self.install("--harness", "codex", "--overwrite-edits")
+        self.assertEqual(rules.read_bytes().count(b"mifal:begin"), 1)
+        self.assertIn(b"\nmy new rule\n", rules.read_bytes())
+        self.mifal("doctor")
+
+    def test_overwrite_edits_replaces_it_and_the_next_release_still_installs(self):
+        for name, edit in self.EDITS:
+            with self.subTest(name):
+                self.setUp()
+                rules = self.altered(edit)
+                doctor = self.mifal("doctor", check=False)
+                self.assertRegex(doctor.stdout, r"(?m)^FAIL guide codex: .*\n     fix: .*--overwrite-edits")
+                self.install("--harness", "codex", "--overwrite-edits")
+                self.assertEqual(rules.read_bytes().count(b"mifal:begin"), 1)
+                self.mifal("doctor")
+                self.release("99.0.0")
+                self.install("--harness", "codex")
+                self.assertEqual(rules.read_bytes().count(b"mifal:begin"), 1)
+
+
 class LinkedRulesFile(Sandbox):
     """An agent's rules file that is a symbolic link: refuse, write nothing, and say honestly how to go on."""
 

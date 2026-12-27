@@ -37,9 +37,23 @@ def git(git_dir, *args, check=True):
 
 
 def fetch(repo, fetched={}):
-    """The cache's bare clone of repo, fetched once per run."""
-    if repo in fetched:
-        return fetched[repo]
+    """The cache's bare clone of repo, fetched once per run; a repo that failed is not tried again."""
+    if repo not in fetched:
+        try:
+            fetched[repo] = _fetch(repo)
+        except Failed as e:
+            fetched[repo] = e
+    if isinstance(fetched[repo], Failed):
+        raise fetched[repo]
+    return fetched[repo]
+
+
+def one_line(error) -> str:
+    """The weekly job picks what needs a person by line."""
+    return " ".join(str(error).split())
+
+
+def _fetch(repo):
     base = os.environ.get("MIFAL_UPSTREAM_BASE", "https://github.com")
     cache = Path(os.environ.get("MIFAL_UPSTREAM_CACHE") or Path.home() / ".cache" / "mifal-upstream")
     git_dir = cache / (repo.replace("/", "__") + ".git")
@@ -54,13 +68,17 @@ def fetch(repo, fetched={}):
         git(git_dir, "fetch", "--quiet", "--prune", url, "+HEAD:refs/heads/mifal-upstream-head")
     if not git(git_dir, "rev-parse", "--verify", "--quiet", "refs/heads/mifal-upstream-head", check=False).stdout:
         git(git_dir, "fetch", "--quiet", url, "+HEAD:refs/heads/mifal-upstream-head")
-    fetched[repo] = (git_dir, git(git_dir, "rev-parse", "refs/heads/mifal-upstream-head").stdout.strip())
-    return fetched[repo]
+    return git_dir, git(git_dir, "rev-parse", "refs/heads/mifal-upstream-head").stdout.strip()
 
 
 def tree_of(git_dir, commit, path):
     result = git(git_dir, "rev-parse", "--verify", "--quiet", f"{commit}:{path}", check=False)
     return result.stdout.strip() or None
+
+
+def skill_tree(git_dir, commit, path):
+    """The tree of the skill folder, or None: a folder upstream left without its SKILL.md is not a skill any more."""
+    return tree_of(git_dir, commit, path) if tree_of(git_dir, commit, f"{path}/SKILL.md") else None
 
 
 def files_at(git_dir, commit, path, executable=None):
@@ -75,8 +93,12 @@ def files_at(git_dir, commit, path, executable=None):
                          "upstream.py copies regular files only, so take this skill by hand")
         if mode == "100755" and executable is not None:
             executable.add(rel)
-        files[rel] = subprocess.run(["git", "--git-dir", str(git_dir), "cat-file", "blob", sha],
-                                    capture_output=True, check=True).stdout
+        # The cache is a partial clone, so this read can need the network.
+        blob = subprocess.run(["git", "--git-dir", str(git_dir), "cat-file", "blob", sha], capture_output=True,
+                              stdin=subprocess.DEVNULL)
+        if blob.returncode:
+            raise Failed(f"cannot read {path}/{rel} at {commit[:12]}: {blob.stderr.decode(errors='replace').strip()}")
+        files[rel] = blob.stdout
     return files
 
 
@@ -142,10 +164,25 @@ def plural(n, word):
 
 def status(repo: Path) -> int:
     data, behind, shipped, renamed = load(repo), 0, {}, set()
+    unreachable = set()
+
+    def reachable(repo_name):
+        if repo_name in unreachable:
+            return False
+        try:
+            fetch(repo_name)
+            return True
+        except Failed as e:
+            unreachable.add(repo_name)
+            print(f"{repo_name}: left out: {one_line(e)}")
+            return False
+
     for component, name, s in skills(data):
         shipped.setdefault(component["repo"], set()).add(s["upstream"])
+        if not reachable(component["repo"]):
+            continue
         git_dir, head = fetch(component["repo"])
-        now = tree_of(git_dir, head, s["upstream"])
+        now = skill_tree(git_dir, head, s["upstream"])
         if now is None:
             behind += 1
             message, new = gone(git_dir, head, s, component["repo"])
@@ -168,12 +205,24 @@ def status(repo: Path) -> int:
             print(f"    {verbs.get(code[0], code)} {rel}")
     for component in data["components"]:
         repo_name, paths = component["repo"], shipped.get(component["repo"])
-        if "skills" not in component:
+        if "skills" not in component or not reachable(repo_name):
             continue
         git_dir, head = fetch(repo_name)
         skipped = component.get("skipped", {})
         parents = {str(Path(s["upstream"]).parent) for s in component["skills"].values()}
-        for parent in sorted(parents | set(component.get("watch", []))):
+        parents |= set(component.get("watch", []))
+        # A category folder beside the watched ones that nobody has decided about.
+        for root in sorted({str(Path(p).parent) for p in parents} - {"."}):
+            for child in git(git_dir, "ls-tree", "-d", "--name-only", f"{head}:{root}", check=False).stdout.split():
+                folder = f"{root}/{child}"
+                if folder in parents or folder in skipped:
+                    continue
+                for file in git(git_dir, "ls-tree", "-r", "--name-only", head, f"{folder}/").stdout.splitlines():
+                    path = file[:-len("/SKILL.md")]
+                    if (file.endswith("/SKILL.md") and path not in paths and path not in skipped
+                            and (repo_name, path) not in renamed):
+                        print(f"{repo_name}: new, not shipped: {path}")
+        for parent in sorted(parents):
             listing = git(git_dir, "ls-tree", "-d", "--name-only", f"{head}:{parent}", check=False).stdout.split()
             for child in listing:
                 path = f"{parent}/{child}"
@@ -184,7 +233,7 @@ def status(repo: Path) -> int:
             if not tree_of(git_dir, head, f"{path}/SKILL.md"):
                 print(f"{repo_name}: skipped {path} is gone upstream; drop it from provenance.json")
     for component in data["components"]:
-        if "skills" in component or not _commit(component.get("revision", "")):
+        if "skills" in component or not _commit(component.get("revision", "")) or not reachable(component["repo"]):
             continue
         git_dir, head = fetch(component["repo"])
         count = int(git(git_dir, "rev-list", "--count", f"{component['revision']}..{head}").stdout)
@@ -193,9 +242,12 @@ def status(repo: Path) -> int:
                   f"read them and adapt by hand ({component.get('adaptations', 'adapted')})")
         else:
             print(f"{component['name']}: up to date")
-    print(f"{plural(behind, 'vendored skill')} behind upstream." if behind
-          else "Every vendored skill is current with upstream.")
-    return 1 if behind else 0
+    if unreachable:
+        print(f"{plural(len(unreachable), 'upstream')} could not be checked.")
+    if behind or not unreachable:
+        print(f"{plural(behind, 'vendored skill')} behind upstream." if behind
+              else "Every vendored skill is current with upstream.")
+    return 1 if behind or unreachable else 0
 
 
 def _commit(text):
@@ -217,8 +269,15 @@ def pull(repo: Path, names, every=False, clean=False) -> int:
     for name in names:
         component, s = find(data, name)
         refuse_links(repo, name)
-        git_dir, head = fetch(component["repo"])
-        now = tree_of(git_dir, head, s["upstream"])
+        try:
+            git_dir, head = fetch(component["repo"])
+        except Failed as e:
+            if not every:
+                raise
+            left_out += 1
+            print(f"{name}: left out: {one_line(e)}")
+            continue
+        now = skill_tree(git_dir, head, s["upstream"])
         if now is None:
             left_out += 1
             print(f"{name}: {gone(git_dir, head, s, component['repo'])[0]}; not pulled")
@@ -227,18 +286,19 @@ def pull(repo: Path, names, every=False, clean=False) -> int:
             if not every:
                 print(f"{name}: up to date")
             continue
-        executable = set()
+        executable, base_executable = set(), set()
         try:
-            base = files_at(git_dir, s["commit"], s["upstream"])
+            # "was": where the folder sat at the recorded commit, when upstream has moved it since.
+            base = files_at(git_dir, s["commit"], s.get("was", s["upstream"]), base_executable)
             theirs = files_at(git_dir, head, s["upstream"], executable)
         except Failed as e:
             if not every:
                 raise
             left_out += 1
-            print(f"{name}: left out: {e}")
+            print(f"{name}: left out: {one_line(e)}")
             continue
-        planned.append((name, component, s, head, now, base, theirs, executable))
-    for name, component, s, head, now, base, theirs, executable in planned:
+        planned.append((name, component, s, head, now, base, theirs, executable, executable ^ base_executable))
+    for name, component, s, head, now, base, theirs, executable, moded in planned:
         folder = repo / "skills" / name
         writes, notes, clashes = plan_merge(name, base, theirs, files_on_disk(folder))
         if clean and clashes:
@@ -246,16 +306,26 @@ def pull(repo: Path, names, every=False, clean=False) -> int:
             print(f"{name}: left out: conflict in {', '.join(clashes)}; run `python3 maint/upstream.py pull {name}`")
             continue
         conflicts += len(clashes)
-        for rel, content in writes.items():
+        # Removals first: on a disk that ignores case, a new spelling and the old one are the same file.
+        for rel, content in sorted(writes.items(), key=lambda item: item[1] is not None):
             if content is None:
                 (folder / rel).unlink()
+                parent = (folder / rel).parent
+                while parent != folder and not any(parent.iterdir()):
+                    parent.rmdir()
+                    parent = parent.parent
             else:
                 (folder / rel).parent.mkdir(parents=True, exist_ok=True)
                 (folder / rel).write_bytes(content)
                 (folder / rel).chmod(0o755 if rel in executable else 0o644)
         for note in notes:
             print(note)
+        for rel in sorted((moded & set(base) & set(theirs)) - set(writes)):
+            if (folder / rel).is_file():
+                (folder / rel).chmod(0o755 if rel in executable else 0o644)
+                print(f"mode skills/{name}/{rel}")
         s.update(commit=head, tree=now, modified=modified(files_on_disk(folder), theirs))
+        s.pop("was", None)
         print(f"{name}: now at {component['repo']} {head[:12]}")
     save(repo, data)
     ask_matt_pin(repo)
@@ -289,6 +359,14 @@ def plan_merge(name, base, theirs, ours):
                 continue
             notes.append(f"conflict {shown}: both changed the same lines; resolve the markers")
         clashes.append(shown)
+    kept = {rel.casefold(): rel for rel in ours if writes.get(rel, b"") is not None}
+    for rel in [r for r, content in writes.items() if content is not None and r not in ours]:
+        other = kept.get(rel.casefold())
+        if other:
+            del writes[rel]
+            notes.append(f"conflict skills/{name}/{rel}: the same file as {other} on a disk that ignores case; kept "
+                         f"{other}")
+            clashes.append(f"skills/{name}/{rel}")
     return writes, notes, clashes
 
 
@@ -318,7 +396,7 @@ def merge(ours: bytes, base: bytes, theirs: bytes):
 def diff(repo: Path, name) -> int:
     component, s = find(load(repo), name)
     git_dir, _ = fetch(component["repo"])
-    base = files_at(git_dir, s["commit"], s["upstream"])
+    base = files_at(git_dir, s["commit"], s.get("was", s["upstream"]))
     ours = files_on_disk(repo / "skills" / name)
     for rel in sorted(set(base) | set(ours)):
         if base.get(rel) == ours.get(rel):
@@ -354,6 +432,10 @@ def main(argv=None) -> int:
         return diff(args.repo, args.skill)
     except Failed as e:
         print(f"upstream.py: {e}", file=sys.stderr)
+        return 3
+    except Exception as e:
+        # Python would exit 1, which the weekly job reads as "some skills are behind".
+        print(f"upstream.py: {type(e).__name__}: {e}", file=sys.stderr)
         return 3
 
 

@@ -3,6 +3,7 @@ developer_instructions key at the top of its own config.toml, in a disposable HO
 
 import json
 import os
+import shutil
 import stat
 import unittest
 
@@ -416,6 +417,17 @@ class Lifecycle(Update, OptionC):
             self.assertNotIn("--overwrite-edits", text)
             self.assertEqual(snapshot(self.home), before)
 
+    def test_the_way_out_printed_for_an_edited_block_works(self):
+        self.edit_inside()
+        text = self.checked(self.install(*self.flags(), check=False), 1)
+        self.assertIn("delete the lines from # mifal:begin to # mifal:end, then run the installer", text)
+        lines = self.config.read_text().splitlines(keepends=True)
+        begin = next(i for i, line in enumerate(lines) if line.startswith("# mifal:begin"))
+        end = next(i for i, line in enumerate(lines) if line.startswith("# mifal:end"))
+        self.config.write_text("".join(lines[:begin] + lines[end + 1:]))
+        self.checked(self.install(*self.flags(), check=False))
+        self.assertIn("developer_instructions", self.parsed(self.workhome))
+
     def test_uninstall_removes_a_clean_block_keeps_outside_edits_and_the_link(self):
         rest = self.edit_outside()
         text = self.checked(self.mifal("uninstall"))
@@ -624,6 +636,13 @@ class Doctor(OptionC):
                 else:
                     config.write_text(text)
                 self.assertEqual(self.doctor(), [line])
+
+    def test_a_missing_parser_is_not_said_to_be_a_broken_config(self):
+        (self.workhome / "config.toml").write_text(CONFIG)
+        self.install_c()
+        shutil.rmtree(self.home / ".agents/mifal/third_party")
+        self.assertEqual(self.doctor(), ["FAIL guide codex: ~/.codex-work/config.toml cannot be checked: the TOML "
+                                         "parser is missing"])
 
     def test_a_pending_home_warns_and_an_unreadable_hooks_file_fails(self):
         hook = self.personal / "hooks.json"
