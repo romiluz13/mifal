@@ -76,6 +76,11 @@ def tree_of(git_dir, commit, path):
     return result.stdout.strip() or None
 
 
+def skill_tree(git_dir, commit, path):
+    """The tree of the skill folder, or None: a folder upstream left without its SKILL.md is not a skill any more."""
+    return tree_of(git_dir, commit, path) if tree_of(git_dir, commit, f"{path}/SKILL.md") else None
+
+
 def files_at(git_dir, commit, path, executable=None):
     """{relative path: bytes} of every file under path at commit; executable, when given, collects the 100755 ones."""
     out = git(git_dir, "ls-tree", "-r", "-z", f"{commit}:{path}").stdout
@@ -177,7 +182,7 @@ def status(repo: Path) -> int:
         if not reachable(component["repo"]):
             continue
         git_dir, head = fetch(component["repo"])
-        now = tree_of(git_dir, head, s["upstream"])
+        now = skill_tree(git_dir, head, s["upstream"])
         if now is None:
             behind += 1
             message, new = gone(git_dir, head, s, component["repo"])
@@ -260,7 +265,7 @@ def pull(repo: Path, names, every=False, clean=False) -> int:
             left_out += 1
             print(f"{name}: left out: {one_line(e)}")
             continue
-        now = tree_of(git_dir, head, s["upstream"])
+        now = skill_tree(git_dir, head, s["upstream"])
         if now is None:
             left_out += 1
             print(f"{name}: {gone(git_dir, head, s, component['repo'])[0]}; not pulled")

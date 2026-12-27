@@ -449,6 +449,25 @@ class CaseOnlyRename(Upstream):
         self.assertIn("conflict skills/foo/", result.stdout)
 
 
+class NoLongerASkill(Upstream):
+    def setUp(self):
+        super().setUp()
+        self.publish("foo keeps only a readme", {"skills/engineering/foo/SKILL.md": None,
+                                                  "skills/engineering/foo/README.md": "moved on\n"})
+
+    def test_status_says_it_is_gone(self):
+        result = self.tool("status")
+        self.assertIn("foo: skills/engineering/foo is gone upstream", result.stdout)
+
+    def test_pull_keeps_mifals_skill_and_says_so(self):
+        for args in (("foo",), ("--all", "--clean")):
+            with self.subTest(args=args):
+                result = self.tool("pull", *args)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("is gone upstream", result.stdout)
+                self.assertTrue((self.mifal / "skills/foo/SKILL.md").is_file())
+
+
 class Diff(Upstream):
     def test_diff_shows_mifals_change_against_the_recorded_upstream(self):
         result = self.tool("diff", "foo")
