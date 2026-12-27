@@ -282,6 +282,19 @@ class WakeTest(unittest.TestCase):
         self.assertIn("unsupported_protocol", refused["message"])
         self.assertIn("protocol-22", refused["message"])
 
+    def test_a_member_gone_before_the_first_lead_turn_wakes_the_lead(self):
+        self.init()
+        self.leave("closed")
+        woke = self.wake(max_seconds=8, slice_seconds=0.3)
+        self.assertEqual(woke["reason"], "pane_status", woke)
+        self.assertEqual(woke["changes"]["panes"],
+                         [{"pane_id": "scratch:p1", "member": "alpha", "before": None, "after": None}])
+        self.assertLess(woke["waited_seconds"], 5)
+
+    def test_members_that_are_there_before_the_first_lead_turn_do_not_wake_the_lead(self):
+        self.init()
+        self.assertEqual(self.wake(max_seconds=1, slice_seconds=0.3)["reason"], "deadline")
+
     def test_the_deadline_wakes_the_lead_when_nothing_changes(self):
         self.init()
         self.turn()

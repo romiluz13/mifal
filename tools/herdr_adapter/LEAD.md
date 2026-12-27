@@ -692,7 +692,8 @@ closes an in-flight attempt at a revision whose DONE the lead has not queued
 transition happened. `pane_status` lists each member whose
 `state_change_seq` or `agent_status` differs, or whose agent is gone from the
 picture (`after` is `null`: the pane closed, exited or left the workspace, or
-the agent left it). A member whose tasks are all `accepted` is not watched. While
+the agent left it; this holds before the first lead turn too, with `before`
+`null`). A member whose tasks are all `accepted` is not watched. While
 any other member stays gone, a lead turn refuses with `member_missing`, even for
 a closed return: see [A worker that is gone](#a-worker-that-is-gone).
 `reason` names the first of those in that order; `changes` lists everything

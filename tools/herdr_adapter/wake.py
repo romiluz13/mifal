@@ -45,11 +45,13 @@ def baseline(state):
 def pane_changes(names, before, picture):
     """Panes whose signature moved or whose agent is gone (`after` is None).
 
-    `names` maps pane to member for a lead record; None reports every pane."""
+    `names` maps pane to member for a lead record: each of those panes is expected, also one no lead turn has read
+    yet (`before` is then None). None reports every pane the wait started with."""
     live = signatures(picture)
-    return [{"pane_id": pane, "member": pane if names is None else names[pane], "before": before[pane],
+    return [{"pane_id": pane, "member": pane if names is None else names[pane], "before": before.get(pane),
              "after": live.get(pane)}
-            for pane in before if (names is None or pane in names) and live.get(pane) != before[pane]]
+            for pane in (before if names is None else names)
+            if pane not in live or (pane in before and live[pane] != before[pane])]
 
 
 def journal(root, reason, changes):
