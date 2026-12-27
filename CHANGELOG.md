@@ -19,7 +19,7 @@ The step tracker
 - A worker's brief can name the screen it finishes (`mifal flow brief --screen`). The first one is judged by someone other than its author, or the return says why nobody could. When a passed run's own summary says that no test ran, `mifal flow` quotes it beside the run.
 - A build of several tickets runs in flow. The spec and tickets are recorded with their digests, and one brief builds each ticket. A ticket's return needs its own check, a commit and, where behaviour changes, a failing and a passing run.
 - With `implement`, each ticket's findings are ruled before its return is accepted. A review of the whole branch falls due at two thirds of the tickets; the report shows its findings, or says that it was skipped. With `implement-spec`, the one review comes at the end.
-- The view says where each ticket stands and offers what can be done next. The build closes when Git finds every ticket's work on the branch, or when you say where it is; work that was merged and later reverted still counts when other tickets share all its files.
+- The view says where each ticket stands and offers what can be done next. The build closes when Git finds every ticket's work on the branch, or when you say where it is; work that was merged and later reverted still counts, and the report names its files that read as before.
 - `mifal flow ticket` records a ticket added, changed or dropped while the build runs, with the reason and where it was decided. The final report names each one, and the retrospective must name a source for every ticket.
 
 The instructions
