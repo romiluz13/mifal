@@ -34,12 +34,19 @@ def signatures(picture):
 
 
 def baseline(state):
-    """What the lead last saw: the signatures its last look read, updated by its final watch picture.
+    """What the lead last saw: the signatures its last look read, and the final watch picture for the other panes.
 
-    A pane that went during that watch is missing from the picture, so the look's signature keeps it."""
+    A pane that went during that watch is missing from the picture, so the look's signature keeps it. A pane that
+    moved during it was not read, so the look's signature also stands until one wait has told of the new one. Only
+    once: a refused lead turn reads nothing, and the waiter would otherwise return at once after each."""
     looked = {member["pane_id"]: dict(zip(WATCHED, state["read_states"][name]))
-              for name, member in state["members"].items() if name in state["read_states"]}
-    return {**looked, **signatures(state.get("last_watch", {}).get("picture"))}
+              for name, member in state["members"].items()
+              if name in state["read_states"] and not lead.finished(state, name)}
+    watched = signatures(state.get("last_watch", {}).get("picture"))
+    told = state.get("told", {})
+    unread = {pane: signature for pane, signature in looked.items()
+              if watched.get(pane, signature) not in (signature, told.get(pane))}
+    return {**looked, **watched, **unread}
 
 
 def pane_changes(names, before, picture):
@@ -60,6 +67,7 @@ def journal(root, reason, changes):
         with lead.record_lock(root):
             state = lead.load_state(lead.local_path(root, "lead-state.json").read_text())
             state["last_wake"] = {"at": lead.stamp(), "reason": reason, "changes": changes}
+            state.setdefault("told", {}).update({change["pane_id"]: change["after"] for change in changes["panes"]})
             lead.write_json(root, "lead-state.json", state)
     except Refusal as error:
         if error.code != "lead_in_progress":
