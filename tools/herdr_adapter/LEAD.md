@@ -709,6 +709,10 @@ writes are that journal entry. A refused observation (for example
 mistaken for a quiet one. The caller then runs one lead turn; the lead should
 not end a turn without a wake source, except for a worker that is gone (below).
 
+After any wake, run lead turns until one answers `wait`, `wait-human`,
+`complete`, `completion-refused` or `mission-failed`, and only then start
+`wake.py`: a turn does one thing, and no pane change announces the next one.
+
 ### A worker that is gone
 
 Once every task a member owns is `accepted`, nothing more is expected from its

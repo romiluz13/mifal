@@ -645,6 +645,12 @@ class GuideTest(unittest.TestCase):
                 self.assertRegex(pages["LEAD.md"], r"team-lead/scripts/\{[\w,]*\b" + script + r"\b")
         self.assertNotIn("no attention row", pages["LEAD.md"], "attention row 6 announces the hold")
 
+    def lead_page(self):
+        return " ".join((CLI.parent / "LEAD.md").read_text().split())
+
+    def test_the_lead_page_says_to_run_turns_until_one_waits_before_the_waiter(self):
+        self.assertIn("run lead turns until one answers `wait`", self.lead_page())
+
 
 if __name__ == "__main__":
     unittest.main()

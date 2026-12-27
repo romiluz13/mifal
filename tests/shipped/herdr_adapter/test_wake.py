@@ -264,6 +264,17 @@ class WakeTest(unittest.TestCase):
         self.assertEqual(self.turn()["action"], "accept")
         self.assertEqual(self.turn()["action"], "complete")
 
+    def test_the_turn_after_an_accept_gives_the_next_task_without_a_wake(self):
+        self.add_member("beta", "scratch:p2")
+        self.init([self.task(), self.task("8", "beta", after=["7"])])
+        self.turn()
+        self.snapshot["agents"][0]["agent_status"] = "working"
+        self.receipt("7")
+        self.assertEqual(self.turn()["action"], "accept")
+        again = self.turn()
+        self.assertEqual((again["action"], again.get("task")), ("dispatch", "8"), again)
+        self.assertEqual(self.turn()["action"], "wait")
+
     def test_a_finished_task_does_not_excuse_a_member_that_still_has_queued_work(self):
         self.init([self.task(), self.task("8", after=["7"])])
         self.turn()
