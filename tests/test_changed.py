@@ -12,6 +12,7 @@ from support import PYTHON, REPO, git
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import changed_tests  # noqa: E402
+import run_files  # noqa: E402
 
 ALWAYS = ("test_readme", "test_content")
 SHIPPED = ("tests/shipped/team-lead", "tests/shipped/stewardship", "tests/shipped/tools", "tests/shipped/herdr_adapter")
@@ -617,6 +618,20 @@ class RunBoth(Project):
                "MIFAL_SYSTEM_PYTHON": str(self.root / "system-python"), **extra}
         return subprocess.run(["/bin/bash", str(self.repo / "tests" / "run.sh")], stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True, env=env, timeout=300)
+
+
+class RepositoryParts(unittest.TestCase):
+    """This repository's own test files, as the release workflow shares them out."""
+
+    def test_every_test_file_lands_in_exactly_one_part(self):
+        every = sorted((REPO / "tests").rglob("test_*.py"))
+        for count in (1, 2, 4):
+            with self.subTest(parts=count):
+                parts = run_files.shares(REPO, run_files.test_files(REPO), count)
+                self.assertEqual(sorted(path for part in parts for path in part), every)
+
+    def test_the_table_names_only_files_that_exist(self):
+        self.assertEqual([name for name in run_files.SECONDS if not (REPO / name).is_file()], [])
 
 
 class RunParts(Project):

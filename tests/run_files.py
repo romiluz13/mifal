@@ -2,7 +2,7 @@
 
     python3 tests/run_files.py REPO SCRATCH K/N JOBS PYTHON...
 
-The N parts share out the files by name and size, so that N computers that run them run every file. Each file is one
+The N parts share out the files by the time each takes, so that N computers that run them run every file. Each file is one
 unittest run of its own. It passes only if it exits 0 and its own report counts a test.
 """
 import os
@@ -16,8 +16,42 @@ from pathlib import Path
 
 SUITES = ("tests", "tests/shipped/team-lead", "tests/shipped/stewardship", "tests/shipped/tools",
           "tests/shipped/herdr_adapter")
-# Small files that run for longer than any other: started last, one would run on alone.
-SLOW = ("tests/shipped/team-lead/test_flow_walk.py",)
+# Seconds each slow file took under both Pythons together on a GitHub Mac (run 51712611582); the two walk files were one
+# file then. A file that is not here is weighed by its size at the rate of the other files, so none is left out.
+BYTES_PER_SECOND = 263
+SECONDS = {
+    "tests/shipped/team-lead/test_flow_walk.py": 3991,
+    "tests/shipped/team-lead/test_flow_walk_rules.py": 3991,
+    "tests/shipped/team-lead/test_flow_moves.py": 4956,
+    "tests/shipped/team-lead/test_flow_tickets.py": 2200,
+    "tests/shipped/team-lead/test_flow_looked.py": 2121,
+    "tests/shipped/team-lead/test_flow_close.py": 2099,
+    "tests/shipped/team-lead/test_flow_matt.py": 1921,
+    "tests/shipped/team-lead/test_flow_route_moves.py": 1429,
+    "tests/shipped/team-lead/test_flow_routes.py": 1159,
+    "tests/shipped/team-lead/test_flow_stated.py": 1158,
+    "tests/test_rehearse_upgrade.py": 906,
+    "tests/shipped/team-lead/test_flow_place.py": 852,
+    "tests/shipped/team-lead/test_flow_omissions.py": 835,
+    "tests/shipped/herdr_adapter/test_lead.py": 786,
+    "tests/shipped/team-lead/test_flow_route_truth.py": 742,
+    "tests/shipped/team-lead/test_flow_briefs.py": 694,
+    "tests/shipped/team-lead/test_flow_brief_lead.py": 625,
+    "tests/shipped/team-lead/test_flow_reopen.py": 579,
+    "tests/shipped/team-lead/test_flow_request.py": 539,
+    "tests/shipped/team-lead/test_flow_applies.py": 507,
+    "tests/test_rollback.py": 481,
+    "tests/test_update.py": 456,
+    "tests/test_doctor.py": 444,
+    "tests/shipped/team-lead/test_workflow_contracts.py": 409,
+    "tests/shipped/team-lead/test_flow_checkout_bytes.py": 402,
+    "tests/test_option_c.py": 358,
+    "tests/shipped/team-lead/test_flow_screens.py": 341,
+    "tests/test_plug.py": 290,
+    "tests/test_changed.py": 281,
+    "tests/shipped/team-lead/test_flow_quotes.py": 280,
+    "tests/test_homes.py": 256,
+}
 
 
 def split(value):
@@ -28,8 +62,12 @@ def split(value):
     return int(found.group(1)), int(found.group(2))
 
 
+def weight(repo, path):
+    return SECONDS.get(path.relative_to(repo).as_posix()) or path.stat().st_size / BYTES_PER_SECOND
+
+
 def test_files(repo):
-    """Every suite's test files, longest first as far as their size tells. A file no suite runs is an error."""
+    """Every suite's test files, longest first as far as is known. A file no suite runs is an error."""
     files = []
     for suite in SUITES:
         found = [p for p in (repo / suite).glob("test_*.py")]
@@ -39,16 +77,15 @@ def test_files(repo):
     for path in (repo / "tests").rglob("test_*.py"):
         if path not in files:
             sys.exit(f"tests/run.sh: {path.relative_to(repo).as_posix()} is in no suite, so no part would run it")
-    return sorted(files, key=lambda p: (p.relative_to(repo).as_posix() not in SLOW, -p.stat().st_size,
-                                        p.relative_to(repo).as_posix()))
+    return sorted(files, key=lambda p: (-weight(repo, p), p.relative_to(repo).as_posix()))
 
 
-def shares(files, count):
-    parts, sizes = [[] for _ in range(count)], [0] * count
+def shares(repo, files, count):
+    parts, weights = [[] for _ in range(count)], [0] * count
     for path in files:
-        lightest = sizes.index(min(sizes))
+        lightest = weights.index(min(weights))
         parts[lightest].append(path)
-        sizes[lightest] += path.stat().st_size
+        weights[lightest] += weight(repo, path)
     return parts
 
 
@@ -84,7 +121,7 @@ def run(repo, homes, python, path):
 def main(argv):
     repo, homes, part, jobs, pythons = Path(argv[0]), argv[1], argv[2], int(argv[3]), argv[4:]
     k, count = split(part)
-    chosen = shares(test_files(repo), count)[k - 1]
+    chosen = shares(repo, test_files(repo), count)[k - 1]
     if not chosen:
         sys.exit(f"tests/run.sh: part {part} has no test file")
     print(f"tests/run.sh: part {part}, {len(chosen)} files under each of {len(pythons)} Pythons, {jobs} at a time",
