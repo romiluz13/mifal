@@ -210,6 +210,13 @@ def _persist_migrated(h, data, out) -> None:
     out(f"update {h.show(h.manifest)}")
 
 
+def _missing(h, data) -> list:
+    try:
+        return inst.engine_missing(h, data)
+    except inst.Unreadable:
+        return []
+
+
 def update(h, data, args, out) -> int:
     source = data.get("source") or {}
     clone = Path(source["path"]) if source.get("path") else None
@@ -227,7 +234,8 @@ def update(h, data, args, out) -> int:
     try:
         clone, upstream, sha, head = candidate(source, getattr(args, "branch", False), data)
     except Current as e:
-        if not recheck:
+        # An install past the newest release can still lack files its own revision installs.
+        if not recheck and not _missing(h, data):
             out(f"Mifal is up to date: the installed revision already includes {e}.")
             _persist_migrated(h, data, out)
             return 0
@@ -237,10 +245,7 @@ def update(h, data, args, out) -> int:
         return 1
     missing = []
     if sha == installed:
-        try:
-            missing = inst.engine_missing(h, data)
-        except inst.Unreadable:
-            pass
+        missing = _missing(h, data)
         if not missing and not recheck:
             out(f"Mifal is up to date at {sha[:12]} ({upstream}).")
             _persist_migrated(h, data, out)
