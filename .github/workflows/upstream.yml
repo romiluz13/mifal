@@ -21,6 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0  # tests update an install of an earlier release tag
           persist-credentials: false
       - name: What changed upstream since each recorded commit
         run: |

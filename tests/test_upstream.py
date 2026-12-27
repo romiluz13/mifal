@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -529,6 +530,13 @@ class Workflow(unittest.TestCase):
         calls = self.publish()
         self.assertIn("issue create", calls)
         self.assertIn("gone/prose: left out", (self.stub / "issue.md").read_text())
+
+    def test_every_job_that_runs_the_suite_has_the_release_tags_it_needs(self):
+        for workflow in sorted(WORKFLOW.parent.glob("*.yml")):
+            for job in re.split(r"(?m)^(?=  [\w-]+:\n)", workflow.read_text().split("\njobs:\n", 1)[1]):
+                if "tests/run.sh" in job:
+                    with self.subTest(workflow=workflow.name, job=job.split(":")[0].strip()):
+                        self.assertIn("fetch-depth: 0", job)
 
     def test_the_job_that_runs_upstream_content_cannot_write(self):
         check, publish = WORKFLOW.read_text().split("\n  publish:\n")
