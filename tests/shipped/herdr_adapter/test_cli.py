@@ -109,6 +109,12 @@ class CLITest(unittest.TestCase):
         self.assertEqual(response["result"]["panes"][0]["pane_id"], "scratch:p1")
         self.assertEqual([r["method"] for r in self.peer.requests], ["session.snapshot"])
 
+    def test_a_snapshot_of_another_herdr_protocol_is_refused(self):
+        self.peer.reply = lambda request: {"type": "session_snapshot", "snapshot": {**SNAPSHOT, "protocol": 23}}
+        status, response = self.cli({"command": "observe", "params": {"workspace_id": "scratch"}})
+        self.assertEqual(status, 1, response)
+        self.assertEqual(response["error"]["code"], "unsupported_protocol", response)
+
     def dispatch_payload(self, **changes):
         params = {
             "pane_id": "scratch:p1", "workspace_id": "scratch",
