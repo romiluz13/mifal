@@ -1223,6 +1223,33 @@ class LeadMechanismGuards(unittest.TestCase):
 
 
 
+# The words Matt's skill descriptions claim a request with, each matched as a word, with the usual endings.
+MATT_TRIGGERS = (
+    "bug", "debug", "diagnose", "diagnosis", "performance regression", "review", "test-driven", "test-first", "red-green-refactor",
+    "integration test", "grill", "stress-test", "sharpen a plan", "prototype", "handoff", "spec", "ticket", "triage",
+    "retrospective", "topic researched", "docs or api facts", "primary sources", "domain model", "glossary.md",
+    "pr body", "implement a piece of work")
+# Not Matt's, and theirs to claim: the first is the door every engineering request comes in by, so it names the work it
+# takes; the second runs Matt's steps across a team, so it names that work too.
+TRIGGER_OWNERS = ("engineering-workflow", "team-lead")
+
+
+def heard(phrase, text):
+    return re.search(r"(?<![\w-])" + re.escape(phrase) + r"(?:s|es|d|ed|ing|ging)?(?![\w-])", text, re.I) is not None
+
+
+def claimed_triggers(descriptions):
+    """(skill, phrase) for every phrase of Matt's that a skill that is not his claims in its description."""
+    return [(name, phrase) for name, text in sorted(descriptions.items())
+            if name not in ASK_MATT and name not in TRIGGER_OWNERS for phrase in MATT_TRIGGERS if heard(phrase, text)]
+
+
+def dropped_triggers(descriptions):
+    """The listed phrases that none of Matt's descriptions says any more."""
+    return [phrase for phrase in MATT_TRIGGERS
+            if not any(heard(phrase, descriptions[name]) for name in ASK_MATT)]
+
+
 class Harmony(unittest.TestCase):
     """The shipped skills give one instruction each, in Mifal's own layer. String contracts, like TeamRules: they show
     the text is present or gone, not that any agent follows it."""
@@ -1230,7 +1257,24 @@ class Harmony(unittest.TestCase):
 
     def description(self, name):
         head = shipped_text(f"skills/{name}/SKILL.md").split("\n---", 1)[0]
-        return " ".join(re.search(r"(?ms)^description:(.*?)(?=^\w+:|\Z)", head).group(1).split())
+        return " ".join(re.search(r"(?ms)^description:(.*?)(?=^[\w-]+:|\Z)", head).group(1).split())
+
+    def descriptions(self):
+        return {name: self.description(name) for name in SHIPPED}
+
+    def test_no_other_shipped_skill_claims_a_trigger_of_matts(self):
+        self.assertEqual(claimed_triggers(self.descriptions()), [])
+
+    def test_every_listed_trigger_is_still_one_of_matts(self):
+        self.assertEqual(dropped_triggers(self.descriptions()), [])
+
+    def test_the_trigger_check_sees_a_planted_claim_and_a_phrase_matt_dropped(self):
+        planted = dict(self.descriptions(), planted="Use when a build fails and you must debug it, or to review it.")
+        self.assertEqual(claimed_triggers(planted), [("planted", "debug"), ("planted", "review")])
+        self.assertEqual(claimed_triggers(dict(planted, planted="A preview of a specific, special prefix.")), [])
+        gone = dict(planted)
+        gone["diagnosing-bugs"] = "Finds what is broken."
+        self.assertIn("performance regression", dropped_triggers(gone))
 
     def test_ddd_runs_only_when_asked_for_or_selected(self):
         for name in self.DDD:
@@ -1298,6 +1342,7 @@ class Harmony(unittest.TestCase):
                 row = next(r for r in rows if r.startswith(f"| {name} |"))
                 self.assertEqual(row.split("|")[3].strip(), "lead (solo) or worker (by brief)")
         self.assertNotIn("prefer it over", self.description("herdr-core"))
+        self.assertNotIn("Prefer agent-browser over", self.description("agent-browser"))
         self.assertNotIn("skills/.git", flat("skills/team-lead/README.md") + flat("skills/team-lead/roles/README.md"))
         templates = sorted(str(p.relative_to(REPO)) for p in
                            (REPO / "skills/team-lead/roles").glob("*/brief-template.md"))
