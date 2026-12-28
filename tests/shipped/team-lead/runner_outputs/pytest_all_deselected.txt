@@ -1,0 +1,10 @@
+Source: real output of pytest 9.2.0, Python 3.15, saved 2026-12-28 in a throwaway folder shown here as /repo: pytest -k with a name no test has
+EXIT 5
+--- stdout
+======================================= test session starts ========================================
+platform darwin -- Python 3.15.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /repo
+collected 1 item / 1 deselected / 0 selected
+
+====================================== 1 deselected in 0.01s =======================================
+--- stderr

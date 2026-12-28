@@ -1,0 +1,34 @@
+Source: real output of Node 26.15.1, saved 2026-12-28 in a throwaway folder shown here as /repo: node --test, a test file does not parse
+EXIT 1
+--- stdout
+/repo/calc.test.js:3
+assert.strictEqual(add(1, 2), 3;
+                              ^
+
+SyntaxError: missing ) after argument list
+    at wrapSafe (node:internal/modules/cjs/loader:1900:18)
+    at Module._compile (node:internal/modules/cjs/loader:1942:20)
+    at Object..js (node:internal/modules/cjs/loader:2108:10)
+    at Module.load (node:internal/modules/cjs/loader:1690:32)
+    at Module._load (node:internal/modules/cjs/loader:1480:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:173:5)
+    at node:internal/main/run_main_module:33:47
+
+Node.js v26.15.1
+✖ calc.test.js (80.142333ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 87.250792
+
+✖ failing tests:
+
+test at calc.test.js:1:1
+✖ calc.test.js (80.142333ms)
+  'test failed'
+--- stderr

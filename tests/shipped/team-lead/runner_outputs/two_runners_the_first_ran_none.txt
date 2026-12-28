@@ -1,0 +1,14 @@
+Source: real output of Python 3.15.3, saved 2026-12-28 in a throwaway folder shown here as /repo: a command of two parts: unittest finds no test, then a script fails
+EXIT 1
+--- stdout
+--- stderr
+
+----------------------------------------------------------------------
+Ran 0 tests in 0.000s
+
+NO TESTS RAN
+Traceback (most recent call last):
+  File "/repo/t_plain.py", line 2, in <module>
+    calc.add(1, 2)
+    ^^^^^^^^
+AttributeError: module 'calc' has no attribute 'add'

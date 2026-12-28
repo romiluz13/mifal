@@ -1,0 +1,21 @@
+Source: real output of Node 26.15.1, saved 2026-12-28 in a throwaway folder shown here as /repo: the required file does not parse
+EXIT 1
+--- stdout
+--- stderr
+/repo/calc.js:1
+module.exports.add = (a, b => 0;
+                               ^
+
+SyntaxError: Unexpected token ';'
+    at wrapSafe (node:internal/modules/cjs/loader:1900:18)
+    at Module._compile (node:internal/modules/cjs/loader:1942:20)
+    at Object..js (node:internal/modules/cjs/loader:2108:10)
+    at Module.load (node:internal/modules/cjs/loader:1690:32)
+    at Module._load (node:internal/modules/cjs/loader:1480:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.require (node:internal/modules/cjs/loader:1713:12)
+    at require (node:internal/modules/helpers:332:16)
+    at Object.<anonymous> (/repo/test_calc.js:2:15)
+    at Module._compile (node:internal/modules/cjs/loader:1968:14)
+
+Node.js v26.15.1

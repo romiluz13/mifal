@@ -1,0 +1,27 @@
+Source: real output of vitest 5.1.2, saved 2026-12-28 in a throwaway folder shown here as /repo: the module under test does not exist yet
+EXIT 1
+--- stdout
+
+ RUN  v5.1.2 /repo
+
+ ❯ calc.test.js (0 test)
+
+ Test Files  1 failed (1)
+      Tests  no tests
+   Start at  16:15:14
+   Duration  144ms (worker 97%, environment 3%)
+
+--- stderr
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  calc.test.js [ calc.test.js ]
+Error: Cannot find module './calc' imported from /repo/calc.test.js
+ ❯ calc.test.js:2:1
+      1| import {test, expect} from 'vitest';
+      2| import {add} from './calc';
+       | ^
+      3| test('add', () => { expect(add(1, 2)).toBe(3); });
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯

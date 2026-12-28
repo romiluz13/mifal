@@ -1,0 +1,42 @@
+Source: real output of pytest 9.2.0, Python 3.15, saved 2026-12-28 in a throwaway folder shown here as /repo: pytest test_calc.py, the test file does not parse
+EXIT 2
+--- stdout
+======================================= test session starts ========================================
+platform darwin -- Python 3.15.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /repo
+collected 0 items / 1 error
+
+============================================== ERRORS ==============================================
+__________________________________ ERROR collecting test_calc.py ___________________________________
+../../pyt/venv/lib/python3.15/site-packages/_pytest/python.py:528: in importtestmodule
+    mod = import_path(
+../../pyt/venv/lib/python3.15/site-packages/_pytest/pathlib.py:640: in import_path
+    importlib.import_module(module_name)
+/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<frozen importlib._bootstrap>:1394: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1358: in _find_and_load
+    ???
+<frozen importlib._bootstrap>:1254: in _find_and_load_unlocked
+    ???
+<frozen importlib._bootstrap>:862: in _load_unlocked
+    ???
+../../pyt/venv/lib/python3.15/site-packages/_pytest/assertion/rewrite.py:176: in exec_module
+    source_hash, co = _rewrite_test(fn, self.config)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../pyt/venv/lib/python3.15/site-packages/_pytest/assertion/rewrite.py:339: in _rewrite_test
+    tree = ast.parse(source, filename=strfn)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/ast.py:46: in parse
+    return compile(source, filename, mode, flags,
+E     File "/repo/test_calc.py", line 2
+E       def test_add(:
+E                    ^
+E   SyntaxError: invalid syntax
+===================================== short test summary info ======================================
+ERROR test_calc.py
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+========================================= 1 error in 0.09s =========================================
+--- stderr

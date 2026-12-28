@@ -800,7 +800,10 @@ class TicketRanges(unittest.TestCase):
         build.have("code-review")
         build.ok("done", "review", "--findings", str(build.whole_review()))
         report = self.end(build)
-        lines = report[report.index("Report: "):].splitlines()
+        # The part to look at first, the running product and the proof lines are told apart from this: the rest stays
+        # as short as it was.
+        new = ("Look here first", "- Claim ", "Running product: ", "Proof ")
+        lines = [line for line in report[report.index("Report: "):].splitlines() if not line.startswith(new)]
         self.assertLessEqual(len(lines), 12, report)
         self.assertRegex(report, r"In the history since the start: .* in ticket 01's range and \w+\.\.\w+|"
                                  r"In the history since the start: .* in \w+\.\.\w+ and ticket 01's range")

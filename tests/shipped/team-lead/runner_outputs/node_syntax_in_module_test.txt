@@ -1,0 +1,21 @@
+Source: real output of Node 26.15.1, saved 2026-12-28 in a throwaway folder shown here as /repo: node test_calc.mjs, which does not parse
+EXIT 1
+--- stdout
+--- stderr
+file:///repo/test_calc.mjs:2
+assert.ok(;
+          ^
+
+SyntaxError: Unexpected token ';'
+    at compileSourceTextModule (node:internal/modules/esm/utils:356:16)
+    at ModuleLoader.moduleStrategy (node:internal/modules/esm/translators:94:18)
+    at #translate (node:internal/modules/esm/loader:480:20)
+    at afterLoad (node:internal/modules/esm/loader:548:29)
+    at ModuleLoader.loadAndTranslate (node:internal/modules/esm/loader:553:12)
+    at #getOrCreateModuleJobAfterResolve (node:internal/modules/esm/loader:606:36)
+    at afterResolve (node:internal/modules/esm/loader:662:52)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:668:12)
+    at node:internal/modules/esm/loader:374:24
+    at TracingChannel.traceSync (node:diagnostics_channel:557:14)
+
+Node.js v26.15.1

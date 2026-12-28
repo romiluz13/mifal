@@ -1,0 +1,44 @@
+Source: real output of jest 30.5.2, saved 2026-12-28 in a throwaway folder shown here as /repo: the test file does not parse; stack frames after the third removed
+EXIT 1
+--- stdout
+--- stderr
+FAIL ./calc.test.js
+  ● Test suite failed to run
+
+    Jest encountered an unexpected token
+
+    Jest failed to parse a file. This happens e.g. when your code or its dependencies use non-standard JavaScript syntax, or when Jest is not configured to support such syntax.
+
+    Out of the box Jest supports Babel, which will be used to transform your files into valid JS based on your Babel configuration.
+
+    By default "node_modules" folder is ignored by transformers.
+
+    Here's what you can do:
+     • If you are trying to use TypeScript, see https://jestjs.io/docs/getting-started#using-typescript
+     • To have some of your "node_modules" files transformed, you can specify a custom "transformIgnorePatterns" in your config.
+     • If you need a custom transformation, specify a "transform" option in your config.
+     • If you simply want to mock your non-JS modules (e.g. binary assets) you can stub them out with the "moduleNameMapper" config option.
+
+    You'll find more details and examples of these config options in the docs:
+    https://jestjs.io/docs/configuration
+    For information about custom transformations, see:
+    https://jestjs.io/docs/code-transformation
+
+    Details:
+
+    SyntaxError: /repo/calc.test.js: Unexpected token (2:14)
+
+      1 | const {add} = require('./calc');
+    > 2 | test('add', ( => { expect(add(1, 2)).toBe(3); });
+        |               ^
+      3 |
+
+      at constructor (../../js/node_modules/@babel/parser/src/parse-error.ts:96:45)
+      at Parser.toParseError [as raise] (../../js/node_modules/@babel/parser/src/tokenizer/index.ts:1564:19)
+      at Parser.raise [as unexpected] (../../js/node_modules/@babel/parser/src/tokenizer/index.ts:1604:16)
+
+Test Suites: 1 failed, 1 total
+Tests:       0 total
+Snapshots:   0 total
+Time:        0.262 s
+Ran all test suites.
