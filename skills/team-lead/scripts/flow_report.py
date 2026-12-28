@@ -138,13 +138,12 @@ def listed(names):
 
 def is_agreed_check(check, argv):
     """Whether the run of `argv` is the check agreed for its claim: its last words are the check's, the program perhaps
-    with a folder in front, and a shell text holds no `!` or `||` that the check does not."""
+    with a folder in front, and in a shell text no `!` or `||` stands before them in their command."""
     agreed = flow_red.shell_words(check)
-    texts = [None, *(argv[at] for at in flow_red.texts_at(argv))]
-    for text, words in zip(texts, flow_red.commands_in(argv)) if agreed else ():
-        start = len(words) - len(agreed)
-        if start < 0 or words[start + 1:] != agreed[1:] \
-                or text is not None and flow_red.reversals(text) > flow_red.reversals(check):
+    runs = [[(word, False) for word in argv], *(list(flow_red.turnable(argv[at])) for at in flow_red.texts_at(argv))]
+    for run in runs if agreed else ():
+        words, start = [word for word, _ in run], len(run) - len(agreed)
+        if start < 0 or words[start + 1:] != agreed[1:] or run[start][1]:
             continue
         # A word with an ending names a file; further on, it was handed to a program: `python3 other/x.py`.
         program = start == 0 or not re.search(r"\.[A-Za-z]\w*$", agreed[0])
@@ -198,10 +197,10 @@ SKILL_PATH = re.compile(r"skills/verify(?:/(?!SKILL\.md(?![\w.-]))|(?![\w./-]))"
 
 
 def names_unfound_skill(run, skills):
-    """Whether the run names a path into a `verify` skill, or a file of one of `skills`, that flow could not find from
-    where it took the run to be."""
+    """Whether the run names a path into a `verify` skill, or a file of one of `skills`, in a word that flow does not read
+    as a file: a folder, or a word of a text that is not plain."""
     names = {path.name for folder in skills.values() for path in folder.rglob("*") if path.is_file()} - {"SKILL.md"}
-    return any(not (path and path.exists()) and (SKILL_PATH.search(word) or Path(word.split("::")[0]).name in names)
+    return any(not (path and path.is_file()) and (SKILL_PATH.search(word) or Path(word.split("::")[0]).name in names)
                for word, path in flow_red.words_in(run))
 
 
@@ -220,7 +219,8 @@ def running_product(ctx, record, closing):
         if run is None:
             continue
         ran_in = Path(run["repo"]).resolve()
-        inside = [repo / path.relative_to(ran_in) for path in flow_red.named_by(run) if ran_in in path.parents]
+        inside = [repo / path.relative_to(ran_in) for _, path in flow_red.words_in(run)
+                  if path and ran_in in path.parents]
         here = {name for name, folder in skills.items() for path in inside
                 if path.is_file() and folder in path.parents and not path.samefile(folder / "SKILL.md")}
         if here:
