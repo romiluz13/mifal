@@ -223,6 +223,22 @@ class EveryPlace(Red):
         self.no(env, "--red ran no tests", "done", "implement", "--red", red, "--green", green,
                 "--check", env.check_run())
 
+    def test_the_report_says_a_syntax_error_in_another_file_was_accepted(self):
+        env = self.building()
+        env.write("calc.py", "def add(a, b)\n    return 0\n")
+        red = env.check_run("red")
+        env.fix_code()
+        green = env.check_run("green")
+        env.commit("fix")
+        self.ok(env, "done", "implement", "--red", red, "--green", green, "--check", env.check_run())
+        self.have(env, "code-review")
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+        self.have(env, "retro", "writing-for-agents")
+        report = self.ok(env, "done", "retro", "--smooth", "the diff", "--met",
+                         f"sum: {env.run('claim', sys.executable, '-B', 'test_calc.py')}")
+        self.assertIn("The red run failed on a syntax error in calc.py, which is no test file, and was accepted",
+                      report)
+
     def test_diagnose_refuses_a_false_red(self):
         env = self.debugging()
         self.ok(env, "done", "reproduce", "--red", env.run("bug", sys.executable, "-B", "test_calc.py"))
