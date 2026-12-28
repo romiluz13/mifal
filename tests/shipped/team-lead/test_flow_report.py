@@ -63,7 +63,8 @@ SHELL_TEXTS = {
     "cannot tell": [
         "[ -d nope ] && cd .agents/skills/verify; python3 run.py",
         "if false; then cd .agents/skills/verify; fi; python3 run.py",
-        "cd .agents/skills/verif*; python3 run.py",
+        # Taken as literal, each of these moves would end in a folder other than the one the shell reached.
+        *[f"cd .agents/skills/verify; cd {move}/..; python3 run.py" for move in ("~+", "../v*", "../verif?", "../[v]erify")],
         "cd \"$PWD/.agents\" && python3 skills/verify/run.py",
         f"! {SKILL_FAILS}",
         f"{SKILL_FAILS} || true",
@@ -206,7 +207,7 @@ class RunningProduct(Reported):
 
     def test_what_is_read_of_a_text_given_to_a_shell(self):
         for said, texts in SHELL_TEXTS.items():
-            env = self.project([("docs/adding.md", "Plus adds.\n"), ("run.py", "\n")])
+            env = self.project([("docs/adding.md", "Plus adds.\n"), ("run.py", "\n"), (".agents/skills/run.py", "\n")])
             env.write(".agents/skills/verify/fails.py", "raise SystemExit(1)\n")
             self.skill(env)
             self.built(env, *[(f"c{n}", "python3 test_calc.py") for n in range(len(texts))])

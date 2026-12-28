@@ -194,7 +194,7 @@ def plain_command(text):
         return None
     moves = [words[int(n)] for n in re.findall(r"cd [wd](\d+)", found[2])]
     command = [words[int(one[1:])] if one[1:].isdigit() else one for one in found[3].split()]
-    if {"!", "[[", "eval", "coproc"}.intersection(command) or any(re.search(r"[*?\[]|^[~-]", move) for move in moves):
+    if {"!", "[[", "eval", "coproc"}.intersection(command) or any(re.search(r"[*?\[]|^~", move) for move in moves):
         return None
     return moves, command
 
