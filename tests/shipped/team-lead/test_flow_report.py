@@ -73,5 +73,83 @@ class AnotherCommand(Reported):
                 self.assertIn(": passed, `", line)
 
 
+CHECKED = "Running product: checked by `"
+UNCHECKED = "Running product: no claim was closed by a `verify` run"
+SKILL = ("---\nname: verify\ndescription: Run the product.\n---\n")
+
+
+class RunningProduct(Reported):
+    def skill(self, env, folder=".agents/skills/verify", link=".claude/skills/verify"):
+        env.write(f"{folder}/SKILL.md", SKILL)
+        env.write(f"{folder}/run.py", "print('the product answered')\n")
+        if link:
+            (env.repo / link).parent.mkdir(parents=True, exist_ok=True)
+            (env.repo / link).symlink_to(os.path.relpath(env.repo / folder, (env.repo / link).parent))
+        env.commit("verify skill")
+
+    def closed(self, env, *argv, name="sum", agreed="python3 test_calc.py", work=None):
+        self.built(env, (name, agreed)) if work is None else work()
+        return self.report(env, [(name, env.run("product", *argv))])
+
+    def line(self, report):
+        [line] = [line for line in report.splitlines() if line.startswith("Running product:")]
+        return line
+
+    def test_a_run_of_a_file_in_the_verify_skill_is_named(self):
+        env = self.project()
+        self.skill(env)
+        report = self.closed(env, "python3", ".claude/skills/verify/run.py")
+        self.assertEqual(self.line(report), CHECKED + "python3 .claude/skills/verify/run.py`")
+        self.assertNotIn("works", self.line(report))
+
+    def test_a_nested_skill_run_through_a_shell_counts(self):
+        env = self.project()
+        self.skill(env, "packages/api/.claude/skills/verify", link=None)
+        report = self.closed(env, "bash", "-c", "cd packages/api && python3 .claude/skills/verify/run.py")
+        # The file is named from the folder the shell moved to first.
+        self.assertTrue(self.line(report).startswith(CHECKED), report)
+        env = self.project()
+        self.skill(env, "packages/api/.claude/skills/verify", link=None)
+        report = self.closed(env, "bash", "-c", "python3 packages/api/.claude/skills/verify/run.py")
+        self.assertTrue(self.line(report).startswith(CHECKED), report)
+
+    def test_with_no_skill_the_line_says_that_no_claim_was_closed_by_one(self):
+        env = self.project()
+        report = self.closed(env, "python3", "test_calc.py")
+        self.assertEqual(self.line(report), UNCHECKED)
+
+    def test_a_skill_changed_in_this_work_is_said(self):
+        env = self.project()
+        self.skill(env)
+
+        def work():
+            done = ["--done", "sum: python3 test_calc.py"]
+            self.ok(env, "start", "build", "--goal", "add returns the sum", *done, "--single", "one function", "--stated",
+                    "make add return the sum", "--source", str(env.repo / "request.md"), "--read",
+                    "engineering-workflow,ask-matt," + BODIES)
+            env.write(".agents/skills/verify/run.py", "print('the product answered again')\n")
+            self.ok(env, "done", "implement", *env.implemented())
+            self.ok(env, "done", "review", "--findings", self.findings(env))
+
+        report = self.closed(env, "python3", ".agents/skills/verify/run.py", work=work)
+        self.assertEqual(self.line(report), CHECKED + "python3 .agents/skills/verify/run.py`; files of that skill changed "
+                         "in this work")
+
+    def test_a_review_has_no_such_line(self):
+        env = self.project()
+        env.git("checkout", "-qb", "feature")
+        env.fix_code()
+        env.commit("a feature")
+        env.git("branch", "-f", "base", "HEAD~1")
+        self.start(env, "review", "--base", "base")
+        self.ok(env, "done", "inspect", "--file", self.note(env, "inspect.md", "one file, no spec\n"))
+        self.have(env, "code-review")
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+        self.ok(env, "done", "substantiate", "--source", "calc.py:2")
+        self.ok(env, "done", "verify", "--run", env.run("again", "python3", "test_calc.py"))
+        report = self.ok(env, "done", "report", "--met", f"sum: {env.run('claim', 'python3', 'test_calc.py')}")
+        self.assertNotIn("Running product", report)
+
+
 if __name__ == "__main__":
     unittest.main()

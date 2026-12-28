@@ -11,6 +11,7 @@ import flow_document
 import flow_looked
 import flow_place
 import flow_record as records
+import flow_red
 import flow_request
 import flow_screen
 import flow_tickets
@@ -189,6 +190,44 @@ def claim_lines(ctx, record, closing):
     return lines
 
 
+def verify_skills(ctx, repo):
+    """{its name in the repository: the folder it resolves to} of the project's own `verify` skills, nested ones too."""
+    listed = ctx.tool.git(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
+                          ":(glob)**/skills/verify", ":(glob)**/skills/verify/**")
+    names = {".agents/skills/verify", ".claude/skills/verify"}
+    for name in listed.split(b"\0"):
+        found = re.match(r"((?:.*/)?\.(?:agents|claude)/skills/verify)(?:/|$)", os.fsdecode(name))
+        names |= {found[1]} if found else set()
+    folders = {name: (repo / name).resolve() for name in sorted(names)}
+    return {name: folder for name, folder in folders.items() if repo in folder.parents and (folder / "SKILL.md").is_file()}
+
+
+def product(ctx, record, closing):
+    """(the line on the running product or None, whether a `verify` skill of the repository was left unused). It says
+    what was run, not what that run reached."""
+    if record.route() not in ("build", "debug"):
+        return None, False
+    repo = (flow_place.place(ctx, record) if record.work() else flow_place.repository(ctx, record)).resolve()
+    skills, commands, used = verify_skills(ctx, repo), [], set()
+    for text, stated in closing["met"].values():
+        if stated:
+            continue
+        run = ctx.vc.complete_run_record(Path(text.rpartition(" | ")[2]))
+        ran_in = Path(run["repo"]).resolve()
+        inside = [repo / path.relative_to(ran_in) for path in flow_red.named_by(run) if ran_in in path.parents]
+        here = {name for name, folder in skills.items() for path in inside
+                if path.is_file() and folder in path.resolve().parents}
+        if here:
+            used |= here
+            commands.append(plain(ctx, implement.command_line(run)))
+    if not commands:
+        return "Running product: no claim was closed by a `verify` run", bool(skills)
+    changed = [(repo / name).resolve() for name in (record.work() or {}).get("changed", {})]
+    said = any(skills[name] == path or skills[name] in path.parents for name in used for path in changed)
+    line = "Running product: checked by " + ", ".join(f"`{c}`" for c in dict.fromkeys(commands))
+    return line + "; files of that skill changed in this work" * said, False
+
+
 def step_lines(record):
     """What each step that owes no code was closed on, and by whom that is known."""
     lines = []
@@ -239,7 +278,9 @@ def plain_report(ctx, record, closing):
     repo = flow_place.repository(ctx, record)
     lines = [f"Report: {record.goal()}", *flow_request.report_lines(record), *flow_document.report(record),
              *review_lines(ctx, record, repo, ctx.head(repo) if repo else None), *flow_looked.lines(ctx, record)]
-    lines += claim_lines(ctx, record, closing) + step_lines(record) + ending(record)
+    lines += claim_lines(ctx, record, closing)
+    lines += [line for line in [product(ctx, record, closing)[0]] if line]
+    lines += step_lines(record) + ending(record)
     last = record.steps()[-1]
     lines += [f"Next, if {when}: {skill}" for when, skill in last.offers]
     if last.boundary != "continue":
@@ -287,7 +328,9 @@ def report(ctx, record):
     left = record.work().get("left")
     if left:
         lines.append(f"Left out of this review, untracked in {records.tilde(left['folder'])}: {listed(left['files'])}")
-    lines += claim_lines(ctx, record, closing) + step_lines(record) + review_lines(ctx, record, repo, head)
+    lines += claim_lines(ctx, record, closing)
+    lines += [line for line in [product(ctx, record, closing)[0]] if line]
+    lines += step_lines(record) + review_lines(ctx, record, repo, head)
     lines += flow_looked.lines(ctx, record)
     lines += ending(record)
     checked = record.work()["covers"].split()[-1]

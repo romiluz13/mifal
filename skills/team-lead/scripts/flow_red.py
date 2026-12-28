@@ -92,15 +92,19 @@ def places(streams):
 
 
 def named_by(run):
-    """The files the run's command names, the ones in the text a shell was given included."""
-    words = list(run["argv"])
+    """The files the run's command names, the ones in the text a shell was given included, from the folder that text
+    moves to first."""
+    cwd = Path(run["cwd"])
+    texts = [(cwd, run["argv"])]
     for flag, text in zip(run["argv"], run["argv"][1:]):
         if re.fullmatch(r"-[a-z]*c", flag):
             try:
-                words += shlex.split(text)
+                words = shlex.split(text)
             except ValueError:
-                pass
-    return {(Path(run["cwd"]) / word.split("::")[0]).resolve() for word in words
+                continue
+            moves = words[:1] == ["cd"] and words[2:3] == ["&&"]
+            texts.append((cwd / words[1] if moves else cwd, words))
+    return {(base / word.split("::")[0]).resolve() for base, words in texts for word in words
             if word and not word.startswith("-") and len(word) < 240 and "\n" not in word}
 
 
