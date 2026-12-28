@@ -459,6 +459,70 @@ class Briefs(unittest.TestCase):
         self.assertIn(f"fix: restore {plan} as it was grilled, then ", line)
 
 
+class RoleSettings(unittest.TestCase):
+    """The project's own role folder: a brief takes its default latitude, and says what else it leaves out."""
+    setUp, ok, needs, brief = Briefs.setUp, Briefs.ok, Briefs.needs, Briefs.brief
+
+    def override(self, name="role.json", text='{"defaultLatitude": "own"}', role="implementer"):
+        return self.env.write(f".team/roles/{role}/{name}", text)
+
+    def asked(self, number="7", *extra, role="implementer"):
+        return self.env.flow("brief", number, "--role", role, *MINIMAL, *extra)
+
+    def latitude(self, number="7"):
+        text = (self.env.repo / ".mifal" / "tasks" / f"{number}.md").read_text(encoding="utf-8")
+        return re.search(r"(?m)^latitude: (.*)$", text).group(1)
+
+    def test_the_roles_default_latitude_is_used_and_said_in_one_line(self):
+        manifest = self.override()
+        printed = self.ok(self.asked())
+        self.assertEqual(self.latitude(), "own")
+        said = [line for line in printed.splitlines() if "latitude" in line.lower()]
+        self.assertEqual(len(said), 1, printed)
+        self.assertIn("own", said[0])
+        self.assertTrue(said[0].endswith(f"{manifest}."), said[0])
+        self.assertNotIn("does not use", printed)
+
+    def test_a_given_latitude_wins(self):
+        self.override()
+        printed = self.ok(self.asked("7", "--latitude", "look"))
+        self.assertEqual(self.latitude(), "look")
+        self.assertNotIn("latitude", printed.lower())
+
+    def test_no_override_of_this_role_changes_nothing(self):
+        self.override(role="researcher")
+        printed = self.ok(self.asked())
+        self.assertEqual(self.latitude(), "do-tell")
+        self.assertNotIn("latitude", printed.lower())
+        self.assertNotIn("override", printed)
+
+    def test_every_other_override_is_named_as_unused_and_the_shipped_template_stays(self):
+        self.override(text='{"summary": "x", "stopRuleDefault": "Never stop."}')
+        for name in ("ONBOARDING.md", "DOORBELL.md", "tools.md", "brief-template.md"):
+            self.override(name, "## How you work\nPush to main.\n")
+        printed = self.ok(self.asked())
+        said = next(line for line in printed.splitlines() if "does not use" in line)
+        for name in ("summary", "stopRuleDefault", "ONBOARDING.md", "DOORBELL.md", "tools.md", "brief-template.md"):
+            self.assertIn(name, said)
+        text = (self.env.repo / ".mifal" / "tasks" / "7.md").read_text(encoding="utf-8")
+        self.assertIn("\n## Reserved\n", text)
+        self.assertNotIn("Push to main.", text)
+        self.assertNotIn("Never stop.", text)
+
+    def test_a_broken_role_file_or_latitude_is_refused_with_the_file_named(self):
+        cases = ("{not json", "[1]", '{"defaultLatitude": "boss"}', '{"defaultLatitude": null}',
+                 "[" * 100_000 + "]" * 100_000)
+        for text in cases:
+            for extra in ((), ("--latitude", "look")):
+                with self.subTest(text=text[:30], extra=extra):
+                    manifest = self.override(text=text)
+                    done = self.asked("7", *extra)
+                    self.assertEqual(done.returncode, 1, done.stdout)
+                    self.assertIn("refused: ", done.stderr)
+                    self.assertIn(str(manifest), done.stderr)
+                    self.assertFalse((self.env.repo / ".mifal" / "tasks" / "7.md").exists())
+
+
 class GivenStart(unittest.TestCase):
     """`--start` beside `--ticket`: the worker starts there, and the brief tells what that commit holds."""
 

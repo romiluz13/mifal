@@ -83,6 +83,7 @@ OWNER_ROWS = {
 }
 IDENTITY_KINDS = ("reviewed", "installed", "bounded")
 ATTENTION_MINUTES = 10
+EXPECTED_MINUTES = 60
 MAX_PINS = 64
 MAX_PIN_BYTES = 512 * 1024 * 1024  # a verifier file larger than this cannot be pinned, so its plan is refused
 PANE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_.-]{0,63}")
@@ -648,11 +649,22 @@ def attention_rows(root, state, now):
         # None is no observation yet, not a Herdr status; a value the schema does not list needs a look too.
         row = (OWNER_ROWS.get(status, (f"reports the unrecognised Herdr status {status!r}", LOOK_AT_PANE))
                if status is not None else None)
-        if task["status"] in IN_FLIGHT and row and return_status(root, task) is None:
+        if task["status"] in IN_FLIGHT and status is not None and return_status(root, task) is None:
             sent = [e["at"] for e in state["progress"] if e.get("action") == "dispatch" and e.get("task") == task["active"]]
             dispatched = parse_stamp(sent[-1]) if sent else None
             waited = (now - dispatched).total_seconds() if dispatched else None
-            if waited is None or waited > limit * 60:
+            if row is None:
+                # resume.py logs no dispatch line, so a working owner is then timed from send_task's prepared line.
+                sent = sent or [e["at"] for e in state["progress"]
+                                if e.get("action") == "prepared" and e.get("task") == task["active"]]
+                since = parse_stamp(sent[-1]) if sent else None
+                expected = task.get("expected_minutes")
+                expected = expected if type(expected) in (int, float) and expected > 0 else EXPECTED_MINUTES
+                if since and (now - since).total_seconds() > expected * 60:
+                    rows.append(f"owner {task['owner']} is working while task {task['active']} has no return closing "
+                                f"it (dispatched {int((now - since).total_seconds() // 60)}m ago, expected "
+                                f"{expected}m); {LOOK_AT_PANE}: a sleeping computer adds time")
+            elif waited is None or waited > limit * 60:
                 rows.append(f"owner {task['owner']} {row[0]} while task {task['active']} has no return closing it "
                             f"({'dispatch time ' + UNKNOWN if waited is None else 'dispatched ' + span(waited) + ' ago'}, "
                             f"limit {limit}m); {row[1]}")
@@ -832,7 +844,7 @@ def init(params):
         required_task = {"id", "owner", "why", "outcome", "value", "claims", "stop_rule",
                          "planned_commands", "files_changed"}
         object_fields(supplied, required_task | {"help_answers", "requests", "required", "after",
-                                                 "kind", "workflow"},
+                                                 "kind", "workflow", "expected_minutes"},
                       required_task)
         tid = supplied["id"]
         if not isinstance(tid, str) or not re.fullmatch(r"[0-9]+", tid) or tid in tasks:
@@ -926,6 +938,9 @@ def init(params):
                 invalid(key + " must be a list of strings")
         if "required" in supplied and type(supplied["required"]) is not bool:
             invalid("required must be boolean")
+        expected = supplied.get("expected_minutes", EXPECTED_MINUTES)
+        if type(expected) not in (int, float) or not math.isfinite(expected) or expected <= 0:
+            invalid("expected_minutes must be a positive finite number")
         if not isinstance(supplied.get("help_answers", {}), dict) or not isinstance(supplied.get("requests", []), list):
             invalid("help_answers must be an object and requests an array")
         for question, answer in supplied.get("help_answers", {}).items():
@@ -1625,8 +1640,9 @@ def review_receipt(root, task, ring, text=None, contract_read_text=None, contrac
             continue
         sidecar = local_path(root, check["path"])
         digest = hashlib.sha256(sidecar.read_bytes()).hexdigest() if sidecar.is_file() else None
-        if status != "passed" or not digest or f"sha256 {digest}" not in line:
-            errors.append(name + ": missing passing claim at the actual artifact digest")
+        if status != "passed" or not digest or not re.search(rf"(?<!\w){digest}(?!\w)", line):
+            errors.append(name + ": missing passing claim at the actual artifact digest; the line must say passed "
+                          "and hold the file's whole 64-character SHA-256")
         if digest != check["sha256"]:
             errors.append(name + ": artifact differs from agreed SHA-256")
         evidence.append({"claim": name, "path": check["path"], "sha256": digest,

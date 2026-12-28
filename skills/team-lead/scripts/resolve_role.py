@@ -12,7 +12,8 @@ Usage:
   resolve_role.py ROLE [--project DIR] [--member NAME] [--task N]
                   [--title TEXT] [--return PATH] [--out DIR]
 
-Exit codes: 0 resolved (including unknown-role fallback), 2 usage error.
+Exit codes: 0 resolved (including unknown-role fallback), 2 usage error or an
+override it refuses.
 """
 from __future__ import annotations
 
@@ -26,10 +27,9 @@ from string import Template
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(SKILL_ROOT / "scripts"))
-from flow_briefs import BINDING, receipt_part  # noqa: E402
+from flow_briefs import BINDING, FOLDER_FILES, receipt_part  # noqa: E402
 ROLES_DIR = SKILL_ROOT / "roles"
 GENERIC_ROLE = "_generic"
-FOLDER_FILES = ("ONBOARDING.md", "DOORBELL.md", "tools.md", "brief-template.md")
 
 # Bare names only: these flow into path construction (roles/<name>/) and the
 # emitted brief frontmatter, so no separators, whitespace, or traversal
@@ -147,6 +147,11 @@ def main(argv) -> int:
             if (candidate / "role.json").is_file():
                 overrides = load_json(candidate / "role.json",
                                       "project role override")
+                unknown = [key for key in overrides if key not in defaults]
+                if unknown:
+                    print(f"error: unknown key {', '.join(map(repr, unknown))} in project role override at "
+                          f"{candidate / 'role.json'}; the keys are: {', '.join(defaults)}", file=sys.stderr)
+                    return 2
 
     # --- merge fields (override wins per key; wholesale replacement) ------
     fields: dict = {}

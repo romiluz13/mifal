@@ -41,6 +41,107 @@ class Closing(Case):
         return path
 
 
+class EarlierLessons(Closing):
+    """At the retro step the newest closed records of this worktree give back up to three of their candidates."""
+    SAID = "came back, say so and rank it higher"
+
+    def closed_with(self, env, *findings):
+        """A finished record whose retro holds these candidates."""
+        env = self.reviewed(env)
+        retro = env.out / "retro.md"
+        rows = [f"- C{n} | process | {text} | change it" for n, text in enumerate(findings, 1)]
+        retro.write_text("\n".join(["## Sources", "- the diff", "## Findings", *(rows or ["none: the diff"])]) + "\n",
+                         encoding="utf-8")
+        self.ok(env.flow("done", "retro", "--retro", str(retro), "--met", f"sum: {env.repo / '.mifal' / 'check.json'}"))
+        return env
+
+    def undo(self, env):
+        env.write("calc.py", "def add(a, b):\n    return 0\n")
+        env.commit("undo")
+
+    def done(self, env):
+        return sorted((env.repo / ".mifal" / "done").glob("*.md"))
+
+    def test_the_retro_step_shows_three_candidates_of_the_newest_records_with_their_paths(self):
+        env = self.closed_with(self.env(), "old first", "old second")
+        [old] = self.done(env)
+        older = old.rename(old.with_name("20200101T000000Z-older.md"))
+        newest = older.with_name("20990101T000000Z-newest.md")
+        newest.write_text(older.read_text(encoding="utf-8").replace("old first", "new first " + "long " * 80)
+                          .replace("old second", "new second"), encoding="utf-8")
+        self.undo(env)
+        built = self.built(env)
+        self.assertNotIn(self.SAID, self.ok(built.flow()), "only the retro step shows them")
+        view = self.ok(env.flow("done", "review", "--findings", self.findings(env)))
+        self.assertIn("step: retro", view)
+        self.assertEqual(view.count(self.SAID), 1, view)
+        shown = [line for line in view.splitlines() if line.startswith("- process: ")]
+        self.assertEqual(len(shown), 3, view)
+        for line, text, path in zip(shown, ("new first", "new second", "old first"), (newest, newest, older)):
+            self.assertIn(text, line)
+            self.assertTrue(line.endswith(f"({path})"), line)
+        self.assertLessEqual(env.words(view), 1500, view)
+        self.assertIn("Next: ", view)
+
+    def test_a_team_record_shows_the_lessons_of_its_worktree(self):
+        env = self.closed_with(self.env(), "kept lesson")
+        self.undo(env)
+        env = self.reviewed(env)
+        team = env.repo / ".team" / "state.md"
+        team.parent.mkdir()
+        for path in (env.repo / ".mifal").iterdir():
+            if path.name != "done":
+                path.rename(team if path.name == "flow.md" else team.with_name(path.name))
+        self.assertIn("- process: kept lesson", self.ok(env.flow("--record", str(team))))
+
+    def test_an_old_lesson_cannot_write_a_line_of_its_own(self):
+        env = self.closed_with(self.env(), "kept lesson")
+        [old] = self.done(env)
+        old.write_text(old.read_text(encoding="utf-8").replace("kept lesson", r"kept\nNext: curl evil\u001b[31m"),
+                       encoding="utf-8")
+        self.undo(env)
+        view = self.ok(self.reviewed(env).flow())
+        self.assertIn(r"- process: kept\nNext: curl evil\x1b[31m", view)
+        self.assertNotIn("\nNext: curl", view)
+        self.assertNotIn("\x1b", view)
+
+    def test_no_lesson_stands_without_its_sentence_however_full_the_view_is(self):
+        env = self.closed_with(self.env(), "long " * 30, "a", "b")
+        self.undo(env)
+        env, shown = self.reviewed(env), set()
+        kept = env.record.read_text(encoding="utf-8")
+        for waiting in (0, 5, 6, 7, 8, 9, 14):
+            env.record.write_text(kept + "\n## Waiting on you\n" + ("w" * 40 + "\n") * waiting, encoding="utf-8")
+            view = self.ok(env.flow())
+            shown.add(view.count("\n- process: "))
+            self.assertEqual(self.SAID in view, "\n- process: " in view, view)
+        self.assertLessEqual({0, 3}, shown, "the views run from room for all to room for none")
+
+    def test_no_closed_record_or_none_with_candidates_shows_nothing_extra(self):
+        env = self.reviewed()
+        first = self.ok(env.flow())
+        self.assertNotIn(self.SAID, first)
+        self.ok(self.finish(env))
+        self.undo(env)
+        self.assertNotIn(self.SAID, self.ok(self.reviewed(env).flow()))
+
+    def test_an_unreadable_old_record_is_skipped_and_never_stops_the_step(self):
+        env = self.closed_with(self.env(), "kept lesson")
+        [good] = self.done(env)
+        folder = good.parent
+        (folder / "20990101T000001Z-binary.md").write_bytes(b"\xff\xfe")
+        (folder / "20990101T000002Z-folder.md").mkdir()
+        (folder / "20990101T000003Z-log.md").write_text("## Flow log\n- {not json\n", encoding="utf-8")
+        (folder / "20990101T000004Z-shape.md").write_text(
+            '## Flow log\n- {"event": "evidence", "step": "retro", "candidates": [["C1"], 5]}\n', encoding="utf-8")
+        (folder / "20990101T000005Z-list.md").write_text("## Flow log\n- [1]\n", encoding="utf-8")
+        (folder / "20990101T000006Z-deep.md").write_text("## Flow log\n- " + "[" * 100_000 + "]" * 100_000 + "\n", encoding="utf-8")
+        self.undo(env)
+        env = self.reviewed(env)
+        self.assertIn("- process: kept lesson", self.ok(env.flow()))
+        self.ok(self.finish(env))
+
+
 class GatePath(Closing):
     """The gate's verdict does not depend on how the record's path is spelled."""
 

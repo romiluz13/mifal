@@ -292,6 +292,42 @@ class RecordTests(FlowCase):
         env = self.env()
         self.assertIn("No open flow record. Start: ", self.ok(env.flow()))
 
+    def test_the_bare_view_names_the_teams_open_record_instead_of_a_new_start(self):
+        env = self.env()
+        team = ("--record", ".team/state.md")
+        self.ok(self.stated(env, *team))
+        said = self.ok(env.flow())
+        self.assertIn(str(env.repo / ".team" / "state.md"), said)
+        self.assertIn(f"flow.py --record .team/state.md", said)
+        self.assertNotIn("Start:", said)
+        below = env.repo / "docs"
+        self.assertIn(f"--record {env.repo / '.team' / 'state.md'}", self.ok(env.flow(cwd=below)))
+        self.assertIn("step: implement", self.ok(env.flow(*team)))
+        self.assertFalse(env.record.exists(), "the view writes nothing")
+        self.ok(self.stated(env))
+        self.assertIn("step: implement", self.ok(env.flow()))
+        self.assertNotIn("state.md", self.ok(env.flow()))
+        self.ok(env.flow("stop", "--reason", "the fixture moves"))
+        self.assertIn("--record .team/state.md", self.ok(env.flow()))
+
+    def test_a_closed_or_foreign_team_state_changes_nothing_in_the_bare_view(self):
+        env = self.env()
+        plain = self.ok(env.flow())
+        self.assertIn("No open flow record. Start: ", plain)
+        state = env.write(".team/state.md", "# Team state\n\n## Mission\nhello\n")
+        self.assertEqual(self.ok(env.flow()), plain)
+        state.write_bytes(b"\xff\xfe")
+        self.assertEqual(self.ok(env.flow()), plain)
+        for entry in ("{not json", "[1]", "[" * 100_000 + "]" * 100_000):
+            with self.subTest(entry=entry[:9]):
+                state.write_text(f"## Workflow\nFlow: 1\n\n## Flow log\n- {entry}\n", encoding="utf-8")
+                self.assertEqual(self.ok(env.flow()), plain)
+        state.unlink()
+        self.ok(self.stated(env, "--record", ".team/state.md"))
+        self.ok(env.flow("stop", "--reason", "the fixture ends", "--record", ".team/state.md"))
+        self.assertTrue(state.is_file())
+        self.assertEqual(self.ok(env.flow()), plain)
+
     @staticmethod
     def pool():
         return Path.home() / ".agents" / "skills"

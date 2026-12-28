@@ -65,6 +65,10 @@ a small window, then work out which it is:
 
 Take one bounded action and record it.
 
+When a pane shows a usage limit, don't prompt it; read the reset time. If the work can wait, wait until then. Otherwise
+give the task, from its worktree and record, to a teammate the human already granted. With neither, put one line with
+the reset time under `## Waiting on you` and go on with other work. Never sign in, switch an account or buy more.
+
 ## Reading a pane
 
 The return file is your first source of evidence. A pane transcript is the last. When you need the pane (a teammate

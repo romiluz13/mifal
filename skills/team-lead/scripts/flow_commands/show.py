@@ -21,9 +21,32 @@ def add_arguments(parser):
     pass
 
 
+# What a record nobody checked can raise: another program, or a person, may have written it.
+UNREADABLE = (records.Refused, OSError, UnicodeError, ValueError, TypeError, KeyError, AttributeError, RecursionError)
+
+
+def team_record(ctx):
+    """An open flow record at this worktree's .team/state.md, where a team lead keeps one, or None."""
+    root = ctx.worktree()
+    path = root / ".team" / "state.md" if root else None
+    try:
+        if path and path.is_file():
+            found = records.Record(ctx, path, records.expanded(ctx.vc.regular_text(path), path))
+            if found.is_flow() and not found.closed():
+                return path
+    except UNREADABLE:
+        pass
+    return None
+
+
 def run(ctx, args):
     path = ctx.path()
     record = ctx.record() if path else None
+    if not ctx.named and (record is None or not record.is_flow() or record.closed()):
+        team = team_record(ctx)
+        if team:
+            print(f"An open flow record stands at {records.tilde(team)}. Open it: {ctx.prog} --record {ctx.typed(team)}")
+            return 0
     if record is None or not record.is_flow():
         print("No open flow record. Start: " + ctx.command(records.START_EXAMPLE)
               + ("" if path else " --record PATH (outside Git the record is named)")
@@ -45,6 +68,25 @@ def in_paths(text):
 def clip(text, size):
     data = text.encode("utf-8")
     return text if len(data) <= size else data[:size - 3].decode("utf-8", "ignore") + "..."
+
+
+def lessons(ctx, record):
+    """Up to three retro candidates of the newest closed records of this record's worktree, each with its record. An
+    old record that cannot be read is skipped."""
+    root, found = ctx.worktree(record.path.parent), []
+    folder = root / ".mifal" if root else record.path.parent
+    for path in sorted((folder / "done").glob("*.md"), reverse=True):
+        try:
+            old = records.Record(ctx, path, records.expanded(ctx.vc.regular_text(path), path))
+            found += [f"- {clip(ctx.vc.shown(f'{kind}: {what}'), 110)} ({ctx.vc.shown(records.tilde(path))})"
+                      for _, kind, what, _ in old.evidence().get("retro", {}).get("candidates", [])]
+        except UNREADABLE:
+            continue
+        if len(found) >= 3:
+            break
+    if found:
+        found[0] = "If one of these earlier lessons came back, say so and rank it higher:\n" + found[0]
+    return found[:3]
 
 
 def next_commands(ctx, record, step, row):
@@ -135,8 +177,12 @@ def view(ctx, record, moved=""):
     note = f"(more in {records.tilde(record.path)})"
     words = len(note.encode("utf-8")) - in_paths(note)
     extra, dropped = [], False
-    for line in more + rest:
-        size = len(line.encode("utf-8")) + 1
+    earlier = lessons(ctx, record) if step == "retro" else []
+    for line in more + earlier + rest:
+        # A lesson's record path is the user's folders too: it costs no lesson its place.
+        size = len(line.encode("utf-8")) + 1 - (in_paths(line) if line in earlier else 0)
+        if line in earlier[1:] and earlier[0] not in extra:
+            continue
         if size <= room - words - 1:
             extra.append(line)
             room -= size

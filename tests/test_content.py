@@ -1546,6 +1546,11 @@ RULE_SENTENCES = (
     ("the task line comes first", HERDR_MD,
      "Write the task line, opening with its dispatch time and deadline "
      "(`- Task <id>: Sent <time>; deadline <time> plus <minutes> min. ...`), before you run it."),
+    ("a usage limit is waited out or handed on, never bought around", HERDR_WATCH_MD,
+     "When a pane shows a usage limit, don't prompt it; read the reset time. If the work can wait, wait until then. "
+     "Otherwise give the task, from its worktree and record, to a teammate the human already granted. With neither, "
+     "put one line with the reset time under `## Waiting on you` and go on with other work. Never sign in, switch an "
+     "account or buy more."),
     ("a failed step stops the chain", HERDR_WATCH_MD,
      "In [the dispatch chain](herdr.md#command-chains) a failed gate or a missing task line stops the chain before it "
      "stamps or sends, and a failed stamp stops it before it sends."),

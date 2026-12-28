@@ -28,6 +28,8 @@ BLANK = {
     "frontier": "<empty, when no question is left>",
 }
 LATITUDES = ("look", "propose", "do-tell", "own")
+# Beside role.json, what a project's role folder may replace.
+FOLDER_FILES = ("ONBOARDING.md", "DOORBELL.md", "tools.md", "brief-template.md")
 # phase is also the word a start Check names for the role, except the griller, whose bodies belong to grilling.
 ROLES = {
     "implementer": {"route": "build", "phase": "implement", "step": "implement", "latitude": "do-tell",
