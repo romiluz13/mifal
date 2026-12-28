@@ -30,7 +30,7 @@ Check these six points first:
 - **System.** macOS and Linux are supported; the installer refuses other systems.
 - **Tools.** You need git and Python 3.9 or later; check them with `git --version` and `python3 --version`. On a Mac, `xcode-select --install` provides both; on Linux, use your distribution's package manager. The review snapshot and the team lead's Git evidence need Git 2.45 or later; an older Git installs with a warning.
 - **Agents.** Mifal wires five agent families: Claude Code, Codex, Droid, Pi and OpenCode. Other tools, Gemini say, are not served.
-- **Herdr.** If Herdr is missing and Homebrew is on your PATH, the installer runs `brew install herdr`, and the dry run shows that line first. Without Homebrew, the installer downloads Herdr's install script, shows its checksum and asks before running it; without a terminal it stops unless you pass `--herdr-script`. If that install is tried and fails, Mifal is installed all the same, and its last line names the command that installs Herdr.
+- **Herdr.** If Herdr is missing and Homebrew is on your PATH, the installer runs `brew install herdr`, and the dry run shows that line first. Without Homebrew, the installer downloads Herdr's install script, shows its checksum and asks before running it; without a terminal it stops unless you pass `--herdr-script`. If that install is tried and fails, and leaves no Herdr behind, Mifal is installed all the same, and its last line names the command that installs Herdr. If it leaves one that is too old or does not run, the installer stops and Mifal is not installed.
 - **PATH.** The install puts the `mifal` command in `~/.local/bin`; if that folder is not on your PATH, the installer prints the line to add to your shell's startup file.
 - **The clone.** Keep the clone you installed from: `mifal update` and `mifal doctor`'s completeness check read it. Deleting it leaves the installed skills and rules in place, but you would then clone Mifal again to update.
 
@@ -201,11 +201,11 @@ The next `mifal update` or `mifal uninstall` rolls it back. If either ends in an
 
 ### After an interrupted uninstall
 
-The installer, `mifal update` and `mifal doctor` name the command that finishes it. Run that command before anything else.
+The installer, `mifal update` and `mifal doctor` name the command that finishes it. Run that command before anything else; until then `./install.sh` refuses.
 
 ### Two Mifal blocks in one rules file
 
-`mifal doctor` names the file. `./install.sh --overwrite-edits` in the clone saves a copy of it and leaves one block; everything outside the blocks stays.
+`mifal doctor` names the file. With 0.8.0 or later, `./install.sh --overwrite-edits` in the clone saves a copy of it and leaves one block; everything outside the blocks stays. An older version refuses: delete all but the block you did not edit yourself, then run `mifal update`.
 
 ### Updating from 0.7.0
 

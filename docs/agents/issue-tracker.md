@@ -1,6 +1,6 @@
 # Issue tracker: Local Markdown
 
-Issues and specs for this repo live as markdown files in `.scratch/`.
+Specs and tickets that an agent writes for this repo live as markdown files in `.scratch/`, which Git ignores. What people report comes in as GitHub issues (see `CONTRIBUTING.md`): read those too when you triage, and post nothing there without the maintainer's yes.
 
 ## Conventions
 
