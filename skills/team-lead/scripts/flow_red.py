@@ -107,11 +107,11 @@ def places(streams):
 # The characters of a shell's marks, and each mark that ends a command, groups commands or redirects one.
 MARKS = set("();<>|&\n")
 MARK = re.compile(r"&&|\|\||[<>]+[&|]?|&>+|[|&;()\n]")
-# Words a shell reads before the name of a command.
-LEADS = {"!", "time", "command", "builtin"}
-# The words that move a shell, and those that open a command flow does not read to its end.
-MOVES = {"cd", "pushd", "popd"}
-COMPOUND = {"{", "function", "if", "case", "for", "while", "until", "select"}
+# The one shell text flow reads: opening `set -e` and `cd`, then one command, in one pair of brackets at most. A word
+# stands as its number, after `a` for an assignment, `d` for digits and `w` for any other.
+WORD = r"(?:[wd]\d+|cd|set|-e|exit)"
+PLAIN = re.compile(r"(\( )?((?:(?:a\d+ )*(?:set -e ; |cd [wd]\d+ (?:&& |; |\|\| exit d\d+ ; )))*)"
+                   rf"(?:a\d+ )*({WORD}(?: (?:a\d+|{WORD}))*)(?(1) \))(?: ;)?")
 # A quoted span or an escaped character, else a comment: shlex drops the quotes, so what they hold is hidden first.
 QUOTED = re.compile(r"""('[^']*'|"(?:\\.|[^"\\])*"|\\.)|(?<![^\s;&|()<>])#[^\n]*""", re.S)
 HIDDEN = {ord(mark): 0xE000 + n for n, mark in enumerate(sorted(MARKS))}
@@ -128,11 +128,20 @@ def shell_words(text, marks=True, space=" \t\r\n"):
         return []
 
 
-def shell_lines(text):
-    """(whether it is a mark, the word) of each word of a shell text: a line end is a mark, a quoted mark is not, and
-    comments are left out. [] when the text cannot be split."""
+def shell_tokens(text):
+    """(whether it is a mark, the word or the one mark) of a shell text: a line end that ends a command is a `;`, a quoted
+    mark is a word, and comments are left out. Nothing when the text cannot be split."""
     text = QUOTED.sub(lambda found: (found[1] or "").translate(HIDDEN), text.replace("\\\n", ""))
-    return [(set(word) <= MARKS, word.translate(BACK)) for word in shell_words(text, "();<>|&\n", " \t\r")]
+    last = ";"
+    for word in shell_words(text.rstrip(), "();<>|&\n", " \t\r"):
+        if not set(word) <= MARKS:
+            last = ""
+            yield False, word.translate(BACK)
+            continue
+        for mark in MARK.findall(word):
+            if mark != "\n" or last not in (";", "&&", "||", "|", "("):
+                last = ";" if mark == "\n" else mark
+                yield True, last
 
 
 def texts_at(argv):
@@ -163,130 +172,55 @@ def real(base, name):
     return path
 
 
-def reversals(text):
-    """How much in `text` can turn a result round: the `!` and `||` a shell reads since the last `;` or line end of the
-    same brackets, and each `exit 0`, which skips what follows it."""
-    words = shell_lines(text)
-    quits = sum(one == (False, "exit") and two == (False, "0") for one, two in zip(words, words[1:]))
-    count, first, outer, last = 0, True, [0], ""
-    for is_mark, word in words:
-        if not is_mark:
-            count, first, last = count + (first and word == "!"), word in LEADS, ""
-            continue
-        first = True
-        for mark in MARK.findall(word):
-            if mark == "(":
-                outer.append(count)
-            elif mark == ")" and len(outer) > 1:
-                outer.pop()
-            if mark == "||":
-                count += 1
-            elif mark == ";" or mark == "\n" and last not in ("&&", "||", "|"):
-                count = outer[-1]
-            last = last if mark == "\n" else mark
-    return count + quits
+def turnable(text):
+    """(word or mark, whether a `!` or `||` stands before it in its command, which begins after the last `;` or `&&`) of a
+    shell text."""
+    turned = False
+    for is_mark, word in shell_tokens(text):
+        yield word, turned
+        turned = not (is_mark and word in (";", "&&")) and (turned or word == "!" or is_mark and word == "||")
 
 
-def lost(words):
-    """Up to where in `words` of a shell text a result is gone at its end: a later command's stands in its place, or
-    nothing waits for it."""
-    gone, behind, pipefail, before = 0, False, False, ""
-    for at, (is_mark, word) in enumerate(words):
+def plain_command(text):
+    """(the folders its opening moves name, the words of its one command) of a plain shell text, else None."""
+    words, line = [], []
+    for is_mark, word in shell_tokens(text):
         if is_mark:
-            marks = MARK.findall(word)
-            gone = at if "&" in marks else gone
-            drops = {";", "\n", "||", "" if pipefail else "|"}
-            behind = behind or "&&" not in marks and not drops.isdisjoint(marks)
+            line.append(word)
+        elif "`" in word or "$(" in word:
+            return None
         else:
-            # After `set -o pipefail` a pipe keeps a failure.
-            pipefail = pipefail or word == "pipefail" and re.fullmatch(r"-\w*o", before) is not None
-            if behind:
-                gone, behind = at, False
-        before = word
-    return gone
-
-
-def leads_to(folder, word):
-    """Where `word` of a command run in `folder` leads, or None when flow cannot say; `folder` None is unknown."""
-    name = word.split("::")[0]
-    if not word or word.startswith("-") or "\n" in word or folder is None and not os.path.isabs(name):
+            kind = "a" if re.match(r"\w+=", word) else "d" if word.isdigit() else "w"
+            line.append(word if word in ("set", "-e", "cd", "exit") else f"{kind}{len(words)}")
+            words.append(word)
+    # A redirection is no part of the command: the stream's number, the mark and what it writes to.
+    found = PLAIN.fullmatch(re.sub(r"(?:d\d+ )?&?>\S* \w+ ?|<(?: |$)", "", " ".join(line)).strip())
+    if not found:
         return None
-    return real(folder or os.sep, name)
-
-
-def folder_after(folder, command):
-    """The folder a shell is in after `command`, None once a move cannot be read."""
-    words = command[next((n for n, word in enumerate(command)
-                          if word not in LEADS and not re.match(r"\w+=", word)), len(command)):]
-    if not words or words[0] not in MOVES:
-        return folder
-    target = next((word for word in words[1:] if not word.startswith("-")), "")
-    if not target or re.search(r"[$`*?\[]|^~", target) or folder is None and not os.path.isabs(target):
+    moves = [words[int(n)] for n in re.findall(r"cd [wd](\d+)", found[2])]
+    command = [words[int(one[1:])] if one[1:].isdigit() else one for one in found[3].split()]
+    if "!" in command or any(re.search(r"[$*?\[]|^[~-]", move) for move in moves):
         return None
-    return os.path.normpath(os.path.join(folder or os.sep, target))
-
-
-def hides(words):
-    """Whether a shell text runs a command whose result it does not return: in a substitution, or in a function it only
-    defines."""
-    return any("()" in word or "<(" in word or word.startswith("(") and before.endswith("$") if is_mark else "`" in word
-               for (is_mark, word), (_, before) in zip(words, [(False, ""), *words]))
-
-
-def walked(text, cwd):
-    """(word, where it leads, whether its command's result is the text's) of each word of a shell text, from the folder
-    its `cd`s have reached by then. Brackets and the sides of a pipe keep their moves to themselves; after a `cd` that
-    may not have run the folder is unknown."""
-    words = shell_lines(text)
-    if not words:
-        yield text, None, True
-        return
-    gone = len(words) if reversals(text) or hides(words) else lost(words)
-    # Where a compound command begins and ends is not read, so no `cd` of such a text surely ran.
-    compound = any(not is_mark and word in COMPOUND and (before or prior in LEADS)
-                   for (is_mark, word), (before, prior) in zip(words, [(True, ""), *words]))
-    folder, outer, command, before, chained = str(cwd), [], [], "", False
-    for at, (is_mark, word) in enumerate([*words, (True, "\n")]):
-        if not is_mark:
-            command.append(word)
-            yield word, leads_to(folder, word), at >= gone
-            continue
-        for mark in MARK.findall(word):
-            if mark == "<<":
-                # What follows may be a text for the command and no commands of the shell.
-                folder = None
-            if "<" in mark or ">" in mark or mark == "\n" and not command and before in ("&&", "||", "|"):
-                continue
-            if command and before != "|" and mark not in ("|", "&"):
-                moved = folder_after(folder, command)
-                if compound and MOVES.intersection(command) or moved != folder and before == "||":
-                    moved = None
-                chained = chained or moved != folder and before == "&&"
-                folder = moved
-            # A `cd` behind `&&` ran for what follows it in the same chain, and only there.
-            if chained and mark in (";", "\n", "&"):
-                folder, chained = None, False
-            command, before = [], mark
-            if mark == "(":
-                outer.append((folder, chained))
-            elif mark == ")" and outer:
-                folder, chained = outer.pop()
+    return moves, command
 
 
 def words_in(run):
-    """(word, where it leads, whether its command's result is the run's) of each word of the run's command, a text it gave
-    a shell read as the shell reads it."""
+    """(word, where it leads) of each word of the run's command. A shell's text is read when it is plain; the words of
+    any other lead nowhere."""
     argv, texts = run["argv"], list(texts_at(run["argv"]))
-    for at, word in enumerate(argv):
-        if at not in texts:
-            yield word, leads_to(run["cwd"], word), True
+    read = [([word for at, word in enumerate(argv) if at not in texts], run["cwd"])]
     for at in texts:
-        yield from walked(argv[at], run["cwd"])
+        moves, words = plain_command(argv[at]) or (None, [word for _, word in shell_tokens(argv[at])] or [argv[at]])
+        read.append((words, None if moves is None else os.path.normpath(os.path.join(run["cwd"], *moves))))
+    for words, folder in read:
+        for word in words:
+            named = folder and word and not word.startswith("-") and "\n" not in word
+            yield word, real(folder, word.split("::")[0]) if named else None
 
 
-def named_by(run, carried=False):
-    """The files the run's command names; with `carried`, those of a command whose result is the run's."""
-    return {path for _, path, kept in words_in(run) if kept or not carried} - {None}
+def named_by(run):
+    """The files the run's command names."""
+    return {path for _, path in words_in(run)} - {None}
 
 
 def named_at_first(run):
