@@ -6,7 +6,7 @@ The method is Matt's: interview, spec, tickets, build, review, retro. Mifal inst
 
 - **It is built to run by itself.** You ask for a feature or a fix, and Mifal tells your agent to start each of Matt's steps, so you don't have to type a skill's name. Matt's interview still asks you.
 - **Every step of a build or a fix owes evidence.** A small program, `mifal flow`, refuses to close a step until its evidence is there, such as a test that failed first and passes now.
-- **You stay at the gate.** You get the change on a branch, with a report of what was proven and what was not. Your agent is told to leave merging, releasing and anything that cannot be undone to you. That instruction and your repository's own protection hold it; the workers of a team also start with pushing locked, which stops a mistake, not intent.
+- **You stay at the gate.** You get the change on a branch, with a report of what was proven and what was not. Your agent is told to leave merging, releasing and anything that cannot be undone to you. That instruction and your repository's own protection hold it; a team lead in Herdr is also told to start its workers with pushing locked, which stops a mistake, not intent.
 
 For developers who use Claude Code, Codex, Droid, Pi or OpenCode on macOS or Linux. **[Install it in four commands](#quickstart)**, or [watch the build replay on the website](https://romiluz13.github.io/mifal/).
 
