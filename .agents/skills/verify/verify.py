@@ -106,7 +106,11 @@ def build(product):
     flow("done", "review", "--findings", findings)
     flow("load", "retro")
     flow("load", "writing-for-agents")
-    return flow("done", "retro", "--smooth", "the diff of calc.py", "--met", "sum: " + recorded("claim"))
+    report = flow("done", "retro", "--smooth", "the diff of calc.py", "--met", "sum: " + recorded("claim"))
+    for wanted in (f"Report: {GOAL}", f"Claim sum: passed, `{' '.join(CHECK)}`"):
+        if not any(line.startswith(wanted) for line in report.splitlines()):
+            raise Failed(f"flow: the report has no line that starts with: {wanted}\n{report.rstrip()}")
+    return report
 
 
 def main():

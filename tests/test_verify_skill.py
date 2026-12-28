@@ -22,3 +22,17 @@ class Verify(Sandbox):
         self.assertEqual(snapshot(self.scratch), {})
         self.assertEqual(snapshot(self.home), {})
         self.assertEqual(snapshot(self.clone), tree)
+
+    def test_a_report_that_loses_its_claims_is_named_as_the_failure(self):
+        # One planted break: the flow still exits 0 at every step, and only what the report says shows it.
+        report = self.clone / "skills/team-lead/scripts/flow_report.py"
+        source = report.read_text()
+        self.assertIn("def claim_lines(", source)
+        report.write_text(source + "\n\ndef claim_lines(*_):\n    return []\n")
+
+        result = self.verify()
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("verify: FAIL at flow", result.stdout)
+        self.assertIn("Claim sum: passed", result.stdout)
+        self.assertEqual(snapshot(self.scratch), {})
