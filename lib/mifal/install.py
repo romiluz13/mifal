@@ -792,8 +792,9 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
         found = harness.BLOCK.findall(text or "")
         sep, created, copy = (rec["sep"], rec["created"], None) if rec else (None, text is None, None)
         if rec and text is not None and (len(found) != 1 or harness.digest(found[0]) != rec["sha256"]):
-            if not overwrite_edits or len(found) > 1:
-                plan.conflicts.append(f"{show(w.rules)}: its Mifal block changed since install")
+            if not overwrite_edits:
+                why = f"holds {len(found)} Mifal blocks" if len(found) > 1 else "its Mifal block changed since install"
+                plan.conflicts.append(f"{show(w.rules)}: {why}")
                 block_entries[w.rules] = rec
                 continue
             dest = h.under(h.saved / stamp, w.rules)
@@ -806,11 +807,11 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
             plan.held.append(plan.conflicts[-1])
             plan.leftover.append(plan.conflicts[-1])
             continue
-        if found and found[0] == new_block and rec:
+        if found == [new_block] and rec:
             block_entries[w.rules] = rec
             continue
         if found and (rec or overwrite_edits):
-            new_text, verb = text.replace(found[0], new_block, 1), "update"
+            new_text, verb = _one_block(text, rec["sha256"], new_block), "update"
         else:
             if sep is None or text is None:
                 sep = "" if not text else ("\n" if text.endswith("\n") else "\n\n")
@@ -953,6 +954,22 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
             plan.leave_out += ["--harness", name] + [word for n, path in kept if n == name and n in named
                                                      for word in ("--home", shlex.quote(f"{n}={path}"))]
     return plan
+
+
+def _one_block(text: str, recorded: str, new_block: str) -> str:
+    """text with new_block where the block recorded by this install is, or the first when none is as recorded, and
+    no other Mifal block. Every other byte stays, and a line of the person's stays a line of its own."""
+    found = list(harness.BLOCK.finditer(text))
+    keep = next((m for m in found if harness.digest(m.group()) == recorded), found[0])
+    out, at = "", 0
+    for m in found:
+        out += text[at:m.start()]
+        at = m.end()
+        if m is keep:
+            out += new_block
+        elif out and not out.endswith("\n") and text[at:]:
+            out += "\n"
+    return out + text[at:]
 
 
 def fallback_advice(plan, command: str) -> list:

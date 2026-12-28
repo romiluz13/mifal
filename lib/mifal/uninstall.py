@@ -244,6 +244,9 @@ def _remove_block(h, e, fs, kept):
     before, after = text[:start], text[at + len(mine[0]):]
     # The person's first line below the block stays a line of its own.
     rest = before + ("\n" if before and after and not before.endswith("\n") else "") + after
+    if harness.BLOCK.search(rest):
+        kept.append(f"kept a Mifal block in {h.show(path)}: Mifal removes only the one this install recorded; delete "
+                    "the lines from mifal:begin to mifal:end yourself")
     if rest == "" and e["created"]:
         fs.remove(path, f"remove {h.show(path)}")
     else:
