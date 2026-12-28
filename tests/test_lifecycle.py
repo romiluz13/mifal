@@ -241,6 +241,89 @@ def _uninstall_kill(line):
                 print("PASS uninstall rerun kill point", point)
 
 
+class StoppedUninstall(Sandbox):
+    """An uninstall that stopped part-way: the installer says a second `mifal uninstall` finishes it, and it does."""
+
+    # Runs mifal with a removal of the engine that goes wrong just after NOTICE is gone.
+    STOP = """
+import os, pathlib, sys
+sys.path.insert(0, sys.argv[1])
+from mifal import cli
+real = pathlib.Path.unlink
+def unlink(path, *a, **kw):
+    real(path, *a, **kw)
+    if path.name == "NOTICE":
+        {}
+pathlib.Path.unlink = unlink
+sys.exit(cli.main(sys.argv[2:]))
+"""
+
+    def setUp(self):
+        super().setUp()
+        self.harness_fakes("claude", "codex")
+        for rules in (".claude/CLAUDE.md", ".codex/AGENTS.md"):
+            (self.home / rules).parent.mkdir()
+            (self.home / rules).write_text("my rules\n")
+        self.before = snapshot(self.home)
+        self.install()
+        self.finish = f"{self.clone}/bin/mifal uninstall"
+
+    def stop(self, how):
+        return self.run_cmd(self.fakebin / "python3", "-B", "-c", self.STOP.format(how), self.clone / "lib",
+                            "uninstall", check=False)
+
+    def finished(self):
+        self.clone_mifal("uninstall")
+        self.assertEqual(snapshot(self.home), self.before)
+
+    def test_after_a_killed_uninstall_the_installer_names_the_second_run_and_changes_nothing(self):
+        self.assertEqual(self.stop("os._exit(70)").returncode, 70)
+        half = snapshot(self.home)
+        for flags in ((), ("--dry-run",), ("--overwrite-edits",)):
+            with self.subTest(flags=flags):
+                result = self.install(*flags, check=False)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"`{self.finish}`", result.stdout)
+                self.assertEqual(snapshot(self.home), half)
+        self.finished()
+        self.install()
+
+    def test_doctor_and_update_name_the_second_run_and_not_the_installer(self):
+        self.stop("os._exit(70)")
+        half = snapshot(self.home)
+        doctor = self.clone_mifal("doctor", check=False)
+        self.assertNotEqual(doctor.returncode, 0)
+        self.assertIn("FAIL manifest: an uninstall was interrupted", doctor.stdout)
+        self.assertIn(f"`{self.finish}`", doctor.stdout)
+        self.assertNotIn("install.sh", doctor.stdout.split("interrupted", 1)[1])
+        update = self.clone_mifal("update", "--yes", check=False)
+        self.assertNotEqual(update.returncode, 0)
+        self.assertIn(f"`{self.finish}`", update.stdout)
+        self.assertEqual(snapshot(self.home), half)
+
+    def test_an_uninstall_that_stops_on_its_own_names_the_second_run(self):
+        for how in ('raise PermissionError(13, "denied", str(path))', "raise KeyboardInterrupt"):
+            with self.subTest(how=how):
+                result = self.stop(how)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f"`{self.finish}`", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.finished()
+                self.install()
+
+    def test_with_the_clone_gone_the_second_run_comes_from_a_new_clone(self):
+        away = self.clone.rename(self.root / "moved")
+        result = self.run_cmd(self.fakebin / "python3", "-B", "-c",
+                              self.STOP.format('raise PermissionError(13, "denied", str(path))'), away / "lib",
+                              "uninstall", check=False)
+        self.assertIn("git clone", result.stderr)
+        self.assertIn("&& mifal/bin/mifal uninstall`", result.stderr)
+
+    def test_a_preview_of_uninstall_leaves_the_installer_free(self):
+        self.mifal("uninstall", "--dry-run")
+        self.assertIn("Nothing to change", self.install().stdout)
+
+
 class EditProtection(Sandbox):
     def refused(self, path):
         before = snapshot(self.home)

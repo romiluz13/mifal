@@ -11,7 +11,8 @@ from .herdr import removal_hint
 from .install import is_cache, moved_folders
 from .journal import (Disks, Fs, check_filesystems, clear_save_temp, clear_temps, find_disks, say_left, save_aside,
                       use_token, within)
-from .manifest import Home, diverted, expected, linked_skill_folders, read_rules, save_temp, temp_for, write_text
+from .manifest import (Home, diverted, expected, finish_uninstall, linked_skill_folders, read_rules, save, save_temp,
+                       temp_for, write_text)
 
 
 def _depth_first(entries):
@@ -23,7 +24,10 @@ def uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool = False, disks: Disks
         return _uninstall(h, data, fs, disk_gone, disks or find_disks(h, data))
     except OSError as e:
         raise SystemExit(f"mifal: uninstall stopped: {e}. Nothing it still needs was deleted; what it had not "
-                         f"restored is under {h.show(h.engine / 'backup')}. Fix the cause, then run it again.")
+                         f"restored is under {h.show(h.engine / 'backup')}. Fix the cause, then run "
+                         f"`{finish_uninstall(data)}` to finish it.")
+    except KeyboardInterrupt:
+        raise SystemExit(f"\nmifal: uninstall interrupted. Run `{finish_uninstall(data)}` to finish it.")
 
 
 def _uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool, disks: Disks) -> int:
@@ -36,6 +40,10 @@ def _uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool, disks: Disks) -> in
     gone = check_filesystems(h, data, disks, [(Path(e["path"]), Path(e["backup"])) for e in data["entries"]
                                        if e["kind"] == "backup"], disk_gone)
     use_token(h, data, fs)
+    # Until the Manifest is gone, every other command sends the person back here.
+    if not fs.dry_run:
+        data["uninstalling"] = True
+        save(h, data)
     on_gone = [e for e in data["entries"] if within(Path(e["path"]), gone)]
     say_left(h, data, disks, [Path(e["path"]) for e in on_gone], fs)
     # A backup of what was there must not stay in Mifal's folder, which outlives no Manifest.

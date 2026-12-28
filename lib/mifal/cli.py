@@ -118,6 +118,15 @@ def _refused(plan) -> bool:
     return True
 
 
+def _stopped_uninstall(data) -> bool:
+    """Say how to finish an uninstall that stopped part-way, and that there is one."""
+    if not data.get("uninstalling"):
+        return False
+    print(f"mifal: an uninstall of Mifal stopped part-way. To finish it, run `{mf.finish_uninstall(data)}`; to have "
+          "Mifal again, install after that. Nothing was changed.")
+    return True
+
+
 def _named(h, values):
     """The Homes given with --home NAME=PATH, by Harness, or None after saying why one cannot be used."""
     named = {}
@@ -246,6 +255,8 @@ def main(argv) -> int:
         if loaded is None:
             print(f"mifal: no Manifest at {h.show(h.manifest)}; install Mifal first.")
             return 1
+        if _stopped_uninstall(loaded[0]):
+            return 1
         if loaded[0]["state"] == "installing":
             _interrupted(h, False)
             print("Rolled back. Run mifal update again to see the update.")
@@ -279,6 +290,8 @@ def main(argv) -> int:
     if not args.dry_run:
         journal.tidy(h)
     loaded = mf.load(h)
+    if loaded and _stopped_uninstall(loaded[0]):
+        return 1
     if loaded and loaded[0]["state"] == "installing":
         _interrupted(h, args.dry_run)
         if args.dry_run:

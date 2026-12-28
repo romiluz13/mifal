@@ -49,6 +49,16 @@ def uninstaller_for(data: dict, args: str = "") -> str:
     return (shlex.quote(str(script)) if script and script.is_file() else "mifal") + " uninstall" + args
 
 
+def finish_uninstall(data: dict) -> str:
+    """The command that finishes a stopped uninstall. The installed mifal may be half removed, so it is the recorded
+    clone's, or a new clone's when that is gone."""
+    source = data.get("source") or {}
+    script = Path(source["path"]) / "bin" / "mifal" if source.get("path") else None
+    if script and script.is_file():
+        return f"{shlex.quote(str(script))} uninstall"
+    return f"{manual_commands(source.get('url'))[0]} && mifal/bin/mifal uninstall"
+
+
 class Home:
     """HOME, and the realpaths of the folders Mifal writes into."""
 

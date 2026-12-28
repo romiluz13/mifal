@@ -93,6 +93,9 @@ def doctor(h: mf.Home, env, out) -> int:
     data = loaded[0]
     source = data.get("source") or {}
     out(f"mifal {data.get('version')}, installed from {source.get('path')} at {(source.get('revision') or 'no revision')[:12]}")
+    if data.get("uninstalling"):
+        r.line("FAIL", "manifest", "an uninstall was interrupted", f"run `{mf.finish_uninstall(data)}` to finish it")
+        return 1
     if data.get("state") != "complete":
         r.line("FAIL", "manifest", "an install was interrupted", f"run `{mf.installer_for(data)}` to roll it back")
         return 1
