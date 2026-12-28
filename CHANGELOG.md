@@ -4,6 +4,8 @@
 
 **Seven small fixes.**
 
+- Matt's skills are at upstream a4351dd: `implement` now says to call `tdd` before you change behaviour, instead of "where possible", and the report page of `improve-codebase-architecture` no longer sets Mermaid to its loose security level.
+
 ## 0.7.2
 
 **A team lead reaches real Claude sessions: the lead's loop can send to one and hears its answer, the guarded send accepts a named session, and a teammate started in Herdr Desktop opens on the lead's own Claude account.**
