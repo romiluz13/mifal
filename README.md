@@ -6,7 +6,7 @@ The method is Matt's: interview, spec, tickets, build, review, retro. Mifal inst
 
 - **It is built to run by itself.** You ask for a feature or a fix, and Mifal tells your agent to start each of Matt's steps, so you don't have to type a skill's name. Matt's interview still asks you.
 - **Every step of a build or a fix owes evidence.** A small program, `mifal flow`, refuses to close a step until its evidence is there, such as a test that failed first and passes now.
-- **You stay at the gate.** You get the change on a branch, with a report of what was proven and what was not. Your agent is told to leave merging, releasing and anything that cannot be undone to you. Only that instruction and your repository's own protection hold it.
+- **You stay at the gate.** You get the change on a branch, with a report of what was proven and what was not. Your agent is told to leave merging, releasing and anything that cannot be undone to you. That instruction and your repository's own protection hold it; the workers of a team also start with pushing locked, which stops a mistake, not intent.
 
 For developers who use Claude Code, Codex, Droid, Pi or OpenCode on macOS or Linux. **[Install it in four commands](#quickstart)**, or [watch the build replay on the website](https://romiluz13.github.io/mifal/).
 
@@ -30,12 +30,15 @@ F1 was a real fault: an order of 100.01 came out at 90.009. It was fixed, review
 $ mifal flow done retro --smooth "both diffs and the four run records" --met "discount: .mifal/after.json"
 …
 Report: orders over 100 get 10% off
+Look here first: nothing flow knows of
 …
-Claim discount: passed, `python3 test_cart.py`, run record sha256:856f4227… at e5e979464e51
-Review: self-review of e059f8cfd317..f454ae21d3b6, the whole
+Claim discount: passed, `python3 test_cart.py`, run record sha256:700fc256… at 5cfa8a2c3865
+Running product: no claim was closed by a `verify` run
+Proof: red `python3 test_cart.py`, green `python3 test_cart.py`, check `python3 test_cart.py`; changed between red and green: cart.py
+Review: self-review of e45518c52d77..3f7e8644286e, the whole
 Standards: no findings (cart.py and test_cart.py, 2 lines each)
 Spec (request.md): 1 finding
-- F1 upheld (fix commit e5e979464e51; …): cart.py:2 | total(100.01) | returns 90.009, not a money amount; ruling: a price has two decimals
+- F1 upheld (fix commit 5cfa8a2c3865; …): cart.py:2 | total(100.01) | returns 90.009, not a money amount; ruling: a price has two decimals
 …
 No interview: the request stated the behaviour: "Orders over 100 get 10% off." (…)
 Retrospective: smooth, examined: both diffs and the four run records

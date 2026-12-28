@@ -50,8 +50,7 @@ when a teammate wrote the bug. If a teammate did something excellent, that's the
 
 ## One agent or a team
 
-A teammate starts cold and both handoffs drop detail. It earns its context in three
-cases:
+A teammate starts cold and both handoffs drop detail. It earns its context for:
 
 - **a large read you won't need afterwards** (research, a log dig, a codebase survey);
 - **truly independent slices**: separately testable, on disjoint files, with a written seam contract agreed
@@ -85,11 +84,11 @@ A question you can state precisely is a task even while blocked; one you can't p
 **The plan is the main review gate.** Check the decomposition and the done-means before any code exists.
 
 1. **Write the brief** with `flow brief ID --role implementer|reviewer|griller|researcher`. You supply the goal and
-   why, as an outcome and not a procedure; `--done` claims, each naming a command wherever one exists, red without the work and
-   green with it (a claim only a reader can judge gets a reviewer; when a change reaches a user or caller, one names the project's nearest `verify`); the stop rule; the latitude (`--latitude`) when it
+   why, as an outcome, not a procedure; `--done` claims, each naming a command wherever one exists, red without the work and
+   green with it (a claim only a reader can judge gets a reviewer; when a change reaches a user or caller, `flow start` names the project's nearest `verify`); the stop rule; the latitude (`--latitude`) when it
    isn't the role's default; what you are least sure of; and with
-   `--how` the workspace, the files to read and when, and the specialists that apply, saying why a relevant one is left
-   out. Could a strong engineer holding only this message do it right?
+   `--how` the workspace, the files to read and when, and the specialists that apply, and why a relevant one is left
+   out. Could a strong engineer with only this message do it right?
 2. **Reserved.** What the human reserves beyond the entry's list goes under `## Reserved` in `state.md`, and `flow brief`
    adds it to every worker's list. Each brief that uses a grant quotes it,
    `--granted "WHAT" --quote "WORDS" --source FILE`; nothing else in a brief is a grant.

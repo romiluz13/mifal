@@ -42,6 +42,6 @@
 
 **False red**: a failing run that does not show the missing behaviour, such as a test file that does not parse or a runner that ran no tests.
 
-**Product check**: a passing run of a project's own `verify` skill that closed a claim. It shows that the run passed, not what the run touched.
+**Running product**: the line of the report that names the passing run of a project's own `verify` skill that closed a claim, or says there was none. It shows that the run passed, not what the run touched.
 
 **Push lock**: the settings in a worker's environment that make Git refuse to push to the project's remotes. It stops mistakes, not intent.
