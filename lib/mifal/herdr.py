@@ -20,6 +20,12 @@ TAMPER = "tamper-herdr-script"
 
 
 @dataclass
+class Failed:
+    """An install of Herdr that was tried and left none: Mifal installs without it. command installs Herdr."""
+    command: str
+
+
+@dataclass
 class Requirement:
     status: str  # "ok", "old", "broken" or "missing"
     version: tuple | None = None
@@ -221,7 +227,8 @@ def _sha256(path: Path) -> str:
 
 
 def ensure(allow_script: bool, dry_run: bool, out, err, previous=None, show=str, *, again: str):
-    """The Manifest's record of Herdr, installing it on a real run when missing; None means the install must stop."""
+    """The Manifest's record of Herdr, installing it on a real run when missing. None means the install must stop;
+    Failed means Herdr's install was tried and left no Herdr, and Mifal goes on."""
     req = check()
     if req.status == "ok":
         out(req.describe(show))
@@ -246,31 +253,41 @@ def ensure(allow_script: bool, dry_run: bool, out, err, previous=None, show=str,
             f"rerun with --herdr-script, which will {script_words}.")
         return None
     if route == "brew":
-        out("installing herdr: brew install herdr")
+        command = "brew install herdr"
+        out(f"installing herdr: {command}")
         status = subprocess.run(["brew", "install", "herdr"]).returncode
-        if status != 0:
-            err(f"mifal: brew install herdr failed (exit {status}); nothing of Mifal's was written.")
-            return None
-        record = {"route": "brew"}
+        record, failure = {"route": "brew"}, f"brew install herdr failed (exit {status})" if status else None
     else:
-        record = _run_script(route == "ask", out, err, show, again)
-        if record is None:
+        command = again if route == "ask" else f"{again} --herdr-script"
+        ran = _run_script(route == "ask", out, err, show, again)
+        if ran is None:
             return None
+        record, failure = ran
     after = check()
+    if after.status == "missing":
+        err(f"mifal: warning: {failure or 'the install left no herdr'}. Mifal installs without Herdr; to install "
+            f"Herdr, run: {command}")
+        return Failed(command)
     if after.status != "ok":
+        if failure:
+            err(f"mifal: {failure}; nothing of Mifal's was written, and Mifal did not remove what it left.")
         err(f"mifal: after installing Herdr, {after.describe(show)}")
         return None
+    if failure:
+        err(f"mifal: warning: {failure}, but left a Herdr at {show(after.path)}, which Mifal uses; check it with "
+            "`mifal doctor`.")
     out(after.describe(show))
     return dict(record, installed_by_mifal=True, version=_dotted(after.version), path=after.path)
 
 
 def _run_script(ask: bool, out, err, show, again):
+    """(record, what failed or None) for a script install that was tried; None when Mifal must stop instead: the
+    person said no, or the script changed after it was shown."""
     target = script_target()
     with tempfile.TemporaryDirectory(prefix="mifal-herdr-") as tmp:
         script = Path(tmp) / "install.sh"
         if subprocess.run(["curl", "-fsSL", "-o", str(script), SCRIPT_URL]).returncode != 0 or not script.is_file():
-            err(f"mifal: could not download {SCRIPT_URL}; nothing was changed.")
-            return None
+            return {}, f"could not download {SCRIPT_URL}"
         digest = _sha256(script)
         lacking = "Homebrew is not installed" if homebrew_is_usual() else "it is not installed"
         out(f"Herdr is required and {lacking}. Herdr's official install script was downloaded from "
@@ -288,11 +305,8 @@ def _run_script(ask: bool, out, err, show, again):
             return None
         out(f"running Herdr's install script (sha256 {digest})")
         status = subprocess.run(["/bin/sh", str(script)]).returncode
-    if status != 0:
-        left = f" It left {show(target)}, which Mifal did not remove." if os.path.lexists(target) else ""
-        err(f"mifal: Herdr's install script failed (exit {status}); nothing of Mifal's was written.{left}")
-        return None
-    return {"route": "script", "script_sha256": digest}
+    failure = f"Herdr's install script failed (exit {status})" if status else None
+    return {"route": "script", "script_sha256": digest}, failure
 
 
 def _found(req: Requirement, previous):

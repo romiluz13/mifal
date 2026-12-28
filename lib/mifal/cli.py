@@ -296,24 +296,33 @@ def main(argv) -> int:
                           previous=plan.data["dependencies"].get("herdr"), show=h.show)
     if record is None:
         return 1
+    no_herdr = record if isinstance(record, herdr.Failed) else None
+
+    def trailer():
+        _trailer(h, plan, args)
+        if no_herdr:
+            print(f"Herdr was not found, so `mifal doctor` still fails for Herdr. To install it, run: "
+                  f"{no_herdr.command}")
+
     if not args.dry_run:
         plan = _plan(h, args, named)
         if plan is None or _refused(plan):
             return 1
-        plan.data["dependencies"] = dict(plan.data["dependencies"], herdr=record)
+        if not no_herdr:
+            plan.data["dependencies"] = dict(plan.data["dependencies"], herdr=record)
     lines = list(plan.lines())
     if not (plan.steps or plan.changes_manifest):
         for line in plan.notes:
             print(line)
         print("Nothing to change: Mifal is installed and current.")
-        _trailer(h, plan, args)
+        trailer()
         return 0
     first = plan.old is None and not args.dry_run
     for line in _summary(h, plan) if first else lines:
         print(line)
     if args.dry_run:
         print(f"Dry run: {len(lines)} line(s), nothing written.")
-        _trailer(h, plan, args)
+        trailer()
         return 0
     try:
         journal.run(plan, _out)
@@ -330,5 +339,5 @@ def main(argv) -> int:
         print(f"Add {bindir} to your PATH to run mifal, for example: echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> {profile}")
     if first:
         print("Next: run `mifal doctor`, then start a session in any wired agent and ask for engineering work.")
-    _trailer(h, plan, args)
+    trailer()
     return 0
