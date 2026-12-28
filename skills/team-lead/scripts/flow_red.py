@@ -272,8 +272,7 @@ def fault(vc, run, bug=False):
     tests, others = broken(run, streams)
     failed = FAILED.search(text) or any(int("".join(found)) > len(tests) for found in ALL_FAILED.findall(text))
     missing = MISSING.search(text)
-    # True of the reproduction and of a later red run of the same command, which says it once.
-    reproduced = "a run of the bug's command"
+    reproduced = "the run that reproduced the bug"
     if tests and not (failed or missing):
         if bug:
             return "", f"{reproduced} failed on a syntax error in {vc.shown(', '.join(tests[:3]))}; it was accepted, " \

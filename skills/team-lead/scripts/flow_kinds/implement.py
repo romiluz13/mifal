@@ -135,9 +135,9 @@ def load(ctx, path, label, rules, fix):
     return target, found
 
 
-def red_notes(ctx, loaded, bug=False):
+def red_notes(ctx, loaded):
     """What was accepted in the red run of `loaded` and the report still says."""
-    note = flow_red.fault(ctx.vc, loaded["red"][1], bug)[1] if "red" in loaded else ""
+    note = flow_red.fault(ctx.vc, loaded["red"][1])[1] if "red" in loaded else ""
     return [note] if note else []
 
 
@@ -333,7 +333,7 @@ def prove(ctx, record, loaded, why, rules, again, delivered=None, old=None, bug=
     earlier = failed_before(ctx, record, repo, old, trees and trees[0], started, rules, again)
     rules.stop()
     notes = [f"untracked since start and in no commit: {', '.join(left)}"] if left else []
-    notes += red_notes(ctx, loaded, bug) + earlier
+    notes += red_notes(ctx, loaded) + earlier
     built = {}
     if record.branch() == "yes":
         import flow_tickets

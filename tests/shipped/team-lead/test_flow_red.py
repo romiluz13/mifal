@@ -183,14 +183,14 @@ class Reproduced(Red):
             with self.subTest(how):
                 env = self.debugging([("app.py", BROKEN)])
                 report = self.report(env, env.run("bug", sys.executable, "-B", *how))
-                self.assertIn("A run of the bug's command failed on a syntax error in app.py; it was accepted, so "
+                self.assertIn("The run that reproduced the bug failed on a syntax error in app.py; it was accepted, so "
                               "check that this error is the bug", report)
                 self.assertNotIn("test file", report)
 
     def test_a_runner_that_finds_no_test_is_reproduced_and_noted(self):
         env = self.debugging()
         report = self.report(env, self.replayed(env, "unittest_no_tests"))
-        self.assertIn("A run of the bug's command ran no tests and names no missing module; it was accepted, so "
+        self.assertIn("The run that reproduced the bug ran no tests and names no missing module; it was accepted, so "
                       "check that this is the bug", report)
 
     def reproduced(self):
@@ -213,23 +213,24 @@ class Reproduced(Red):
         # The reproduction said it, so this step does not say it again.
         self.assertNotIn("syntax error", said)
 
-    def test_a_syntax_error_the_reproduction_did_not_show_is_said(self):
-        env = self.debugging([("app.py", "def main():\n    raise ValueError\n"),
-                              ("test_app.py", "import app\napp.main()\n")])
-        test = [sys.executable, "-B", "test_app.py"]
-        self.ok(env, "done", "reproduce", "--red", env.run("bug", *test))
-        self.ok(env, *self.guessed(env), "--hard-to-reverse", "no")
-        self.have(env, "tdd")
-        env.write("test_app.py", "assert (\n")
-        red = env.run("red", *test)
-        env.write("test_app.py", "import app\napp.main()\n")
-        env.write("app.py", "def main():\n    pass\n")
-        green = env.run("green", *test)
-        env.commit("fix")
-        said = self.ok(env, "done", "diagnose", "--red", red, "--green", green, "--check", env.run("check", *test),
-                       "--cause", "1")
-        self.assertIn("a run of the bug's command failed on a syntax error in test_app.py; it was accepted, so check "
-                      "that this error is the bug", said)
+    def test_the_bugs_command_failing_on_what_the_reproduction_did_not_show_is_refused(self):
+        raises = "def main():\n    raise ValueError\n"
+        for name, files in (("another kind", [("app.py", raises), ("test_app.py", "import app\napp.main()\n")]),
+                            ("another file", [("test_helper.py", BROKEN), ("test_app.py", "import test_helper\n")])):
+            with self.subTest(name):
+                env = self.debugging(files)
+                test = [sys.executable, "-B", "test_app.py"]
+                self.ok(env, "done", "reproduce", "--red", env.run("bug", *test))
+                self.ok(env, *self.guessed(env), "--hard-to-reverse", "no")
+                self.have(env, "tdd")
+                env.write("test_app.py", "assert (\n")
+                red = env.run("red", *test)
+                env.write("test_app.py", "\n")
+                env.write(files[0][0], "\n")
+                green = env.run("green", *test)
+                env.commit("fix")
+                self.no(env, "--red failed on a syntax error in the test file test_app.py", "done", "diagnose", "--red",
+                        red, "--green", green, "--check", env.run("check", *test), "--cause", "1")
 
     def test_another_command_on_a_broken_test_file_is_still_refused_at_diagnose(self):
         for name, file, folder in (("another command", "test_app.py", ""), ("another folder", "app.py", "pkg")):
