@@ -338,7 +338,7 @@ class EveryPlace(Red):
         env.commit("replay")
         older = env.tmp / "older"
         shutil.copytree(env.scripts, older)
-        (older / "flow_red.py").write_text("def fault(vc, run):\n    return '', ''\n", encoding="utf-8")
+        (older / "flow_red.py").write_text("def fault(vc, run, bug=False):\n    return '', ''\n", encoding="utf-8")
         new, env.scripts = env.scripts, older
         self.start(env, "build", "--single", "one function", "--stated", "make add return the sum", "--source",
                    str(env.repo / "request.md"))
