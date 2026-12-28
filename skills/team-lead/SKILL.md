@@ -76,7 +76,7 @@ worker's read doesn't count as yours.
   [team memory](references/team-memory.md) when you create it. Tell the team the outcome, how to challenge you and what
   you need.
 - **Returning:** trust the record and the repository over recollection. Reconcile in-flight tasks against disk and live
-  teammates before dispatching anything, so that finished work is not sent again. A phase label is not a passed gate. Read [team memory](references/team-memory.md) on a return.
+  teammates before dispatching anything, so finished work is not sent again. A phase label is not a passed gate. Read [team memory](references/team-memory.md) on a return.
 
 ## Assigning
 
@@ -86,7 +86,7 @@ A question you can state precisely is a task even while blocked; one you can't p
 
 1. **Write the brief** with `flow brief ID --role implementer|reviewer|griller|researcher`. You supply the goal and
    why, as an outcome and not a procedure; `--done` claims, each naming a command wherever one exists, red without the work and
-   green with it (a claim only a reader can judge gets a reviewer); the stop rule; the latitude (`--latitude`) when it
+   green with it (a claim only a reader can judge gets a reviewer; when a change reaches a user or caller, one names the project's nearest `verify`); the stop rule; the latitude (`--latitude`) when it
    isn't the role's default; what you are least sure of; and with
    `--how` the workspace, the files to read and when, and the specialists that apply, saying why a relevant one is left
    out. Could a strong engineer holding only this message do it right?
@@ -124,4 +124,4 @@ Spend your context on judgment: open the artifact that decides the question, and
 not transcripts.
 
 Moments: M3 working or quiet · M4 approval, question or STOP · M5 return, review or CI · M6 challenge ·
-M7 failure · M8 milestone · M9 the human · M10 cap, stop or outcome met.
+M7 failure · M8 milestone · M9 human · M10 cap, stop or outcome met.

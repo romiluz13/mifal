@@ -1013,6 +1013,41 @@ class PushLock(unittest.TestCase):
         self.assertRegex(text, r"Claude Code in `auto` mode shows one above an empty composer after its first turn")
 
 
+class ProductCheck(unittest.TestCase):
+    """The words about a project's `verify` skill, where a lead, a worker and a reviewer read them, and the recipe.
+    String contracts: they show the text is present, not that any agent runs a check."""
+    ENTRY = "skills/engineering-workflow/SKILL.md"
+    RECIPE = "skills/engineering-workflow/references/verify-recipe.md"
+    FOUR = (ENTRY, TEAM_LEAD + "SKILL.md", TEAM_LEAD + "roles/implementer/brief-template.md",
+            TEAM_LEAD + "roles/reviewer/brief-template.md")
+
+    def test_the_four_places_name_the_projects_verify_skill_for_a_change_a_user_meets(self):
+        for rel in self.FOUR:
+            with self.subTest(file=rel):
+                self.assertRegex(flat(rel), r"reaches a user or caller\b[^.]*project's nearest `verify`")
+
+    def test_with_none_the_lead_checks_by_hand_and_writes_a_skill_only_when_asked(self):
+        self.assertRegex(flat(self.ENTRY), r"nearest `verify`[^.]*\. None: [^.]*\[recipe\]\(references/verify-recipe\.md\)")
+        none = section(self.RECIPE, "With none")
+        for words in ("Check the running product by hand where you can and say so",
+                      "Put the ready text of a `verify` skill in the retro as a candidate",
+                      "Write it only when the request, the agreement or the repository's rules ask for it"):
+            with self.subTest(words=words):
+                self.assertIn(words, none)
+
+    def test_the_recipe_is_launch_drive_observe_clean_up_and_one_planted_break(self):
+        text = section(self.RECIPE, "Writing one")
+        for words in ("**launch**", "**drive**", "**observe**", "**clean up**", "plant one break", "must turn red",
+                      "`.agents/skills/verify/`", "`.claude/skills/verify`", "when to skip", "before each commit"):
+            with self.subTest(words=words):
+                self.assertIn(words, text)
+        self.assertIn("Mifal installs no `verify` skill", flat(self.RECIPE))
+
+    def test_no_shipped_skill_is_named_verify(self):
+        self.assertEqual([p for p in tracked() if p.startswith("skills/") and p.endswith("/SKILL.md")
+                          and re.search(r"(?m)^name: *verify *$", shipped_text(p))], [])
+
+
 class LeadMechanisms(unittest.TestCase):
     """Ticket 11 of the same release, plan decisions 3, 4 and 12: Team Lead tells a lead how to use QUIET events, run
     records and PR feedback, in the file a lead reads at that moment. Key terms pin each home, and a short pattern per

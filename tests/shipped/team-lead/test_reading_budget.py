@@ -34,6 +34,7 @@ LATER = {
     "engineering-workflow/references/workflow-map.md": r"\) row before you start it",
     "engineering-workflow/references/record-card.md": r"\) \(only for a record kept by hand\)",
     "engineering-workflow/references/phase-record.md": r"\) when a refusal is unclear",
+    "engineering-workflow/references/verify-recipe.md": r"None: see the \[recipe\]",
     "team-lead/references/ux-acceptance.md": r"For changed user journeys, [^.]*, read \[UI/UX acceptance\]",
     "team-lead/references/herdr.md": r"when Herdr is the channel: read \[herdr\]\([^)]*\) before the first launch or prompt",
     "team-lead/references/moments.md": r"\[moments\]\([^)]*\) when it comes",

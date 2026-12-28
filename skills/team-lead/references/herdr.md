@@ -64,7 +64,7 @@ Pass `--ring herdr:<your pane's name>` to `flow brief` for every worker that ret
 and when to ring you, from [ring](ring.md); for a brief kept by hand, copy that text in with an editor.
 
 In a Claude Code builder's brief, add one line: check `git diff --stat` after the first edit to each file and before
-each commit. A formatter hook can rewrite a whole file on a one-line edit.
+each commit.
 
 ## Dispatch
 
