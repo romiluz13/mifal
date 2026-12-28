@@ -32,14 +32,18 @@ SYNTAX = ("pytest_syntax_in_test", "pytest_syntax_in_test_quiet", "pytest_indent
           "unittest39_syntax_in_discovery", "unittest_syntax_in_discovery", "unittest_syntax_in_module",
           "python_syntax_in_script", "python_tabs_in_script")
 NO_TESTS = ("pytest_no_tests", "pytest_all_deselected", "pytest_no_such_file", "pytest_no_such_test",
-            "jest_no_test_files", "jest_no_tests", "vitest_no_test_files", "unittest_no_tests")
+            "jest_no_test_files", "jest_no_tests", "vitest_no_test_files", "vitest_no_tests", "unittest_no_tests",
+            "pytest_no_tests_and_a_warning")
 OTHER_FILE = ("pytest_syntax_in_source", "jest_syntax_in_source", "node_syntax_in_source", "unittest_syntax_in_source",
               "unittest39_syntax_in_source")
 ACCEPTED = OTHER_FILE + (
     "pytest_missing_module", "pytest_missing_name", "pytest_assertion", "pytest_syntax_of_a_string",
     "jest_missing_module", "jest_assertion", "jest_typescript_export", "vitest_missing_module", "node_missing_module",
     "node_assertion", "node_thrown_syntax_error", "unittest_syntax_beside_a_failure", "unittest_setupclass_error",
-    "python_syntax_of_a_string", "python_raised_syntax_error")
+    "python_syntax_of_a_string", "python_raised_syntax_error",
+    # A broken file beside an honest failure, a failure as a test file loads, a second runner that failed.
+    "unittest_errors_beside_a_broken_file", "unittest_missing_beside_a_broken_file",
+    "node_runner_a_failure_beside_a_broken_file", "jest_error_while_loading", "two_runners_the_first_ran_none")
 
 
 class Red(Routes):
@@ -100,6 +104,17 @@ class FalseReds(Red):
         env.write("checks.py", "assert add(1, 2 == 3\n")
         result = self.reproduce(env, env.run("bug", sys.executable, "-B", "checks.py"))
         self.assertIn("--red failed on a syntax error in the test file checks.py", result.stderr)
+
+    def test_a_path_that_cannot_be_looked_up_is_a_doubt(self):
+        env = self.debugging()
+        (env.repo / "loop_a").symlink_to("loop_b")
+        (env.repo / "loop_b").symlink_to("loop_a")
+        for name, shown in (("a name too long", "'x' * 300 + '.py'"), ("a loop of links", "'loop_a'")):
+            with self.subTest(name):
+                env.write("printed.py", "import sys\n"
+                          f"sys.stderr.write('  File \"' + {shown} + '\", line 1\\nSyntaxError: bad\\n')\nsys.exit(1)\n")
+                result = self.reproduce(env, env.run("bug", sys.executable, "-B", "printed.py", "loop_a"))
+                self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class EveryPlace(Red):

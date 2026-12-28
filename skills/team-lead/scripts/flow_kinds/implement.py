@@ -144,7 +144,6 @@ def red_notes(ctx, loaded):
 def failed_before(ctx, record, repo, loaded, tree, since, rules, again):
     """What the report says of the run `loaded`, tests that failed before the work: made after `since`, on `tree`, the
     content the work started from."""
-    import flow_place
     from flow_kinds import retro
     if not loaded:
         return []

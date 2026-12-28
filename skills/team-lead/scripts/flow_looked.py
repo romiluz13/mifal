@@ -16,6 +16,9 @@ from flow_kinds import review
 LIMIT = "a range says what was put before a reviewer, not what they read"
 MANY = 12
 LATER = "what came after"
+SINCE, IN_NONE = "In the history since the start", "in none of these ranges: "
+# How `lines` begins what no range holds of the history since the start; the report's first part reads it.
+IN_NO_RANGE = f"{SINCE}: {IN_NONE}"
 
 
 class Range(NamedTuple):
@@ -109,7 +112,7 @@ def lines(ctx, record, whole=True):
     there = {c: s for tip in flow_place.tips(ctx, repo) for c, s in commits(ctx, repo, tip, [first, head], began).items()
              if c not in own}
     found = []
-    for what, made in (("In the history since the start", here),
+    for what, made in ((SINCE, here),
                        ("In the history of another branch or worktree since the start, by this task or another", there)):
         groups, none = {}, []
         for commit, subject in made.items():
@@ -121,7 +124,7 @@ def lines(ctx, record, whole=True):
                 none.append(f'{commit[:12]} "{subject[:60]}"{work}')
         told = [f"{', '.join(some)} in {names}" for names, some in groups.items()] if len(made) <= MANY else \
             [f"{len(made)} commits, {len(made) - len(none)} of them in these ranges"]
-        told = told * whole + [f"in none of these ranges: {', '.join(none)}"] * bool(none)
+        told = told * whole + [IN_NONE + ", ".join(none)] * bool(none)
         found += [f"{what}: {'; '.join(told)}"] * bool(told)
     if found and not (known and whole):
         found.insert(0, "Put before a reviewer, in closed reviews that stand: "

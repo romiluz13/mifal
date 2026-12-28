@@ -1,0 +1,22 @@
+Source: real output of jest 30.5.2, saved 2026-12-28 in a throwaway folder shown here as /repo: the test file calls a function that does not exist as it loads
+EXIT 1
+--- stdout
+--- stderr
+FAIL ./calc.test.js
+  ● Test suite failed to run
+
+    TypeError: calc.multiply is not a function
+
+      1 | const calc = require('./calc');
+    > 2 | calc.multiply(1, 2);
+        |      ^
+      3 | test('a', () => {});
+      4 |
+
+      at Object.multiply (calc.test.js:2:6)
+
+Test Suites: 1 failed, 1 total
+Tests:       0 total
+Snapshots:   0 total
+Time:        0.591 s
+Ran all test suites.

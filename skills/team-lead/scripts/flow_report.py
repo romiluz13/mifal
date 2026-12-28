@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 import re
-import shlex
 from pathlib import Path
 
 import flow_document
@@ -137,33 +136,16 @@ def listed(names):
     return ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
 
 
-def split(text):
-    try:
-        return shlex.split(text)
-    except ValueError:
-        return []
-
-
-def commands_in(argv):
-    """The words of a run, and of each text it gave `sh`, `bash` or `zsh` with -c."""
-    yield list(argv)
-    for at, word in enumerate(argv):
-        if os.path.basename(word) in ("sh", "bash", "zsh"):
-            flag = next((n for n in range(at + 1, len(argv) - 1) if re.fullmatch(r"-[a-z]*c", argv[n])), None)
-            if flag:
-                yield split(argv[flag + 1])
-
-
 def is_agreed_check(check, argv):
     """Whether the run of `argv` is the check agreed for its claim: its last words are the check's, the program perhaps
     with a folder in front."""
-    agreed = split(check)
-    for words in commands_in(argv) if agreed else ():
+    agreed = flow_red.shell_words(check)
+    for words in flow_red.commands_in(argv) if agreed else ():
         start = len(words) - len(agreed)
         if start < 0 or words[start + 1:] != agreed[1:]:
             continue
-        # One word after another is a file that was run, not the program: `python3 other/x.py` did not run `x.py`.
-        program = start == 0 or len(agreed) > 1
+        # A word with an ending names a file; further on, it was handed to a program: `python3 other/x.py`.
+        program = start == 0 or not re.search(r"\.[A-Za-z]\w*$", agreed[0])
         if words[start] == agreed[0] or program and words[start].endswith("/" + agreed[0]):
             return True
     return False
@@ -174,16 +156,21 @@ def plain(ctx, text):
     return ctx.vc.shown(" ".join(text.split()))
 
 
+def closed_claims(ctx, record, closing):
+    """(claim, the agent's words or None, its passing run or None, the rest of its proof) of each Done means claim."""
+    for name, (text, stated) in closing["met"].items():
+        proof, _, path = (text, "", "") if stated else text.rpartition(" | ")
+        yield name, proof if stated else None, None if stated else ctx.vc.complete_run_record(Path(path)), proof
+
+
 def claim_lines(ctx, record, closing):
     lines, quoted, agreed = [], closing.get("quotes", {}), retro.claims(record)
-    for name, (text, stated) in closing["met"].items():
-        if stated:
-            lines.append(f"Claim {name}: stated by the agent, no run record: {text}")
+    for name, words, run, proof in closed_claims(ctx, record, closing):
+        if run is None:
+            lines.append(f"Claim {name}: stated by the agent, no run record: {words}")
         else:
-            proof, _, path = text.rpartition(" | ")
-            beside = closing.get("lying", {}).get(name)
-            run, check = ctx.vc.complete_run_record(Path(path)), agreed.get(name, "")
-            lines.append(f"Claim {name}: passed, `{implement.command_line(run)}`, {proof}"
+            beside, check = closing.get("lying", {}).get(name), agreed.get(name, "")
+            lines.append(f"Claim {name}: passed, `{plain(ctx, implement.command_line(run))}`, {proof}"
                          + ("" if is_agreed_check(check, run["argv"]) else
                             f"; another command than the agreed check `{plain(ctx, check)}`")
                          + (f"; ran with {listed(beside)} in no commit" if beside else "")
@@ -193,43 +180,44 @@ def claim_lines(ctx, record, closing):
 
 def verify_skills(ctx, repo):
     """{its name in the repository: the folder it resolves to} of the project's own `verify` skills, nested ones too."""
-    listed = ctx.tool.git(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
-                          ":(glob)**/skills/verify", ":(glob)**/skills/verify/**")
+    tracked = ctx.tool.git(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
+                           ":(glob)**/skills/verify", ":(glob)**/skills/verify/**")
     names = {".agents/skills/verify", ".claude/skills/verify"}
-    for name in listed.split(b"\0"):
+    for name in tracked.split(b"\0"):
         found = re.match(r"((?:.*/)?\.(?:agents|claude)/skills/verify)(?:/|$)", os.fsdecode(name))
         names |= {found[1]} if found else set()
-    folders = {name: (repo / name).resolve() for name in sorted(names)}
-    return {name: folder for name, folder in folders.items() if repo in folder.parents and (folder / "SKILL.md").is_file()}
+    folders = {name: flow_red.real(repo, name) for name in sorted(names)}
+    return {name: folder for name, folder in folders.items()
+            if folder and repo in folder.parents and (folder / "SKILL.md").is_file()}
 
 
-def product(ctx, record, closing):
+def running_product(ctx, record, closing):
     """(the line on the running product or None, whether a `verify` skill of the repository was left unused). It says
     what was run, not what that run reached."""
+    unclosed = "Running product: no claim was closed by a `verify` run"
     if record.route() not in ("build", "debug"):
         return None, False
-    repo = (flow_place.place(ctx, record) if record.work() else flow_place.repository(ctx, record)).resolve()
+    repo = flow_place.place(ctx, record) if record.work() else flow_place.repository(ctx, record)
+    if repo is None:
+        return unclosed, False
+    repo = repo.resolve()
     skills, commands, used = verify_skills(ctx, repo), [], set()
-    for text, stated in closing["met"].values():
-        if stated:
+    for _, _, run, _ in closed_claims(ctx, record, closing):
+        if run is None:
             continue
-        run = ctx.vc.complete_run_record(Path(text.rpartition(" | ")[2]))
         ran_in = Path(run["repo"]).resolve()
         inside = [repo / path.relative_to(ran_in) for path in flow_red.named_by(run) if ran_in in path.parents]
         here = {name for name, folder in skills.items() for path in inside
-                if path.is_file() and folder in path.resolve().parents}
+                if path.is_file() and folder in path.parents}
         if here:
             used |= here
             commands.append(plain(ctx, implement.command_line(run)))
     if not commands:
-        return "Running product: no claim was closed by a `verify` run", bool(skills)
-    changed = [(repo / name).resolve() for name in (record.work() or {}).get("changed", {})]
-    said = any(skills[name] == path or skills[name] in path.parents for name in used for path in changed)
+        return unclosed, bool(skills)
+    changed = [flow_red.real(repo, name) for name in (record.work() or {}).get("changed", {})]
+    said = any(skills[name] == path or skills[name] in path.parents for name in used for path in changed if path)
     line = "Running product: checked by " + ", ".join(f"`{c}`" for c in dict.fromkeys(commands))
     return line + "; files of that skill changed in this work" * said, False
-
-
-NO_REVIEWER = "In the history since the start: in none of these ranges: "
 
 
 def rejected(record):
@@ -242,16 +230,16 @@ def look_first(ctx, record, closing, unused):
     """What a person should check before the rest, from facts the report already holds; `unused` says the repository
     has a `verify` skill that no claim used."""
     agreed, found = retro.claims(record), []
-    for name, (text, stated) in closing["met"].items():
-        if stated:
+    for name, _, run, _ in closed_claims(ctx, record, closing):
+        if run is None:
             found.append(f"Claim {name} was only stated by the agent")
-        elif not is_agreed_check(agreed.get(name, ""), ctx.vc.complete_run_record(Path(text.rpartition(" | ")[2]))["argv"]):
+        elif not is_agreed_check(agreed.get(name, ""), run["argv"]):
             found.append(f"Claim {name} was closed by another command than its agreed check")
     if unused:
         found.append("The repository has a `verify` skill and no claim was closed by a run of it")
     if record.work():
-        found += [f"Commits put before no reviewer: {line[len(NO_REVIEWER):]}"
-                  for line in flow_looked.lines(ctx, record, whole=False) if line.startswith(NO_REVIEWER)]
+        found += [f"Commits put before no reviewer: {line[len(flow_looked.IN_NO_RANGE):]}"
+                  for line in flow_looked.lines(ctx, record, whole=False) if line.startswith(flow_looked.IN_NO_RANGE)]
     found += [f"Rejected finding {finding}: {why}" for finding, why in rejected(record)]
     for step, entry in flow_words.interviews(record):
         if entry["form"] == "self_settled":
@@ -279,9 +267,7 @@ def differing_between(ctx, record, repo, red, green):
     heads = [red["before"]["head"], green["before"]["head"]]
     if not all(ctx.holds(repo, head) for head in heads):
         return None
-    between = ctx.tool.git(repo, "diff-tree", "-r", "-z", "--no-commit-id", "--name-only", "--no-renames", *heads)
-    names = {os.fsdecode(n) for n in between.split(b"\0") if n} if heads[0] != heads[1] else set()
-    names |= {*red["before"]["files"], *green["before"]["files"]}
+    names = set(flow_place.differing(ctx, record, repo, *heads)) | {*red["before"]["files"], *green["before"]["files"]}
 
     def seen(run, name):
         """(the digest of the bytes, whether they can run) of `name` as `run` saw it, or None without the file."""
@@ -291,14 +277,16 @@ def differing_between(ctx, record, repo, red, green):
         row = ctx.tool.git(repo, "ls-tree", "-z", "--full-tree", run["before"]["head"], "--", f":(top,literal){name}")
         if not row:
             return None
-        mode, _, blob = row.split(b"\t", 1)[0].split()
+        mode, kind, blob = row.split(b"\t", 1)[0].split()
+        if kind != b"blob":
+            return blob.decode(), False
         return hashlib.sha256(ctx.tool.git(repo, "cat-file", "blob", blob.decode())).hexdigest(), mode == b"100755"
 
     folder = flow_place.record_folder(ctx, record, repo)
     return sorted(n for n in names if flow_place.outside(n, folder) and seen(red, n) != seen(green, n))
 
 
-def proof(ctx, record, repo, of, keys, files, digests):
+def proof_line(ctx, record, repo, of, keys, files, digests):
     """One line with the commands of the runs `digests`, in the order of `keys`, and what changed from red to green."""
     runs = {key: held_run(ctx, files, digest) for key, digest in zip(keys, digests)}
     if not runs or not all(runs.values()):
@@ -321,9 +309,9 @@ def proof_lines(ctx, record, repo):
     for name, number, commit in rows:
         event = next(e for e in reversed(flow_tickets.accepts(record, name)) if e["id"] == number and e["commit"] == commit)
         keys = ("check", "red", "green")[:len(event["runs"])]
-        lines.append(proof(ctx, record, repo, f" of ticket {name}", keys, event["files"], event["runs"]))
+        lines.append(proof_line(ctx, record, repo, f" of ticket {name}", keys, event["files"], event["runs"]))
     of = " of the merged tickets" * bool(rows)
-    return lines + [proof(ctx, record, repo, of, work["names"], work["files"], work["runs"])]
+    return lines + [proof_line(ctx, record, repo, of, work["names"], work["files"], work["runs"])]
 
 
 def step_lines(record):
@@ -374,7 +362,7 @@ LIMIT = "Flow proves files, digests and order, not that anyone read or thought"
 def plain_report(ctx, record, closing):
     """The report of a route that delivers no code."""
     repo = flow_place.repository(ctx, record)
-    running, unused = product(ctx, record, closing)
+    running, unused = running_product(ctx, record, closing)
     lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, unused),
              *flow_request.report_lines(record), *flow_document.report(record),
              *review_lines(ctx, record, repo, ctx.head(repo) if repo else None), *flow_looked.lines(ctx, record)]
@@ -400,7 +388,7 @@ def report(ctx, record):
     against = record.value("Start")[:12]
     made = "Delivered" if record.work_step() else f"Judged against {against}" + \
         ", review cut by the human" * ("review" not in evidence)
-    running, unused = product(ctx, record, closing)
+    running, unused = running_product(ctx, record, closing)
     lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, unused),
              f"{made}: {records.tilde(repo)} at {head[:12]}" + (f" ({name})" if name else "")]
     lines += flow_request.report_lines(record)

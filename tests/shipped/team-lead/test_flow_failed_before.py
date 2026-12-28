@@ -83,6 +83,18 @@ class FailedBefore(Routes):
         self.assertTrue(any("TestOld" in note and note.startswith("failed before the work began") for note in event["notes"]),
                         event["notes"])
 
+    def test_a_return_that_names_two_runs_is_refused(self):
+        build = Tickets(self, count=1)
+        build.brief(7, "01")
+        repo = build.worktree(7)
+        old = build.run(7, "before", SUITE[:2] + ["-c", "raise SystemExit(1)"], repo)
+        proof = build.build(7, 1, repo)
+        proof["Findings"] = build.findings(7, repo)
+        proof["Failed before"] = old
+        path = build.fill(7, proof)
+        path.write_text(path.read_text() + f"- Failed before: {old}\n")
+        build.refused("the return names more than one 'Failed before'", "accept", "7")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,8 +4,7 @@ import os
 import sys
 import unittest
 
-from flow_env import READ_ENTRY
-from flow_routes import Routes
+from flow_routes import BUG, GUESSES, Routes
 from flow_ticket_env import Tickets
 
 PY = sys.executable
@@ -24,6 +23,9 @@ SAME_COMMAND = [
     ("python3 x.py", ["python3", "x.py", "-k", "one"], False),
     ("python3 x.py", [PY, "x.py"] if os.path.basename(PY) == "python3" else ["/usr/bin/python3", "x.py"], True),
     ("Git's log is clean", ["git", "log", "-1"], False),
+    # A file with a folder in front is another file, and the shell's marks are words of their own.
+    ("x.py ok", ["python3", "other/x.py", "ok"], False),
+    ("python3 x.py; echo done", ["bash", "-c", "python3 x.py ; echo done"], True),
 ]
 
 
@@ -55,7 +57,7 @@ class Reported(Routes):
 
 
 class AnotherCommand(Reported):
-    def test_the_twelve_cases_of_the_agreed_check(self):
+    def test_the_cases_of_the_agreed_check(self):
         env = self.project([("x.py", "print('ok')\n"), ("other/x.py", "\n"), ("my_test.py", "\n"), ("f", "a b\n"),
                             ("sub/Makefile", "test:\n\t@true\n"), ("tests/one.py", "\n"),
                             ("bin/pytest", "#!/bin/sh\nexit 0\n")])
@@ -136,6 +138,12 @@ class RunningProduct(Reported):
         self.assertEqual(self.line(report), CHECKED + "python3 .agents/skills/verify/run.py`; files of that skill changed "
                          "in this work")
 
+    def test_a_skill_run_beside_the_shells_marks_counts(self):
+        env = self.project([("docs/adding.md", "Plus adds.\n")])
+        self.skill(env)
+        report = self.closed(env, "bash", "-c", "cd docs; (python3 ../.claude/skills/verify/run.py)|tee /dev/null")
+        self.assertTrue(self.line(report).startswith(CHECKED), report)
+
     def test_a_review_has_no_such_line(self):
         env = self.project()
         env.git("checkout", "-qb", "feature")
@@ -211,6 +219,28 @@ class LookHereFirst(Reported):
         report = self.report(env, [("sum", env.run("claim", "python3", "test_calc.py"))])
         self.assertEqual(self.part(report)[1:], ["- Rejected finding F1: no\\x1b[2K change"])
 
+class Cleaned(Reported):
+    def test_a_claims_command_writes_no_control_character(self):
+        env = self.project()
+        self.built(env, ("sum", "python3 test_calc.py"))
+        report = self.report(env, [("sum", env.run("claim", "python3", "-c", "pass", "\x1b[2K"))])
+        self.assertNotIn("\x1b", report)
+        self.assertIn("\\x1b[2K", self.claim(report, "sum"))
+
+    def test_a_diagnosis_alone_kept_outside_git_still_closes(self):
+        env = self.project()
+        named = ["--record", str(env.out / "record.md")]
+        self.start(env, "debug", *named)
+        self.ok(env, "load", "diagnosing-bugs", "--have", *named)
+        bug = env.run("bug", *BUG)
+        self.ok(env, "done", "reproduce", "--red", bug, *named)
+        self.ok(env, "done", "hypothesis", "--file", self.note(env, "guesses.md", GUESSES), "--minimised", bug,
+                "--hard-to-reverse", "no", *named)
+        self.ok(env, "done", "diagnose", "--diagnosis-only", "the owner fixes it", "--cause", "1", *named)
+        report = self.ok(env, "done", "report", "--met", "sum: I read it", *named, cwd=env.out)
+        self.assertIn(UNCHECKED, report)
+
+
 class Commands(Reported):
     def proofs(self, report):
         return [line for line in report.splitlines() if line.startswith("Proof")]
@@ -246,6 +276,27 @@ class Commands(Reported):
         [line] = self.proofs(report)
         self.assertIn(f"red `{PY} -B test_add.py`, green `{PY} -B test_add.py`, check `{PY} -B -c ", line)
         self.assertTrue(line.endswith("; changed between red and green: calc.py"), line)
+
+    def test_a_submodule_moved_between_red_and_green_is_listed(self):
+        env = self.project([("vendor/.keep", "")])
+        env.git("rm", "-qr", "--cached", "vendor")
+        (env.repo / "vendor" / ".keep").unlink()
+        first = env.git("rev-parse", "HEAD")
+        env.git("update-index", "--add", "--cacheinfo", f"160000,{first},vendor")
+        env.git("commit", "-qm", "a submodule")
+        self.ok(env, "start", "build", "--goal", "add returns the sum", "--done", "sum: python3 test_calc.py", "--single",
+                "one function", "--stated", "make add return the sum", "--source", str(env.repo / "request.md"),
+                "--read", "engineering-workflow,ask-matt," + BODIES)
+        red = env.check_run("red")
+        env.fix_code()
+        env.git("update-index", "--cacheinfo", f"160000,{env.git('rev-parse', 'HEAD')},vendor")
+        env.git("add", "calc.py")
+        env.git("commit", "-qm", "fix")
+        self.ok(env, "done", "implement", "--red", red, "--green", env.check_run("green"), "--check", env.check_run())
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+        report = self.report(env, [("sum", env.run("claim", "python3", "test_calc.py"))])
+        [line] = self.proofs(report)
+        self.assertTrue(line.endswith("; changed between red and green: calc.py, vendor"), line)
 
     def test_a_build_of_tickets_shows_one_line_for_each(self):
         build = Tickets(self, count=2)

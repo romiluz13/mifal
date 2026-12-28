@@ -1,0 +1,20 @@
+Source: real output of vitest 5.1.2, saved 2026-12-28 in a throwaway folder shown here as /repo: a test file with no test
+EXIT 1
+--- stdout
+
+ RUN  v5.1.2 /repo
+
+ ❯ calc.test.js (0 test)
+
+ Test Files  1 failed (1)
+      Tests  no tests
+   Start at  17:05:09
+   Duration  253ms (transform 63%, import 27%, worker 10%)
+
+--- stderr
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  calc.test.js [ calc.test.js ]
+Error: No test suite found in file /repo/calc.test.js
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯

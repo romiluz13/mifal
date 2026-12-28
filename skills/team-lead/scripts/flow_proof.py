@@ -232,6 +232,7 @@ def collect(ctx, record, before, brief, latest, handed, rules):
     rules.stop()
     loaded = {key: implement.load(ctx, named(ctx, values[0], brief), RUNS[key], rules, again) for key, values in lines.items()}
     old = said(latest, "Failed before")
+    rules.check("ticket-run", len(old) < 2, "the return names more than one 'Failed before'", fix)
     old = implement.load(ctx, named(ctx, old[0], brief), "Failed before", rules, again) if old else None
     rules.stop()
     served = {run: e["id"] for e in accepted(record) if e["id"] != number for run in e["runs"]}
@@ -267,8 +268,7 @@ def collect(ctx, record, before, brief, latest, handed, rules):
     rules.check("ticket-loose", not loose, f"the Check run saw {', '.join(loose[:3])} in no commit",
                 "commit or ignore it, then " + again)
     base = ctx.tool.git(repo, "rev-parse", "--verify", f"{start}^{{tree}}").decode().strip()
-    where = Path(old[1]["repo"]).resolve() if old else ran
-    earlier = implement.failed_before(ctx, record, where, old, base, records.log_time(before["at"]), rules, again)
+    earlier = implement.failed_before(ctx, record, ran, old, base, records.log_time(before["at"]), rules, again)
     rules.stop()
 
     seen = Reviews([], [], [], [])
@@ -289,7 +289,8 @@ def collect(ctx, record, before, brief, latest, handed, rules):
     kept = [keep(record, brief, p) for p in (*(target for target, _ in loaded.values()), *seen.files)]
     return {"quotes": implement.quotes(ctx, loaded),
             "commit": commit, "commits": own, "changed": changed, "runs": list(digests.values()),
-            "why": why[0] if why else "", "reviews": seen.rounds, "rulings": seen.rulings, "notes": seen.notes + unseen + implement.red_notes(ctx, loaded) + earlier,
+            "why": why[0] if why else "", "reviews": seen.rounds, "rulings": seen.rulings,
+            "notes": seen.notes + unseen + implement.red_notes(ctx, loaded) + earlier,
             "files": [[str(p), records.sha256_file(p)] for p in (brief, *kept)]}
 
 
