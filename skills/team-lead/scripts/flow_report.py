@@ -191,17 +191,26 @@ def verify_skills(ctx, repo):
             if folder and repo in folder.parents and (folder / "SKILL.md").is_file()}
 
 
+# A path into a `verify` skill, other than to its SKILL.md.
+SKILL_PATH = re.compile(r"skills/verify(?:/(?!SKILL\.md(?![\w.-]))|(?![\w./-]))", re.I)
+
+
+def names_unfound_skill(run):
+    """Whether the run names a path into a `verify` skill that flow could not find from where it took the run to be."""
+    return any(SKILL_PATH.search(word) and not (path and path.exists()) for word, path in flow_red.words_in(run))
+
+
 def running_product(ctx, record, closing):
-    """(the line on the running product or None, whether a `verify` skill of the repository was left unused). It says
-    what was run, not what that run reached."""
+    """(the line on the running product or None, what of it to look at first or ''). It says what was run, not what that
+    run reached, and where flow cannot read a command that names the skill it says that."""
     unclosed = "Running product: no claim was closed by a `verify` run"
     if record.route() not in ("build", "debug"):
-        return None, False
+        return None, ""
     repo = flow_place.place(ctx, record) if record.work() else flow_place.repository(ctx, record)
     if repo is None:
-        return unclosed, False
+        return unclosed, ""
     repo = repo.resolve()
-    skills, commands, used = verify_skills(ctx, repo), [], set()
+    skills, commands, used, unread = verify_skills(ctx, repo), [], set(), []
     for _, _, run, _ in closed_claims(ctx, record, closing):
         if run is None:
             continue
@@ -212,12 +221,18 @@ def running_product(ctx, record, closing):
         if here:
             used |= here
             commands.append(plain(ctx, implement.command_line(run)))
+        elif skills and names_unfound_skill(run):
+            unread.append(plain(ctx, implement.command_line(run)))
+    if not commands and unread:
+        said = ", ".join(f"`{c}`" for c in dict.fromkeys(unread))
+        return f"Running product: flow cannot tell whether {said} ran a file of the `verify` skill", \
+            "flow cannot tell whether a claim's run used the repository's `verify` skill"
     if not commands:
-        return unclosed, bool(skills)
+        return unclosed, "The repository has a `verify` skill and no claim was closed by a run of it" if skills else ""
     changed = [flow_red.real(repo, name) for name in (record.work() or {}).get("changed", {})]
     said = any(skills[name] == path or skills[name] in path.parents for name in used for path in changed if path)
     line = "Running product: checked by " + ", ".join(f"`{c}`" for c in dict.fromkeys(commands))
-    return line + "; files of that skill changed in this work" * said, False
+    return line + "; files of that skill changed in this work" * said, ""
 
 
 def rejected(record):
@@ -226,17 +241,17 @@ def rejected(record):
     return list(dict.fromkeys((r["id"], r["why"]) for r in ruled if r["verdict"] == "rejected"))
 
 
-def look_first(ctx, record, closing, unused):
-    """What a person should check before the rest, from facts the report already holds; `unused` says the repository
-    has a `verify` skill that no claim used."""
+def look_first(ctx, record, closing, product):
+    """What a person should check before the rest, from facts the report already holds; `product` is what the running
+    product adds to them, or ''."""
     agreed, found = retro.claims(record), []
     for name, _, run, _ in closed_claims(ctx, record, closing):
         if run is None:
             found.append(f"Claim {name} was only stated by the agent")
         elif not is_agreed_check(agreed.get(name, ""), run["argv"]):
             found.append(f"Claim {name} was closed by another command than its agreed check")
-    if unused:
-        found.append("The repository has a `verify` skill and no claim was closed by a run of it")
+    if product:
+        found.append(product)
     if record.work():
         found += [f"Commits put before no reviewer: {line[len(flow_looked.IN_NO_RANGE):]}"
                   for line in flow_looked.lines(ctx, record, whole=False) if line.startswith(flow_looked.IN_NO_RANGE)]
@@ -365,8 +380,8 @@ LIMIT = "Flow proves files, digests and order, not that anyone read or thought"
 def plain_report(ctx, record, closing):
     """The report of a route that delivers no code."""
     repo = flow_place.repository(ctx, record)
-    running, unused = running_product(ctx, record, closing)
-    lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, unused),
+    running, about = running_product(ctx, record, closing)
+    lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, about),
              *flow_request.report_lines(record), *flow_document.report(record),
              *review_lines(ctx, record, repo, ctx.head(repo) if repo else None), *flow_looked.lines(ctx, record)]
     lines += claim_lines(ctx, record, closing) + [running] * bool(running)
@@ -391,8 +406,8 @@ def report(ctx, record):
     against = record.value("Start")[:12]
     made = "Delivered" if record.work_step() else f"Judged against {against}" + \
         ", review cut by the human" * ("review" not in evidence)
-    running, unused = running_product(ctx, record, closing)
-    lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, unused),
+    running, about = running_product(ctx, record, closing)
+    lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, about),
              f"{made}: {records.tilde(repo)} at {head[:12]}" + (f" ({name})" if name else "")]
     lines += flow_request.report_lines(record)
     other = flow_place.elsewhere(ctx, record)

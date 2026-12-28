@@ -144,6 +144,63 @@ class RunningProduct(Reported):
         report = self.closed(env, "bash", "-c", "cd docs; (python3 ../.claude/skills/verify/run.py)|tee /dev/null")
         self.assertTrue(self.line(report).startswith(CHECKED), report)
 
+    def moved(self, folder, *texts):
+        """The line on the running product of one build with a claim closed by each shell text of `texts`, which the line
+        then names by its mark."""
+        env = self.project([("packages/api/.keep", ""), ("packages/other/.keep", "")])
+        self.skill(env, folder, link="")
+        self.built(env, *[(f"c{n}", "python3 test_calc.py") for n in range(len(texts))])
+        met = [(f"c{n}", env.run(f"c{n}", "bash", "-c", f": case{n}; {text}")) for n, text in enumerate(texts)]
+        return self.line(self.report(env, met))
+
+    def named(self, line, texts):
+        for n, text in enumerate(texts):
+            with self.subTest(text):
+                self.assertIn(f": case{n};", line)
+
+    def test_the_folder_follows_cd_as_the_shell_does(self):
+        run = "python3 .claude/skills/verify/run.py"
+        api = "packages/api"
+        texts = (f"(cd {api} && {run})",
+                 f"set -e; cd {api}; {run}",
+                 f"cd packages; cd api && {run}",
+                 f"cd packages/other\ncd ../api\n{run}",
+                 f"# from the package (the api one)\ncd {api} >/dev/null && {run}",
+                 f"cd {api} || exit 1; {run}",
+                 f"set -e; (cd packages/other); cd {api}; {run}",
+                 f"cd packages/other | cat; cd {api}; {run}")
+        line = self.moved(f"{api}/.claude/skills/verify", *texts)
+        self.assertTrue(line.startswith(CHECKED), line)
+        self.named(line, texts)
+
+    def test_a_cd_in_brackets_ends_with_them(self):
+        run = "python3 .claude/skills/verify/run.py"
+        texts = (f"(cd packages/other && true); {run}", f"echo \"$(cd packages/other && pwd)\"; {run}",
+                 f"cd packages/other | true; {run}", f"true | cd packages/other; {run}")
+        line = self.moved(".claude/skills/verify", *texts)
+        self.assertTrue(line.startswith(CHECKED), line)
+        self.named(line, texts)
+
+    def test_what_flow_cannot_follow_is_said_and_never_that_no_run_used_the_skill(self):
+        run = "python3 .claude/skills/verify/run.py"
+        texts = (f"P=packages/api; cd \"$P\" && {run}",
+                 f"pushd packages/api >/dev/null && {run}",
+                 f"cat <<END\ndon't\nEND\ncd packages/api && {run}",
+                 "eval 'cd packages/api && python3 .claude/skills/verify/run.py'",
+                 "python3 -c \"import runpy; runpy.run_path('packages/api/.claude/skills/verify/run.py')\"",
+                 f"cd packages/$(echo api) && {run}")
+        line = self.moved("packages/api/.claude/skills/verify", *texts)
+        self.assertTrue(line.startswith("Running product: flow cannot tell whether `bash -c "), line)
+        self.assertTrue(line.endswith(" ran a file of the `verify` skill"), line)
+        self.named(line, texts)
+
+    def test_flow_that_cannot_tell_says_so_first_and_not_that_the_skill_was_unused(self):
+        env = self.project([("packages/api/.keep", "")])
+        self.skill(env, "packages/api/.claude/skills/verify", link="")
+        report = self.closed(env, "bash", "-c", "cd \"$PWD/packages/api\" && python3 .claude/skills/verify/run.py")
+        self.assertIn("- flow cannot tell whether a claim's run used the repository's `verify` skill", report)
+        self.assertNotIn("no claim was closed by a", report)
+
     def test_a_review_has_no_such_line(self):
         env = self.project()
         env.git("checkout", "-qb", "feature")
