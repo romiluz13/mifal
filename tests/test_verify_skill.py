@@ -1,4 +1,6 @@
 """Mifal's own `verify` skill, run as a program on a copy of this tree."""
+from pathlib import Path
+
 from support import PYTHON, Sandbox, snapshot
 
 SCRIPT = ".agents/skills/verify/verify.py"
@@ -36,3 +38,12 @@ class Verify(Sandbox):
         self.assertIn("verify: FAIL at flow", result.stdout)
         self.assertIn("Claim sum: passed", result.stdout)
         self.assertEqual(snapshot(self.scratch), {})
+
+    def test_the_installer_never_copies_it(self):
+        self.assertTrue((self.clone / SCRIPT).is_file())
+        self.harness_fakes("claude", "codex")
+
+        self.install()
+
+        self.assertEqual([path for path in snapshot(self.home) if "verify" in Path(path).parts
+                          or Path(path).name == "verify.py"], [])
