@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shlex
+import stat
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -190,12 +191,13 @@ def keep(record, target, stem):
 
 # Where a folder lies: one command asks it many times, from more than one Context, and Git is a process each time.
 LOCATION = {("rev-parse", "--show-toplevel"), ("rev-parse", "--git-common-dir"), ("rev-parse", "--git-dir")}
-# (folder, question): (what the answer rested on, the answer). It ends with the process, which is one command.
-_places = {}
+# It ends with the process, which is one command.
+_answers = {}
 
 
-def _rests_on(folder):
-    """The folder and the nearest `.git` at or above it, as they are now. None: keep no answer about it."""
+def _folder_stamp(folder):
+    """The folder, the nearest `.git` at or above it and, where that is a file, the Git folder it names, as they are
+    now. None: keep no answer about the folder."""
     try:
         here = os.stat(folder)
         for above in (Path(folder), *Path(folder).parents):
@@ -203,7 +205,13 @@ def _rests_on(folder):
                 found = os.stat(above / ".git")
             except (FileNotFoundError, NotADirectoryError):
                 continue
-            return here.st_dev, here.st_ino, above, found.st_ino, found.st_mtime_ns, found.st_size
+            stamp = here.st_dev, here.st_ino, above, found.st_ino, found.st_mtime_ns, found.st_size
+            if stat.S_ISREG(found.st_mode):
+                # A linked worktree: its Git folder can go, or be moved, while this file stays.
+                named = os.fsdecode((above / ".git").read_bytes()).partition("gitdir:")[2].strip()
+                there = os.stat(above / named)
+                stamp += there.st_ino, there.st_mtime_ns
+            return stamp
     except OSError:
         pass
     return None
@@ -216,14 +224,14 @@ def _asked_once(ask):
             return ask(repo, *args, data=data)
         folder = os.path.realpath(repo)
         # Read before asking, so that a change while Git answers is asked about again.
-        rests = _rests_on(folder)
-        kept = _places.get((folder, args))
-        if rests and kept and kept[0] == rests:
+        stamp = _folder_stamp(folder)
+        kept = _answers.get((folder, args))
+        if stamp and kept and kept[0] == stamp:
             return kept[1]
-        found = ask(repo, *args)  # A failed answer raises, so it is never kept.
-        if rests:
-            _places[folder, args] = rests, found
-        return found
+        answer = ask(repo, *args)  # A failed answer raises, so it is never kept.
+        if stamp:
+            _answers[folder, args] = stamp, answer
+        return answer
 
     return git
 

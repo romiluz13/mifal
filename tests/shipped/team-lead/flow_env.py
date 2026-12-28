@@ -22,13 +22,10 @@ def direct_git(path):
     goes no further forward than this."""
     if sys.platform != "darwin" or shutil.which("git", path=path) != "/usr/bin/git":
         return path
-    found = subprocess.run(["/usr/bin/xcrun", "--find", "git"], capture_output=True, text=True)
-    real = Path(found.stdout.strip())
-    if found.returncode or not real.is_file():
-        return path
+    found = subprocess.run(["/usr/bin/xcrun", "--find", "git"], capture_output=True, text=True, check=True)
     folders = path.split(os.pathsep)
     at = next(i for i, folder in enumerate(folders) if os.path.normpath(folder) == "/usr/bin")
-    return os.pathsep.join([*folders[:at], str(real.parent), *folders[at:]])
+    return os.pathsep.join([*folders[:at], str(Path(found.stdout.strip()).parent), *folders[at:]])
 
 
 PATH = direct_git(os.environ.get("PATH", os.defpath))
@@ -47,7 +44,7 @@ files = {getattr(module, "__file__", None) for module in list(sys.modules.values
 files |= {str(path) for path in [*scripts.rglob("*.py"), scripts.parents[2] / "tools" / "review-snapshot.py"]}
 for name in files:
     if name and name.endswith(".py") and Path(name).is_file():
-        py_compile.compile(name)
+        py_compile.compile(name, doraise=True)
 """
 
 
@@ -57,8 +54,7 @@ def compiled(python):
     tree. Python still reads each source's time and size, so an edited file is compiled again."""
     folder = tempfile.mkdtemp(prefix="flow-pyc-")
     atexit.register(shutil.rmtree, folder, ignore_errors=True)
-    subprocess.run([python, "-X", f"pycache_prefix={folder}", "-c", WARM, str(SCRIPTS)], check=True,
-                   capture_output=True)
+    subprocess.run([python, "-X", f"pycache_prefix={folder}", "-c", WARM, str(SCRIPTS)], check=True)
     return folder
 
 
