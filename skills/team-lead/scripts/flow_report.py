@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 from pathlib import Path
 
 import flow_document
@@ -14,7 +15,7 @@ import flow_request
 import flow_screen
 import flow_tickets
 import flow_words
-from flow_kinds import implement, review
+from flow_kinds import implement, retro, review
 
 
 def decisions(entry):
@@ -134,19 +135,55 @@ def listed(names):
     return ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
 
 
-def command_of(ctx, path):
-    return implement.command_line(ctx.vc.complete_run_record(Path(path)))
+def split(text):
+    try:
+        return shlex.split(text)
+    except ValueError:
+        return []
 
 
-def claim_lines(ctx, closing):
-    lines, quoted = [], closing.get("quotes", {})
+def commands_in(argv):
+    """The words of a run, and of each text it gave `sh`, `bash` or `zsh` with -c."""
+    yield list(argv)
+    for at, word in enumerate(argv):
+        if os.path.basename(word) in ("sh", "bash", "zsh"):
+            flag = next((n for n in range(at + 1, len(argv) - 1) if re.fullmatch(r"-[a-z]*c", argv[n])), None)
+            if flag:
+                yield split(argv[flag + 1])
+
+
+def is_agreed_check(check, argv):
+    """Whether the run of `argv` is the check agreed for its claim: its last words are the check's, the program perhaps
+    with a folder in front."""
+    agreed = split(check)
+    for words in commands_in(argv) if agreed else ():
+        start = len(words) - len(agreed)
+        if start < 0 or words[start + 1:] != agreed[1:]:
+            continue
+        # One word after another is a file that was run, not the program: `python3 other/x.py` did not run `x.py`.
+        program = start == 0 or len(agreed) > 1
+        if words[start] == agreed[0] or program and words[start].endswith("/" + agreed[0]):
+            return True
+    return False
+
+
+def plain(ctx, text):
+    """Text that others wrote, on one line of its own."""
+    return ctx.vc.shown(" ".join(text.split()))
+
+
+def claim_lines(ctx, record, closing):
+    lines, quoted, agreed = [], closing.get("quotes", {}), retro.claims(record)
     for name, (text, stated) in closing["met"].items():
         if stated:
             lines.append(f"Claim {name}: stated by the agent, no run record: {text}")
         else:
             proof, _, path = text.rpartition(" | ")
             beside = closing.get("lying", {}).get(name)
-            lines.append(f"Claim {name}: passed, `{command_of(ctx, path)}`, {proof}"
+            run, check = ctx.vc.complete_run_record(Path(path)), agreed.get(name, "")
+            lines.append(f"Claim {name}: passed, `{implement.command_line(run)}`, {proof}"
+                         + ("" if is_agreed_check(check, run["argv"]) else
+                            f"; another command than the agreed check `{plain(ctx, check)}`")
                          + (f"; ran with {listed(beside)} in no commit" if beside else "")
                          + (f"; {quoted[name]}" if name in quoted else ""))
     return lines
@@ -202,7 +239,7 @@ def plain_report(ctx, record, closing):
     repo = flow_place.repository(ctx, record)
     lines = [f"Report: {record.goal()}", *flow_request.report_lines(record), *flow_document.report(record),
              *review_lines(ctx, record, repo, ctx.head(repo) if repo else None), *flow_looked.lines(ctx, record)]
-    lines += claim_lines(ctx, closing) + step_lines(record) + ending(record)
+    lines += claim_lines(ctx, record, closing) + step_lines(record) + ending(record)
     last = record.steps()[-1]
     lines += [f"Next, if {when}: {skill}" for when, skill in last.offers]
     if last.boundary != "continue":
@@ -214,11 +251,11 @@ def plain_report(ctx, record, closing):
 
 def report(ctx, record):
     evidence = record.evidence()
-    retro = evidence.get("retro") or evidence["report"]
+    closing = evidence.get("retro") or evidence["report"]
     if not record.work():
-        return plain_report(ctx, record, retro)
+        return plain_report(ctx, record, closing)
     repo = flow_place.place(ctx, record)
-    head = retro["head"]
+    head = closing["head"]
     name = flow_place.branch(ctx, repo)
     against = record.value("Start")[:12]
     made = "Delivered" if record.work_step() else f"Judged against {against}" + \
@@ -250,7 +287,7 @@ def report(ctx, record):
     left = record.work().get("left")
     if left:
         lines.append(f"Left out of this review, untracked in {records.tilde(left['folder'])}: {listed(left['files'])}")
-    lines += claim_lines(ctx, retro) + step_lines(record) + review_lines(ctx, record, repo, head)
+    lines += claim_lines(ctx, record, closing) + step_lines(record) + review_lines(ctx, record, repo, head)
     lines += flow_looked.lines(ctx, record)
     lines += ending(record)
     checked = record.work()["covers"].split()[-1]
@@ -258,16 +295,16 @@ def report(ctx, record):
         step = record.work_step() or "review"
         lines.append(f"The commit {step} {'checked' if record.work_step() else 'began on'}, {checked[:12]}, is not in "
                      "the delivered history.")
-    if retro["kind"] == "retro" and retro["smooth"]:
-        lines.append(f"Retrospective: smooth, examined: {retro['smooth']}")
-    elif retro["kind"] == "retro":
-        found = retro["candidates"]
-        lines.append(f"Retrospective, {records.tilde(retro['files'][0][0])}: " + (
+    if closing["kind"] == "retro" and closing["smooth"]:
+        lines.append(f"Retrospective: smooth, examined: {closing['smooth']}")
+    elif closing["kind"] == "retro":
+        found = closing["candidates"]
+        lines.append(f"Retrospective, {records.tilde(closing['files'][0][0])}: " + (
             "what would make the next session better, most severe first as the retro orders it:" if found else
-            f"no candidates ({retro['examined']})"))
+            f"no candidates ({closing['examined']})"))
         lines += ["- " + " | ".join(c) for c in found]
-    if retro["pr"]:
-        lines.append(f"Pull request: {retro['pr']}")
+    if closing["pr"]:
+        lines.append(f"Pull request: {closing['pr']}")
     lines.append(f"{LIMIT}, or that a fix mends its finding; {flow_looked.LIMIT}.")
     return lines
 
