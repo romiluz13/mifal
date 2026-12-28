@@ -201,6 +201,21 @@ class RunningProduct(Reported):
         self.assertIn("- flow cannot tell whether a claim's run used the repository's `verify` skill", report)
         self.assertNotIn("no claim was closed by a", report)
 
+    def test_a_run_that_names_only_the_skills_page_checks_nothing(self):
+        env = self.project()
+        self.skill(env)
+        texts = ("cat .agents/skills/verify/SKILL.md", "cat .claude/skills/verify/SKILL.md",
+                 "cd .claude/skills/verify && head -1 SKILL.md", "test -f \"$PWD/.agents/skills/verify/SKILL.md\"")
+        self.built(env, *[(f"c{n}", "python3 test_calc.py") for n in range(len(texts))])
+        report = self.report(env, [(f"c{n}", env.run(f"c{n}", "bash", "-c", text)) for n, text in enumerate(texts)])
+        self.assertEqual(self.line(report), UNCHECKED)
+
+    def test_the_skills_page_named_beside_another_file_of_it_still_counts(self):
+        env = self.project()
+        self.skill(env)
+        report = self.closed(env, "bash", "-c", "head -1 .agents/skills/verify/SKILL.md; python3 .agents/skills/verify/run.py")
+        self.assertTrue(self.line(report).startswith(CHECKED), report)
+
     def test_a_review_has_no_such_line(self):
         env = self.project()
         env.git("checkout", "-qb", "feature")

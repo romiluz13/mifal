@@ -217,7 +217,7 @@ def running_product(ctx, record, closing):
         ran_in = Path(run["repo"]).resolve()
         inside = [repo / path.relative_to(ran_in) for path in flow_red.named_by(run) if ran_in in path.parents]
         here = {name for name, folder in skills.items() for path in inside
-                if path.is_file() and folder in path.parents}
+                if path.is_file() and folder in path.parents and not path.samefile(folder / "SKILL.md")}
         if here:
             used |= here
             commands.append(plain(ctx, implement.command_line(run)))
