@@ -1,6 +1,7 @@
 """One flow command asks Git where a folder lies once, and still sees a folder made or changed while it runs."""
 import collections
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -9,6 +10,7 @@ import unittest
 from pathlib import Path
 
 from flow_env import Env
+from paths import SCRIPTS
 from test_flow_close import Closing
 
 QUESTIONS = ("--show-toplevel", "--git-common-dir", "--git-dir")
@@ -95,6 +97,20 @@ class SharedEnvironment(unittest.TestCase):
             said = [subprocess.run(argv, capture_output=True, text=True, check=True,
                                    env=dict(env.environment, PATH=path)).stdout for path in (ours, theirs)]
             self.assertEqual(said[0], said[1], argv[0])
+
+    def test_flow_starts_from_bytecode_compiled_outside_the_tree(self):
+        env = Env()
+        self.addCleanup(env.close)
+        # Python's own account of where each module's code came from.
+        said = env.flow(env={"PYTHONVERBOSE": "1"})
+        self.assertEqual(said.returncode, 0, said.stderr)
+        read = [Path(name) for name in re.findall(r"(?m)^# code object from '?(.+?)'?$", said.stderr)]
+        tree = SCRIPTS.parents[2]
+        self.assertEqual([str(path) for path in read if path.suffix != ".pyc" and tree in path.parents], [])
+        found = {path.name.split(".")[0]: path for path in read}
+        for name in ("flow_record", "validate_contracts", "review-snapshot", "argparse", "subprocess"):
+            self.assertEqual(found[name].suffix, ".pyc", name)
+            self.assertNotIn(tree, found[name].parents, name)
 
 
 if __name__ == "__main__":
