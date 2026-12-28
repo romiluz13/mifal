@@ -72,7 +72,8 @@ class PreflightTest(unittest.TestCase):
         self.receipt(claim_status="untested")
         verdict = self.preflight()
         self.assertEqual(verdict["verdict"], MISSING, verdict)
-        self.assertEqual(verdict["errors"], ["greeting: missing passing claim at the actual artifact digest"])
+        self.assertEqual(verdict["errors"], ["greeting: missing passing claim at the actual artifact digest; the line "
+                                             "must say passed and hold the file's whole 64-character SHA-256"])
 
     def test_no_receipt_yet_is_missing_not_an_error(self):
         self.init()

@@ -383,9 +383,10 @@ validate and extract receipts **only from the appended member suffix**.
 Disk-based DONE discovery uses that same suffix boundary: a receipt example
 in a brief is never a member return. The suffix must close exactly the active
 attempt once, with no additional task closures.
-Every named claim must pass at the **actual sidecar SHA-256**, which
-the lead independently compares to the agreed digest. All accepted artifacts
-are rechecked before mission completion.
+Every named claim must pass at the **actual sidecar SHA-256**, whole on its
+line, with or without `sha256` before it, which the lead independently compares
+to the agreed digest. All accepted artifacts are rechecked before mission
+completion.
 
 A **verifier claim** replaces `path`/`sha256` with
 `{"check": [argv...], "timeout_seconds": n}`, where 0 < n ≤ 600, in the init

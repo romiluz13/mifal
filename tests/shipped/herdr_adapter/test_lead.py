@@ -275,6 +275,34 @@ class LeadTest(unittest.TestCase):
                          f"### Evidence\n{sidecar}\n\n### Sidecars\n- tasks/7/result.txt\n")
         self.assertEqual(self.turn()["action"], "accept")
 
+    def reviewed_claim(self, line):
+        """One lead turn's verdict on a fresh mission whose return holds this claim line."""
+        self.tearDown()
+        self.setUp()
+        self.init()
+        self.turn()
+        path = self.receipt()
+        digest = hashlib.sha256(b"hello\n").hexdigest()
+        path.write_text(path.read_text().replace(f"- greeting: passed (sha256 {digest})", line))
+        return self.turn()
+
+    def test_claim_digest_counts_with_or_without_sha256_before_it(self):
+        digest = hashlib.sha256(b"hello\n").hexdigest()
+        for claim in (digest, f"(sha256:{digest})", f"the file is `{digest}`."):
+            with self.subTest(claim=claim):
+                result = self.reviewed_claim("- greeting: passed " + claim)
+                self.assertEqual(result["action"], "accept", result)
+
+    def test_claim_digest_that_is_wrong_short_or_long_is_sent_back_with_what_the_line_must_hold(self):
+        digest = hashlib.sha256(b"hello\n").hexdigest()
+        for claim in ("sha256 " + "0" * 64, "sha256 " + digest[:63], digest[:12], "sha256 " + digest + "0",
+                      "f" + digest, "sha256"):
+            with self.subTest(claim=claim):
+                result = self.reviewed_claim("- greeting: passed " + claim)
+                self.assertEqual(result["action"], "correct", result)
+                self.assertIn("greeting: missing passing claim at the actual artifact digest; the line must say "
+                              "passed and hold the file's whole 64-character SHA-256", result["reason"])
+
     def test_malformed_receipt_cannot_be_accepted(self):
         self.init()
         self.turn()

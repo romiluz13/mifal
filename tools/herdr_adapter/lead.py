@@ -1639,8 +1639,9 @@ def review_receipt(root, task, ring, text=None, contract_read_text=None, contrac
             continue
         sidecar = local_path(root, check["path"])
         digest = hashlib.sha256(sidecar.read_bytes()).hexdigest() if sidecar.is_file() else None
-        if status != "passed" or not digest or f"sha256 {digest}" not in line:
-            errors.append(name + ": missing passing claim at the actual artifact digest")
+        if status != "passed" or not digest or not re.search(rf"(?<!\w){digest}(?!\w)", line):
+            errors.append(name + ": missing passing claim at the actual artifact digest; the line must say passed "
+                          "and hold the file's whole 64-character SHA-256")
         if digest != check["sha256"]:
             errors.append(name + ": artifact differs from agreed SHA-256")
         evidence.append({"claim": name, "path": check["path"], "sha256": digest,
