@@ -43,7 +43,7 @@ class Product:
             "GIT_COMMITTER_NAME": "verify", "GIT_COMMITTER_EMAIL": "verify@example.invalid"}
 
     def run(self, stage, *command, expect=0):
-        """One command as a user types it, in the tiny repository; returns what it printed."""
+        """One command, started as its file or name, in the tiny repository; returns what it printed."""
         command = [str(word) for word in command]
         said = " ".join(shlex.quote(word) for word in command)
         try:
@@ -51,21 +51,33 @@ class Product:
                                     capture_output=True, text=True, timeout=45)
         except subprocess.TimeoutExpired:
             raise Failed(f"{stage}: no end after 45 s: {said}")
+        except OSError as error:
+            raise Failed(f"{stage}: cannot be started: {said}\n{error}")
         if result.returncode != expect:
             raise Failed(f"{stage}: exit {result.returncode}, expected {expect}: {said}\n"
                          f"{result.stdout}{result.stderr}".rstrip())
         return result.stdout
 
     def mifal(self, stage, *args):
-        return self.run(stage, "bash", self.home / ".local/bin/mifal", *args)
+        return self.run(stage, self.home / ".local/bin/mifal", *args)
+
+
+def expect(stage, printed, starts, ends=""):
+    """Fail unless one printed line starts with `starts` and ends with `ends`."""
+    if not any(line.startswith(starts) and line.endswith(ends) for line in printed.splitlines()):
+        raise Failed(f"{stage}: no line starts with `{starts}`" + f" and ends with `{ends}`" * bool(ends)
+                     + f"\n{printed.rstrip()}")
 
 
 def install(product):
-    product.run("install", "bash", TREE / "install.sh")
+    product.run("install", TREE / "install.sh")
 
 
 def doctor(product):
-    product.mifal("doctor", "doctor")
+    said = product.mifal("doctor", "doctor")
+    for wired in ("claude", "codex"):
+        expect("doctor", said, f"PASS guide {wired}")
+    expect("doctor", said, "doctor: ", "0 failed")
 
 
 def build(product):
@@ -107,9 +119,8 @@ def build(product):
     flow("load", "retro")
     flow("load", "writing-for-agents")
     report = flow("done", "retro", "--smooth", "the diff of calc.py", "--met", "sum: " + recorded("claim"))
-    for wanted in (f"Report: {GOAL}", f"Claim sum: passed, `{' '.join(CHECK)}`"):
-        if not any(line.startswith(wanted) for line in report.splitlines()):
-            raise Failed(f"flow: the report has no line that starts with: {wanted}\n{report.rstrip()}")
+    expect("flow", report, f"Report: {GOAL}")
+    expect("flow", report, f"Claim sum: passed, `{' '.join(CHECK)}`")
     return report
 
 

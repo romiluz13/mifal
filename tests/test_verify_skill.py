@@ -39,6 +39,32 @@ class Verify(Sandbox):
         self.assertIn("Claim sum: passed", result.stdout)
         self.assertEqual(snapshot(self.scratch), {})
 
+    def assert_stage(self, stage):
+        result = self.verify()
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn(f"verify: FAIL at {stage}", result.stdout, result.stdout + result.stderr)
+
+    def plant(self, module, code):
+        path = self.clone / "lib/mifal" / module
+        path.write_text(path.read_text() + "\n\n" + code)
+
+    def test_an_installer_nobody_can_start_fails_the_install(self):
+        (self.clone / "install.sh").chmod(0o644)
+        self.assert_stage("install")
+
+    def test_a_command_nobody_can_start_fails_the_doctor(self):
+        (self.clone / "bin/mifal").chmod(0o644)
+        self.assert_stage("doctor")
+
+    def test_a_doctor_that_says_nothing_fails_the_doctor(self):
+        self.plant("doctor.py", "def doctor(*_):\n    return 0\n")
+        self.assert_stage("doctor")
+
+    def test_an_install_that_wires_no_agent_fails_the_doctor(self):
+        self.plant("harness.py", "def detect(*_):\n    return []\n")
+        self.assert_stage("doctor")
+
     def test_the_installer_never_copies_it(self):
         self.assertTrue((self.clone / SCRIPT).is_file())
         self.harness_fakes("claude", "codex")
