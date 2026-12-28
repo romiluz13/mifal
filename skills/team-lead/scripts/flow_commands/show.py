@@ -21,9 +21,28 @@ def add_arguments(parser):
     pass
 
 
+def team_record(ctx):
+    """An open flow record at this worktree's .team/state.md, where a team lead keeps one, or None."""
+    root = ctx.worktree()
+    path = root / ".team" / "state.md" if root else None
+    try:
+        if path and path.is_file():
+            found = records.Record(ctx, path, records.expanded(ctx.vc.regular_text(path), path))
+            if found.is_flow() and not found.closed():
+                return path
+    except (OSError, UnicodeError, ValueError):
+        pass
+    return None
+
+
 def run(ctx, args):
     path = ctx.path()
     record = ctx.record() if path else None
+    if not ctx.named and (record is None or not record.is_flow() or record.closed()):
+        team = team_record(ctx)
+        if team:
+            print(f"An open flow record stands at {records.tilde(team)}. Open it: {ctx.prog} --record {ctx.typed(team)}")
+            return 0
     if record is None or not record.is_flow():
         print("No open flow record. Start: " + ctx.command(records.START_EXAMPLE)
               + ("" if path else " --record PATH (outside Git the record is named)")
