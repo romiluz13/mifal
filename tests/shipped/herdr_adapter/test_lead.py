@@ -3116,6 +3116,64 @@ class LeadTest(unittest.TestCase):
     def test_attention_leaves_a_working_owner_alone(self):
         self.assertEqual(self.silent_owner_rows("working"), [])
 
+    def test_slow_worker_past_the_default_hour_is_one_row_and_nothing_else_happens(self):
+        self.init()
+        self.turn()
+        self.snapshot["agents"][0]["agent_status"] = "working"
+        self.dispatched_ago(59)
+        self.turn()
+        self.assertEqual(self.owner_rows(), [], "under the limit there is no row")
+        self.dispatched_ago(75)
+        self.assertEqual(self.turn()["action"], "wait")
+        rows = self.owner_rows()
+        self.assertEqual(len(rows), 1, self.attention())
+        self.assertRegex(rows[0], r"^owner alpha is working while task 7 has no return closing it "
+                                  r"\(dispatched 75m ago, expected 60m\)")
+        self.assertIn("look at the pane", rows[0])
+        self.assertIn("a sleeping computer adds time", rows[0])
+        state = self.lead_state()
+        self.assertEqual((state["tasks"]["7"]["status"], state["escalations"], len(self.sent_states)), ("sent", [], 1))
+
+    def test_slow_worker_limit_is_the_tasks_expected_minutes_and_a_closing_return_ends_it(self):
+        self.init([self.task(expected_minutes=90)])
+        self.turn()
+        self.snapshot["agents"][0]["agent_status"] = "working"
+        self.dispatched_ago(75)
+        self.turn()
+        self.assertEqual(self.owner_rows(), [], "75 minutes is under this task's 90")
+        self.dispatched_ago(100)
+        self.rerender()
+        self.assertIn("(dispatched 100m ago, expected 90m)", "".join(self.owner_rows()), self.attention())
+        self.receipt()
+        self.rerender()
+        self.assertEqual(self.owner_rows(), [], self.attention())
+
+    def test_slow_worker_that_resume_dispatched_is_timed_from_its_prepared_line(self):
+        self.init()
+        resumed = subprocess.run(
+            [sys.executable, str(CLI.with_name("resume.py")), "--socket", self.peer.path,
+             "--state-dir", str(self.project / "adapter-state"), "--idle-seconds", "0.02",
+             "--read-gap-seconds", "0.01"],
+            input=json.dumps({"command": "resume", "params": {"record_root": str(self.root), "resume_id": "back"}}),
+            text=True, capture_output=True, timeout=30, env={**os.environ, "HERDR_PANE_ID": "human:p1"})
+        self.assertEqual(json.loads(resumed.stdout)["result"]["outcome"]["action"], "dispatch", resumed.stdout)
+        state = self.lead_state()
+        for entry in state["progress"]:
+            if entry.get("action") == "prepared":
+                entry["at"] = (datetime.now(timezone.utc) - timedelta(minutes=75)).isoformat()
+        (self.root / "lead-state.json").write_text(json.dumps(state))
+        self.snapshot["agents"][0]["agent_status"] = "working"
+        self.turn()
+        self.assertIn("(dispatched 75m ago, expected 60m)", "".join(self.owner_rows()), self.attention())
+
+    def test_slow_worker_expected_minutes_must_be_a_positive_number_at_init(self):
+        for value in (0, -5, True, "60", None):
+            with self.subTest(value=value):
+                error = self.command("init", self.init_params([self.task(expected_minutes=value)]), expected=1)
+                self.assertEqual(error["error"]["code"], "schema_invalid", error)
+                self.assertIn("expected_minutes must be a positive", error["error"]["message"])
+                self.assertFalse((self.root / "lead-state.json").exists())
+
     def test_every_agent_status_in_the_schema_has_an_attention_test(self):
         schema = json.loads((CLI.parent / "api-schema.json").read_text())
         statuses = schema["schemas"]["success_response"]["$defs"]["AgentStatus"]["enum"]
