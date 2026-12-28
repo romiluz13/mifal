@@ -36,6 +36,9 @@ SAME_COMMAND = [
     ("python3 x.py", ["bash", "-c", "[ ! -e gone ] && python3 x.py"], True),
     ("! grep -q gone f", ["bash", "-c", "! grep -q gone f"], True),
     ("false || python3 x.py", ["bash", "-c", "false || python3 x.py"], True),
+    # A comment and a quoted word are no operator.
+    ("python3 x.py", ["bash", "-c", "# a || b\npython3 x.py"], True),
+    ("python3 x.py", ["bash", "-c", "grep -c '||' f; python3 x.py"], True),
 ]
 
 
@@ -179,7 +182,12 @@ class RunningProduct(Reported):
                  f"# from the package (the api one)\ncd {api} >/dev/null && {run}",
                  f"cd {api} || exit 1; {run}",
                  f"set -e; (cd packages/other); cd {api}; {run}",
-                 f"cd packages/other | cat; cd {api}; {run}")
+                 f"cd packages/other | cat; cd {api}; {run}",
+                 f"CDPATH= cd {api} && {run}",
+                 f"pushd {api} >/dev/null && {run}",
+                 # A quoted mark is a word: it starts no comment and ends no brackets.
+                 f"echo \"### go\"; cd {api} && {run}",
+                 f"(cd {api}; echo \")\"; {run})")
         line = self.moved(f"{api}/.claude/skills/verify", *texts)
         self.assertTrue(line.startswith(CHECKED), line)
         self.named(line, texts)
@@ -195,7 +203,8 @@ class RunningProduct(Reported):
     def test_what_flow_cannot_follow_is_said_and_never_that_no_run_used_the_skill(self):
         run = "python3 .claude/skills/verify/run.py"
         texts = (f"P=packages/api; cd \"$P\" && {run}",
-                 f"pushd packages/api >/dev/null && {run}",
+                 "cd \"$PWD/packages/api/.claude/skills\" && python3 verify/run.py",
+                 "cd \"$PWD/packages/api/.claude/skills/verify\" && python3 run.py",
                  f"cat <<END\ndon't\nEND\ncd packages/api && {run}",
                  "eval 'cd packages/api && python3 .claude/skills/verify/run.py'",
                  "python3 -c \"import runpy; runpy.run_path('packages/api/.claude/skills/verify/run.py')\"",
@@ -204,6 +213,12 @@ class RunningProduct(Reported):
         self.assertTrue(line.startswith("Running product: flow cannot tell whether `bash -c "), line)
         self.assertTrue(line.endswith(" ran a file of the `verify` skill"), line)
         self.named(line, texts)
+
+    def test_a_cd_written_in_a_here_document_moves_nothing(self):
+        env = self.project([("run.py", "print('not the skill')\n")])
+        self.skill(env)
+        report = self.closed(env, "bash", "-c", "cat <<END >/dev/null\ncd .claude/skills/verify\nEND\npython3 run.py")
+        self.assertNotIn("checked by", self.line(report))
 
     def test_flow_that_cannot_tell_says_so_first_and_not_that_the_skill_was_unused(self):
         env = self.project([("packages/api/.keep", "")])
@@ -312,7 +327,7 @@ class LookHereFirst(Reported):
                                 "- Rejected finding F3 of ticket 01: reason 1.3",
                                 "- Rejected finding F1 of ticket 02: reason 2.1",
                                 "- Rejected finding F2 of ticket 02: reason 2.2",
-                                "- 2 more rejected findings, with the reviews listed below"])
+                                "- 2 more rejected findings, in the reviews listed below and in the record"])
 
     def test_text_from_others_writes_no_line_of_its_own(self):
         env = self.project()

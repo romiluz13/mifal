@@ -223,6 +223,17 @@ class EveryPlace(Red):
         self.no(env, "--red ran no tests", "done", "implement", "--red", red, "--green", green,
                 "--check", env.check_run())
 
+    def test_a_test_first_red_names_the_files_it_did_before(self):
+        # Only a `cd` that opens the text moves the folder a test file is named from, so this run stays accepted.
+        env = self.building()
+        env.write("pkg/app.py", "def main(:\n    pass\n")
+        test = ["bash", "-c", f"set -e; cd pkg; {sys.executable} -B app.py"]
+        red = env.run("red", *test)
+        env.write("pkg/app.py", "def main():\n    pass\n")
+        check = self.fix(env)
+        result = self.implement(env, red, env.run("green", *test), check)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_the_report_says_a_syntax_error_in_another_file_was_accepted(self):
         env = self.building()
         env.write("calc.py", "def add(a, b)\n    return 0\n")

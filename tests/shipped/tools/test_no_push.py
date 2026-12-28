@@ -11,7 +11,8 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[3] / "tools" / "no-push.sh"
 LOCK = "mifal-push-is-the-leads:"
-# Two remotes a user's own rules rewrite, one that needs no rule, one with two addresses and one with a space.
+# Two remotes a user's own rules rewrite, one that needs no rule, one with two addresses, one with a space, and one
+# that holds quotes and shell words, since the script evaluates what it reads.
 REMOTES = {
     "origin": ["https://example.invalid/acme/app.git"],
     "mirror": ["https://mirror.invalid/acme/app.git"],

@@ -144,7 +144,7 @@ def is_agreed_check(check, argv):
     for text, words in zip(texts, flow_red.commands_in(argv)) if agreed else ():
         start = len(words) - len(agreed)
         if start < 0 or words[start + 1:] != agreed[1:] \
-                or text is not None and flow_red.turns(text) > flow_red.turns(check):
+                or text is not None and flow_red.reversals(text) > flow_red.reversals(check):
             continue
         # A word with an ending names a file; further on, it was handed to a program: `python3 other/x.py`.
         program = start == 0 or not re.search(r"\.[A-Za-z]\w*$", agreed[0])
@@ -197,9 +197,12 @@ def verify_skills(ctx, repo):
 SKILL_PATH = re.compile(r"skills/verify(?:/(?!SKILL\.md(?![\w.-]))|(?![\w./-]))", re.I)
 
 
-def names_unfound_skill(run):
-    """Whether the run names a path into a `verify` skill that flow could not find from where it took the run to be."""
-    return any(SKILL_PATH.search(word) and not (path and path.exists()) for word, path in flow_red.words_in(run))
+def names_unfound_skill(run, skills):
+    """Whether the run names a path into a `verify` skill, or a file of one of `skills`, that flow could not find from
+    where it took the run to be."""
+    names = {path.name for folder in skills.values() for path in folder.rglob("*") if path.is_file()} - {"SKILL.md"}
+    return any(not (path and path.exists()) and (SKILL_PATH.search(word) or Path(word.split("::")[0]).name in names)
+               for word, path in flow_red.words_in(run))
 
 
 def running_product(ctx, record, closing):
@@ -223,7 +226,7 @@ def running_product(ctx, record, closing):
         if here:
             used |= here
             commands.append(plain(ctx, implement.command_line(run)))
-        elif skills and names_unfound_skill(run):
+        elif skills and names_unfound_skill(run, skills):
             unread.append(plain(ctx, implement.command_line(run)))
     if not commands and unread:
         said = ", ".join(f"`{c}`" for c in dict.fromkeys(unread))
@@ -240,9 +243,7 @@ def running_product(ctx, record, closing):
 def rejected(record):
     """(ticket or '', finding, why) of every finding that was rejected, in the record and in the accepted returns."""
     ruled = [("", r) for r in record.rulings().values()]
-    ruled += [(name, r) for (_, name), events in flow_tickets.accepted_ever(record).items()
-              for event in events for r in event["rulings"]]
-    ruled += [("", r) for event in flow_tickets.whole_reviews(record) for r in event["rulings"]]
+    ruled += [(event.get("ticket", ""), r) for event in record.logged("accept") for r in event.get("rulings", [])]
     return list(dict.fromkeys((name, r["id"], r["why"]) for name, r in ruled if r["verdict"] == "rejected"))
 
 
@@ -265,7 +266,7 @@ def look_first(ctx, record, closing, product):
               for name, finding, why in turned_down[:5]]
     more = len(turned_down) - 5
     if more > 0:
-        found.append(f"{more} more rejected finding{'s' * (more != 1)}, with the reviews listed below")
+        found.append(f"{more} more rejected finding{'s' * (more != 1)}, in the reviews listed below and in the record")
     for step, entry in flow_words.interviews(record):
         # The list further down says which choices and why; here they are only pointed at.
         at = f" at {step}" * (step != "grilling")
@@ -407,8 +408,8 @@ LIMIT = "Flow proves files, digests and order, not that anyone read or thought"
 def plain_report(ctx, record, closing):
     """The report of a route that delivers no code."""
     repo = flow_place.repository(ctx, record)
-    running, about = running_product(ctx, record, closing)
-    lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, about),
+    running, product = running_product(ctx, record, closing)
+    lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, product),
              *flow_request.report_lines(record), *flow_document.report(record),
              *review_lines(ctx, record, repo, ctx.head(repo) if repo else None), *flow_looked.lines(ctx, record)]
     lines += claim_lines(ctx, record, closing) + [running] * bool(running)
@@ -433,8 +434,8 @@ def report(ctx, record):
     against = record.value("Start")[:12]
     made = "Delivered" if record.work_step() else f"Judged against {against}" + \
         ", review cut by the human" * ("review" not in evidence)
-    running, about = running_product(ctx, record, closing)
-    lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, about),
+    running, product = running_product(ctx, record, closing)
+    lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, product),
              f"{made}: {records.tilde(repo)} at {head[:12]}" + (f" ({name})" if name else "")]
     lines += flow_request.report_lines(record)
     other = flow_place.elsewhere(ctx, record)
