@@ -274,8 +274,13 @@ def main(argv) -> int:
         # One Fs, so a preview of the removal sees what the preview of the rollback would have restored.
         fs = journal.Fs(args.dry_run, print)
         disks = journal.find_disks(h, loaded[0])
-        data = _interrupted(h, args.dry_run, fs, args.disk_gone, disks, then_uninstall=True)
-        return uninst.uninstall(h, data, fs, args.disk_gone, disks) if data else 0
+        try:
+            data = _interrupted(h, args.dry_run, fs, args.disk_gone, disks, then_uninstall=True)
+            return uninst.uninstall(h, data, fs, args.disk_gone, disks) if data else 0
+        except KeyboardInterrupt:
+            if args.dry_run:
+                raise
+            raise SystemExit(f"\nmifal: uninstall interrupted. {uninst.how_to_finish(h, loaded[0], args.disk_gone)}")
     if not ((ROOT / "skills").is_dir() and (ROOT / "install.sh").is_file()):
         loaded = mf.load(h)
         print(f"mifal: install runs from a Mifal clone; run `{mf.installer_for(loaded[0] if loaded else {})}`.")
@@ -305,13 +310,15 @@ def main(argv) -> int:
     plan = _plan(h, args, named)
     if plan is None or _refused(plan):
         return 1
-    record = herdr.ensure(args.herdr_script, args.dry_run, _out, _err, again=mf.installer_for(plan.data),
+    # Without them the command Mifal prints would also wire the agents the person left out.
+    named_agents = "".join(f" --harness {name}" for name in args.harness or [])
+    record = herdr.ensure(args.herdr_script, args.dry_run, _out, _err, again=mf.installer_for(plan.data, named_agents),
                           previous=plan.data["dependencies"].get("herdr"), show=h.show)
     if record is None:
         return 1
     no_herdr = record if isinstance(record, herdr.Failed) else None
 
-    def trailer():
+    def closing_lines():
         _trailer(h, plan, args)
         if no_herdr:
             print(f"Herdr was not found, so `mifal doctor` still fails for Herdr. To install it, run: "
@@ -328,14 +335,14 @@ def main(argv) -> int:
         for line in plan.notes:
             print(line)
         print("Nothing to change: Mifal is installed and current.")
-        trailer()
+        closing_lines()
         return 0
     first = plan.old is None and not args.dry_run
     for line in _summary(h, plan) if first else lines:
         print(line)
     if args.dry_run:
         print(f"Dry run: {len(lines)} line(s), nothing written.")
-        trailer()
+        closing_lines()
         return 0
     try:
         journal.run(plan, _out)
@@ -352,5 +359,5 @@ def main(argv) -> int:
         print(f"Add {bindir} to your PATH to run mifal, for example: echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> {profile}")
     if first:
         print("Next: run `mifal doctor`, then start a session in any wired agent and ask for engineering work.")
-    trailer()
+    closing_lines()
     return 0

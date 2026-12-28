@@ -438,8 +438,9 @@ def rollback(h, journal: dict, fs: Fs, disk_gone: bool = False, disks: Disks | N
     try:
         _rollback(h, journal, fs, disk_gone, disks or find_disks(h, journal), then_uninstall)
     except OSError as e:
+        again = f"`{mf.finish_uninstall(journal)}`" if then_uninstall else "mifal again"
         raise SystemExit(f"mifal: the rollback stopped: {e}. Nothing it still needs was deleted; its copies are in "
-                         f"{h.show(h.engine / TXN)}. Fix the cause, then run mifal again to finish.")
+                         f"{h.show(h.engine / TXN)}. Fix the cause, then run {again} to finish.")
 
 
 def _rollback(h, journal: dict, fs: Fs, disk_gone: bool, disks: Disks, then_uninstall: bool) -> None:
@@ -452,6 +453,8 @@ def _rollback(h, journal: dict, fs: Fs, disk_gone: bool, disks: Disks, then_unin
         moves += [(Path(e["path"]), Path(e["backup"])) for e in _entries(journal) if e["kind"] == "backup"]
     gone = check_filesystems(h, journal, disks, moves, disk_gone)
     use_token(h, journal, fs)
+    if then_uninstall and not fs.dry_run:
+        mf.save(h, dict(journal, uninstalling=True))
     clear_save_temp(h, fs)
     through = mf.linked_skill_folders(journal)
     displaced = [(Path(op["from"]), Path(op["to"])) for op in steps if op["op"] == "move"]

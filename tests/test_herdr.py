@@ -106,6 +106,44 @@ class HerdrRequirement(Sandbox):
         result = self.run_in_terminal("/bin/bash", self.clone / "install.sh", answer="y\n")
         self.installed_without_herdr(result, f"{self.clone}/install.sh")
 
+    def install_where_it_cannot_start(self, name, *flags):
+        """Installs with `name` failing to start. A broken file on PATH would not do: Python goes on to the next
+        `name` on PATH, which would be the real one."""
+        hook = """
+import subprocess, sys
+sys.path.insert(0, sys.argv[1])
+from mifal import cli
+real = subprocess.run
+def run(command, *a, **kw):
+    if command[0] == sys.argv[2]:
+        raise FileNotFoundError(2, "No such file or directory", command[0])
+    return real(command, *a, **kw)
+subprocess.run = run
+sys.exit(cli.main(["install", *sys.argv[3:]]))
+"""
+        return self.run_cmd(self.fakebin / "python3", "-B", "-c", hook, self.clone / "lib", name, *flags, check=False)
+
+    def test_a_brew_that_cannot_start_leaves_mifal_installed(self):
+        self.fake("brew", "")
+        self.installed_without_herdr(self.install_where_it_cannot_start("brew"), "brew install herdr")
+
+    def test_a_curl_that_cannot_start_leaves_mifal_installed(self):
+        result = self.install_where_it_cannot_start("curl", "--herdr-script")
+        self.installed_without_herdr(result, f"{self.clone}/install.sh --herdr-script")
+        self.assertEqual([c for c in self.called() if c.startswith("curl")], [])
+
+    def test_the_command_to_run_keeps_the_agent_the_person_named(self):
+        self.harness_fakes("claude", "codex")
+        (self.home / ".claude").mkdir()
+        (self.home / ".codex").mkdir()
+        self.script.write_text("#!/bin/sh\nexit 3\n")
+        result = self.install("--harness", "codex", "--herdr-script")
+        command = result.stdout.splitlines()[-1].split("run: ", 1)[1]
+        self.official_installer()
+        self.run_cmd("/bin/bash", "-c", command)
+        self.assertTrue(self.ran_installer())
+        self.assertFalse((self.home / ".claude/CLAUDE.md").exists())
+
     def test_a_failed_brew_install_that_leaves_an_old_herdr_stops(self):
         self.fake("brew", f"printf '#!/bin/sh\\necho \"herdr 0.9.1\"\\n' > \"{self.fakebin}/herdr\"; "
                           f'chmod +x "{self.fakebin}/herdr"; exit 1')

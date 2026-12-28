@@ -244,7 +244,7 @@ def _uninstall_kill(line):
 class StoppedUninstall(Sandbox):
     """An uninstall that stopped part-way: the installer says a second `mifal uninstall` finishes it, and it does."""
 
-    # Runs mifal with a removal of the engine that goes wrong just after NOTICE is gone.
+    # Runs mifal with a removal that goes wrong just after the file of that name is gone.
     STOP = """
 import os, pathlib, sys
 sys.path.insert(0, sys.argv[1])
@@ -252,8 +252,8 @@ from mifal import cli
 real = pathlib.Path.unlink
 def unlink(path, *a, **kw):
     real(path, *a, **kw)
-    if path.name == "NOTICE":
-        {}
+    if path.name == "{name}":
+        {how}
 pathlib.Path.unlink = unlink
 sys.exit(cli.main(sys.argv[2:]))
 """
@@ -268,9 +268,9 @@ sys.exit(cli.main(sys.argv[2:]))
         self.install()
         self.finish = f"{self.clone}/bin/mifal uninstall"
 
-    def stop(self, how):
-        return self.run_cmd(self.fakebin / "python3", "-B", "-c", self.STOP.format(how), self.clone / "lib",
-                            "uninstall", check=False)
+    def stop(self, how, *flags, name="NOTICE", lib=None):
+        return self.run_cmd(self.fakebin / "python3", "-B", "-c", self.STOP.format(how=how, name=name),
+                            lib or self.clone / "lib", "uninstall", *flags, check=False)
 
     def finished(self):
         self.clone_mifal("uninstall")
@@ -313,11 +313,45 @@ sys.exit(cli.main(sys.argv[2:]))
 
     def test_with_the_clone_gone_the_second_run_comes_from_a_new_clone(self):
         away = self.clone.rename(self.root / "moved")
-        result = self.run_cmd(self.fakebin / "python3", "-B", "-c",
-                              self.STOP.format('raise PermissionError(13, "denied", str(path))'), away / "lib",
-                              "uninstall", check=False)
+        result = self.stop('raise PermissionError(13, "denied", str(path))', lib=away / "lib")
         self.assertIn("git clone", result.stderr)
         self.assertIn("&& mifal/bin/mifal uninstall`", result.stderr)
+
+    def test_a_stopped_uninstall_for_a_gone_disk_names_the_flag_again(self):
+        result = self.stop("raise KeyboardInterrupt", "--disk-gone")
+        self.assertIn(f"`{self.finish} --disk-gone`", result.stderr)
+
+    def test_a_stop_while_an_interrupted_install_is_rolled_back_names_the_second_run(self):
+        for how in ('raise PermissionError(13, "denied", str(path))', "raise KeyboardInterrupt", "os._exit(70)"):
+            with self.subTest(how=how):
+                self.clone_mifal("uninstall")
+                crashed = self.install(check=False, MIFAL_TEST_FAIL_AT="before-publication:exit")
+                self.assertEqual(crashed.returncode, 70, crashed.stdout + crashed.stderr)
+                stopped = self.stop(how)
+                if how.startswith("raise"):
+                    self.assertIn(f"`{self.finish}", stopped.stderr)
+                    self.assertNotIn("Traceback", stopped.stderr)
+                half = snapshot(self.home)
+                refused = self.install(check=False)
+                self.assertIn(f"`{self.finish}`", refused.stdout)
+                self.assertEqual(snapshot(self.home), half)
+                self.finished()
+                self.install()
+
+    def test_a_stop_after_the_manifest_is_gone_does_not_ask_for_a_second_run(self):
+        result = self.stop("raise KeyboardInterrupt", name="install-manifest.json")
+        self.assertNotIn(self.finish, result.stderr)
+        self.assertIn("only empty folders", result.stderr)
+        self.install()
+
+    def test_a_rules_file_that_is_not_utf8_any_more_does_not_stop_the_uninstall(self):
+        rules = self.home / ".claude/CLAUDE.md"
+        rules.write_bytes(rules.read_bytes() + b"caf\xe9\n")
+        kept = rules.read_bytes()
+        result = self.mifal("uninstall")
+        self.assertIn("kept the Mifal block in ~/.claude/CLAUDE.md: it is not UTF-8", result.stdout)
+        self.assertEqual(rules.read_bytes(), kept)
+        self.assertFalse((self.home / ".agents/mifal/install-manifest.json").exists())
 
     def test_a_preview_of_uninstall_leaves_the_installer_free(self):
         self.mifal("uninstall", "--dry-run")

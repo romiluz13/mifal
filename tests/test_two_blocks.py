@@ -79,6 +79,35 @@ class TwoBlocks(Sandbox):
         self.assertNotEqual(doctor.returncode, 0)
         self.assertIn("FAIL guide codex: ~/dotfiles/rules.md holds 2 Mifal blocks", doctor.stdout)
 
+    def fix(self):
+        out = self.mifal("doctor", check=False).stdout
+        return out.split("FAIL guide codex", 1)[1].split("fix: ", 1)[1].splitlines()[0]
+
+    def test_doctor_says_to_replace_a_link_before_the_repair_and_that_way_works(self):
+        theirs = self.home / "theirs.md"
+        theirs.write_text(self.installed + self.block)
+        self.rules.unlink()
+        self.rules.symlink_to(theirs)
+        fix = self.fix()
+        self.assertIn(f"replace the link {SHOWN} with a regular file", fix)
+        self.rules.unlink()
+        self.rules.write_text(theirs.read_text())
+        self.run_cmd("/bin/bash", "-c", fix.split("`")[1])
+        self.assertIn("PASS guide codex", self.mifal("doctor", check=False).stdout)
+
+    def test_doctor_names_what_keeps_the_installer_from_the_file_first(self):
+        self.rules.write_text(self.installed + self.block + "```\n")
+        fix = self.fix()
+        self.assertIn("Close it", fix)
+        self.assertIn("--overwrite-edits", fix)
+        self.assertNotIn("leaves one block", fix)
+
+    def test_uninstall_after_a_repair_keeps_the_persons_last_newline(self):
+        self.rules.write_text("my rules\n" + self.edited + self.block)
+        self.install(*FLAGS, "--overwrite-edits")
+        self.mifal("uninstall")
+        self.assertEqual(self.rules.read_text(), "my rules\n")
+
     def test_uninstall_names_the_block_it_leaves(self):
         for label, second in (("an identical block", self.block), ("an edited block", self.edited)):
             with self.subTest(label):

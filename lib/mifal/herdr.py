@@ -255,8 +255,12 @@ def ensure(allow_script: bool, dry_run: bool, out, err, previous=None, show=str,
     if route == "brew":
         command = "brew install herdr"
         out(f"installing herdr: {command}")
-        status = subprocess.run(["brew", "install", "herdr"]).returncode
-        record, failure = {"route": "brew"}, f"brew install herdr failed (exit {status})" if status else None
+        try:
+            status = subprocess.run(["brew", "install", "herdr"]).returncode
+            failure = f"brew install herdr failed (exit {status})" if status else None
+        except OSError as e:
+            failure = f"brew could not be run ({e.strerror})"
+        record = {"route": "brew"}
     else:
         command = again if route == "ask" else f"{again} --herdr-script"
         ran = _run_script(route == "ask", out, err, show, again)
@@ -286,7 +290,11 @@ def _run_script(ask: bool, out, err, show, again):
     target = script_target()
     with tempfile.TemporaryDirectory(prefix="mifal-herdr-") as tmp:
         script = Path(tmp) / "install.sh"
-        if subprocess.run(["curl", "-fsSL", "-o", str(script), SCRIPT_URL]).returncode != 0 or not script.is_file():
+        try:
+            fetched = subprocess.run(["curl", "-fsSL", "-o", str(script), SCRIPT_URL]).returncode == 0
+        except OSError:
+            fetched = False
+        if not fetched or not script.is_file():
             return {}, f"could not download {SCRIPT_URL}"
         digest = _sha256(script)
         lacking = "Homebrew is not installed" if homebrew_is_usual() else "it is not installed"

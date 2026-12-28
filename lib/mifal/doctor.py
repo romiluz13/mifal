@@ -443,19 +443,26 @@ def _guide(r, name, rules: Path, root: Path, entry, guide_sha, h, env, data, fix
         r.line("FAIL", check, f"{harness.TITLES[name]} reads {show(now)}, not {show(rules)}", w.way or fix_all)
         return
     found = harness.BLOCK.findall(text)
+    overwrite = f"run `{mf.installer_for(data, ' --overwrite-edits')}`"
+    relink = f"replace the link {show(rules)} with a regular file, then {overwrite}"
     if len(found) > 1:
-        # Only a block this install recorded, in a file of its own, can be repaired by the installer.
-        fix = (f"run `{mf.installer_for(data, ' --overwrite-edits')}`; it saves a copy of {show(rules)}, then leaves "
-               "one block" if entry and not rules.is_symlink() else
-               f"remove the Mifal blocks from {show(rules)}, then {fix_all}")
+        # The installer repairs only a block this install recorded, in a regular file of an agent it does not skip.
+        w = harness.plan(name, h.home, env, root, show, fix_all)
+        if w.skip:
+            fix = w.way
+        elif entry is None:
+            fix = f"remove the Mifal blocks from {show(rules)}, then {fix_all}"
+        elif rules.is_symlink():
+            fix = relink
+        else:
+            fix = f"{overwrite}; it saves a copy of {show(rules)}, then leaves one block"
         r.line("FAIL", check, f"{show(rules)} holds {len(found)} Mifal blocks", fix)
         return
     if entry is None or [b for b in found if harness.digest(b) == entry["sha256"]] == []:
         fix = fix_all
         if rules.is_symlink():
             # The file that replaces the link holds no block, which a plain reinstall stops on.
-            fix = (f"replace the link {show(rules)} with a regular file, then run "
-                   f"`{mf.installer_for(data, ' --overwrite-edits')}`")
+            fix = relink
         r.line("FAIL", check, f"the Mifal block in {show(rules)} is missing or edited", f"restore it: {fix}")
         return
     if f"guide=sha256:{guide_sha}" not in found[0].splitlines()[0]:

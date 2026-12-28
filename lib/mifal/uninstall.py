@@ -19,15 +19,20 @@ def _depth_first(entries):
     return sorted(entries, key=lambda e: (-len(Path(e["path"]).parts), e["path"]))
 
 
+def how_to_finish(h: Home, data: dict, disk_gone: bool) -> str:
+    """What to do about an uninstall that stopped."""
+    if not h.manifest.exists():
+        return "There may be only empty folders and caches of Mifal's left."
+    return f"Run `{finish_uninstall(data, ' --disk-gone' if disk_gone else '')}` to finish it."
+
+
 def uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool = False, disks: Disks | None = None) -> int:
     try:
         return _uninstall(h, data, fs, disk_gone, disks or find_disks(h, data))
     except OSError as e:
         raise SystemExit(f"mifal: uninstall stopped: {e}. Nothing it still needs was deleted; what it had not "
-                         f"restored is under {h.show(h.engine / 'backup')}. Fix the cause, then run "
-                         f"`{finish_uninstall(data)}` to finish it.")
-    except KeyboardInterrupt:
-        raise SystemExit(f"\nmifal: uninstall interrupted. Run `{finish_uninstall(data)}` to finish it.")
+                         f"restored is under {h.show(h.engine / 'backup')}. Fix the cause. "
+                         f"{how_to_finish(h, data, disk_gone)}")
 
 
 def _uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool, disks: Disks) -> int:
@@ -240,7 +245,12 @@ def _remove_block(h, e, fs, kept):
         kept.append(f"kept the Mifal block in {h.show(path)}: it is not a plain file now, so Mifal leaves it alone; "
                     "remove the block between the mifal:begin and mifal:end lines yourself")
         return
-    text = read_rules(fs.source_of(path))
+    try:
+        text = read_rules(fs.source_of(path))
+    except UnicodeDecodeError:
+        kept.append(f"kept the Mifal block in {h.show(path)}: it is not UTF-8, so Mifal leaves it alone; remove the "
+                    "block between the mifal:begin and mifal:end lines yourself")
+        return
     found = harness.BLOCK.findall(text)
     mine = [b for b in found if harness.digest(b) == e["sha256"]]
     if not mine:
@@ -248,7 +258,10 @@ def _remove_block(h, e, fs, kept):
             kept.append(f"kept the Mifal block in {h.show(path)}: changed since install")
         return
     at = text.index(mine[0])
-    start = at - len(e["sep"]) if e["sep"] and text[:at].endswith(e["sep"]) else at
+    sep = e["sep"]
+    # A single newline that no blank line precedes is the one ending the person's own line, not Mifal's.
+    ours = sep and text[:at].endswith(sep) and (sep != "\n" or text[:at - 1].endswith("\n"))
+    start = at - len(sep) if ours else at
     before, after = text[:start], text[at + len(mine[0]):]
     # The person's first line below the block stays a line of its own.
     rest = before + ("\n" if before and after and not before.endswith("\n") else "") + after

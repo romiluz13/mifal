@@ -810,7 +810,7 @@ def make_plan(h: Home, source: Path, version: str, overwrite_edits: bool = False
         if found == [new_block] and rec:
             block_entries[w.rules] = rec
             continue
-        if found and (rec or overwrite_edits):
+        if found:
             new_text, verb = _one_block(text, rec["sha256"], new_block), "update"
         else:
             if sep is None or text is None:
