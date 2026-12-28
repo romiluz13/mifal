@@ -104,6 +104,7 @@ class RunningProduct(Reported):
     def skill(self, env, folder=".agents/skills/verify", link=".claude/skills/verify"):
         env.write(f"{folder}/SKILL.md", SKILL)
         env.write(f"{folder}/run.py", "print('the product answered')\n")
+        env.write(f"{folder}/fails.py", "raise SystemExit(1)\n")
         if link:
             (env.repo / link).parent.mkdir(parents=True, exist_ok=True)
             (env.repo / link).symlink_to(os.path.relpath(env.repo / folder, (env.repo / link).parent))
@@ -160,13 +161,15 @@ class RunningProduct(Reported):
     def test_a_skill_run_beside_the_shells_marks_counts(self):
         env = self.project([("docs/adding.md", "Plus adds.\n")])
         self.skill(env)
-        report = self.closed(env, "bash", "-c", "cd docs; (python3 ../.claude/skills/verify/run.py)|tee /dev/null")
+        report = self.closed(env, "bash", "-c", "cd docs; (python3 ../.claude/skills/verify/run.py)>/dev/null")
         self.assertTrue(self.line(report).startswith(CHECKED), report)
 
     def moved(self, folder, *texts):
         """The line on the running product of one build with a claim closed by each shell text of `texts`, which the line
         then names by its mark."""
-        env = self.project([("packages/api/.keep", ""), ("packages/other/.keep", "")])
+        # Files outside the skill with the name of its file, so that a folder read wrong still runs.
+        env = self.project([("packages/api/.keep", ""), ("packages/other/.keep", ""), ("run.py", "\n"),
+                            (".agents/skills/run.py", "\n")])
         self.skill(env, folder, link="")
         self.built(env, *[(f"c{n}", "python3 test_calc.py") for n in range(len(texts))])
         met = [(f"c{n}", env.run(f"c{n}", "bash", "-c", f": case{n}; {text}")) for n, text in enumerate(texts)]
@@ -216,8 +219,57 @@ class RunningProduct(Reported):
                  f"cd packages/$(echo api) && {run}")
         line = self.moved("packages/api/.claude/skills/verify", *texts)
         self.assertTrue(line.startswith("Running product: flow cannot tell whether `bash -c "), line)
-        self.assertTrue(line.endswith(" ran a file of the `verify` skill"), line)
+        self.assertTrue(line.endswith(" ran and passed a file of the `verify` skill"), line)
         self.named(line, texts)
+
+    def untold(self, *texts):
+        line = self.moved(".agents/skills/verify", *texts)
+        self.assertTrue(line.startswith("Running product: flow cannot tell whether `bash -c "), line)
+        self.named(line, texts)
+
+    def checked(self, *texts):
+        line = self.moved(".agents/skills/verify", *texts)
+        self.assertTrue(line.startswith(CHECKED), line)
+        self.named(line, texts)
+
+    def test_after_a_cd_that_may_not_have_run_flow_cannot_tell(self):
+        go = "cd .agents/skills/verify"
+        run = "python3 run.py"
+        self.untold(f"[ -d nope ] && {go}; {run}", f"true || {go}; {run}", f"false &&\n{go}\n{run}",
+                    f"if false; then {go}; fi; {run}", f"case x in y) {go};; esac; {run}", f"f() {{ {go}; }}; {run}",
+                    f"{{ {go}; }} | cat; {run}", f"for d in; do {go}; done; {run}",
+                    f"while false; do {go}; done; {run}", f"until true; do {go}; done; {run}",
+                    f"select d in a; do {go}; done </dev/null; {run}")
+
+    def test_a_cd_behind_and_holds_for_what_follows_in_its_chain(self):
+        go = "cd .agents/skills/verify"
+        self.checked(f"true && {go} && python3 run.py", f"true &&\n{go} &&\npython3 run.py",
+                     f"(true && {go}); python3 .agents/skills/verify/run.py")
+
+    def test_the_shell_words_flow_reads_before_a_cd(self):
+        go = "cd .agents/skills/verify"
+        self.checked(f"! {go}; python3 run.py", f"time {go} && python3 run.py", f"command {go} && python3 run.py",
+                     f"builtin {go} && python3 run.py")
+
+    def test_a_folder_flow_cannot_read_is_one_it_cannot_tell(self):
+        go = "cd .agents/skills/verify"
+        moves = ["cd $PWD/..", "cd `pwd`/..", "cd ~+/..", "cd ../v*/..", "cd ../verif?/..", "cd ../[v]erify/.."]
+        self.untold("pushd .agents/skills/verify >/dev/null; popd >/dev/null; python3 run.py",
+                    *[f"{go}; {move}; python3 run.py" for move in moves])
+
+    def test_a_cd_sent_to_the_background_moves_nothing(self):
+        line = self.moved(".agents/skills/verify", "cd .agents/skills/verify & python3 run.py")
+        self.assertEqual(line, UNCHECKED)
+
+    def test_a_run_that_turns_or_drops_the_skills_result_is_no_check(self):
+        bad, good = "python3 .agents/skills/verify/fails.py", "python3 .agents/skills/verify/run.py"
+        self.untold(f"! {bad}", f"{bad} || true", f"{bad}; true", f"{bad}\ntrue", f"{bad} 2>&1 | tail -1",
+                    f"({good})|tee /dev/null", f"{bad} & wait", f"true || (:; {good})", f"if false; then {good}; fi")
+
+    def test_a_run_whose_result_is_the_skills_checks_the_product(self):
+        good = "python3 .agents/skills/verify/run.py"
+        self.checked(f"{good} && echo ok", f"{good} &&\necho ok", f"{good} >/dev/null 2>&1", f"true | {good}",
+                     f"({good})", f"{good};", f"set -e; {good}", f"false; {good}")
 
     def test_a_cd_written_in_a_here_document_moves_nothing(self):
         env = self.project([("run.py", "print('not the skill')\n")])
@@ -229,7 +281,7 @@ class RunningProduct(Reported):
         env = self.project([("packages/api/.keep", "")])
         self.skill(env, "packages/api/.claude/skills/verify", link="")
         report = self.closed(env, "bash", "-c", "cd \"$PWD/packages/api\" && python3 .claude/skills/verify/run.py")
-        self.assertIn("- flow cannot tell whether a claim's run used the repository's `verify` skill", report)
+        self.assertIn("- flow cannot tell whether a claim's run checked the product with the repository's `verify` skill", report)
         self.assertNotIn("no claim was closed by a", report)
 
     def test_a_run_that_names_only_the_skills_page_checks_nothing(self):

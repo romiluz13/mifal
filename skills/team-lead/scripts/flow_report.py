@@ -202,7 +202,7 @@ def names_unfound_skill(run, skills):
     where it took the run to be."""
     names = {path.name for folder in skills.values() for path in folder.rglob("*") if path.is_file()} - {"SKILL.md"}
     return any(not (path and path.exists()) and (SKILL_PATH.search(word) or Path(word.split("::")[0]).name in names)
-               for word, path in flow_red.words_in(run))
+               for word, path, _ in flow_red.words_in(run))
 
 
 def running_product(ctx, record, closing):
@@ -216,22 +216,26 @@ def running_product(ctx, record, closing):
         return unclosed, ""
     repo = repo.resolve()
     skills, commands, used, unread = verify_skills(ctx, repo), [], set(), []
+
+    def skills_of(run, paths):
+        ran_in = Path(run["repo"]).resolve()
+        inside = [repo / path.relative_to(ran_in) for path in paths if ran_in in path.parents]
+        return {name for name, folder in skills.items() for path in inside
+                if path.is_file() and folder in path.parents and not path.samefile(folder / "SKILL.md")}
+
     for _, _, run, _ in closed_claims(ctx, closing):
         if run is None:
             continue
-        ran_in = Path(run["repo"]).resolve()
-        inside = [repo / path.relative_to(ran_in) for path in flow_red.named_by(run) if ran_in in path.parents]
-        here = {name for name, folder in skills.items() for path in inside
-                if path.is_file() and folder in path.parents and not path.samefile(folder / "SKILL.md")}
+        here = skills_of(run, flow_red.named_by(run, carried=True))
         if here:
             used |= here
             commands.append(plain(ctx, implement.command_line(run)))
-        elif skills and names_unfound_skill(run, skills):
+        elif skills_of(run, flow_red.named_by(run)) or skills and names_unfound_skill(run, skills):
             unread.append(plain(ctx, implement.command_line(run)))
     if not commands and unread:
         said = ", ".join(f"`{c}`" for c in dict.fromkeys(unread))
-        return f"Running product: flow cannot tell whether {said} ran a file of the `verify` skill", \
-            "flow cannot tell whether a claim's run used the repository's `verify` skill"
+        return f"Running product: flow cannot tell whether {said} ran and passed a file of the `verify` skill", \
+            "flow cannot tell whether a claim's run checked the product with the repository's `verify` skill"
     if not commands:
         return unclosed, "The repository has a `verify` skill and no claim was closed by a run of it" if skills else ""
     changed = [flow_red.real(repo, name) for name in (record.work() or {}).get("changed", {})]
