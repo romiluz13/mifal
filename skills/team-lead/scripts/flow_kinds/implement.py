@@ -135,9 +135,9 @@ def load(ctx, path, label, rules, fix):
     return target, found
 
 
-def red_notes(ctx, loaded):
+def red_notes(ctx, loaded, bug=False):
     """What was accepted in the red run of `loaded` and the report still says."""
-    note = flow_red.fault(ctx.vc, loaded["red"][1])[1] if "red" in loaded else ""
+    note = flow_red.fault(ctx.vc, loaded["red"][1], bug)[1] if "red" in loaded else ""
     return [note] if note else []
 
 
@@ -174,9 +174,10 @@ def command_line(run):
     return " ".join(shlex.join(run["argv"]).split())
 
 
-def judge(ctx, record, loaded, repo, rules, trees, since=None, again=None, taking=True):
+def judge(ctx, record, loaded, repo, rules, trees, since=None, again=None, taking=True, bug=False):
     """What holds at `done` of the runs `loaded`, and still holds at every later gate; a ticket's runs are newer than
-    `since`, its brief. What a red run printed is judged when it is taken, not at a later gate."""
+    `since`, its brief. What a red run printed is judged when it is taken, not at a later gate; `bug` says it ran the
+    command that reproduced the bug."""
     import flow_place
     again = again or run_hint(ctx, record, "NEW-NAME")
     step = record.work_step()
@@ -189,7 +190,7 @@ def judge(ctx, record, loaded, repo, rules, trees, since=None, again=None, takin
     red, green, check = (loaded[n][1] if n in loaded else None for n in ("red", "green", "check"))
     if red:
         rules.check("red-fails", red["outcome"] == "failed", f"--red {red['outcome']}; it must fail", again)
-        why = flow_red.fault(ctx.vc, red)[0] if taking else ""
+        why = flow_red.fault(ctx.vc, red, bug)[0] if taking else ""
         rules.check("red-false", not why, f"--red {why}", again)
     if green:
         rules.check("green-passes", green["outcome"] == "passed", f"--green {green['outcome']}; it must pass", again)
@@ -311,7 +312,7 @@ def close(ctx, record, wanted, why, rules, again, delivered=None, before=None):
     return prove(ctx, record, loaded, why, rules, again, delivered, old)
 
 
-def prove(ctx, record, loaded, why, rules, again, delivered=None, old=None):
+def prove(ctx, record, loaded, why, rules, again, delivered=None, old=None, bug=False):
     """The evidence of a step that commits code, from its loaded runs; `why` says there is no red and green."""
     import flow_place
     repo = Path(loaded["check"][1]["repo"]).resolve()
@@ -326,13 +327,13 @@ def prove(ctx, record, loaded, why, rules, again, delivered=None, old=None):
     rules.check("run-distinct", len(set(digests.values())) == len(digests),
                 "one run record is named twice; red, green and check are separate runs", again)
     trees = trees_of(ctx, record, repo, loaded["check"][1]["before"]["head"])
-    judge(ctx, record, loaded, repo, rules, trees)
+    judge(ctx, record, loaded, repo, rules, trees, bug=bug)
     left = whole(ctx, record, repo, head, loaded["check"][1], rules, again)
     started = records.log_time(record.at_start()["at"])
     earlier = failed_before(ctx, record, repo, old, trees and trees[0], started, rules, again)
     rules.stop()
     notes = [f"untracked since start and in no commit: {', '.join(left)}"] if left else []
-    notes += red_notes(ctx, loaded) + earlier
+    notes += red_notes(ctx, loaded, bug) + earlier
     built = {}
     if record.branch() == "yes":
         import flow_tickets
