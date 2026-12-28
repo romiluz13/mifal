@@ -145,6 +145,8 @@ def collect(ctx, record, args, rules):
     # The bug's own command is no test written first, as the hint says: "If the test is the bug's command".
     own = bool(bug) and "red" in loaded and reproduce.command(loaded["red"][1]) == reproduce.command(bug)
     entry = implement.prove(ctx, record, loaded, why, rules, again, old=old, bug=own)
+    said = (record.evidence().get(reproduce.NAME) or {}).get("notes", [])
+    entry["notes"] = [n for n in entry["notes"] if n not in said]
     left = probes(ctx, record, entry["repo"], entry["trees"])
     rules.check("diagnose-probes", not left, f"lines this fix added still hold a [DEBUG-...] tag, in "
                 f"{', '.join(left[:5])}", "take them out, commit, then " + again + ", then --check with it")
