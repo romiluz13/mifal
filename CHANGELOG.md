@@ -7,6 +7,7 @@
 - Matt's skills are at upstream a4351dd: `implement` now says to call `tdd` before you change behaviour, instead of "where possible", and the report page of `improve-codebase-architecture` no longer sets Mermaid to its loose security level.
 - A team lead's loop (`lead.py`) now names a slow teammate. A task may set `expected_minutes` (60 when it does not); once a teammate that Herdr reports as `working` is past it with no return, "Lead attention needed" in `state.md` says to look at the pane, and that a sleeping computer adds time. Nothing is stopped, retried or asked.
 - A team lead's loop accepts a `passed` claim line that holds the file's whole SHA-256 without the word `sha256` before it. It now sends back a digest with extra characters stuck to it, which it used to accept, and the message for a miss says what the line must hold.
+- The team lead's guide says what to do when a teammate's pane shows a usage limit: don't prompt it, read the reset time, wait if the work can wait, otherwise hand the task to a teammate you already granted, and with neither note it under `## Waiting on you`. It says never to sign in, switch an account or buy more.
 
 ## 0.7.2
 
