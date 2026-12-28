@@ -11,11 +11,19 @@ from .herdr import removal_hint
 from .install import is_cache, moved_folders
 from .journal import (Disks, Fs, check_filesystems, clear_save_temp, clear_temps, find_disks, say_left, save_aside,
                       use_token, within)
-from .manifest import Home, diverted, expected, linked_skill_folders, read_rules, save_temp, temp_for, write_text
+from .manifest import (Home, diverted, expected, finish_uninstall, linked_skill_folders, read_rules, save, save_temp,
+                       temp_for, write_text)
 
 
 def _depth_first(entries):
     return sorted(entries, key=lambda e: (-len(Path(e["path"]).parts), e["path"]))
+
+
+def how_to_finish(h: Home, data: dict, disk_gone: bool) -> str:
+    """What to do about an uninstall that stopped."""
+    if not h.manifest.exists():
+        return "There may be only empty folders and caches of Mifal's left."
+    return f"Run `{finish_uninstall(data, ' --disk-gone' if disk_gone else '')}` to finish it."
 
 
 def uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool = False, disks: Disks | None = None) -> int:
@@ -23,7 +31,8 @@ def uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool = False, disks: Disks
         return _uninstall(h, data, fs, disk_gone, disks or find_disks(h, data))
     except OSError as e:
         raise SystemExit(f"mifal: uninstall stopped: {e}. Nothing it still needs was deleted; what it had not "
-                         f"restored is under {h.show(h.engine / 'backup')}. Fix the cause, then run it again.")
+                         f"restored is under {h.show(h.engine / 'backup')}. Fix the cause. "
+                         f"{how_to_finish(h, data, disk_gone)}")
 
 
 def _uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool, disks: Disks) -> int:
@@ -36,6 +45,10 @@ def _uninstall(h: Home, data: dict, fs: Fs, disk_gone: bool, disks: Disks) -> in
     gone = check_filesystems(h, data, disks, [(Path(e["path"]), Path(e["backup"])) for e in data["entries"]
                                        if e["kind"] == "backup"], disk_gone)
     use_token(h, data, fs)
+    # Until the Manifest is gone, every other command sends the person back here.
+    if not fs.dry_run:
+        data["uninstalling"] = True
+        save(h, data)
     on_gone = [e for e in data["entries"] if within(Path(e["path"]), gone)]
     say_left(h, data, disks, [Path(e["path"]) for e in on_gone], fs)
     # A backup of what was there must not stay in Mifal's folder, which outlives no Manifest.
@@ -232,7 +245,12 @@ def _remove_block(h, e, fs, kept):
         kept.append(f"kept the Mifal block in {h.show(path)}: it is not a plain file now, so Mifal leaves it alone; "
                     "remove the block between the mifal:begin and mifal:end lines yourself")
         return
-    text = read_rules(fs.source_of(path))
+    try:
+        text = read_rules(fs.source_of(path))
+    except UnicodeDecodeError:
+        kept.append(f"kept the Mifal block in {h.show(path)}: it is not UTF-8, so Mifal leaves it alone; remove the "
+                    "block between the mifal:begin and mifal:end lines yourself")
+        return
     found = harness.BLOCK.findall(text)
     mine = [b for b in found if harness.digest(b) == e["sha256"]]
     if not mine:
@@ -240,10 +258,16 @@ def _remove_block(h, e, fs, kept):
             kept.append(f"kept the Mifal block in {h.show(path)}: changed since install")
         return
     at = text.index(mine[0])
-    start = at - len(e["sep"]) if e["sep"] and text[:at].endswith(e["sep"]) else at
+    sep = e["sep"]
+    # A single newline that no blank line precedes is the one ending the person's own line, not Mifal's.
+    ours = sep and text[:at].endswith(sep) and (sep != "\n" or text[:at - 1].endswith("\n"))
+    start = at - len(sep) if ours else at
     before, after = text[:start], text[at + len(mine[0]):]
     # The person's first line below the block stays a line of its own.
     rest = before + ("\n" if before and after and not before.endswith("\n") else "") + after
+    if harness.BLOCK.search(rest):
+        kept.append(f"kept a Mifal block in {h.show(path)}: Mifal removes only the one this install recorded; delete "
+                    "the lines from mifal:begin to mifal:end yourself")
     if rest == "" and e["created"]:
         fs.remove(path, f"remove {h.show(path)}")
     else:

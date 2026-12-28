@@ -65,7 +65,7 @@ def _edited(h, data) -> bool:
             except OSError:
                 continue  # _guide reports it
             # A block removed from a file that is still there stops a plain reinstall too.
-            if e["sha256"] not in map(harness.digest, found):
+            if len(found) > 1 or e["sha256"] not in map(harness.digest, found):
                 return True
     return False
 
@@ -93,6 +93,9 @@ def doctor(h: mf.Home, env, out) -> int:
     data = loaded[0]
     source = data.get("source") or {}
     out(f"mifal {data.get('version')}, installed from {source.get('path')} at {(source.get('revision') or 'no revision')[:12]}")
+    if data.get("uninstalling"):
+        r.line("FAIL", "manifest", "an uninstall was interrupted", f"run `{mf.finish_uninstall(data)}` to finish it")
+        return 1
     if data.get("state") != "complete":
         r.line("FAIL", "manifest", "an install was interrupted", f"run `{mf.installer_for(data)}` to roll it back")
         return 1
@@ -296,17 +299,23 @@ def _through(r, name, rules: Path, root: Path, guide_sha, guide_text, h, env, da
     try:
         target = os.path.realpath(rules)
         holds = harness.text_block_in(target, guide_sha, imports=name == "claude")
+        blocks = len(harness.BLOCK.findall(Path(target).read_text(encoding="utf-8", errors="replace"))) if holds else 0
         reads = harness.reads_now(name, h.home, env, root)
         rules.is_symlink()
     except OSError:
         _unknown(r, check, root, show)
+        return
+    # A file Mifal writes is named by the agent whose rules file it is.
+    written = {os.path.realpath(e["path"]) for e in data["entries"] if e["kind"] == "block"}
+    if blocks > 1 and target not in written:
+        r.line("FAIL", check, f"{show(target)} holds {blocks} Mifal blocks",
+               f"remove all but one of them from {show(target)}")
         return
     if holds and reads in (None, rules):
         r.line("PASS", check, f"served through its link to {show(target)}")
         return
     fix = fix_all
     # When the target is a file Mifal writes, a reinstall restores its block and the link is no cause.
-    written = {os.path.realpath(e["path"]) for e in data["entries"] if e["kind"] == "block"}
     if rules.is_symlink() and name != "codex" and target not in written:
         way = blocker(h, env, name, root, guide_text, fix_all)
         fix = way[1] if way else fix_all
@@ -434,14 +443,26 @@ def _guide(r, name, rules: Path, root: Path, entry, guide_sha, h, env, data, fix
         r.line("FAIL", check, f"{harness.TITLES[name]} reads {show(now)}, not {show(rules)}", w.way or fix_all)
         return
     found = harness.BLOCK.findall(text)
+    overwrite = f"run `{mf.installer_for(data, ' --overwrite-edits')}`"
+    relink = f"replace the link {show(rules)} with a regular file, then {overwrite}"
+    if len(found) > 1:
+        # The installer repairs only a block this install recorded, in a regular file of an agent it does not skip.
+        w = harness.plan(name, h.home, env, root, show, fix_all)
+        if w.skip:
+            fix = w.way
+        elif entry is None:
+            fix = f"remove the Mifal blocks from {show(rules)}, then {fix_all}"
+        elif rules.is_symlink():
+            fix = relink
+        else:
+            fix = f"{overwrite}; it saves a copy of {show(rules)}, then leaves one block"
+        r.line("FAIL", check, f"{show(rules)} holds {len(found)} Mifal blocks", fix)
+        return
     if entry is None or [b for b in found if harness.digest(b) == entry["sha256"]] == []:
         fix = fix_all
-        if len(found) > 1:
-            fix = f"remove the extra Mifal blocks from {show(rules)}, then {fix_all}"
-        elif rules.is_symlink():
+        if rules.is_symlink():
             # The file that replaces the link holds no block, which a plain reinstall stops on.
-            fix = (f"replace the link {show(rules)} with a regular file, then run "
-                   f"`{mf.installer_for(data, ' --overwrite-edits')}`")
+            fix = relink
         r.line("FAIL", check, f"the Mifal block in {show(rules)} is missing or edited", f"restore it: {fix}")
         return
     if f"guide=sha256:{guide_sha}" not in found[0].splitlines()[0]:
