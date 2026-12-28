@@ -2531,22 +2531,29 @@ def test_summaries(output):
     return found
 
 
-def quiet_summaries(record):
-    """A quote of the test summaries in a passed run's saved output (a `complete_run_record`) when each one known here
-    reports no test that ran, or "". It says what was printed, not what happened: another runner may have run tests."""
-    if record["outcome"] != "passed":
-        return ""
+def run_output(record):
+    """[stdout, stderr] of a `complete_run_record` as plain text, or None when the saved files are gone, changed or too
+    large to read."""
     found, left = [], SUMMARY_BYTES
     for stream in (record["stdout"], record["stderr"]):
         try:
             with regular_stream(Path(stream["path"])) as source:
                 data = source.read(left + 1)
         except OSError:
-            return ""
+            return None
         left -= len(data)
         if left < 0 or hashlib.sha256(data).hexdigest() != stream["sha256"]:
-            return ""
-        found += test_summaries(re.sub(r"\r\n?", "\n", ANSI_RE.sub("", data.decode("utf-8", errors="replace"))))
+            return None
+        found.append(re.sub(r"\r\n?", "\n", ANSI_RE.sub("", data.decode("utf-8", errors="replace"))))
+    return found
+
+
+def quiet_summaries(record):
+    """A quote of the test summaries in a passed run's saved output (a `complete_run_record`) when each one known here
+    reports no test that ran, or "". It says what was printed, not what happened: another runner may have run tests."""
+    if record["outcome"] != "passed":
+        return ""
+    found = [summary for text in run_output(record) or () for summary in test_summaries(text)]
     if not found or not all(quiet for _, quiet in found):
         return ""
     said = list(dict.fromkeys(text for text, _ in found))

@@ -1,0 +1,24 @@
+Source: real output of jest 30.5.2, saved 2026-12-28 in a throwaway folder shown here as /repo: an ordinary failing assertion
+EXIT 1
+--- stdout
+--- stderr
+FAIL ./calc.test.js
+  ● add
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: 0
+
+      1 | const {add} = require('./calc');
+    > 2 | test('add', () => { expect(add(1, 2)).toBe(3); });
+        |                                       ^
+      3 |
+
+      at Object.toBe (calc.test.js:2:39)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 1 total
+Snapshots:   0 total
+Time:        0.177 s
+Ran all test suites.

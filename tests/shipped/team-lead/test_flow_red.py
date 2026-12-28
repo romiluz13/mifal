@@ -1,0 +1,169 @@
+"""A red run that failed for a reason other than the missing behaviour is no proof, and every doubtful one is."""
+import shutil
+import sys
+import unittest
+from pathlib import Path
+
+from flow_routes import Routes
+from flow_ticket_env import Tickets
+
+OUTPUTS = Path(__file__).resolve().parent / "runner_outputs"
+# Prints a saved output of a real runner with this repository for /repo and exits as that runner did, until the code
+# is fixed.
+REPLAY = '''import os, sys
+if "a + b" in open("calc.py").read():
+    sys.exit(0)
+lines, stream = open(sys.argv[1], encoding="utf-8").read().split("\\n"), None
+for line in lines[1:]:
+    if line.startswith("EXIT "):
+        code = int(line[5:])
+    elif line in ("--- stdout", "--- stderr"):
+        stream = getattr(sys, line[4:])
+    else:
+        stream.write(line.replace("/repo/", os.getcwd() + "/") + "\\n")
+sys.exit(code)
+'''
+# What the saved outputs name: a note or a refusal is about a file that is there.
+NAMED = ("test_calc.py", "test_broken.py", "test_other.py", "calc.js", "calc.test.js", "calc.test.ts",
+         "test_calc.js", "test_calc.mjs")
+
+SYNTAX = ("pytest_syntax_in_test", "pytest_syntax_in_test_quiet", "pytest_indent_in_test", "jest_syntax_in_test",
+          "vitest_syntax_in_test", "node_syntax_in_test", "node_syntax_in_module_test", "node_runner_syntax_in_test",
+          "unittest39_syntax_in_discovery", "unittest_syntax_in_discovery", "unittest_syntax_in_module",
+          "python_syntax_in_script", "python_tabs_in_script")
+NO_TESTS = ("pytest_no_tests", "pytest_all_deselected", "pytest_no_such_file", "pytest_no_such_test",
+            "jest_no_test_files", "jest_no_tests", "vitest_no_test_files", "unittest_no_tests")
+OTHER_FILE = ("pytest_syntax_in_source", "jest_syntax_in_source", "node_syntax_in_source", "unittest_syntax_in_source",
+              "unittest39_syntax_in_source")
+ACCEPTED = OTHER_FILE + (
+    "pytest_missing_module", "pytest_missing_name", "pytest_assertion", "pytest_syntax_of_a_string",
+    "jest_missing_module", "jest_assertion", "jest_typescript_export", "vitest_missing_module", "node_missing_module",
+    "node_assertion", "node_thrown_syntax_error", "unittest_syntax_beside_a_failure", "unittest_setupclass_error",
+    "python_syntax_of_a_string", "python_raised_syntax_error")
+
+
+class Red(Routes):
+    def replayed(self, env, fixture, name="bug"):
+        return env.run(name, sys.executable, "-B", "replay.py", str(OUTPUTS / f"{fixture}.txt"))
+
+    def debugging(self):
+        env = self.env()
+        env.write("replay.py", REPLAY)
+        for name in NAMED:
+            if not (env.repo / name).exists():
+                env.write(name, "\n")
+        env.commit("what the outputs name")
+        self.start(env, "debug")
+        self.have(env, "diagnosing-bugs")
+        return env
+
+    def reproduce(self, env, run):
+        """`done reproduce` of `run`, with the record put back as it was."""
+        before = env.record.read_bytes()
+        result = env.flow("done", "reproduce", "--red", run)
+        env.record.write_bytes(before)
+        return result
+
+
+class FalseReds(Red):
+    def test_a_syntax_error_in_the_test_file_is_no_red(self):
+        env = self.debugging()
+        for fixture in SYNTAX:
+            with self.subTest(fixture):
+                result = self.reproduce(env, self.replayed(env, fixture))
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("--red failed on a syntax error in the test file", result.stderr)
+
+    def test_a_run_of_no_tests_that_names_no_missing_module_is_no_red(self):
+        env = self.debugging()
+        for fixture in NO_TESTS:
+            with self.subTest(fixture):
+                result = self.reproduce(env, self.replayed(env, fixture))
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("--red ran no tests and names no missing module", result.stderr)
+
+    def test_every_real_or_doubtful_failure_is_accepted(self):
+        env = self.debugging()
+        for fixture in ACCEPTED:
+            with self.subTest(fixture):
+                result = self.reproduce(env, self.replayed(env, fixture))
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_test_script_that_does_not_parse_is_no_red_when_it_really_runs(self):
+        env = self.debugging()
+        env.write("test_calc.py", "from calc import add\nassert add(1, 2 == 3\n")
+        result = self.reproduce(env, env.run("bug", sys.executable, "-B", "test_calc.py"))
+        self.assertIn("--red failed on a syntax error in the test file test_calc.py", result.stderr)
+
+    def test_the_command_that_names_a_file_makes_it_the_test_file(self):
+        env = self.debugging()
+        env.write("checks.py", "assert add(1, 2 == 3\n")
+        result = self.reproduce(env, env.run("bug", sys.executable, "-B", "checks.py"))
+        self.assertIn("--red failed on a syntax error in the test file checks.py", result.stderr)
+
+
+class EveryPlace(Red):
+    def test_implement_refuses_a_false_red(self):
+        env = self.env()
+        env.write("replay.py", REPLAY)
+        env.commit("replay")
+        self.start(env, "build", "--single", "one function", "--stated", "make add return the sum", "--source",
+                   str(env.repo / "request.md"))
+        self.have(env, "implement", "tdd")
+        red = self.replayed(env, "unittest_no_tests", "red")
+        env.fix_code()
+        green = self.replayed(env, "unittest_no_tests", "green")
+        env.commit("fix")
+        self.no(env, "--red ran no tests", "done", "implement", "--red", red, "--green", green,
+                "--check", env.check_run())
+
+    def test_diagnose_refuses_a_false_red(self):
+        env = self.debugging()
+        self.ok(env, "done", "reproduce", "--red", env.run("bug", sys.executable, "-B", "test_calc.py"))
+        self.ok(env, *self.guessed(env), "--hard-to-reverse", "no")
+        self.have(env, "tdd")
+        red = self.replayed(env, "jest_no_tests", "red")
+        env.fix_code()
+        green = self.replayed(env, "jest_no_tests", "green")
+        env.commit("fix")
+        self.no(env, "--red ran no tests", "done", "diagnose", "--red", red, "--green", green,
+                "--loop", env.check_run("loop"), "--check", env.check_run(), "--cause", "1")
+
+    def test_a_ticket_return_with_a_false_red_is_refused(self):
+        build = Tickets(self)
+        build.brief(7, "01")
+        repo = build.worktree(7)
+        (repo / "test_t1.py").write_text("from t1 import t1\nassert t1( == 1\n")
+        test = [sys.executable, "-B", "test_t1.py"]
+        red = build.run(7, "red", test, repo)
+        (repo / "test_t1.py").write_text("from t1 import t1\nassert t1() == 1\n")
+        (repo / "t1.py").write_text("def t1():\n    return 1\n")
+        green = build.run(7, "green", test, repo)
+        build.git("add", "-A", repo=repo)
+        build.git("commit", "-qm", "t1", repo=repo)
+        build.fill(7, {"Red run": red, "Green run": green, "Check run": build.check(7, repo),
+                       "Findings": build.findings(7, repo)})
+        build.refused("--red failed on a syntax error in the test file test_t1.py", "accept", "7")
+
+    def test_a_run_an_older_flow_accepted_still_passes_its_later_gates(self):
+        env = self.env()
+        env.write("replay.py", REPLAY)
+        env.commit("replay")
+        older = env.tmp / "older"
+        shutil.copytree(env.scripts, older)
+        (older / "flow_red.py").write_text("def fault(vc, run):\n    return '', ''\n", encoding="utf-8")
+        new, env.scripts = env.scripts, older
+        self.start(env, "build", "--single", "one function", "--stated", "make add return the sum", "--source",
+                   str(env.repo / "request.md"))
+        self.have(env, "implement", "tdd")
+        red = self.replayed(env, "unittest_no_tests", "red")
+        env.fix_code()
+        green = self.replayed(env, "unittest_no_tests", "green")
+        env.commit("fix")
+        self.ok(env, "done", "implement", "--red", red, "--green", green, "--check", env.check_run())
+        env.scripts = new
+        self.have(env, "code-review")
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+
+if __name__ == "__main__":
+    unittest.main()

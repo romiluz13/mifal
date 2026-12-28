@@ -1,0 +1,17 @@
+Source: real output of jest 30.5.2, ts-jest, saved 2026-12-28 in a throwaway folder shown here as /repo: TypeScript, the function under test does not exist yet
+EXIT 1
+--- stdout
+--- stderr
+FAIL ./calc.test.ts
+  ● Test suite failed to run
+
+    [96mcalc.test.ts[0m:[93m1[0m:[93m9[0m - [91merror[0m[90m TS2305: [0mModule '"./calc"' has no exported member 'add'.
+
+    [7m1[0m import {add} from './calc';
+    [7m [0m [91m        ~~~[0m
+
+Test Suites: 1 failed, 1 total
+Tests:       0 total
+Snapshots:   0 total
+Time:        0.623 s
+Ran all test suites.

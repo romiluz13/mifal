@@ -284,7 +284,7 @@ def collect(ctx, record, before, brief, latest, handed, rules):
     kept = [keep(record, brief, p) for p in (*(target for target, _ in loaded.values()), *seen.files)]
     return {"quotes": implement.quotes(ctx, loaded),
             "commit": commit, "commits": own, "changed": changed, "runs": list(digests.values()),
-            "why": why[0] if why else "", "reviews": seen.rounds, "rulings": seen.rulings, "notes": seen.notes + unseen,
+            "why": why[0] if why else "", "reviews": seen.rounds, "rulings": seen.rulings, "notes": seen.notes + unseen + implement.red_notes(ctx, loaded),
             "files": [[str(p), records.sha256_file(p)] for p in (brief, *kept)]}
 
 

@@ -9,6 +9,7 @@ import shlex
 from pathlib import Path
 
 import flow_record as records
+import flow_red
 
 NAME = "implement"
 FLAGS = ("red", "green", "check", "no_behaviour", "delivered")
@@ -132,6 +133,12 @@ def load(ctx, path, label, rules, fix):
     return target, found
 
 
+def red_notes(ctx, loaded):
+    """What was accepted in the red run of `loaded` and the report still says."""
+    note = flow_red.fault(ctx.vc, loaded["red"][1])[1] if "red" in loaded else ""
+    return [note] if note else []
+
+
 def quotes(ctx, loaded):
     """What the passing runs among `loaded` printed when every test summary known in it reports no test that ran."""
     said = {name: ctx.vc.quiet_summaries(run) for name, (_, run) in loaded.items()}
@@ -142,9 +149,9 @@ def command_line(run):
     return " ".join(shlex.join(run["argv"]).split())
 
 
-def judge(ctx, record, loaded, repo, rules, trees, since=None, again=None):
+def judge(ctx, record, loaded, repo, rules, trees, since=None, again=None, taking=True):
     """What holds at `done` of the runs `loaded`, and still holds at every later gate; a ticket's runs are newer than
-    `since`, its brief."""
+    `since`, its brief. What a red run printed is judged when it is taken, not at a later gate."""
     import flow_place
     again = again or run_hint(ctx, record, "NEW-NAME")
     step = record.work_step()
@@ -157,6 +164,8 @@ def judge(ctx, record, loaded, repo, rules, trees, since=None, again=None):
     red, green, check = (loaded[n][1] if n in loaded else None for n in ("red", "green", "check"))
     if red:
         rules.check("red-fails", red["outcome"] == "failed", f"--red {red['outcome']}; it must fail", again)
+        why = flow_red.fault(ctx.vc, red)[0] if taking else ""
+        rules.check("red-false", not why, f"--red {why}", again)
     if green:
         rules.check("green-passes", green["outcome"] == "passed", f"--green {green['outcome']}; it must pass", again)
     if red and green:
@@ -295,6 +304,7 @@ def prove(ctx, record, loaded, why, rules, again, delivered=None):
     left = whole(ctx, record, repo, head, loaded["check"][1], rules, again)
     rules.stop()
     notes = [f"untracked since start and in no commit: {', '.join(left)}"] if left else []
+    notes += red_notes(ctx, loaded)
     built = {}
     if record.branch() == "yes":
         import flow_tickets
@@ -367,4 +377,4 @@ def verify_runs(ctx, record, entry, rules, expected):
         held = ctx.holds(repo, entry["covers"].split()[-1])
         same_repository(ctx, record, flow_place.recorded(record)[0] if held else repo, rules, fix, later=True)
         commit = loaded["check"][1]["before"]["head"]
-        judge(ctx, record, loaded, repo, rules, trees_of(ctx, record, repo, commit) or entry.get("trees"))
+        judge(ctx, record, loaded, repo, rules, trees_of(ctx, record, repo, commit) or entry.get("trees"), taking=False)

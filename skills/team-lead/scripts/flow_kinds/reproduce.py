@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 import flow_record as records
+import flow_red
 from flow_kinds import implement
 
 NAME = "reproduce"
@@ -55,8 +56,10 @@ def collect(ctx, record, args, rules):
     rules.stop()
     target, digest, run = fresh(ctx, record, "red", args.red, rules, again)
     rules.check("red-fails", run["outcome"] != "passed", "--red passed; it must fail on this bug", again)
+    why, note = flow_red.fault(ctx.vc, run)
+    rules.check("red-false", not why, f"--red {why}", again)
     rules.stop()
-    return {"kind": NAME, "files": [[target, digest]], "runs": [digest],
+    return {"kind": NAME, "files": [[target, digest]], "runs": [digest], "notes": [note] if note else [],
             "covers": f"`{' '.join(run['argv'])[:200]}` {run['outcome']} at {run['before']['head'][:12]}"}
 
 
