@@ -161,13 +161,21 @@ def real(base, name):
 
 
 def reversals(text):
-    """How many `!` and `||` a shell reads in `text`, each of which can turn a result round."""
-    count, first = 0, True
-    for mark, word in shell_lines(text):
-        if mark:
-            count, first = count + word.count("||"), True
-        else:
-            count, first = count + (first and word == "!"), word in LEADS
+    """How many `!` and `||` a shell reads in `text` since its last `;` or line end outside brackets, each of which can
+    turn a result round."""
+    count, first, inside, last = 0, True, 0, ""
+    for is_mark, word in shell_lines(text):
+        if not is_mark:
+            count, first, last = count + (first and word == "!"), word in LEADS, ""
+            continue
+        first = True
+        for mark in MARK.findall(word):
+            inside = max(inside + (mark == "(") - (mark == ")"), 0)
+            if mark == "||":
+                count += 1
+            elif not inside and (mark == ";" or mark == "\n" and last not in ("&&", "||", "|")):
+                count = 0
+            last = last if mark == "\n" else mark
     return count
 
 

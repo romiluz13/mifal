@@ -39,6 +39,11 @@ SAME_COMMAND = [
     # A comment and a quoted word are no operator.
     ("python3 x.py", ["bash", "-c", "# a || b\npython3 x.py"], True),
     ("python3 x.py", ["bash", "-c", "grep -c '||' f; python3 x.py"], True),
+    # Only what stands in the check's own command turns it round: since the last `;` or line end.
+    ("python3 x.py", ["bash", "-c", "cd other || exit 1; python3 x.py"], True),
+    ("python3 x.py", ["bash", "-c", "true || true\npython3 x.py"], True),
+    ("python3 x.py", ["bash", "-c", "! false; python3 x.py"], True),
+    ("python3 no.py", ["bash", "-c", "time ! python3 no.py"], False),
 ]
 
 
