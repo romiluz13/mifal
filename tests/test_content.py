@@ -438,7 +438,7 @@ class SoloEntry(unittest.TestCase):
         "Never `hc send --force` past a permission decision. Never stop or restart the user's core: every "
         "terminal runs in it.",
         "Accept through your own checks of each teammate's result.",
-        "Load the `herdr-core` skill and follow `hc --skill`, the manual of the installed `hc`, for syntax. The "
+        "Load the `herdr-core` skill; for a command this page lacks, `hc <command> --help`. The "
         "duties in herdr.md and [herdr-watch](herdr-watch.md) still hold; the commands change:",
         "Start each teammate named for its role, through your login shell: `hc run --bg --outlive-parent --name "
         "<role> --cwd <worktree> -- \"$SHELL\" -lc 'exec <agent>'`.",
@@ -458,8 +458,7 @@ class SoloEntry(unittest.TestCase):
         "`hc wait --children any --timeout <seconds>` returns the next news or a check-in at the timeout, which "
         "is not a failure.",
         "it waits on each by name, `hc wait <role> --timeout <seconds>`.",
-        "Read its screen; [M4](moments.md#m4-blocked) says whose answer it is. hc's manual sends every blocked "
-        "teammate to a person; a task question within your authority you answer yourself, `hc keys <role> <key>`.",
+        "Read its screen; [M4](moments.md#m4-blocked) says whose answer it is. A task question within your authority you answer yourself, `hc keys <role> <key>`.",
         "`hc read --lines 100 <role>`, `hc send <role> \"<message>\"` after a read, and `hc interrupt <role>` to "
         "stop a turn without ending the agent.",
         "speak the TUI's socket; in Desktop they do nothing.",

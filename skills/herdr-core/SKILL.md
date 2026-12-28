@@ -10,8 +10,10 @@ Use `hc` here, never `herdr`.
 If `$HC_TERMINAL_ID` is set, you're running inside herdr-core: use hc.
 If not, ask the user once this session whether to use hc for this work.
 
-Before using hc, run `hc --skill` and follow it.
+`hc --help` lists the commands; for one you are missing, `hc <command> --help`.
+Stop only terminals you started, never the server, and never force a send past a
+permission question.
 For the Herdr window (spaces, tabs, layouts, mods, what's shown),
 run `herdr-app --skill`.
 
-<!-- Modified by Mifal: Mifal scoped the description to herdr-core terminals and explicit mentions, and agent starting to team work. Upstream, revision and licence: third_party/provenance.json. -->
+<!-- Modified by Mifal: Mifal scoped the description to herdr-core terminals and explicit mentions, and agent starting to team work, and replaced reading hc's whole manual with per-command help. Upstream, revision and licence: third_party/provenance.json. -->

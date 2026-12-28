@@ -145,6 +145,9 @@ draft without a captured form. Claude's box is the last two column-0 rules in th
 session's title inside it when it has one: a footer drawing rules of its own could move it, though no captured footer
 does.
 
+In Herdr Desktop only Claude Code reports its status to `hc` (checked with Claude Code 2.1.327, Codex 0.167.1,
+Droid 1.12.1, OpenCode 1.19.4 and omp 18.5.0).
+
 ## Chains of your own
 
 `-e` stops at the first failed command, `-u` at an unset name and `pipefail` at a failure inside a pipe. A search that
