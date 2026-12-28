@@ -167,7 +167,7 @@ The installer also installs Herdr if it is missing, with Homebrew or, after aski
 
 ## What is not proven yet
 
-**Alpha**, version 0.7.2. Tests on GitHub's macOS and Linux machines cover the installer and the checks. Real agents also ran four builds on Linux before the 0.7.0 release. Each got a person's request and was told where Mifal's rules are, and each result passed a test the agent never saw:
+**Alpha**, version 0.7.3. Tests on GitHub's macOS and Linux machines cover the installer and the checks. Real agents also ran four builds on Linux before the 0.7.0 release. Each got a person's request and was told where Mifal's rules are, and each result passed a test the agent never saw:
 
 - **A feature, with Claude Code sub-agents.** The agent did not point out a gap between the person's notes and the request.
 - **A bug fix, with Claude Code sub-agents.** The review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.

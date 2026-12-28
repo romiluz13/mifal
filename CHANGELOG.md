@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.3
+
+**Seven small fixes.**
+
 ## 0.7.2
 
 **A team lead reaches real Claude sessions: the lead's loop can send to one and hears its answer, the guarded send accepts a named session, and a teammate started in Herdr Desktop opens on the lead's own Claude account.**
