@@ -1,20 +1,21 @@
 # Leading from Herdr Desktop
 
 Read with [herdr](herdr.md). Desktop's terminals run in herdr-core, a server separate from
-the TUI's: `herdr agent list` there shows none of them. Load the `herdr-core` skill; for a command this page lacks,
+the TUI's. Load the `herdr-core` skill; for a command this page lacks,
 `hc <command> --help`. The duties in herdr.md and [herdr-watch](herdr-watch.md) still hold; the commands
 change:
 
 - **Roster.** Start each teammate named for its role, through your login shell: `hc run --bg --outlive-parent --name
-  <role> --cwd <worktree> -- "$SHELL" -lc 'exec <agent>'`. Run directly on macOS it gets only the system PATH,
+  <role> --cwd <worktree> -- "$SHELL" -lc 'exec sh ~/.agents/mifal/tools/no-push.sh <agent>'`. Run directly on macOS it gets only the system PATH,
   so a bare `claude` or `pi` fails with `spawn_failed`. Start Codex with `codex --no-daemon`, or its commands run
-  outside hc. Start Claude on your account: `exec env CLAUDE_CONFIG_DIR="<yours>" claude` (`env -u` if you have none).
+  outside hc. Start Claude on your account: `env CLAUDE_CONFIG_DIR="<yours>"` before `sh` (`env -u` if you have none).
   Without `--outlive-parent` a teammate ends when your session ends. `hc ls` shows every live terminal; others' terminals aren't yours to onboard or message. Record each name and
   its `t` address in `state.md`: a later lead session reaches the team by those names, and kills and removes each
   teammate (`hc kill <role>; hc rm <role>`) when its last related work is accepted.
 - **Read before every send.** `hc send` refuses a `blocked` teammate, but only Claude Code reports its status: on the others a trust, update
-  or approval prompt takes whatever you send. Before each `hc send`, `hc read --lines 0 <role>`, and send only into an
-  empty composer.
+  or approval prompt takes whatever you send. Before each `hc send`, read the whole visible screen (`hc read --lines 0
+  <role>`), and send only into an empty composer, never while a question stands anywhere on it: Claude Code in `auto`
+  mode shows one above an empty composer after its first turn.
 - **Dispatch.** After the teammate boots, read its screen, then send the brief. herdr.md's chain still gates and stamps:
   end it after the stamp, without its last line, read the screen, and then `hc send`. For a teammate that reports no status, `hc wait <role>` returns only
   at its timeout, so bound each wait (`--timeout 10`) and read between them.
@@ -28,6 +29,5 @@ change:
   past a permission decision. Never stop or restart the user's core: every terminal runs in it.
 - **Reading and steering.** `hc read --lines 100 <role>`, `hc send <role> "<message>"` after a read, and
   `hc interrupt <role>` to stop a turn without ending the agent.
-- **TUI-only tooling.** The guarded send, the socket adapter with its fleet controller and the `team-stop.sh` Stop hook
-  (all in `~/.agents/mifal/tools/herdr_adapter/`) speak the TUI's socket; in Desktop they do nothing. Accept through your
+- **TUI-only tooling.** The guarded send, fleet controller and `team-stop.sh` hook speak the TUI's socket; in Desktop they do nothing. Accept through your
   own checks of each teammate's result.

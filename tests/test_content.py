@@ -373,7 +373,7 @@ class SoloEntry(unittest.TestCase):
         "new pane, Herdr session, account or model needs its own.",
         "parse ids from the JSON, never predict them.",
         "Preserve the requested account, provider, model and effort.",
-        "Pass a flag that skips approvals only when you run that way too and the human's grant allows it.",
+        "A flag that skips approvals needs the human's grant.",
         "Pass `--ring herdr:<your pane's name>` to `flow brief` for every worker that returns something. It writes into"
         " the brief how and when to ring you, from [ring](ring.md); for a brief kept by hand, copy that text in "
         "with an editor.",
@@ -411,11 +411,9 @@ class SoloEntry(unittest.TestCase):
         "To make a pane: "
         "`herdr pane split --current --direction right --cwd <worktree> --no-focus` (`down` when yours is "
         "narrow).",
-        "`herdr agent start <name> --kind <kind> --pane <id> -- <agent args>` returns when the agent is ready; "
-        "`agent_not_ready` means a dialog is open, such as a new worktree's trust question: go to "
-        "[Blocked](#blocked). When the requested account or setup needs its own shell command, use `herdr pane "
-        "run <id> \"<command>\"`, check `herdr agent get <id>` (`agent explain <id>` when detection is unclear), "
-        "then rename it.",
+        "Start it under the push lock: `herdr pane run <id> \"sh ~/.agents/mifal/tools/no-push.sh <command>\"`, account "
+        "variables before `sh`. Check `herdr agent get <id>` (`agent explain <id>` when unclear), then rename it. A "
+        "dialog, such as a new worktree's trust question, goes to [Blocked](#blocked).",
         "The guarded send checks this, for the dialogs and composers it knows, and sends once. It never clears "
         "input or moves the focus: `python3 ~/.agents/mifal/tools/herdr_adapter/guard_send.py <name> \"<text>\"`",
         "The prompt points at the brief file by its absolute path, because the worker may stand in another "
@@ -432,7 +430,8 @@ class SoloEntry(unittest.TestCase):
     DESKTOP_FIRST = (
         "Without `--outlive-parent` a teammate ends when your session ends.",
         "others' terminals aren't yours to onboard or message.",
-        "Before each `hc send`, `hc read --lines 0 <role>`, and send only into an empty composer.",
+        "Before each `hc send`, read the whole visible screen (`hc read --lines 0 <role>`), and send only into an empty "
+        "composer, never while a question stands anywhere on it:",
         "treat each as a teammate's claim and read the actual result before accepting it.",
         "never sleep or poll.",
         "Never `hc send --force` past a permission decision. Never stop or restart the user's core: every "
@@ -441,10 +440,10 @@ class SoloEntry(unittest.TestCase):
         "Load the `herdr-core` skill; for a command this page lacks, `hc <command> --help`. The "
         "duties in herdr.md and [herdr-watch](herdr-watch.md) still hold; the commands change:",
         "Start each teammate named for its role, through your login shell: `hc run --bg --outlive-parent --name "
-        "<role> --cwd <worktree> -- \"$SHELL\" -lc 'exec <agent>'`.",
+        "<role> --cwd <worktree> -- \"$SHELL\" -lc 'exec sh ~/.agents/mifal/tools/no-push.sh <agent>'`.",
         "so a bare `claude` or `pi` fails with `spawn_failed`. Start Codex with `codex --no-daemon`, or its "
         "commands run outside hc.",
-        "Start Claude on your account: `exec env CLAUDE_CONFIG_DIR=\"<yours>\" claude` (`env -u` if you have none).",
+        "Start Claude on your account: `env CLAUDE_CONFIG_DIR=\"<yours>\"` before `sh` (`env -u` if you have none).",
         "Record each name and its `t` address in `state.md`: a later lead session reaches the team by those "
         "names, and kills and removes each teammate (`hc kill <role>; hc rm <role>`) when its last related work "
         "is accepted.",
@@ -964,6 +963,54 @@ class TeamRules(unittest.TestCase):
 LEAD_MD = "tools/herdr_adapter/LEAD.md"
 # A negation or an exception next to a rule's term reverses it (review 311).
 NEG = r"(?:not|never|no longer|need not|needn't|don't|do not|no need to)"
+
+
+class PushLock(unittest.TestCase):
+    """What the pages and the brief teach about workers and pushing. The lock itself is run in
+    tests/shipped/tools/test_no_push.py. String contracts: they show the text is present, not that a lead follows it."""
+
+    def test_both_herdr_pages_start_a_worker_under_the_lock(self):
+        for rel in (HERDR_MD, HERDR_DESKTOP_MD):
+            with self.subTest(file=rel):
+                self.assertIn("sh ~/.agents/mifal/tools/no-push.sh", flat(rel))
+
+    def test_a_claude_worker_is_denied_push_and_release_and_never_a_local_merge(self):
+        deny = json.loads(shipped_text("tools/worker-deny.json"))["permissions"]["deny"]
+        self.assertEqual(deny, ["Bash(git push:*)", "Bash(git -C * push)", "Bash(git -C * push *)",
+                                "Bash(gh pr merge:*)", "Bash(gh release:*)"])
+        self.assertIn("--settings ~/.agents/mifal/tools/worker-deny.json", section(HERDR_MD, "Launch"))
+
+    def test_a_workers_mode_is_never_freer_than_its_leads(self):
+        self.assertIn("A worker's mode is never freer than its lead's: a lead in `auto` or `bypassPermissions` starts "
+                      "Claude workers in `auto`; any other lead uses its own mode; a lead that cannot establish its "
+                      "mode holds the dispatch and names it. Codex: `--approve-for-me` by the same rule.",
+                      section(HERDR_MD, "Launch"))
+
+    def test_the_pages_say_what_the_lock_does_not_stop(self):
+        launch = section(HERDR_MD, "Launch")
+        for gap in ("stops mistakes, not intent", "`pushurl`", "`GIT_CONFIG_*`", "`gh`", "another repository",
+                    "a sub-agent", "start like a locked one",
+                    "Droid, Pi and OpenCode get the lock and the words only"):
+            with self.subTest(gap=gap):
+                self.assertIn(gap, launch)
+
+    def test_the_message_that_starts_a_worker_carries_the_ban(self):
+        self.assertIn("Do not push, merge into the default branch or release.", section(HERDR_MD, "Command chains"))
+
+    def test_a_brief_with_a_ring_has_the_worker_check_the_lock_first(self):
+        said = section(TEAM_LEAD + "references/ring.md", "Every ring")
+        lock = re.search(r"url\.(\S+?):///\.pushInsteadOf", shipped_text("tools/no-push.sh")).group(1) + ":"
+        for words in ("Before your work", "`git remote get-url --push --all NAME`", f"starts with `{lock}`",
+                      "No remote: go on", "its own `pushurl`", "`HELD $task no push lock`", "A sub-agent skips this",
+                      "the lead's to run"):
+            with self.subTest(words=words):
+                self.assertIn(words, said)
+
+    def test_a_desktop_lead_reads_the_whole_screen_before_a_send(self):
+        text = flat(HERDR_DESKTOP_MD)
+        self.assertIn("read the whole visible screen (`hc read --lines 0 <role>`)", text)
+        self.assertIn("never while a question stands anywhere on it", text)
+        self.assertRegex(text, r"Claude Code in `auto` mode shows one above an empty composer after its first turn")
 
 
 class LeadMechanisms(unittest.TestCase):

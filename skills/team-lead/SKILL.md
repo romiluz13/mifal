@@ -82,8 +82,7 @@ worker's read doesn't count as yours.
 
 A question you can state precisely is a task even while blocked; one you can't phrase yet stays an open area.
 
-**The plan is the main review gate.** Check the decomposition and the done-means before any code exists: a wrong
-direction is cheap there.
+**The plan is the main review gate.** Check the decomposition and the done-means before any code exists.
 
 1. **Write the brief** with `flow brief ID --role implementer|reviewer|griller|researcher`. You supply the goal and
    why, as an outcome and not a procedure; `--done` claims, each naming a command wherever one exists, red without the work and
@@ -109,7 +108,7 @@ Read these when they apply: [communication](references/communication.md) when th
 ambiguous or consequential, or agents run in parallel; [messages](references/messages.md#briefs) when a brief feels weak;
 [stewardship](stewardship/README.md) when no listed skill description settles the specialist;
 [roles](roles/README.md) when you onboard a durable teammate. With tiered instruction checks, read the
-[compliance contract](references/contracts/compliance.md) before dispatch: a tier-0 violator gets no brief.
+[compliance contract](references/contracts/compliance.md) before dispatch.
 
 ## The loop
 
@@ -124,7 +123,5 @@ ambiguous or consequential, or agents run in parallel; [messages](references/mes
 Spend your context on judgment: open the artifact that decides the question, and take returns as claims with pointers,
 not transcripts.
 
-Moments: **M3** teammates working, or one gone quiet · **M4** an approval, a question, a missing capability, a STOP ·
-**M5** a return, a review, CI or a pull request comment · **M6** a challenge to your plan · **M7** a failure, or a false
-success found late · **M8** a milestone, or two thirds of the tickets merged · **M9** news for the human, or the human
-returns · **M10** a cap, a stop, an unattended run, the outcome met.
+Moments: M3 working or quiet · M4 approval, question or STOP · M5 return, review or CI · M6 challenge ·
+M7 failure · M8 milestone · M9 the human · M10 cap, stop or outcome met.
