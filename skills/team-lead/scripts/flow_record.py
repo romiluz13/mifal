@@ -188,6 +188,46 @@ def keep(record, target, stem):
     return kept
 
 
+# Where a folder lies: one command asks it many times, from more than one Context, and Git is a process each time.
+LOCATION = {("rev-parse", "--show-toplevel"), ("rev-parse", "--git-common-dir"), ("rev-parse", "--git-dir")}
+# (folder, question): (what the answer rested on, the answer). It ends with the process, which is one command.
+_places = {}
+
+
+def _rests_on(folder):
+    """The folder and the nearest `.git` at or above it, as they are now. None: keep no answer about it."""
+    try:
+        here = os.stat(folder)
+        for above in (Path(folder), *Path(folder).parents):
+            try:
+                found = os.stat(above / ".git")
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            return here.st_dev, here.st_ino, above, found.st_ino, found.st_mtime_ns, found.st_size
+    except OSError:
+        pass
+    return None
+
+
+def _asked_once(ask):
+    """`ask` (the snapshot tool's `git`) with each LOCATION question asked once per folder while that folder stays."""
+    def git(repo, *args, data=None):
+        if data is not None or args not in LOCATION:
+            return ask(repo, *args, data=data)
+        folder = os.path.realpath(repo)
+        # Read before asking, so that a change while Git answers is asked about again.
+        rests = _rests_on(folder)
+        kept = _places.get((folder, args))
+        if rests and kept and kept[0] == rests:
+            return kept[1]
+        found = ask(repo, *args)  # A failed answer raises, so it is never kept.
+        if rests:
+            _places[folder, args] = rests, found
+        return found
+
+    return git
+
+
 class Context:
     def __init__(self, vc, prog, named, cwd):
         self.vc, self.prog, self.cwd = vc, prog, Path(cwd).resolve()
@@ -198,6 +238,8 @@ class Context:
     def tool(self):
         if self._tool is None:
             self._tool = self.vc.run_snapshot_tool()
+            # The tool's own functions, `snapshot` among them, ask through this name too.
+            self._tool.git = _asked_once(self._tool.git)
         return self._tool
 
     def worktree(self, folder=None):
