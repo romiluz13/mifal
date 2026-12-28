@@ -373,7 +373,7 @@ class SoloEntry(unittest.TestCase):
         "new pane, Herdr session, account or model needs its own.",
         "parse ids from the JSON, never predict them.",
         "Preserve the requested account, provider, model and effort.",
-        "Pass a flag that skips approvals only when you run that way too and the human's grant allows it.",
+        "A flag that skips approvals needs the human's grant.",
         "Pass `--ring herdr:<your pane's name>` to `flow brief` for every worker that returns something. It writes into"
         " the brief how and when to ring you, from [ring](ring.md); for a brief kept by hand, copy that text in "
         "with an editor.",
@@ -411,11 +411,9 @@ class SoloEntry(unittest.TestCase):
         "To make a pane: "
         "`herdr pane split --current --direction right --cwd <worktree> --no-focus` (`down` when yours is "
         "narrow).",
-        "`herdr agent start <name> --kind <kind> --pane <id> -- <agent args>` returns when the agent is ready; "
-        "`agent_not_ready` means a dialog is open, such as a new worktree's trust question: go to "
-        "[Blocked](#blocked). When the requested account or setup needs its own shell command, use `herdr pane "
-        "run <id> \"<command>\"`, check `herdr agent get <id>` (`agent explain <id>` when detection is unclear), "
-        "then rename it.",
+        "Start it under the push lock: `herdr pane run <id> \"sh ~/.agents/mifal/tools/no-push.sh <command>\"`, account "
+        "variables before `sh`. Once `herdr agent get <id>` shows it (`agent explain <id>` when unclear), rename it. A "
+        "dialog, such as a new worktree's trust question, goes to [Blocked](#blocked).",
         "The guarded send checks this, for the dialogs and composers it knows, and sends once. It never clears "
         "input or moves the focus: `python3 ~/.agents/mifal/tools/herdr_adapter/guard_send.py <name> \"<text>\"`",
         "The prompt points at the brief file by its absolute path, because the worker may stand in another "
@@ -432,25 +430,26 @@ class SoloEntry(unittest.TestCase):
     DESKTOP_FIRST = (
         "Without `--outlive-parent` a teammate ends when your session ends.",
         "others' terminals aren't yours to onboard or message.",
-        "Before each `hc send`, `hc read --lines 0 <role>`, and send only into an empty composer.",
+        "Before each `hc send`, read the whole visible screen (`hc read --lines 0 <role>`), and send only into an empty "
+        "composer, never while a question stands anywhere on it:",
         "treat each as a teammate's claim and read the actual result before accepting it.",
         "never sleep or poll.",
         "Never `hc send --force` past a permission decision. Never stop or restart the user's core: every "
         "terminal runs in it.",
         "Accept through your own checks of each teammate's result.",
-        "Load the `herdr-core` skill and follow `hc --skill`, the manual of the installed `hc`, for syntax. The "
+        "Load the `herdr-core` skill; for a command this page lacks, `hc <command> --help`. The "
         "duties in herdr.md and [herdr-watch](herdr-watch.md) still hold; the commands change:",
         "Start each teammate named for its role, through your login shell: `hc run --bg --outlive-parent --name "
-        "<role> --cwd <worktree> -- \"$SHELL\" -lc 'exec <agent>'`.",
+        "<role> --cwd <worktree> -- \"$SHELL\" -lc 'exec sh ~/.agents/mifal/tools/no-push.sh <agent>'`.",
         "so a bare `claude` or `pi` fails with `spawn_failed`. Start Codex with `codex --no-daemon`, or its "
         "commands run outside hc.",
-        "Start Claude on your account: `exec env CLAUDE_CONFIG_DIR=\"<yours>\" claude` (`env -u` if you have none).",
+        "Start Claude on your account: `env CLAUDE_CONFIG_DIR=\"<yours>\"` before `sh` (`env -u` if you have none).",
         "Record each name and its `t` address in `state.md`: a later lead session reaches the team by those "
         "names, and kills and removes each teammate (`hc kill <role>; hc rm <role>`) when its last related work "
         "is accepted.",
         "on the others a trust, update or approval prompt takes whatever you send.",
         "After the teammate boots, read its screen, then send the brief. herdr.md's chain still gates and stamps:"
-        " end it after the stamp, without its last line, read the screen, and then `hc send`. For a teammate that"
+        " end it after the stamp, read the screen, then `hc send` its last line's message. For a teammate that"
         " reports no status, `hc wait <role>` returns only at its timeout, so bound each wait (`--timeout 10`) "
         "and read between them.",
         "Pass `--ring \"hc:$HC_TERMINAL_ID\"` to `flow brief`, so your address, not the teammate's own, stands "
@@ -458,8 +457,7 @@ class SoloEntry(unittest.TestCase):
         "`hc wait --children any --timeout <seconds>` returns the next news or a check-in at the timeout, which "
         "is not a failure.",
         "it waits on each by name, `hc wait <role> --timeout <seconds>`.",
-        "Read its screen; [M4](moments.md#m4-blocked) says whose answer it is. hc's manual sends every blocked "
-        "teammate to a person; a task question within your authority you answer yourself, `hc keys <role> <key>`.",
+        "Read its screen; [M4](moments.md#m4-blocked) says whose answer it is. A task question within your authority you answer yourself, `hc keys <role> <key>`.",
         "`hc read --lines 100 <role>`, `hc send <role> \"<message>\"` after a read, and `hc interrupt <role>` to "
         "stop a turn without ending the agent.",
         "speak the TUI's socket; in Desktop they do nothing.",
@@ -967,6 +965,108 @@ LEAD_MD = "tools/herdr_adapter/LEAD.md"
 NEG = r"(?:not|never|no longer|need not|needn't|don't|do not|no need to)"
 
 
+class PushLock(unittest.TestCase):
+    """What the pages and the brief teach about workers and pushing. The lock itself is run in
+    tests/shipped/tools/test_no_push.py. String contracts: they show the text is present, not that a lead follows it."""
+
+    def test_both_herdr_pages_start_a_worker_under_the_lock(self):
+        for rel in (HERDR_MD, HERDR_DESKTOP_MD):
+            with self.subTest(file=rel):
+                self.assertIn("sh ~/.agents/mifal/tools/no-push.sh", flat(rel))
+
+    def test_a_claude_worker_is_denied_push_and_release_and_never_a_local_merge(self):
+        deny = json.loads(shipped_text("tools/worker-deny.json"))["permissions"]["deny"]
+        self.assertEqual(deny, ["Bash(git push:*)", "Bash(gh pr merge:*)", "Bash(gh release:*)"])
+        # A `*` inside a rule spans spaces, so it would also reach a commit or a merge that has the word in it.
+        self.assertEqual([rule for rule in deny if not rule.endswith(":*)") or "*" in rule[:-3]], [])
+        self.assertIn("--settings ~/.agents/mifal/tools/worker-deny.json", section(HERDR_MD, "Launch"))
+
+    def test_a_workers_mode_is_never_freer_than_its_leads(self):
+        self.assertIn("A worker's mode is never freer than its lead's: a lead in `auto` or `bypassPermissions` starts "
+                      "Claude workers in `auto`; any other lead uses its own mode; a lead that cannot establish its "
+                      "mode holds the dispatch and names it. Codex: `--approve-for-me` by the same rule.",
+                      section(HERDR_MD, "Launch"))
+
+    def test_the_pages_say_what_the_lock_does_not_stop(self):
+        launch = section(HERDR_MD, "Launch")
+        for gap in ("stops mistakes, not intent", "`pushurl`", "`GIT_CONFIG_*`", "`gh`", "another repository",
+                    "a sub-agent", "start like a locked one",
+                    "Droid, Pi and OpenCode get the lock and the words only"):
+            with self.subTest(gap=gap):
+                self.assertIn(gap, launch)
+
+    def test_the_message_that_starts_a_worker_carries_the_ban(self):
+        self.assertIn("Do not push, merge into the default branch or release.", section(HERDR_MD, "Command chains"))
+
+    def test_a_brief_with_a_ring_has_the_worker_check_the_lock_first(self):
+        said = section(TEAM_LEAD + "references/ring.md", "Every ring")
+        lock = re.search(r"url\.(\S+?):///\.pushInsteadOf", shipped_text("tools/no-push.sh")).group(1) + ":"
+        for words in ("Before your work", "`git remote get-url --push --all NAME`", f"starts with `{lock}`",
+                      "No remote or no repository: go on", "its own `pushurl`", "`HELD $task no push lock`", "A sub-agent skips this",
+                      "the lead's to run"):
+            with self.subTest(words=words):
+                self.assertIn(words, said)
+
+    def test_a_desktop_lead_reads_the_whole_screen_before_a_send(self):
+        text = flat(HERDR_DESKTOP_MD)
+        self.assertIn("read the whole visible screen (`hc read --lines 0 <role>`)", text)
+        self.assertIn("never while a question stands anywhere on it", text)
+        self.assertRegex(text, r"Claude Code in `auto` mode shows one above an empty composer after its first turn")
+
+
+class ReviewedWords(unittest.TestCase):
+    """Instructions that must agree with each other across pages. String contracts."""
+
+    def test_a_lead_may_stop_the_teams_terminals_also_after_a_new_lead_session(self):
+        self.assertIn("Stop only your team's terminals, never the server", flat("skills/herdr-core/SKILL.md"))
+
+    def test_the_moments_pointer_names_the_triggers_the_moments_page_does_not_open_with(self):
+        said = flat(TEAM_LEAD + "SKILL.md")
+        for trigger in ("capability gap", "2/3 merged", "unattended"):
+            with self.subTest(trigger=trigger):
+                self.assertIn(trigger, said[said.index("Moments:"):][:260])
+
+    def test_the_maintainers_guide_says_what_the_vendored_core_skill_says(self):
+        guide = flat("MAINTAINING.md")
+        self.assertNotIn("points agents to `hc --skill`", guide)
+        self.assertIn("`hc <command> --help`", guide)
+
+
+class ProductCheck(unittest.TestCase):
+    """The words about a project's `verify` skill, where a lead, a worker and a reviewer read them, and the recipe.
+    String contracts: they show the text is present, not that any agent runs a check."""
+    ENTRY = "skills/engineering-workflow/SKILL.md"
+    RECIPE = "skills/engineering-workflow/references/verify-recipe.md"
+    FOUR = (ENTRY, TEAM_LEAD + "SKILL.md", TEAM_LEAD + "roles/implementer/brief-template.md",
+            TEAM_LEAD + "roles/reviewer/brief-template.md")
+
+    def test_the_four_places_name_the_projects_verify_skill_for_a_change_a_user_meets(self):
+        for rel in self.FOUR:
+            with self.subTest(file=rel):
+                self.assertRegex(flat(rel), r"reaches a user or caller\b[^.]*project's nearest `verify`")
+
+    def test_with_none_the_lead_checks_by_hand_and_writes_a_skill_only_when_asked(self):
+        self.assertRegex(flat(self.ENTRY), r"nearest `verify`[^.]*\. None: [^.]*\[recipe\]\(references/verify-recipe\.md\)")
+        none = section(self.RECIPE, "With none")
+        for words in ("Check the running product by hand where you can and say so",
+                      "Put the ready text of a `verify` skill in the retro as a candidate",
+                      "Write it only when the request, the agreement or the repository's rules ask for it"):
+            with self.subTest(words=words):
+                self.assertIn(words, none)
+
+    def test_the_recipe_is_launch_drive_observe_clean_up_and_one_planted_break(self):
+        text = section(self.RECIPE, "Writing one")
+        for words in ("**launch**", "**drive**", "**observe**", "**clean up**", "plant one break", "must turn red",
+                      "`.agents/skills/verify/`", "`.claude/skills/verify`", "when to skip", "before each commit"):
+            with self.subTest(words=words):
+                self.assertIn(words, text)
+        self.assertIn("Mifal installs no `verify` skill", flat(self.RECIPE))
+
+    def test_no_shipped_skill_is_named_verify(self):
+        self.assertEqual([p for p in tracked() if p.startswith("skills/") and p.endswith("/SKILL.md")
+                          and re.search(r"(?m)^name: *verify *$", shipped_text(p))], [])
+
+
 class LeadMechanisms(unittest.TestCase):
     """Ticket 11 of the same release, plan decisions 3, 4 and 12: Team Lead tells a lead how to use QUIET events, run
     records and PR feedback, in the file a lead reads at that moment. Key terms pin each home, and a short pattern per
@@ -1142,6 +1242,38 @@ class LeadMechanismGuards(unittest.TestCase):
 
 
 
+# The words Matt's skill descriptions claim a request with, each matched as a word, with the usual endings.
+MATT_TRIGGERS = (
+    "bug", "debug", "diagnose", "diagnosis", "performance regression", "review", "test-driven", "test-first", "red-green-refactor",
+    "integration test", "grill", "stress-test", "sharpen a plan", "prototype", "handoff", "spec", "ticket", "triage",
+    "retrospective", "topic researched", "docs or api facts", "primary sources", "domain model", "glossary.md",
+    "pr body", "implement a piece of work", "implement the result", "broken", "throwing", "failing", "editing skills",
+    "agents.md", "module's interface", "deepening", "testable", "questionnaire", "wizard", "did not land", "re-pitch",
+    "router", "design question")
+# Not Matt's, and theirs to claim: the first is the door every engineering request comes in by, so it names the work it
+# takes; the second runs Matt's steps across a team, so it names that work too.
+TRIGGER_OWNERS = ("engineering-workflow", "team-lead")
+
+
+def heard(phrase, text):
+    # "diagnose" drops its e before "ing"; "debug" doubles its g.
+    said = (re.escape(phrase[:-1]) + r"(?:e|es|ed|ing)" if phrase.endswith("e")
+            else re.escape(phrase) + r"(?:s|es|ed|ing|ging)?")
+    return re.search(r"(?<![\w-])" + said + r"(?![\w-])", text, re.I) is not None
+
+
+def claimed_triggers(descriptions):
+    """(skill, phrase) for every phrase of Matt's that a skill that is not his claims in its description."""
+    return [(name, phrase) for name, text in sorted(descriptions.items())
+            if name not in ASK_MATT and name not in TRIGGER_OWNERS for phrase in MATT_TRIGGERS if heard(phrase, text)]
+
+
+def dropped_triggers(descriptions):
+    """The listed phrases that none of Matt's descriptions says any more."""
+    return [phrase for phrase in MATT_TRIGGERS
+            if not any(heard(phrase, descriptions[name]) for name in ASK_MATT)]
+
+
 class Harmony(unittest.TestCase):
     """The shipped skills give one instruction each, in Mifal's own layer. String contracts, like TeamRules: they show
     the text is present or gone, not that any agent follows it."""
@@ -1149,7 +1281,34 @@ class Harmony(unittest.TestCase):
 
     def description(self, name):
         head = shipped_text(f"skills/{name}/SKILL.md").split("\n---", 1)[0]
-        return " ".join(re.search(r"(?ms)^description:(.*?)(?=^\w+:|\Z)", head).group(1).split())
+        return " ".join(re.search(r"(?ms)^description:(.*?)(?=^[\w-]+:|\Z)", head).group(1).split())
+
+    def descriptions(self):
+        return {name: self.description(name) for name in SHIPPED}
+
+    def test_no_other_shipped_skill_claims_a_trigger_of_matts(self):
+        self.assertEqual(claimed_triggers(self.descriptions()), [])
+
+    def test_every_skill_of_matts_has_a_listed_trigger(self):
+        descriptions = self.descriptions()
+        self.assertEqual([name for name in ASK_MATT
+                          if not any(heard(phrase, descriptions[name]) for phrase in MATT_TRIGGERS)], [])
+
+    def test_every_listed_trigger_is_still_one_of_matts(self):
+        self.assertEqual(dropped_triggers(self.descriptions()), [])
+
+    def test_the_trigger_check_sees_a_planted_claim_and_a_phrase_matt_dropped(self):
+        planted = dict(self.descriptions(), planted="Use when a build fails and you must debug it, or to review it.")
+        self.assertEqual(claimed_triggers(planted), [("planted", "debug"), ("planted", "review")])
+        for claim in ("Something is broken, throwing or slow.", "For creating or editing skills.",
+                      "Improve a module's interface.", "Diagnosing crashes.", "Triaging reports.",
+                      "Prototyping a screen."):
+            with self.subTest(claim=claim):
+                self.assertTrue(claimed_triggers(dict(planted, planted=claim)))
+        self.assertEqual(claimed_triggers(dict(planted, planted="A preview of a specific, special prefix.")), [])
+        gone = dict(planted)
+        gone["diagnosing-bugs"] = "Finds what is broken."
+        self.assertIn("performance regression", dropped_triggers(gone))
 
     def test_ddd_runs_only_when_asked_for_or_selected(self):
         for name in self.DDD:
@@ -1217,6 +1376,7 @@ class Harmony(unittest.TestCase):
                 row = next(r for r in rows if r.startswith(f"| {name} |"))
                 self.assertEqual(row.split("|")[3].strip(), "lead (solo) or worker (by brief)")
         self.assertNotIn("prefer it over", self.description("herdr-core"))
+        self.assertNotIn("Prefer agent-browser over", self.description("agent-browser"))
         self.assertNotIn("skills/.git", flat("skills/team-lead/README.md") + flat("skills/team-lead/roles/README.md"))
         templates = sorted(str(p.relative_to(REPO)) for p in
                            (REPO / "skills/team-lead/roles").glob("*/brief-template.md"))

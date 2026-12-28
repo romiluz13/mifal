@@ -35,6 +35,8 @@ brief names before its work. After a compaction, load them again. Where a proced
 read <path>` prints it).
 Check each finding against the code before applying it, one at a time; settle an unclear one from sources, else ask the lead or the human.
 After you fix a cause, search for the same shape in this repository, and say where you looked.
+When your change reaches a user or caller, check one claim on the running product with the project's nearest `verify`
+skill and name the command in your return; with none, check by hand where you can and say so.
 
 ## Reserved
 

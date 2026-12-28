@@ -1,7 +1,6 @@
 # Leading a team through Herdr
 
-What the first dispatch and stop need; the list at the end says where the later moments are. Load the
-`herdr` skill when you need a command this page doesn't show, and trust the installed CLI's help over both.
+Load the `herdr` skill when you need a command this page doesn't show, and trust the installed CLI's help over both.
 
 First, check which Herdr you're inside. `HC_TERMINAL_ID` means Herdr Desktop, `HERDR_ENV=1` a herdr TUI pane. With both
 set, the program nearest to your shell decides:
@@ -40,18 +39,24 @@ needs its own.
    --no-focus` (`down` when yours is narrow). The new id is `.result.pane.pane_id`: parse ids from the JSON, never
    predict them.
 2. Launch a fresh worker plainly: Mifal's Guide makes Matt the owner in every harness. Preserve the requested account,
-   provider, model and effort. `herdr agent start <name> --kind <kind> --pane <id> -- <agent args>` returns when the
-   agent is ready; `agent_not_ready` means a dialog is open, such as a new worktree's trust question: go to
-   [Blocked](#blocked). When the requested account or setup needs its own shell command, use `herdr pane run <id>
-   "<command>"`, check `herdr agent get <id>` (`agent explain <id>` when detection is unclear), then rename it.
-3. Start a worker with the same or narrower approval, filesystem and network permissions as yours, because a worker
-   can do whatever its launch allows, including what you could not authorize. Compare effective capabilities, not mode
+   provider, model and effort. Start it under the push lock: `herdr pane run <id> "sh
+   ~/.agents/mifal/tools/no-push.sh <command>"`, account variables before `sh`. Once `herdr agent get <id>` shows it
+   (`agent explain <id>` when unclear), rename it. A dialog, such as a new worktree's trust question, goes to
+   [Blocked](#blocked).
+3. A worker's mode is never freer than its lead's: a lead in `auto` or `bypassPermissions` starts Claude workers in
+   `auto`; any other lead uses its own mode; a lead that cannot establish its mode holds the dispatch and names it.
+   Codex: `--approve-for-me` by the same rule. Pass the mode at launch, and give Claude `--settings
+   ~/.agents/mifal/tools/worker-deny.json`. Start a worker with the same or
+   narrower approval, filesystem and network permissions as yours. Compare effective capabilities, not mode
    names: actions requiring approval, writable paths and network access, including tools and child processes. Take the
-   worker's from the installed version's documented flags and settings, or its documented defaults when no settings
-   exist. Record yours, and its launch arguments, without credentials, in `state.md`. Pass a flag that skips approvals
-   only when you run that way too and the human's grant allows it. A dimension whose effective behavior stays
-   unestablished counts as not equal: name it, and it holds the dispatch. An approval mode, project-trust choice or
-   bypass option is not proof of a sandbox or of an active bypass.
+   worker's from the installed version's documented flags and settings, or documented defaults. Record yours, and its launch arguments, without credentials, in `state.md`. A flag that skips approvals needs
+   the human's grant. A dimension whose effective behavior stays
+   unestablished counts as not equal: name it, and it holds the dispatch. An approval mode, trust choice or bypass
+   option is not proof of a sandbox or an active bypass.
+
+The lock stops mistakes, not intent: not a remote with its own `pushurl`, cleared `GIT_CONFIG_*`, `gh`,
+another repository or a sub-agent; it also locks addresses that start like a locked one. Droid, Pi and OpenCode get
+the lock and the words only.
 
 ## The ring
 
@@ -59,7 +64,7 @@ Pass `--ring herdr:<your pane's name>` to `flow brief` for every worker that ret
 and when to ring you, from [ring](ring.md); for a brief kept by hand, copy that text in with an editor.
 
 In a Claude Code builder's brief, add one line: check `git diff --stat` after the first edit to each file and before
-each commit. A formatter hook can rewrite a whole file on a one-line edit.
+each commit.
 
 ## Dispatch
 
@@ -100,13 +105,13 @@ due="^Sent $at; deadline $at plus [1-9][0-9]* min([.;,] |[.;,]?$| )"
 [[ ${line#"- Task $task: "} =~ $due ]] || {
   echo "task $task needs a line that starts: - Task $task: Sent <time>; deadline <time> plus <minutes> min" >&2; exit 1; }
 python3 "$v" stamp "$record/state.md" "start $step | passed | brief --matt exit 0 brief=$digest"
-python3 ~/.agents/mifal/tools/herdr_adapter/guard_send.py "$name" "Task $task: read $brief and start. Ring me when done."
+python3 ~/.agents/mifal/tools/herdr_adapter/guard_send.py "$name" "Task $task: read $brief and start. Do not push, merge into the default branch or release. Ring me when done."
 EOF
 ```
 
 `step` is the Required step the prompt opens. A ticket's review is part of Implement and keeps `entry` and
 `implement`; only the review of the integrated work swaps in `--gate review` and `step='review'`. A record flow keeps
-(`Flow: 1`) stays on `--gate entry` for that review too: flow holds its snapshot and runs the later gates itself.
+(`Flow: 1`) stays on `--gate entry` for that review too.
 
 When the chain refuses your task line, write the line in the form it prints rather than adjust the check. After you
 amend a brief, stamp it again.

@@ -12,15 +12,22 @@ SKILLS = SCRIPTS.parents[1]
 GUIDE = SKILLS.parent / "guide" / "AGENTS.md"
 BUDGET = 41_000
 HERDR_BUDGET = 55_000
+# Set at the sum measured when the list was made. It may not grow: a new sentence replaces an old one.
+TEAM_BUDGET = 89_000
 ENTRY = SKILLS / "engineering-workflow" / "SKILL.md"
 TEAM_LEAD = SKILLS / "team-lead" / "SKILL.md"
 # The one list of what a lead reads before its first dispatch, without Herdr. Flow's output is measured beside it.
 FIRST = (GUIDE, ENTRY, SKILLS / "ask-matt" / "SKILL.md", TEAM_LEAD)
 # What the same lead reads on top when Herdr is the channel. The upstream herdr skill is read later, for a command
-# herdr.md lacks; Desktop's own manual, `hc --skill`, belongs to the installed hc and cannot be measured here.
+# herdr.md lacks. Desktop's own manual, `hc --skill`, belongs to the installed hc and cannot be measured here, so no
+# listed page may send a lead to it.
 HERDR = SKILLS / "team-lead" / "references" / "herdr.md"
 HERDR_PATHS = {"herdr TUI": (HERDR,),
                "Herdr Desktop": (HERDR, HERDR.with_name("herdr-desktop.md"), SKILLS / "herdr-core" / "SKILL.md")}
+# What a new team whose agents run in parallel reads on top, still before its first dispatch: the two guides and
+# the grilling skills.
+PARALLEL = (TEAM_LEAD.parent / "references" / "communication.md", TEAM_LEAD.parent / "references" / "team-memory.md",
+            *(SKILLS / name / "SKILL.md" for name in ("grill-with-docs", "grilling", "domain-modeling")))
 # Ask Matt is Matt's and names skills, not files to read first, so its pointers are not judged here.
 OURS = (GUIDE, ENTRY, TEAM_LEAD)
 # Every other file those three send a reader to, with the words, in the same paragraph, that put it at another moment.
@@ -28,6 +35,7 @@ LATER = {
     "engineering-workflow/references/workflow-map.md": r"\) row before you start it",
     "engineering-workflow/references/record-card.md": r"\) \(only for a record kept by hand\)",
     "engineering-workflow/references/phase-record.md": r"\) when a refusal is unclear",
+    "engineering-workflow/references/verify-recipe.md": r"None: see the \[recipe\]",
     "team-lead/references/ux-acceptance.md": r"For changed user journeys, [^.]*, read \[UI/UX acceptance\]",
     "team-lead/references/herdr.md": r"when Herdr is the channel: read \[herdr\]\([^)]*\) before the first launch or prompt",
     "team-lead/references/moments.md": r"\[moments\]\([^)]*\) when it comes",
@@ -98,6 +106,21 @@ class ReadingBudgetTests(unittest.TestCase):
                 sizes["flow's own output"] = printed
                 self.assertLessEqual(sum(sizes.values()), HERDR_BUDGET, f"{sum(sizes.values())} bytes: {sizes}")
                 self.assertEqual([p.name for p in files if not p.is_file()], [])
+
+    def test_the_reading_of_a_new_parallel_team_on_desktop_fits_its_budget(self):
+        files = FIRST + HERDR_PATHS["Herdr Desktop"] + PARALLEL
+        self.assertEqual([p.name for p in files if not p.is_file()], [])
+        sizes = {str(p.relative_to(SKILLS.parent)): p.stat().st_size for p in files}
+        sizes["flow's own output"] = self.flow_output()
+        self.assertLessEqual(sum(sizes.values()), TEAM_BUDGET, f"{sum(sizes.values())} bytes: {sizes}")
+
+    def test_no_listed_page_sends_the_lead_to_a_manual_the_count_cannot_see(self):
+        for path in FIRST + HERDR_PATHS["Herdr Desktop"] + PARALLEL:
+            with self.subTest(file=path.name):
+                self.assertNotRegex(path.read_text(encoding="utf-8"), r"\bhc\s+--skill\b")
+        for path in (HERDR.with_name("herdr-desktop.md"), SKILLS / "herdr-core" / "SKILL.md"):
+            with self.subTest(file=path.name, says="help for a missing command"):
+                self.assertIn("`hc <command> --help`", path.read_text(encoding="utf-8"))
 
     def test_no_listed_file_sends_the_lead_to_an_unlisted_one_before_the_first_dispatch(self):
         first, used = {p.resolve() for p in FIRST}, set()

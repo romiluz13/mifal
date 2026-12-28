@@ -7,6 +7,8 @@ quotes, which would run its commands.
 
 ## Every ring
 
+Before your work, run `git remote get-url --push --all NAME` for every NAME that `git remote` lists. No remote or no repository: go on. A remote with its own `pushurl` (`git config remote.NAME.pushurl`): name it in your return and go on. Else each answer starts with `mifal-push-is-the-leads:`; any other answer, or a Git error, is `HELD $task no push lock`. A test that pushes to this project's own address is the lead's to run: report it not run. A sub-agent skips this.
+
 When you are done or stuck, first write the full report to `$return`. Then show a short summary in your own chat, derived from the receipt: task, result, decisive checks, blockers, path. Then ring the lead, `$lead`, with one line: `DONE $task $return`, or `HELP $task <question>`, `HELD $task <approval needed>`, `STOPPED $task <reason>`. The file counts, the ring is a hint: a ring that was sent is never sent again.
 
 ## herdr TUI
