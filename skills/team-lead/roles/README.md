@@ -34,16 +34,25 @@ then onboard them through their role folder.
 ## Override mechanism
 
 A project overrides a role by placing files under
-`<project>/.team/roles/<role>/`:
+`<project>/.team/roles/<role>/`. The resolver applies them:
 
 - `role.json` — field-level override: any key present wins over the shipped
-  default (values are replaced wholesale, lists included — never deep-merged)
+  default (values are replaced wholesale, lists included — never deep-merged).
+  A key the shipped `role.json` does not have is refused by name, with exit 2
 - `ONBOARDING.md`, `DOORBELL.md`, `tools.md`, `brief-template.md` — whole-file
   replacement: the project file wins over the shipped one
 
 Resolution is **visible, never silent**: the resolver emits a `RESOLUTION.md`
 naming the source (shipped default or project override) of every field and
 every file.
+
+`flow brief` reads the same folder, in the checkout you stand in or else the
+record's, and takes one thing from it: `defaultLatitude` in `role.json`, when
+`--latitude` is not given. It prints that value and the file; an explicit
+`--latitude` wins. Every other override there (another key, or any of the four
+files) it names as not used by the brief. A `role.json` that is not a readable
+JSON object, or an invalid `defaultLatitude`, is refused with the file named.
+The brief it writes always has the shipped template and its Reserved section.
 
 ## The resolver
 

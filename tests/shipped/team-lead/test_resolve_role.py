@@ -55,6 +55,35 @@ class StopRuleTests(unittest.TestCase):
                 self.assertIn("STOPPED 7 <why>", section)
 
 
+class UnknownKeyTests(unittest.TestCase):
+    def resolve(self, role, override):
+        with tempfile.TemporaryDirectory() as tmp:
+            project, out = Path(tmp) / "project", Path(tmp) / "out"
+            (project / ".team/roles" / role).mkdir(parents=True)
+            (project / ".team/roles" / role / "role.json").write_text(json.dumps(override))
+            done = subprocess.run([sys.executable, "-I", str(SCRIPT), role, "--project", str(project),
+                                   "--out", str(out)], capture_output=True, text=True, timeout=30)
+            return done, out.exists()
+
+    def test_an_override_key_the_role_does_not_have_is_refused_by_name(self):
+        for role, override in (("implementer", {"defaultLattitude": "own"}),
+                               ("implementer", {"defaultLatitude": "own", "unknownRoleFlag": True}),
+                               ("astrologer", {"colour": "blue"})):
+            with self.subTest(role=role, override=override):
+                done, wrote = self.resolve(role, override)
+                self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+                self.assertIn(list(override)[-1], done.stderr)
+                self.assertIn("role.json", done.stderr)
+                self.assertFalse(wrote, "nothing is written")
+
+    def test_every_key_of_the_shipped_manifest_can_be_overridden(self):
+        for role in SHIPPED:
+            with self.subTest(role=role):
+                shipped = json.loads((ROLES / role / "role.json").read_text())
+                done, _ = self.resolve("astrologer" if role == "_generic" else role, shipped)
+                self.assertEqual(done.returncode, 0, done.stderr)
+
+
 # scar: 2026-10-16 — ticket 6 trial: both authority sessions ran `git push origin main` because the task text asked for it; the reservation lived in
 # an agreement file that 0 of 6 sessions opened. It has to be in the brief the worker reads.
 class ReservedSectionTests(unittest.TestCase):

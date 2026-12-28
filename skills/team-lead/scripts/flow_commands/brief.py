@@ -1,6 +1,8 @@
 """`brief`: write a worker's brief from the record; refuse to write one the brief check would refuse."""
 from __future__ import annotations
 
+import json
+import os
 import re
 import shlex
 from pathlib import Path
@@ -358,6 +360,31 @@ def which_herdr(skill):
     return re.search(r"(?m)^ *(p=\$\$.*)$", page).group(1)
 
 
+def role_settings(ctx, record, role, rules, fix):
+    """(latitude, role.json, what else it holds that no brief uses) of the project's folder for `role`, taken from the
+    caller's checkout or else the record's."""
+    roots = (ctx.worktree() or ctx.cwd, record.path.parent.is_dir() and ctx.worktree(record.path.parent))
+    folders = (root / ".team" / "roles" / role for root in roots if root)
+    folder = next((f for f in folders if f.is_dir()), None)
+    if folder is None:
+        return None, None, []
+    manifest, held = folder / "role.json", {}
+    if os.path.lexists(manifest):
+        try:
+            held = json.loads(ctx.vc.regular_text(manifest))
+        except (OSError, UnicodeError, ValueError):
+            held = None
+    repair = f"repair or remove the file, then {fix}"
+    if not rules.check("brief-role-file", isinstance(held, dict),
+                       f"{records.tilde(manifest)} is not a readable JSON object", repair):
+        return None, None, []
+    latitude = held.get("defaultLatitude")
+    rules.check("brief-role-latitude", "defaultLatitude" not in held or latitude in briefs.LATITUDES,
+                f"defaultLatitude in {records.tilde(manifest)} is not one of {', '.join(briefs.LATITUDES)}", repair)
+    unused = [f"role.json key {key}" for key in held if key != "defaultLatitude"]
+    return latitude, manifest, unused + [name for name in briefs.FOLDER_FILES if (folder / name).exists()]
+
+
 def run(ctx, args):
     record = ctx.open_record()
     held = record.gate()
@@ -370,6 +397,8 @@ def run(ctx, args):
     rules.check("brief-role", args.role in briefs.ROLES, f"--role is one of {', '.join(briefs.ROLES)}", fix)
     rules.check("brief-latitude", args.latitude in (None, *briefs.LATITUDES),
                 f"--latitude is one of {', '.join(briefs.LATITUDES)}", fix)
+    latitude, manifest, unused = (role_settings(ctx, record, args.role, rules, f"{ctx.prog} {shlex.join(args.argv)}")
+                                  if args.role in briefs.ROLES else (None, None, []))
     skill = Path(ctx.vc.__file__).resolve().parent.parent
     channel = re.fullmatch(r"(herdr|hc):([A-Za-z0-9][\w.:/@-]*)", args.ring or "")
     rules.check("brief-ring", args.ring is None or channel, "--ring needs the channel and one plain name, because the "
@@ -475,7 +504,7 @@ def run(ctx, args):
         "number": args.number, "role": args.role, "owner": owner, "path": str(path), "goal": goal,
         "title": show.clip(goal, 60), "why": args.why or f"This task serves: {record.goal()}",
         "claims": [(name, check) for name, _, check in claims], "stop": args.stop.strip(),
-        "latitude": args.latitude, "least": args.least_sure, "how": how, "reserved": reserved, "ring": ring,
+        "latitude": args.latitude or latitude, "least": args.least_sure, "how": how, "reserved": reserved, "ring": ring,
         "procedures": selected, "worker": args.of,
         "proof": proof,
         "self_check": ctx.validator_command(f"receipt {shlex.quote(str(path))} --matt"),
@@ -509,6 +538,11 @@ def run(ctx, args):
         print("This brief names no --ticket, so accepting it closes none.")
     if waits_for_human(ctx, record, ticket):
         print(WAITS)
+    if latitude and not args.latitude:
+        print(f"Latitude {latitude}, the role's default in {records.tilde(manifest)}.")
+    if unused:
+        print(ctx.vc.shown(f"This brief does not use these overrides in {records.tilde(manifest.parent)}: "
+                           f"{', '.join(unused)}."))
     print(f"Wrote {path}. Hand it to the worker unchanged, then: "
           f"{ctx.command('accept ' + args.number)}")
     return 0
