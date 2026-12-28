@@ -67,10 +67,11 @@ def clip(text, size):
 
 
 def lessons(ctx, record):
-    """Up to three retro candidates of the newest closed records in done/ beside this one, each with its record. An
+    """Up to three retro candidates of the newest closed records of this record's worktree, each with its record. An
     old record that cannot be read is skipped."""
-    found = []
-    for path in sorted((record.path.parent / "done").glob("*.md"), reverse=True):
+    root, found = ctx.worktree(record.path.parent), []
+    folder = root / ".mifal" if root else record.path.parent
+    for path in sorted((folder / "done").glob("*.md"), reverse=True):
         try:
             old = records.Record(ctx, path, records.expanded(ctx.vc.regular_text(path), path))
             found += [f"- {clip(f'{kind}: {what}', 110)} ({records.tilde(path)})"

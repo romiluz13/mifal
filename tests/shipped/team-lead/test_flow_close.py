@@ -42,7 +42,7 @@ class Closing(Case):
 
 
 class EarlierLessons(Closing):
-    """At the retro step the newest closed records beside this one give back up to three of their candidates."""
+    """At the retro step the newest closed records of this worktree give back up to three of their candidates."""
     SAID = "came back, say so and rank it higher"
 
     def closed_with(self, env, *findings):
@@ -82,6 +82,17 @@ class EarlierLessons(Closing):
             self.assertTrue(line.endswith(f"({path})"), line)
         self.assertLessEqual(env.words(view), 1500, view)
         self.assertIn("Next: ", view)
+
+    def test_a_team_record_shows_the_lessons_of_its_worktree(self):
+        env = self.closed_with(self.env(), "kept lesson")
+        self.undo(env)
+        env = self.reviewed(env)
+        team = env.repo / ".team" / "state.md"
+        team.parent.mkdir()
+        for path in (env.repo / ".mifal").iterdir():
+            if path.name != "done":
+                path.rename(team if path.name == "flow.md" else team.with_name(path.name))
+        self.assertIn("- process: kept lesson", self.ok(env.flow("--record", str(team))))
 
     def test_no_closed_record_or_none_with_candidates_shows_nothing_extra(self):
         env = self.reviewed()
