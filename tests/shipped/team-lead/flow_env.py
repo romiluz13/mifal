@@ -14,6 +14,24 @@ from paths import SCRIPTS
 READ_ENTRY = ["--read", "engineering-workflow,ask-matt"]
 
 
+def direct_git(path):
+    """`path` with Git's own folder just before /usr/bin when `git` there is Apple's launcher, which looks Git up
+    again at every call. That folder also holds python3 and make, which /usr/bin would launch from it anyway, so it
+    goes no further forward than this."""
+    if sys.platform != "darwin" or shutil.which("git", path=path) != "/usr/bin/git":
+        return path
+    found = subprocess.run(["/usr/bin/xcrun", "--find", "git"], capture_output=True, text=True)
+    real = Path(found.stdout.strip())
+    if found.returncode or not real.is_file():
+        return path
+    folders = path.split(os.pathsep)
+    at = next(i for i, folder in enumerate(folders) if os.path.normpath(folder) == "/usr/bin")
+    return os.pathsep.join([*folders[:at], str(real.parent), *folders[at:]])
+
+
+PATH = direct_git(os.environ.get("PATH", os.defpath))
+
+
 class Env:
     def __init__(self, scripts=SCRIPTS, name="repo", git=True):
         self.tmp = Path(tempfile.mkdtemp(prefix="flow-test-")).resolve()
@@ -22,7 +40,7 @@ class Env:
         self.out = self.tmp / "out"
         self.repo.mkdir()
         self.out.mkdir()
-        self.environment = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", GIT_CONFIG_COUNT="1",
+        self.environment = dict(os.environ, PATH=PATH, PYTHONDONTWRITEBYTECODE="1", GIT_CONFIG_COUNT="1",
                                 GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false",
                                 # Apple's Git sets its own defaults in a system file.
                                 GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)

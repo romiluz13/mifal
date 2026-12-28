@@ -3,8 +3,12 @@ import collections
 import os
 import shlex
 import shutil
+import subprocess
+import sys
 import unittest
+from pathlib import Path
 
+from flow_env import Env
 from test_flow_close import Closing
 
 QUESTIONS = ("--show-toplevel", "--git-common-dir", "--git-dir")
@@ -71,6 +75,26 @@ exit $status
         view = self.ok(env.flow(cwd=outside, env=path))
         self.assertIn("No open flow record.", view)
         self.assertNotIn("outside Git", view)
+
+
+class SharedEnvironment(unittest.TestCase):
+    """The environment the flow tests run in: on a Mac, Git itself and not Apple's launcher, which looks it up again
+    at every call."""
+
+    def test_git_is_called_directly_and_the_other_programs_stay(self):
+        env = Env()
+        self.addCleanup(env.close)
+        ours, theirs = env.environment["PATH"], os.environ["PATH"]
+        if sys.platform != "darwin":
+            self.assertEqual(ours, theirs)
+            return
+        self.assertNotEqual(shutil.which("git", path=ours), "/usr/bin/git")
+        self.assertTrue(Path(env.git("--exec-path"), "git-upload-pack").exists())
+        # Git's folder also holds python3 and make: each name must still start the same program.
+        for argv in (("python3", "-c", "import sys; print(sys.executable)"), ("make", "--version")):
+            said = [subprocess.run(argv, capture_output=True, text=True, check=True,
+                                   env=dict(env.environment, PATH=path)).stdout for path in (ours, theirs)]
+            self.assertEqual(said[0], said[1], argv[0])
 
 
 if __name__ == "__main__":
