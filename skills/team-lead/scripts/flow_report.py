@@ -238,9 +238,12 @@ def running_product(ctx, record, closing):
 
 
 def rejected(record):
-    """(finding, why) of every finding that was rejected, in the record and in the accepted returns."""
-    ruled = [*record.rulings().values(), *(r for event in record.logged("accept") for r in event.get("rulings", []))]
-    return list(dict.fromkeys((r["id"], r["why"]) for r in ruled if r["verdict"] == "rejected"))
+    """(ticket or '', finding, why) of every finding that was rejected, in the record and in the accepted returns."""
+    ruled = [("", r) for r in record.rulings().values()]
+    ruled += [(name, r) for (_, name), events in flow_tickets.accepted_ever(record).items()
+              for event in events for r in event["rulings"]]
+    ruled += [("", r) for event in flow_tickets.whole_reviews(record) for r in event["rulings"]]
+    return list(dict.fromkeys((name, r["id"], r["why"]) for name, r in ruled if r["verdict"] == "rejected"))
 
 
 def look_first(ctx, record, closing, product):
@@ -257,7 +260,12 @@ def look_first(ctx, record, closing, product):
     if record.work():
         found += [f"Commits put before no reviewer: {line[len(flow_looked.IN_NO_RANGE):]}"
                   for line in flow_looked.lines(ctx, record, whole=False) if line.startswith(flow_looked.IN_NO_RANGE)]
-    found += [f"Rejected finding {finding}: {why}" for finding, why in rejected(record)]
+    turned_down = rejected(record)
+    found += [f"Rejected finding {finding}{f' of ticket {name}' * bool(name)}: {why}"
+              for name, finding, why in turned_down[:5]]
+    more = len(turned_down) - 5
+    if more > 0:
+        found.append(f"{more} more rejected finding{'s' * (more != 1)}, with the reviews listed below")
     for step, entry in flow_words.interviews(record):
         # The list further down says which choices and why; here they are only pointed at.
         at = f" at {step}" * (step != "grilling")

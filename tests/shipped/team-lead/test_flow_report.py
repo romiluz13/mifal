@@ -290,6 +290,28 @@ class LookHereFirst(Reported):
         # Said once: the first part points at the list and does not repeat it.
         self.assertEqual(report.count("use the plus operator | source: request"), 1, report)
 
+    def test_rejected_findings_are_five_at_most_each_with_its_ticket(self):
+        build = Tickets(self, count=2)
+        for number, n, rejected in ((7, 1, 3), (8, 2, 4)):
+            build.brief(number, f"0{n}")
+            ids = range(1, rejected + 1)
+            build.work(number, n, *[f"- F{i} | t{n}.py:1 | trigger {i} | none" for i in ids],
+                       *[f"Ruling: F{i} | rejected | reason {n}.{i}" for i in ids])
+            build.ok("accept", str(number))
+            build.merge(number)
+        build.ok("done", "implement", "--check", build.integration_check())
+        build.have("code-review", "retro", "writing-for-agents")
+        build.ok("done", "review", "--findings", str(build.whole_review()))
+        report = build.ok("done", "retro", "--smooth", "tasks/7.md and tasks/8.md", "--met",
+                          f"all: {build.integration_check()}")
+        said = [line for line in self.part(report) if "rejected finding" in line.lower()]
+        self.assertEqual(said, ["- Rejected finding F1 of ticket 01: reason 1.1",
+                                "- Rejected finding F2 of ticket 01: reason 1.2",
+                                "- Rejected finding F3 of ticket 01: reason 1.3",
+                                "- Rejected finding F1 of ticket 02: reason 2.1",
+                                "- Rejected finding F2 of ticket 02: reason 2.2",
+                                "- 2 more rejected findings, with the reviews listed below"])
+
     def test_text_from_others_writes_no_line_of_its_own(self):
         env = self.project()
         self.ok(env, "start", "build", "--goal", "add returns the sum", "--done", "sum: python3 test_calc.py",
