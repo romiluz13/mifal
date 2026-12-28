@@ -40,14 +40,14 @@ needs its own.
    predict them.
 2. Launch a fresh worker plainly: Mifal's Guide makes Matt the owner in every harness. Preserve the requested account,
    provider, model and effort. Start it under the push lock: `herdr pane run <id> "sh
-   ~/.agents/mifal/tools/no-push.sh <command>"`, account variables before `sh`. Check `herdr agent get <id>` (`agent
-   explain <id>` when unclear), then rename it. A dialog, such as a new worktree's trust question, goes to
+   ~/.agents/mifal/tools/no-push.sh <command>"`, account variables before `sh`. Once `herdr agent get <id>` shows it
+   (`agent explain <id>` when unclear), rename it. A dialog, such as a new worktree's trust question, goes to
    [Blocked](#blocked).
 3. A worker's mode is never freer than its lead's: a lead in `auto` or `bypassPermissions` starts Claude workers in
    `auto`; any other lead uses its own mode; a lead that cannot establish its mode holds the dispatch and names it.
    Codex: `--approve-for-me` by the same rule. Pass the mode at launch, and give Claude `--settings
-   ~/.agents/mifal/tools/worker-deny.json` (no push, PR merge or release). Start a worker with the
-   same or narrower approval, filesystem and network permissions as yours. Compare effective capabilities, not mode
+   ~/.agents/mifal/tools/worker-deny.json`. Start a worker with the same or
+   narrower approval, filesystem and network permissions as yours. Compare effective capabilities, not mode
    names: actions requiring approval, writable paths and network access, including tools and child processes. Take the
    worker's from the installed version's documented flags and settings, or documented defaults. Record yours, and its launch arguments, without credentials, in `state.md`. A flag that skips approvals needs
    the human's grant. A dimension whose effective behavior stays

@@ -11,7 +11,7 @@ If `$HC_TERMINAL_ID` is set, you're running inside herdr-core: use hc.
 If not, ask the user once this session whether to use hc for this work.
 
 `hc --help` lists the commands; for one you are missing, `hc <command> --help`.
-Stop only terminals you started, never the server, and never force a send past a
+Stop only your team's terminals, never the server, and never force a send past a
 permission question.
 For the Herdr window (spaces, tabs, layouts, mods, what's shown),
 run `herdr-app --skill`.

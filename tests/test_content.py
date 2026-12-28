@@ -412,7 +412,7 @@ class SoloEntry(unittest.TestCase):
         "`herdr pane split --current --direction right --cwd <worktree> --no-focus` (`down` when yours is "
         "narrow).",
         "Start it under the push lock: `herdr pane run <id> \"sh ~/.agents/mifal/tools/no-push.sh <command>\"`, account "
-        "variables before `sh`. Check `herdr agent get <id>` (`agent explain <id>` when unclear), then rename it. A "
+        "variables before `sh`. Once `herdr agent get <id>` shows it (`agent explain <id>` when unclear), rename it. A "
         "dialog, such as a new worktree's trust question, goes to [Blocked](#blocked).",
         "The guarded send checks this, for the dialogs and composers it knows, and sends once. It never clears "
         "input or moves the focus: `python3 ~/.agents/mifal/tools/herdr_adapter/guard_send.py <name> \"<text>\"`",
@@ -449,7 +449,7 @@ class SoloEntry(unittest.TestCase):
         "is accepted.",
         "on the others a trust, update or approval prompt takes whatever you send.",
         "After the teammate boots, read its screen, then send the brief. herdr.md's chain still gates and stamps:"
-        " end it after the stamp, without its last line, read the screen, and then `hc send`. For a teammate that"
+        " end it after the stamp, read the screen, then `hc send` its last line's message. For a teammate that"
         " reports no status, `hc wait <role>` returns only at its timeout, so bound each wait (`--timeout 10`) "
         "and read between them.",
         "Pass `--ring \"hc:$HC_TERMINAL_ID\"` to `flow brief`, so your address, not the teammate's own, stands "
@@ -976,8 +976,9 @@ class PushLock(unittest.TestCase):
 
     def test_a_claude_worker_is_denied_push_and_release_and_never_a_local_merge(self):
         deny = json.loads(shipped_text("tools/worker-deny.json"))["permissions"]["deny"]
-        self.assertEqual(deny, ["Bash(git push:*)", "Bash(git -C * push)", "Bash(git -C * push *)",
-                                "Bash(gh pr merge:*)", "Bash(gh release:*)"])
+        self.assertEqual(deny, ["Bash(git push:*)", "Bash(gh pr merge:*)", "Bash(gh release:*)"])
+        # A `*` inside a rule spans spaces, so it would also reach a commit or a merge that has the word in it.
+        self.assertEqual([rule for rule in deny if not rule.endswith(":*)") or "*" in rule[:-3]], [])
         self.assertIn("--settings ~/.agents/mifal/tools/worker-deny.json", section(HERDR_MD, "Launch"))
 
     def test_a_workers_mode_is_never_freer_than_its_leads(self):
@@ -1001,7 +1002,7 @@ class PushLock(unittest.TestCase):
         said = section(TEAM_LEAD + "references/ring.md", "Every ring")
         lock = re.search(r"url\.(\S+?):///\.pushInsteadOf", shipped_text("tools/no-push.sh")).group(1) + ":"
         for words in ("Before your work", "`git remote get-url --push --all NAME`", f"starts with `{lock}`",
-                      "No remote: go on", "its own `pushurl`", "`HELD $task no push lock`", "A sub-agent skips this",
+                      "No remote or no repository: go on", "its own `pushurl`", "`HELD $task no push lock`", "A sub-agent skips this",
                       "the lead's to run"):
             with self.subTest(words=words):
                 self.assertIn(words, said)
@@ -1011,6 +1012,24 @@ class PushLock(unittest.TestCase):
         self.assertIn("read the whole visible screen (`hc read --lines 0 <role>`)", text)
         self.assertIn("never while a question stands anywhere on it", text)
         self.assertRegex(text, r"Claude Code in `auto` mode shows one above an empty composer after its first turn")
+
+
+class ReviewedWords(unittest.TestCase):
+    """Instructions that must agree with each other across pages. String contracts."""
+
+    def test_a_lead_may_stop_the_teams_terminals_also_after_a_new_lead_session(self):
+        self.assertIn("Stop only your team's terminals, never the server", flat("skills/herdr-core/SKILL.md"))
+
+    def test_the_moments_pointer_names_the_triggers_the_moments_page_does_not_open_with(self):
+        said = flat(TEAM_LEAD + "SKILL.md")
+        for trigger in ("capability gap", "2/3 merged", "unattended"):
+            with self.subTest(trigger=trigger):
+                self.assertIn(trigger, said[said.index("Moments:"):][:260])
+
+    def test_the_maintainers_guide_says_what_the_vendored_core_skill_says(self):
+        guide = flat("MAINTAINING.md")
+        self.assertNotIn("points agents to `hc --skill`", guide)
+        self.assertIn("`hc <command> --help`", guide)
 
 
 class ProductCheck(unittest.TestCase):
@@ -1228,14 +1247,19 @@ MATT_TRIGGERS = (
     "bug", "debug", "diagnose", "diagnosis", "performance regression", "review", "test-driven", "test-first", "red-green-refactor",
     "integration test", "grill", "stress-test", "sharpen a plan", "prototype", "handoff", "spec", "ticket", "triage",
     "retrospective", "topic researched", "docs or api facts", "primary sources", "domain model", "glossary.md",
-    "pr body", "implement a piece of work")
+    "pr body", "implement a piece of work", "implement the result", "broken", "throwing", "failing", "editing skills",
+    "agents.md", "module's interface", "deepening", "testable", "questionnaire", "wizard", "did not land", "re-pitch",
+    "router", "design question")
 # Not Matt's, and theirs to claim: the first is the door every engineering request comes in by, so it names the work it
 # takes; the second runs Matt's steps across a team, so it names that work too.
 TRIGGER_OWNERS = ("engineering-workflow", "team-lead")
 
 
 def heard(phrase, text):
-    return re.search(r"(?<![\w-])" + re.escape(phrase) + r"(?:s|es|d|ed|ing|ging)?(?![\w-])", text, re.I) is not None
+    # "diagnose" drops its e before "ing"; "debug" doubles its g.
+    said = (re.escape(phrase[:-1]) + r"(?:e|es|ed|ing)" if phrase.endswith("e")
+            else re.escape(phrase) + r"(?:s|es|ed|ing|ging)?")
+    return re.search(r"(?<![\w-])" + said + r"(?![\w-])", text, re.I) is not None
 
 
 def claimed_triggers(descriptions):
@@ -1265,12 +1289,22 @@ class Harmony(unittest.TestCase):
     def test_no_other_shipped_skill_claims_a_trigger_of_matts(self):
         self.assertEqual(claimed_triggers(self.descriptions()), [])
 
+    def test_every_skill_of_matts_has_a_listed_trigger(self):
+        descriptions = self.descriptions()
+        self.assertEqual([name for name in ASK_MATT
+                          if not any(heard(phrase, descriptions[name]) for phrase in MATT_TRIGGERS)], [])
+
     def test_every_listed_trigger_is_still_one_of_matts(self):
         self.assertEqual(dropped_triggers(self.descriptions()), [])
 
     def test_the_trigger_check_sees_a_planted_claim_and_a_phrase_matt_dropped(self):
         planted = dict(self.descriptions(), planted="Use when a build fails and you must debug it, or to review it.")
         self.assertEqual(claimed_triggers(planted), [("planted", "debug"), ("planted", "review")])
+        for claim in ("Something is broken, throwing or slow.", "For creating or editing skills.",
+                      "Improve a module's interface.", "Diagnosing crashes.", "Triaging reports.",
+                      "Prototyping a screen."):
+            with self.subTest(claim=claim):
+                self.assertTrue(claimed_triggers(dict(planted, planted=claim)))
         self.assertEqual(claimed_triggers(dict(planted, planted="A preview of a specific, special prefix.")), [])
         gone = dict(planted)
         gone["diagnosing-bugs"] = "Finds what is broken."

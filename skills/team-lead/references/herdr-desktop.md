@@ -17,7 +17,7 @@ change:
   <role>`), and send only into an empty composer, never while a question stands anywhere on it: Claude Code in `auto`
   mode shows one above an empty composer after its first turn.
 - **Dispatch.** After the teammate boots, read its screen, then send the brief. herdr.md's chain still gates and stamps:
-  end it after the stamp, without its last line, read the screen, and then `hc send`. For a teammate that reports no status, `hc wait <role>` returns only
+  end it after the stamp, read the screen, then `hc send` its last line's message. For a teammate that reports no status, `hc wait <role>` returns only
   at its timeout, so bound each wait (`--timeout 10`) and read between them.
 - **Doorbell.** Pass `--ring "hc:$HC_TERMINAL_ID"` to `flow brief`, so your address, not the teammate's own, stands
   in the brief. Reports reach you as your next input; treat each as a teammate's

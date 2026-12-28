@@ -123,5 +123,5 @@ ambiguous or consequential, or agents run in parallel; [messages](references/mes
 Spend your context on judgment: open the artifact that decides the question, and take returns as claims with pointers,
 not transcripts.
 
-Moments: M3 working or quiet · M4 approval, question or STOP · M5 return, review or CI · M6 challenge ·
-M7 failure · M8 milestone · M9 human · M10 cap, stop or outcome met.
+Moments: M3 working, quiet · M4 approval, question, STOP, capability gap · M5 return, review, CI · M6 challenge ·
+M7 failure · M8 milestone, 2/3 merged · M9 human · M10 cap, stop, outcome met, unattended.
