@@ -158,7 +158,7 @@ def plain(ctx, text):
     return ctx.vc.shown(" ".join(text.split()))
 
 
-def closed_claims(ctx, record, closing):
+def closed_claims(ctx, closing):
     """(claim, the agent's words or None, its passing run or None, the rest of its proof) of each Done means claim."""
     for name, (text, stated) in closing["met"].items():
         proof, _, path = (text, "", "") if stated else text.rpartition(" | ")
@@ -167,7 +167,7 @@ def closed_claims(ctx, record, closing):
 
 def claim_lines(ctx, record, closing):
     lines, quoted, agreed = [], closing.get("quotes", {}), retro.claims(record)
-    for name, words, run, proof in closed_claims(ctx, record, closing):
+    for name, words, run, proof in closed_claims(ctx, closing):
         if run is None:
             lines.append(f"Claim {name}: stated by the agent, no run record: {words}")
         else:
@@ -213,7 +213,7 @@ def running_product(ctx, record, closing):
         return unclosed, ""
     repo = repo.resolve()
     skills, commands, used, unread = verify_skills(ctx, repo), [], set(), []
-    for _, _, run, _ in closed_claims(ctx, record, closing):
+    for _, _, run, _ in closed_claims(ctx, closing):
         if run is None:
             continue
         ran_in = Path(run["repo"]).resolve()
@@ -250,7 +250,7 @@ def look_first(ctx, record, closing, product):
     """What a person should check before the rest, from facts the report already holds; `product` is what the running
     product adds to them, or ''."""
     agreed, found = retro.claims(record), []
-    for name, _, run, _ in closed_claims(ctx, record, closing):
+    for name, _, run, _ in closed_claims(ctx, closing):
         if run is None:
             found.append(f"Claim {name} was only stated by the agent")
         elif not is_agreed_check(agreed.get(name, ""), run["argv"]):
@@ -290,28 +290,45 @@ def held_run(ctx, files, digest):
         return None
 
 
+def committed(ctx, repo, head, names):
+    """{name: (the digest of its bytes, whether they can run)} of those of `names` that `head` holds, in two Git
+    processes for any number of them."""
+    if not names:
+        return {}
+    listed = ctx.tool.git(repo, "ls-tree", "-r", "-z", "--full-tree", head)
+    rows = (row.split(b"\t", 1) for row in listed.split(b"\0") if row)
+    held = {os.fsdecode(name): meta.split() for meta, name in rows if os.fsdecode(name) in names}
+    blobs = list(dict.fromkeys(item for _, kind, item in held.values() if kind == b"blob"))
+    answer = ctx.tool.git(repo, "cat-file", "--batch", data=b"".join(item + b"\n" for item in blobs)) if blobs else b""
+    digests, at = {}, 0
+    for item in blobs:
+        end = answer.index(b"\n", at)
+        size = int(answer[at:end].split()[2])
+        digests[item] = hashlib.sha256(answer[end + 1:end + 1 + size]).hexdigest()
+        at = end + size + 2
+    return {name: (digests[item], mode == b"100755") if kind == b"blob" else (item.decode(), False)
+            for name, (mode, kind, item) in held.items()}
+
+
 def differing_between(ctx, record, repo, red, green):
-    """The files whose content differs between what the `red` and the `green` run saw, or None when `repo` cannot say."""
+    """The files whose content differs between what the `red` and the `green` run saw, or None when `repo` cannot say.
+    Git's own comparison of the two commits answers for every file neither run saw uncommitted."""
     heads = [red["before"]["head"], green["before"]["head"]]
     if not all(ctx.holds(repo, head) for head in heads):
         return None
-    names = set(flow_place.differing(ctx, record, repo, *heads)) | {*red["before"]["files"], *green["before"]["files"]}
+    changed = set(flow_place.differing(ctx, record, repo, *heads))
+    loose = {*red["before"]["files"], *green["before"]["files"]}
 
-    def seen(run, name):
-        """(the digest of the bytes, whether they can run) of `name` as `run` saw it, or None without the file."""
-        state = run["before"]["files"].get(name)
-        if state:
-            return None if state["kind"] == "deleted" else (state["sha256"], state.get("executable", False))
-        row = ctx.tool.git(repo, "ls-tree", "-z", "--full-tree", run["before"]["head"], "--", f":(top,literal){name}")
-        if not row:
-            return None
-        mode, kind, blob = row.split(b"\t", 1)[0].split()
-        if kind != b"blob":
-            return blob.decode(), False
-        return hashlib.sha256(ctx.tool.git(repo, "cat-file", "blob", blob.decode())).hexdigest(), mode == b"100755"
+    def seen(run):
+        """{name: (digest, can run) or None without the file} of each loose file as `run` saw it."""
+        files = run["before"]["files"]
+        held = committed(ctx, repo, run["before"]["head"], loose - set(files))
+        return {name: held.get(name) if name not in files else None if files[name]["kind"] == "deleted"
+                else (files[name]["sha256"], files[name].get("executable", False)) for name in loose}
 
+    was, now = seen(red), seen(green)
     folder = flow_place.record_folder(ctx, record, repo)
-    return sorted(n for n in names if flow_place.outside(n, folder) and seen(red, n) != seen(green, n))
+    return sorted(n for n in changed - loose | {n for n in loose if was[n] != now[n]} if flow_place.outside(n, folder))
 
 
 def proof_line(ctx, record, repo, of, keys, files, digests):

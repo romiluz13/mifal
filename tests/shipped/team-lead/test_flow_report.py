@@ -1,6 +1,8 @@
 """What the report shows of the proof: the commands, the files changed between red and green, the running product and
 the part to look at first."""
 import os
+import shlex
+import shutil
 import sys
 import unittest
 
@@ -417,6 +419,63 @@ class Commands(Reported):
         report = self.report(env, [("sum", env.run("claim", "python3", "test_calc.py"))])
         [line] = self.proofs(report)
         self.assertTrue(line.endswith("; changed between red and green: calc.py, vendor"), line)
+
+    def retro(self, new, committed):
+        """(the Git processes `done retro` starts, the report's proof line) of a fix that adds `new` files, which the
+        green run sees committed or not."""
+        env = self.project()
+        self.ok(env, "start", "build", "--goal", "add returns the sum", "--done", "sum: python3 test_calc.py", "--single",
+                "one function", "--stated", "make add return the sum", "--source", str(env.repo / "request.md"),
+                "--read", "engineering-workflow,ask-matt," + BODIES)
+        red = env.check_run("red")
+        env.fix_code()
+        for n in range(new):
+            env.write(f"new/{n:02d}.py", f"N = {n}\n")
+        if committed:
+            env.commit("fix")
+        green = env.check_run("green")
+        env.commit("fix")
+        self.ok(env, "done", "implement", "--red", red, "--green", green, "--check", env.check_run())
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+        claim = env.run("claim", "python3", "test_calc.py")
+        stand_in = env.tmp / "stand-in"
+        stand_in.mkdir()
+        log = stand_in / "log"
+        real = shutil.which("git", path=env.environment["PATH"])
+        (stand_in / "git").write_text(f'#!/bin/sh\necho >>{shlex.quote(str(log))}\nexec {shlex.quote(real)} "$@"\n')
+        (stand_in / "git").chmod(0o755)
+        result = env.flow("done", "retro", "--smooth", "the diff", "--met", f"sum: {claim}",
+                          env={"PATH": f"{stand_in}{os.pathsep}{env.environment['PATH']}"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [line] = self.proofs(result.stdout)
+        return len(log.read_text().splitlines()), line
+
+    def test_what_changed_costs_the_same_git_processes_whatever_the_number_of_files(self):
+        for committed in (True, False):
+            with self.subTest(committed=committed):
+                (without, _), (with_forty, line) = self.retro(0, committed), self.retro(40, committed)
+                self.assertEqual(with_forty, without)
+                self.assertTrue(line.endswith("; changed between red and green: calc.py, new/00.py, new/01.py, "
+                                              "new/02.py, new/03.py and 36 more"), line)
+
+    def test_files_a_run_saw_uncommitted_are_compared_by_what_it_saw(self):
+        env = self.project([("gone.txt", "was here\n"), ("tool.sh", "true\n"), ("kept.txt", "a\n")])
+        self.ok(env, "start", "build", "--goal", "add returns the sum", "--done", "sum: python3 test_calc.py", "--single",
+                "one function", "--stated", "make add return the sum", "--source", str(env.repo / "request.md"),
+                "--read", "engineering-workflow,ask-matt," + BODIES)
+        env.write("kept.txt", "b\n")
+        env.write("same new.txt", "n\n")
+        red = env.check_run("red")
+        env.fix_code()
+        (env.repo / "gone.txt").unlink()
+        (env.repo / "tool.sh").chmod(0o755)
+        green = env.check_run("green")
+        env.commit("fix")
+        self.ok(env, "done", "implement", "--red", red, "--green", green, "--check", env.check_run())
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+        report = self.report(env, [("sum", env.run("claim", "python3", "test_calc.py"))])
+        [line] = self.proofs(report)
+        self.assertTrue(line.endswith("; changed between red and green: calc.py, gone.txt, tool.sh"), line)
 
     def test_a_build_of_tickets_shows_one_line_for_each(self):
         build = Tickets(self, count=2)
