@@ -139,7 +139,7 @@ def listed(names):
 def is_agreed_check(check, argv):
     """Whether the run of `argv` is the check agreed for its claim: its last words are the check's, the program perhaps
     with a folder in front, and in a shell text no `!` or `||` stands before them in their command."""
-    agreed = flow_red.shell_words(check)
+    agreed = [word for _, word in flow_red.shell_tokens(check)]
     runs = [[(word, False) for word in argv], *(list(flow_red.turnable(argv[at])) for at in flow_red.texts_at(argv))]
     for run in runs if agreed else ():
         words, start = [word for word, _ in run], len(run) - len(agreed)

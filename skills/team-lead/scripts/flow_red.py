@@ -176,8 +176,8 @@ def turnable(text):
 
 def plain_command(text):
     """(the folders its opening moves name, the words of its one command) of a plain shell text, else None."""
-    # An escape, an expansion, a substitution or a redirected input changes what runs.
-    if re.search(r"[\\$`<]", text):
+    # An escape, an expansion, a substitution or a redirected input changes what runs; shells differ on `&>`.
+    if re.search(r"[\\$`<]|&>", text):
         return None
     words, line = [], []
     for is_mark, word in shell_tokens(text):
@@ -189,12 +189,12 @@ def plain_command(text):
             line.append(word if word in ("set", "-e", "cd", "exit") else f"{kind}{len(words)}")
             words.append(word)
     # A redirection is no part of the command: the stream's number, the mark and what it writes to.
-    found = PLAIN.fullmatch(re.sub(r"(?:d\d+ )?&?>\S* \w+ ?", "", " ".join(line)).strip())
+    found = PLAIN.fullmatch(re.sub(r"(?:d\d+ )?>\S* \w+ ?", "", " ".join(line)).strip())
     if not found:
         return None
     moves = [words[int(n)] for n in re.findall(r"cd [wd](\d+)", found[2])]
     command = [words[int(one[1:])] if one[1:].isdigit() else one for one in found[3].split()]
-    if {"!", "[[", "eval", "coproc"}.intersection(command) or any(re.search(r"[*?\[]|^~", move) for move in moves):
+    if {"!", "[[", "eval", "coproc"}.intersection(command) or any(re.search(r"[*?\[]|^[~-]", move) for move in moves):
         return None
     return moves, command
 

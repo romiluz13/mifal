@@ -991,7 +991,7 @@ class PushLock(unittest.TestCase):
         launch = section(HERDR_MD, "Launch")
         for gap in ("stops mistakes, not intent", "`pushurl`", "`GIT_CONFIG_*`", "`gh`", "another repository",
                     "a sub-agent", "start like a locked one",
-                    "Droid, Pi and OpenCode get the lock and the words only"):
+                    "Non-Claude agents get the lock and the words only"):
             with self.subTest(gap=gap):
                 self.assertIn(gap, launch)
 

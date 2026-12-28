@@ -44,6 +44,12 @@ SAME_COMMAND = [
     ("python3 x.py", ["bash", "-c", "true || true\npython3 x.py"], True),
     ("python3 x.py", ["bash", "-c", "! false && python3 x.py"], True),
     ("python3 no.py", ["bash", "-c", "time ! python3 no.py"], False),
+    # The check holds marks that stand together, a substitution and a comment, and ran word for word.
+    ("(cd other && cat x.py); true", ["bash", "-c", "(cd other && cat x.py); true"], True),
+    ("diff <(cat x.py) <(cat x.py)", ["bash", "-c", "diff <(cat x.py) <(cat x.py)"], True),
+    ("test $(cat $(ls x.py | head -1) | wc -l) -gt 0", ["bash", "-c", "test $(cat $(ls x.py | head -1) | wc -l) -gt 0"],
+     True),
+    ("python3 x.py # unit", ["bash", "-c", "python3 x.py # unit"], True),
 ]
 
 SKILL_RUN, SKILL_FAILS = "python3 .agents/skills/verify/run.py", "python3 .agents/skills/verify/fails.py"
@@ -86,6 +92,9 @@ SHELL_TEXTS = {
         ("-nc", SKILL_FAILS),
         ("-n -c", SKILL_FAILS),
         ("-c", "true", "_", ".agents/skills/verify/run.py"),
+        "cd docs; cd ../.agents/skills/verify; cd -; cd ..; python3 run.py",
+        # In a shell such as dash this ends the command in the background.
+        f"{SKILL_RUN} &>/dev/null",
         "cat <<END\ncd .agents/skills/verify\nEND\npython3 run.py",
         "ls .agents/skills/verify",
     ],

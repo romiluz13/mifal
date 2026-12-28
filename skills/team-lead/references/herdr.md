@@ -55,8 +55,8 @@ needs its own.
    option is not proof of a sandbox or an active bypass.
 
 The lock stops mistakes, not intent: not a remote with its own `pushurl`, cleared `GIT_CONFIG_*`, `gh`,
-another repository or a sub-agent; it also locks addresses that start like a locked one. Droid, Pi and OpenCode get
-the lock and the words only.
+another repository or a sub-agent; it also locks addresses that start like a locked one. Non-Claude agents get the
+lock and the words only.
 
 ## The ring
 

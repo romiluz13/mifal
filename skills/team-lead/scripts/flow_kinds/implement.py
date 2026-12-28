@@ -177,7 +177,7 @@ def command_line(run):
 def judge(ctx, record, loaded, repo, rules, trees, since=None, again=None, taking=True, bug=False):
     """What holds at `done` of the runs `loaded`, and still holds at every later gate; a ticket's runs are newer than
     `since`, its brief. What a red run printed is judged when it is taken, not at a later gate; `bug` says it ran the
-    command that reproduced the bug."""
+    command that reproduced the bug and failed as that run did."""
     import flow_place
     again = again or run_hint(ctx, record, "NEW-NAME")
     step = record.work_step()
