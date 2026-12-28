@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.0
+
+**Mifal answers faster, says more plainly what proved each claim, gives a new lead less to read, and starts workers that cannot push by mistake.**
+
+- Workers start under a push lock. `tools/no-push.sh` starts the agent with Git settings that turn every push to the project's remotes into an error; commits, local merges and reading go on, and no file of yours changes. Each worker checks the lock before it works. Claude workers are also denied `git push`, `gh pr merge` and `gh release`, and no worker runs in a freer mode than its lead. The lock stops mistakes, not intent; the team lead's Herdr guide says what gets past it.
+- The report opens with "Look here first": claims the agent only stated, claims closed by another command than the agreed check, commits no reviewer was shown, rejected findings, and decisions taken alone. It shows the red, green and check commands and the files changed between red and green, for each ticket in a team build.
+- A change that reaches a user or a caller is checked with the project's own `verify` skill, and the report says whether a run of it closed a claim. With none, the lead checks by hand and proposes one at the retro; it does not add one unasked. `references/verify-recipe.md` of the engineering entry says how to write one. Mifal installs no `verify` skill.
+- A red run that shows only a test file that does not parse, or a runner that ran no test, is refused. A doubtful run is accepted, and a syntax error in another file is noted in the report. `done implement` and `done diagnose` take `--failed-before RUN`, which records the tests that already failed when the work began.
+- `flow` asks Git where a folder lies once per command instead of many times. A folder made, changed or removed while it runs is still seen.
+- A lead in Herdr Desktop reads the help of the one command it is missing instead of `hc`'s whole manual, and reads the whole screen before it sends.
+- `agent-browser` no longer claims bug hunts or reviews, which belong to Matt's skills, and no longer asks to be preferred over other tools.
+- A Herdr install that was tried and failed no longer stops Mifal: it installs, names the command that installs Herdr and exits 0. `mifal doctor` fails for Herdr until you run it.
+- Two Mifal blocks in one rules file: `mifal doctor` names the file, `--overwrite-edits` saves it and leaves one block, and uninstall names a block it leaves. Coming from 0.7.x, first delete all but the block you did not edit, then update, because the update starts with the old version's code.
+- An uninstall that stopped part-way: the installer, the update and `mifal doctor` name the command that finishes it. A rules file that is not UTF-8 is kept and named, and uninstall keeps the newline that ends your line.
+
 ## 0.7.3
 
 **Seven small fixes: a team lead's loop names a slow teammate, the lead's guide covers usage limits, `flow brief` reads the project's default latitude, and `flow` points to the team's open record and to earlier lessons.**
