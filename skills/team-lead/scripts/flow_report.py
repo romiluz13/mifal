@@ -1,6 +1,7 @@
 """The end of a record: the report of what was proven, stated and left, and the move to the done folder."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -262,6 +263,69 @@ def look_first(ctx, record, closing, unused):
     return ["Look here first:", *[f"- {plain(ctx, line)}" for line in found]]
 
 
+def held_run(ctx, files, digest):
+    """The run record among `files` that has `digest`, or None when it is gone or changed."""
+    path = next((p for p, held in files if held == digest), None)
+    if path is None or records.digest_or_none(Path(path)) != digest:
+        return None
+    try:
+        return ctx.vc.complete_run_record(Path(path))
+    except (OSError, UnicodeError, ValueError, TypeError, KeyError):
+        return None
+
+
+def differing_between(ctx, record, repo, red, green):
+    """The files whose content differs between what the `red` and the `green` run saw, or None when `repo` cannot say."""
+    heads = [red["before"]["head"], green["before"]["head"]]
+    if not all(ctx.holds(repo, head) for head in heads):
+        return None
+    between = ctx.tool.git(repo, "diff-tree", "-r", "-z", "--no-commit-id", "--name-only", "--no-renames", *heads)
+    names = {os.fsdecode(n) for n in between.split(b"\0") if n} if heads[0] != heads[1] else set()
+    names |= {*red["before"]["files"], *green["before"]["files"]}
+
+    def seen(run, name):
+        """(the digest of the bytes, whether they can run) of `name` as `run` saw it, or None without the file."""
+        state = run["before"]["files"].get(name)
+        if state:
+            return None if state["kind"] == "deleted" else (state["sha256"], state.get("executable", False))
+        row = ctx.tool.git(repo, "ls-tree", "-z", "--full-tree", run["before"]["head"], "--", f":(top,literal){name}")
+        if not row:
+            return None
+        mode, _, blob = row.split(b"\t", 1)[0].split()
+        return hashlib.sha256(ctx.tool.git(repo, "cat-file", "blob", blob.decode())).hexdigest(), mode == b"100755"
+
+    folder = flow_place.record_folder(ctx, record, repo)
+    return sorted(n for n in names if flow_place.outside(n, folder) and seen(red, n) != seen(green, n))
+
+
+def proof(ctx, record, repo, of, keys, files, digests):
+    """One line with the commands of the runs `digests`, in the order of `keys`, and what changed from red to green."""
+    runs = {key: held_run(ctx, files, digest) for key, digest in zip(keys, digests)}
+    if not runs or not all(runs.values()):
+        return f"Proof{of}: its run records are gone"
+    said = ", ".join(f"{key} `{plain(ctx, implement.command_line(runs[key]))}`"
+                     for key in ("red", "green", "check") if key in runs)
+    if "red" in runs:
+        names = differing_between(ctx, record, repo, runs["red"], runs["green"])
+        said += "; changed between red and green: " + (
+            "flow cannot tell" if names is None else listed([plain(ctx, n) for n in names]) if names else "nothing")
+    return f"Proof{of}: {said}"
+
+
+def proof_lines(ctx, record, repo):
+    """The red, green and check commands of the delivered work, per ticket in a build of several."""
+    work = record.work()
+    if not work.get("names"):
+        return []
+    rows, lines = work.get("tickets", []), []
+    for name, number, commit in rows:
+        event = next(e for e in reversed(flow_tickets.accepts(record, name)) if e["id"] == number and e["commit"] == commit)
+        keys = ("check", "red", "green")[:len(event["runs"])]
+        lines.append(proof(ctx, record, repo, f" of ticket {name}", keys, event["files"], event["runs"]))
+    of = " of the merged tickets" * bool(rows)
+    return lines + [proof(ctx, record, repo, of, work["names"], work["files"], work["runs"])]
+
+
 def step_lines(record):
     """What each step that owes no code was closed on, and by whom that is known."""
     lines = []
@@ -364,7 +428,7 @@ def report(ctx, record):
     left = record.work().get("left")
     if left:
         lines.append(f"Left out of this review, untracked in {records.tilde(left['folder'])}: {listed(left['files'])}")
-    lines += claim_lines(ctx, record, closing) + [running] * bool(running)
+    lines += claim_lines(ctx, record, closing) + [running] * bool(running) + proof_lines(ctx, record, repo)
     lines += step_lines(record) + review_lines(ctx, record, repo, head)
     lines += flow_looked.lines(ctx, record)
     lines += ending(record)

@@ -6,6 +6,7 @@ import unittest
 
 from flow_env import READ_ENTRY
 from flow_routes import Routes
+from flow_ticket_env import Tickets
 
 PY = sys.executable
 BODIES = "implement,tdd,code-review,retro,writing-for-agents"
@@ -209,6 +210,59 @@ class LookHereFirst(Reported):
         self.ok(env, "done", "review")
         report = self.report(env, [("sum", env.run("claim", "python3", "test_calc.py"))])
         self.assertEqual(self.part(report)[1:], ["- Rejected finding F1: no\\x1b[2K change"])
+
+class Commands(Reported):
+    def proofs(self, report):
+        return [line for line in report.splitlines() if line.startswith("Proof")]
+
+    def test_a_build_shows_its_red_green_and_check_and_what_changed_between(self):
+        env = self.project()
+        self.built(env, ("sum", "python3 test_calc.py"))
+        report = self.report(env, [("sum", env.run("claim", "python3", "test_calc.py"))])
+        test = f"`{PY} -B test_calc.py`"
+        self.assertEqual(self.proofs(report), [f"Proof: red {test}, green {test}, check {test}; changed between red and "
+                                               "green: calc.py"])
+
+    def test_a_change_of_documents_shows_its_check_alone(self):
+        env = self.project()
+        self.ok(env, "start", "build", "--goal", "add returns the sum", "--done", "sum: python3 test_calc.py", "--single",
+                "one function", "--stated", "make add return the sum", "--source", str(env.repo / "request.md"),
+                "--read", "engineering-workflow,ask-matt," + BODIES)
+        env.fix_code()
+        env.commit("docs")
+        self.ok(env, "done", "implement", "--no-behaviour", "a docstring only", "--check", env.check_run())
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+        report = self.report(env, [("sum", env.run("claim", "python3", "test_calc.py"))])
+        self.assertEqual(self.proofs(report), [f"Proof: check `{PY} -B test_calc.py`"])
+
+    def test_a_bug_fix_shows_them_too(self):
+        env = self.project()
+        self.fixed(env)
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+        self.ok(env, "done", "regression", *self.again(env))
+        self.have(env, "retro", "writing-for-agents")
+        report = self.ok(env, "done", "retro", "--smooth", "the diff", "--met",
+                         f"sum: {env.run('claim', 'python3', 'test_calc.py')}")
+        [line] = self.proofs(report)
+        self.assertIn(f"red `{PY} -B test_add.py`, green `{PY} -B test_add.py`, check `{PY} -B -c ", line)
+        self.assertTrue(line.endswith("; changed between red and green: calc.py"), line)
+
+    def test_a_build_of_tickets_shows_one_line_for_each(self):
+        build = Tickets(self, count=2)
+        build.ticket(7, 1)
+        build.ticket(8, 2)
+        build.ok("done", "implement", "--check", build.integration_check())
+        build.have("code-review", "retro", "writing-for-agents")
+        build.ok("done", "review", "--findings", str(build.whole_review()))
+        report = build.ok("done", "retro", "--smooth", "tasks/7.md and tasks/8.md", "--met",
+                          f"all: {build.integration_check()}")
+        one, two, merged = self.proofs(report)
+        for n, line in (("1", one), ("2", two)):
+            test = f"`{PY} -B test_t{n}.py`"
+            self.assertTrue(line.startswith(f"Proof of ticket 0{n}: red {test}, green {test}, check `{PY} -B -c "), line)
+            self.assertTrue(line.endswith(f"; changed between red and green: t{n}.py"), line)
+        self.assertTrue(merged.startswith(f"Proof of the merged tickets: check `{PY} -B -c "), merged)
+
 
 if __name__ == "__main__":
     unittest.main()
