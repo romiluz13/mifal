@@ -12,7 +12,7 @@ import flow_record as records
 import flow_red
 
 NAME = "implement"
-FLAGS = ("red", "green", "check", "no_behaviour", "delivered")
+FLAGS = ("red", "green", "check", "no_behaviour", "delivered", "failed_before")
 IF_NOTHING_RAN = "If nothing ran there, run it so that something does."
 
 
@@ -21,6 +21,8 @@ def add_arguments(parser):
     parser.add_argument("--green", help="implement, debug: the run record of the same command passing after it")
     parser.add_argument("--check", help="implement, diagnose: the run record of the repository's check after the commit")
     parser.add_argument("--no-behaviour", help="implement: why there is no behaviour (docs, config, renames)")
+    parser.add_argument("--failed-before", help="implement, diagnose, never required: the run record of tests that failed "
+                                                "before the work began, on the content it started from")
     parser.add_argument("--delivered", help="implement, several tickets: where the work of a ticket is that this branch "
                                             "holds under other names")
 
@@ -137,6 +139,29 @@ def red_notes(ctx, loaded):
     """What was accepted in the red run of `loaded` and the report still says."""
     note = flow_red.fault(ctx.vc, loaded["red"][1])[1] if "red" in loaded else ""
     return [note] if note else []
+
+
+def failed_before(ctx, record, repo, loaded, tree, since, rules, again):
+    """What the report says of the run `loaded`, tests that failed before the work: made after `since`, on `tree`, the
+    content the work started from."""
+    import flow_place
+    from flow_kinds import retro
+    if not loaded:
+        return []
+    run = loaded[1]
+    rules.check("before-failed", run["outcome"] != "passed", "--failed-before passed; it names a run that failed", again)
+    try:
+        ran_on = ctx.tool.git(repo, "rev-parse", "--verify", f"{run['before']['head']}^{{tree}}").decode().strip()
+    except (OSError, ValueError):
+        ran_on = None
+    rules.check("before-start", Path(run["repo"]).resolve() == repo and records.log_time(run["startedAt"]) > since
+                and ran_on == tree and not retro.loose_in_run(ctx, record, run),
+                "--failed-before did not run on the content the work started from", again)
+    command = " ".join(ctx.vc.shown(command_line(run)).split())[:200]
+    names = flow_red.failed_tests(ctx.vc, run)
+    more = f", and {len(names) - 5} more" * (len(names) > 5)
+    return [f"failed before the work began: `{command}` at {run['before']['head'][:12]}"
+            + (f": {', '.join(names[:5])}{more}" if names else "")]
 
 
 def quotes(ctx, loaded):
@@ -257,7 +282,7 @@ def collect(ctx, record, args, rules):
                 fix)
     rules.stop()
     wanted = [("check", args.check)] + ([("red", args.red), ("green", args.green)] if args.no_behaviour is None else [])
-    return close(ctx, record, wanted, why, rules, again)
+    return close(ctx, record, wanted, why, rules, again, before=args.failed_before)
 
 
 def collect_tickets(ctx, record, args, rules):
@@ -274,18 +299,19 @@ def collect_tickets(ctx, record, args, rules):
     rules.check("impl-check", bool(args.check), "implement needs --check, the repository's own check on the merged "
                 "tickets", again + ", then " + fix)
     rules.stop()
-    return close(ctx, record, [("check", args.check)], "", rules, again, args.delivered)
+    return close(ctx, record, [("check", args.check)], "", rules, again, args.delivered, args.failed_before)
 
 
-def close(ctx, record, wanted, why, rules, again, delivered=None):
+def close(ctx, record, wanted, why, rules, again, delivered=None, before=None):
     """Judge the runs and the checkout they speak of; returns the log entry."""
     import flow_place
     loaded = {name: load(ctx, path, name, rules, again) for name, path in wanted}
+    old = load(ctx, before, "failed-before", rules, again) if before else None
     rules.stop()
-    return prove(ctx, record, loaded, why, rules, again, delivered)
+    return prove(ctx, record, loaded, why, rules, again, delivered, old)
 
 
-def prove(ctx, record, loaded, why, rules, again, delivered=None):
+def prove(ctx, record, loaded, why, rules, again, delivered=None, old=None):
     """The evidence of a step that commits code, from its loaded runs; `why` says there is no red and green."""
     import flow_place
     repo = Path(loaded["check"][1]["repo"]).resolve()
@@ -302,9 +328,11 @@ def prove(ctx, record, loaded, why, rules, again, delivered=None):
     trees = trees_of(ctx, record, repo, loaded["check"][1]["before"]["head"])
     judge(ctx, record, loaded, repo, rules, trees)
     left = whole(ctx, record, repo, head, loaded["check"][1], rules, again)
+    started = records.log_time(record.at_start()["at"])
+    earlier = failed_before(ctx, record, repo, old, trees and trees[0], started, rules, again)
     rules.stop()
     notes = [f"untracked since start and in no commit: {', '.join(left)}"] if left else []
-    notes += red_notes(ctx, loaded)
+    notes += red_notes(ctx, loaded) + earlier
     built = {}
     if record.branch() == "yes":
         import flow_tickets

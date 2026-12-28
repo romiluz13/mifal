@@ -1,5 +1,6 @@
-"""Whether a failing run failed for a reason other than the missing behaviour, seen plainly in what it printed: a test
-file that does not parse, or a runner that ran no test. Every doubtful case is taken as a real failure."""
+"""What a failing run printed: whether it failed for a reason other than the missing behaviour, seen plainly, as a test
+file that does not parse or a runner that ran no test, and which tests it names as failed. Every doubtful case is taken
+as a real failure."""
 from __future__ import annotations
 
 import re
@@ -40,6 +41,19 @@ FAILED = re.compile("(?m)" + "|".join((
 MISSING = re.compile(r"ModuleNotFoundError|No module named |cannot import name |Cannot find (?:module|package)|"
                      r"Failed to resolve import|MODULE_NOT_FOUND|does not provide an export named|\bTS\d{4,5}\b")
 SYNTAX = re.compile(r"SyntaxError|IndentationError|TabError|invalid JS syntax|Transform failed|Failed to parse")
+# A failed test as each runner known here names it: unittest, pytest, jest, go and cargo.
+FAILED_TEST = re.compile("(?m)" + "|".join((
+    r"^(?:FAIL|ERROR): (\S+ \(.+\).*)$",
+    r"^FAILED ([^\s(]\S*)",
+    r"^  ● (?!Test suite failed to run|Console)(.+)$",
+    r"^--- FAIL: (\S+)",
+    r"^test (\S+) \.\.\. FAILED$")))
+
+
+def failed_tests(vc, run):
+    """The names of the failed tests in what `run` printed; none for a runner not known here."""
+    found = [name for text in vc.run_output(run) or () for groups in FAILED_TEST.findall(text) for name in groups if name]
+    return [vc.shown(" ".join(name.split())[:100]) for name in dict.fromkeys(found)]
 
 
 def python_places(text):
