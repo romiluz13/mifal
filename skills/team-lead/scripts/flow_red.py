@@ -162,8 +162,9 @@ def broken(run, streams):
     return tests, others
 
 
-def fault(vc, run):
-    """(why `run` is no red run, or ''; a note on a syntax error that was accepted, or '')."""
+def fault(vc, run, bug=False):
+    """(why `run` is no red run, or ''; a note on what was accepted, or ''). `bug` says the run reproduces a bug: what a
+    test written first must not fail on may be the bug itself, so nothing is refused."""
     streams = vc.run_output(run) if run["outcome"] == "failed" else None
     if streams is None:
         return "", ""
@@ -171,10 +172,17 @@ def fault(vc, run):
     tests, others = broken(run, streams)
     failed = FAILED.search(text) or any(int("".join(found)) > len(tests) for found in ALL_FAILED.findall(text))
     missing = MISSING.search(text)
+    reproduced = "the run that reproduced the bug"
     if tests and not (failed or missing):
+        if bug:
+            return "", f"{reproduced} failed on a syntax error in {vc.shown(', '.join(tests[:3]))}; it was accepted, " \
+                       "so check that this error is the bug"
         return f"failed on a syntax error in the test file {vc.shown(tests[0])}, not on the missing behaviour", ""
     if NONE_RAN.search(text) and not (failed or missing or RAN.search(text) or SYNTAX.search(text)
                                       or OTHER_FAILURE.search(text)):
+        if bug:
+            return "", f"{reproduced} ran no tests and names no missing module; it was accepted, so check that this is " \
+                       "the bug"
         return "ran no tests and names no missing module", ""
     note = f"the red run failed on a syntax error in {vc.shown(', '.join(others[:3]))}, which is no test file, " \
            "and was accepted" if others else ""
