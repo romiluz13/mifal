@@ -151,5 +151,64 @@ class RunningProduct(Reported):
         self.assertNotIn("Running product", report)
 
 
+NOTHING = "Look here first: nothing flow knows of"
+
+
+class LookHereFirst(Reported):
+    def part(self, report):
+        """The lines of the part, which stands right under the report's first line."""
+        lines = report.splitlines()
+        at = next(n for n, line in enumerate(lines) if line.startswith("Report: "))
+        self.assertTrue(lines[at + 1].startswith("Look here first"), report)
+        rest = lines[at + 2:]
+        end = next((n for n, line in enumerate(rest) if not line.startswith("- ")), len(rest))
+        return [lines[at + 1], *rest[:end]]
+
+    def test_with_nothing_to_say_it_says_so_in_one_line(self):
+        env = self.project()
+        self.built(env, ("sum", "python3 test_calc.py"))
+        report = self.report(env, [("sum", env.run("claim", "python3", "test_calc.py"))])
+        self.assertEqual(self.part(report), [NOTHING])
+
+    def test_it_names_what_a_person_should_check_first(self):
+        env = self.project()
+        env.write(".agents/skills/verify/SKILL.md", SKILL)
+        env.commit("verify skill")
+        self.ok(env, "start", "build", "--goal", "add returns the sum", "--done", "sum: python3 test_calc.py", "--done",
+                "seen: by hand", "--read", "engineering-workflow,ask-matt,grilling," + BODIES)
+        decisions = self.note(env, "decisions.md",
+                              "- use the plus operator | source: request | cost: one line | reversible: yes\n")
+        self.ok(env, "done", "grilling", "--self-settled", decisions, "--away", "nobody is here")
+        self.ok(env, "branch", "no", "--reason", "one function")
+        self.ok(env, "done", "implement", *env.implemented())
+        found = self.findings(env, "- F1 | calc.py:2 | two names | it may confuse")
+        self.ok(env, "findings", found)
+        self.ok(env, "rule", "F1", "rejected", "the names are the request's")
+        self.ok(env, "done", "review")
+        env.git("commit", "-q", "--allow-empty", "-m", "an empty commit after the review")
+        late = env.git("rev-parse", "--short=12", "HEAD")
+        report = self.report(env, [("sum", env.run("claim", "python3", "-B", "test_calc.py")),
+                                   ("seen", "I tried it")])
+        said = "\n".join(self.part(report))
+        for line in ("- Claim seen was only stated by the agent",
+                     "- Claim sum was closed by another command than its agreed check",
+                     "- The repository has a `verify` skill and no claim was closed by a run of it",
+                     f'- Commits put before no reviewer: {late} "an empty commit after the review"',
+                     "- Rejected finding F1: the names are the request's",
+                     "- Decided alone: use the plus operator | source: request | cost: one line | reversible: yes"):
+            self.assertIn(line, said)
+
+    def test_text_from_others_writes_no_line_of_its_own(self):
+        env = self.project()
+        self.ok(env, "start", "build", "--goal", "add returns the sum", "--done", "sum: python3 test_calc.py",
+                "--single", "one function", "--stated", "make add return the sum", "--source",
+                str(env.repo / "request.md"), "--read", "engineering-workflow,ask-matt," + BODIES)
+        self.ok(env, "done", "implement", *env.implemented())
+        self.ok(env, "findings", self.findings(env, "- F1 | calc.py:2 | two names | it may confuse"))
+        self.ok(env, "rule", "F1", "rejected", "no\x1b[2K change")
+        self.ok(env, "done", "review")
+        report = self.report(env, [("sum", env.run("claim", "python3", "test_calc.py"))])
+        self.assertEqual(self.part(report)[1:], ["- Rejected finding F1: no\\x1b[2K change"])
+
 if __name__ == "__main__":
     unittest.main()

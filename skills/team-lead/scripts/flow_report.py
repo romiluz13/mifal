@@ -228,6 +228,40 @@ def product(ctx, record, closing):
     return line + "; files of that skill changed in this work" * said, False
 
 
+NO_REVIEWER = "In the history since the start: in none of these ranges: "
+
+
+def rejected(record):
+    """(finding, why) of every finding that was rejected, in the record and in the accepted returns."""
+    ruled = [*record.rulings().values(), *(r for event in record.logged("accept") for r in event.get("rulings", []))]
+    return list(dict.fromkeys((r["id"], r["why"]) for r in ruled if r["verdict"] == "rejected"))
+
+
+def look_first(ctx, record, closing, unused):
+    """What a person should check before the rest, from facts the report already holds; `unused` says the repository
+    has a `verify` skill that no claim used."""
+    agreed, found = retro.claims(record), []
+    for name, (text, stated) in closing["met"].items():
+        if stated:
+            found.append(f"Claim {name} was only stated by the agent")
+        elif not is_agreed_check(agreed.get(name, ""), ctx.vc.complete_run_record(Path(text.rpartition(" | ")[2]))["argv"]):
+            found.append(f"Claim {name} was closed by another command than its agreed check")
+    if unused:
+        found.append("The repository has a `verify` skill and no claim was closed by a run of it")
+    if record.work():
+        found += [f"Commits put before no reviewer: {line[len(NO_REVIEWER):]}"
+                  for line in flow_looked.lines(ctx, record, whole=False) if line.startswith(NO_REVIEWER)]
+    found += [f"Rejected finding {finding}: {why}" for finding, why in rejected(record)]
+    for step, entry in flow_words.interviews(record):
+        if entry["form"] == "self_settled":
+            found += [f"Decided alone: {decision}" for decision in decisions(entry)]
+        elif entry["form"] == "none":
+            found.append(f"No interview, as the agent judged: {entry['covers']}")
+    if not found:
+        return ["Look here first: nothing flow knows of"]
+    return ["Look here first:", *[f"- {plain(ctx, line)}" for line in found]]
+
+
 def step_lines(record):
     """What each step that owes no code was closed on, and by whom that is known."""
     lines = []
@@ -276,10 +310,11 @@ LIMIT = "Flow proves files, digests and order, not that anyone read or thought"
 def plain_report(ctx, record, closing):
     """The report of a route that delivers no code."""
     repo = flow_place.repository(ctx, record)
-    lines = [f"Report: {record.goal()}", *flow_request.report_lines(record), *flow_document.report(record),
+    running, unused = product(ctx, record, closing)
+    lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, unused),
+             *flow_request.report_lines(record), *flow_document.report(record),
              *review_lines(ctx, record, repo, ctx.head(repo) if repo else None), *flow_looked.lines(ctx, record)]
-    lines += claim_lines(ctx, record, closing)
-    lines += [line for line in [product(ctx, record, closing)[0]] if line]
+    lines += claim_lines(ctx, record, closing) + [running] * bool(running)
     lines += step_lines(record) + ending(record)
     last = record.steps()[-1]
     lines += [f"Next, if {when}: {skill}" for when, skill in last.offers]
@@ -301,7 +336,8 @@ def report(ctx, record):
     against = record.value("Start")[:12]
     made = "Delivered" if record.work_step() else f"Judged against {against}" + \
         ", review cut by the human" * ("review" not in evidence)
-    lines = [f"Report: {record.goal()}",
+    running, unused = product(ctx, record, closing)
+    lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, unused),
              f"{made}: {records.tilde(repo)} at {head[:12]}" + (f" ({name})" if name else "")]
     lines += flow_request.report_lines(record)
     other = flow_place.elsewhere(ctx, record)
@@ -328,8 +364,7 @@ def report(ctx, record):
     left = record.work().get("left")
     if left:
         lines.append(f"Left out of this review, untracked in {records.tilde(left['folder'])}: {listed(left['files'])}")
-    lines += claim_lines(ctx, record, closing)
-    lines += [line for line in [product(ctx, record, closing)[0]] if line]
+    lines += claim_lines(ctx, record, closing) + [running] * bool(running)
     lines += step_lines(record) + review_lines(ctx, record, repo, head)
     lines += flow_looked.lines(ctx, record)
     lines += ending(record)
