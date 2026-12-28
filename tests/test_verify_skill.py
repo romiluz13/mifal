@@ -10,8 +10,8 @@ SCRIPT = ".agents/skills/verify/verify.py"
 
 class Verify(Sandbox):
     def verify(self, **env):
-        """Run the copy's script as its skill says to, with a temporary folder of its own, so that what it leaves
-        behind shows."""
+        """Run the copy's script with the `-B` its skill gives, and a temporary folder of its own, so that what it
+        leaves behind shows."""
         self.scratch = self.root / "tmp"
         self.scratch.mkdir(exist_ok=True)
         return self.run_cmd(PYTHON, "-B", self.clone / SCRIPT, check=False, TMPDIR=str(self.scratch), **env)

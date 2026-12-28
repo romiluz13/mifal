@@ -23,7 +23,8 @@ class Failed(Exception):
 
 
 class Product:
-    """Mifal installed in `folder`. Its environment is built from nothing, so no setting of this computer reaches it."""
+    """The throwaway computer in `folder` that Mifal is installed on. It gets none of the caller's environment variables
+    and no Git config but what is set here."""
 
     def __init__(self, folder):
         self.folder, self.home, self.repo = folder, folder / "home", folder / "repo"
@@ -31,7 +32,9 @@ class Product:
         for path in (self.home, self.repo, bin_folder, folder / "tmp"):
             path.mkdir()
         os.symlink(sys.executable, bin_folder / "python3")
-        os.symlink(shutil.which("git") or "/usr/bin/git", bin_folder / "git")
+        # The caller's Git: the one in /usr/bin can be older than the 2.45 the review snapshot needs.
+        if git := shutil.which("git"):
+            os.symlink(git, bin_folder / "git")
         # Stand-ins: the install wires the agents it finds, and needs a Herdr that says its version.
         for name, body in (("herdr", 'echo "herdr 999.0.0"'), ("claude", "exit 0"), ("codex", "exit 0")):
             (bin_folder / name).write_text(f"#!/bin/sh\n{body}\n")
@@ -40,22 +43,25 @@ class Product:
             "HOME": str(self.home), "PATH": f"{bin_folder}:/usr/bin:/bin", "TMPDIR": str(folder / "tmp"),
             "LANG": "en_US.UTF-8", "PYTHONDONTWRITEBYTECODE": "1",
             "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+            # Git's detached maintenance would still be writing while the folder is removed.
+            "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false",
+            "GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0",
             "GIT_AUTHOR_NAME": "verify", "GIT_AUTHOR_EMAIL": "verify@example.invalid",
             "GIT_COMMITTER_NAME": "verify", "GIT_COMMITTER_EMAIL": "verify@example.invalid"}
 
     def run(self, stage, *command, expect=0):
         """One command, started as its file or name, in the tiny repository; returns what it printed."""
         command = [str(word) for word in command]
-        said = " ".join(shlex.quote(word) for word in command)
+        line = " ".join(shlex.quote(word) for word in command)
         try:
             result = subprocess.run(command, cwd=self.repo, env=self.environment, stdin=subprocess.DEVNULL,
                                     capture_output=True, encoding="utf-8", errors="replace", timeout=45)
         except subprocess.TimeoutExpired:
-            raise Failed(f"{stage}: no end after 45 s: {said}")
+            raise Failed(f"{stage}: no end after 45 s: {line}")
         except OSError as error:
-            raise Failed(f"{stage}: cannot be started: {said}\n{error}")
+            raise Failed(f"{stage}: cannot be started: {line}\n{error}")
         if result.returncode != expect:
-            raise Failed(f"{stage}: exit {result.returncode}, expected {expect}: {said}\n"
+            raise Failed(f"{stage}: exit {result.returncode}, expected {expect}: {line}\n"
                          f"{result.stdout}{result.stderr}".rstrip())
         return result.stdout
 
