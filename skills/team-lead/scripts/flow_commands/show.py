@@ -66,6 +66,24 @@ def clip(text, size):
     return text if len(data) <= size else data[:size - 3].decode("utf-8", "ignore") + "..."
 
 
+def lessons(ctx, record):
+    """Up to three retro candidates of the newest closed records in done/ beside this one, each with its record. An
+    old record that cannot be read is skipped."""
+    found = []
+    for path in sorted((record.path.parent / "done").glob("*.md"), reverse=True):
+        try:
+            old = records.Record(ctx, path, records.expanded(ctx.vc.regular_text(path), path))
+            found += [f"- {clip(f'{kind}: {what}', 110)} ({records.tilde(path)})"
+                      for _, kind, what, _ in old.evidence().get("retro", {}).get("candidates", [])]
+        except (records.Refused, OSError, UnicodeError, ValueError, TypeError, KeyError, AttributeError):
+            continue
+        if len(found) >= 3:
+            break
+    if found:
+        found[0] = "If one of these earlier lessons came back, say so and rank it higher:\n" + found[0]
+    return found[:3]
+
+
 def next_commands(ctx, record, step, row):
     """What the step owes and the exact next commands: a load per unread body, before anything that closes it."""
     if step == "branch":
@@ -154,8 +172,10 @@ def view(ctx, record, moved=""):
     note = f"(more in {records.tilde(record.path)})"
     words = len(note.encode("utf-8")) - in_paths(note)
     extra, dropped = [], False
-    for line in more + rest:
-        size = len(line.encode("utf-8")) + 1
+    earlier = lessons(ctx, record) if step == "retro" else []
+    for line in more + earlier + rest:
+        # A lesson's record path is the user's folders too: it costs no lesson its place.
+        size = len(line.encode("utf-8")) + 1 - (in_paths(line) if line in earlier else 0)
         if size <= room - words - 1:
             extra.append(line)
             room -= size

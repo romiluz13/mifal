@@ -2,7 +2,7 @@
 
 ## 0.7.3
 
-**Seven small fixes.**
+**Seven small fixes: a team lead's loop names a slow teammate, the lead's guide covers usage limits, `flow brief` reads the project's default latitude, and `flow` points to the team's open record and to earlier lessons.**
 
 - Matt's skills are at upstream a4351dd: `implement` now says to call `tdd` before you change behaviour, instead of "where possible", and the report page of `improve-codebase-architecture` no longer sets Mermaid to its loose security level.
 - A team lead's loop (`lead.py`) now names a slow teammate. A task may set `expected_minutes` (60 when it does not); once a teammate that Herdr reports as `working` is past it with no return, "Lead attention needed" in `state.md` says to look at the pane, and that a sleeping computer adds time. Nothing is stopped, retried or asked.
@@ -10,6 +10,7 @@
 - The team lead's guide says what to do when a teammate's pane shows a usage limit: don't prompt it, read the reset time, wait if the work can wait, otherwise hand the task to a teammate you already granted, and with neither note it under `## Waiting on you`. It says never to sign in, switch an account or buy more.
 - `flow brief` now reads the project's `.team/roles/<role>/role.json`: its `defaultLatitude` is used when you give no `--latitude`, and the command prints the value and the file. It names every other override in that folder as not used by the brief, and refuses a broken `role.json` or an invalid latitude. `resolve_role.py` now refuses a key the role does not have, names it and exits 2, instead of accepting it.
 - Bare `mifal flow` in a folder with no open record of its own now names the team's open flow record at `.team/state.md` of that worktree and prints the command that opens it, instead of inviting a new start.
+- At the retro step, `mifal flow` shows up to three candidates from the newest closed records in `.mifal/done/`, each with its record, and says: if one came back, say so and rank it higher. It does not match them for you, and it skips an old record it cannot read.
 
 ## 0.7.2
 
