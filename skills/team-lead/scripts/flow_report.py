@@ -219,7 +219,8 @@ def running_product(ctx, record, closing):
         if run is None:
             continue
         ran_in = Path(run["repo"]).resolve()
-        inside = [repo / path.relative_to(ran_in) for path in flow_red.named_by(run) if ran_in in path.parents]
+        inside = [repo / path.relative_to(ran_in) for _, path in flow_red.words_in(run)
+                  if path and ran_in in path.parents]
         here = {name for name, folder in skills.items() for path in inside
                 if path.is_file() and folder in path.parents and not path.samefile(folder / "SKILL.md")}
         if here:

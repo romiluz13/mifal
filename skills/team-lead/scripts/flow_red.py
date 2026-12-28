@@ -153,13 +153,6 @@ def texts_at(argv):
                 yield flag + 1
 
 
-def commands_in(argv):
-    """The words of a run, and of each text it gave a shell."""
-    yield list(argv)
-    for at in texts_at(argv):
-        yield shell_words(argv[at])
-
-
 def real(base, name):
     """Where `name` leads from `base`, or None when the system cannot say: a loop of links, or no name of a file."""
     try:
@@ -183,23 +176,25 @@ def turnable(text):
 
 def plain_command(text):
     """(the folders its opening moves name, the words of its one command) of a plain shell text, else None."""
+    # An escape, an expansion, a substitution or a redirected input changes what runs.
+    if re.search(r"[\\$`<]", text):
+        return None
     words, line = [], []
     for is_mark, word in shell_tokens(text):
         if is_mark:
             line.append(word)
-        elif "`" in word or "$(" in word:
-            return None
         else:
-            kind = "a" if re.match(r"\w+=", word) else "d" if word.isdigit() else "w"
+            # A `0` is no `d`: `cd none || exit 0` passes a run of nothing.
+            kind = "a" if re.match(r"\w+=", word) else "d" if word.isdigit() and word.strip("0") else "w"
             line.append(word if word in ("set", "-e", "cd", "exit") else f"{kind}{len(words)}")
             words.append(word)
     # A redirection is no part of the command: the stream's number, the mark and what it writes to.
-    found = PLAIN.fullmatch(re.sub(r"(?:d\d+ )?&?>\S* \w+ ?|<(?: |$)", "", " ".join(line)).strip())
+    found = PLAIN.fullmatch(re.sub(r"(?:d\d+ )?&?>\S* \w+ ?", "", " ".join(line)).strip())
     if not found:
         return None
     moves = [words[int(n)] for n in re.findall(r"cd [wd](\d+)", found[2])]
     command = [words[int(one[1:])] if one[1:].isdigit() else one for one in found[3].split()]
-    if "!" in command or any(re.search(r"[$*?\[]|^[~-]", move) for move in moves):
+    if {"!", "[[", "eval", "coproc"}.intersection(command) or any(re.search(r"[*?\[]|^[~-]", move) for move in moves):
         return None
     return moves, command
 
@@ -208,9 +203,13 @@ def words_in(run):
     """(word, where it leads) of each word of the run's command. A shell's text is read when it is plain; the words of
     any other lead nowhere."""
     argv, texts = run["argv"], list(texts_at(run["argv"]))
-    read = [([word for at, word in enumerate(argv) if at not in texts], run["cwd"])]
+    # Beside a text for a shell, another word is the text's to run or not.
+    read = [([word for at, word in enumerate(argv) if at not in texts], None if texts else run["cwd"])]
     for at in texts:
-        moves, words = plain_command(argv[at]) or (None, [word for _, word in shell_tokens(argv[at])] or [argv[at]])
+        # With `-n` a shell reads the text and runs none of it.
+        runs = argv[at - 2] != "-n" and "n" not in argv[at - 1]
+        moves, words = runs and plain_command(argv[at]) or (None, [word for _, word in shell_tokens(argv[at])]
+                                                            or [argv[at]])
         read.append((words, None if moves is None else os.path.normpath(os.path.join(run["cwd"], *moves))))
     for words, folder in read:
         for word in words:
@@ -218,16 +217,11 @@ def words_in(run):
             yield word, real(folder, word.split("::")[0]) if named else None
 
 
-def named_by(run):
-    """The files the run's command names."""
-    return {path for _, path in words_in(run)} - {None}
-
-
 def named_at_first(run):
     """The files that make a test file of what a test-first red run names: from the folder a text's opening `cd` moves
     to. Following later moves too would refuse runs that were accepted."""
-    found = set()
-    for words in commands_in(run["argv"]):
+    argv, found = run["argv"], set()
+    for words in [argv, *(shell_words(argv[at]) for at in texts_at(argv))]:
         moves = words[:1] == ["cd"] and words[2:3] in (["&&"], [";"])
         base = Path(run["cwd"]) / words[1] if moves else run["cwd"]
         found |= {real(base, word.split("::")[0]) for word in words if word and not word.startswith("-")

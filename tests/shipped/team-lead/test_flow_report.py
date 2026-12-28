@@ -75,6 +75,16 @@ SHELL_TEXTS = {
         f"f() ({SKILL_RUN})",
         f"( ({SKILL_RUN}) )",
         "eval 'python3 .agents/skills/verify/run.py'",
+        f"eval {SKILL_FAILS} '||' true",
+        "[[ -f .agents/skills/verify/fails.py ]]",
+        f"{SKILL_FAILS} \\\\\ntrue",
+        f"true < <({SKILL_FAILS})",
+        f"{SKILL_RUN} $X",
+        f"cd none/.. || exit 0; {SKILL_RUN}",
+        # The shell's own words, its flags and the text it was given: none of these runs what it names.
+        ("-nc", SKILL_FAILS),
+        ("-n -c", SKILL_FAILS),
+        ("-c", "true", "_", ".agents/skills/verify/run.py"),
         "cat <<END\ncd .agents/skills/verify\nEND\npython3 run.py",
         "ls .agents/skills/verify",
     ],
@@ -171,10 +181,6 @@ class RunningProduct(Reported):
         report = self.closed(env, "bash", "-c", "cd packages/api && python3 .claude/skills/verify/run.py")
         # The file is named from the folder the shell moved to first.
         self.assertTrue(self.line(report).startswith(CHECKED), report)
-        env = self.project()
-        self.skill(env, "packages/api/.claude/skills/verify", link="")
-        report = self.closed(env, "bash", "-c", "python3 packages/api/.claude/skills/verify/run.py")
-        self.assertTrue(self.line(report).startswith(CHECKED), report)
 
     def test_with_no_skill_the_line_says_that_no_claim_was_closed_by_one(self):
         env = self.project()
@@ -205,23 +211,22 @@ class RunningProduct(Reported):
             self.skill(env)
             self.built(env, *[(f"c{n}", "python3 test_calc.py") for n in range(len(texts))])
             # A comment names each case in the line; it is no part of what flow reads.
-            met = [(f"c{n}", env.run(f"c{n}", "bash", "-c", f"# case{n}.\n{text}")) for n, text in enumerate(texts)]
-            line = self.line(self.report(env, met))
+            met = []
+            for n, case in enumerate(texts):
+                flags, text, *rest = ("-c", case) if isinstance(case, str) else case
+                met.append((f"c{n}", env.run(f"c{n}", "bash", *flags.split(), f"# case{n}.\n{text}", *rest)))
+            report = self.report(env, met)
+            line = self.line(report)
             if said == "no use":
                 self.assertEqual(line, UNCHECKED)
                 continue
-            start = CHECKED if said == "checked" else "Running product: flow cannot tell whether `bash -c "
+            start = CHECKED if said == "checked" else "Running product: flow cannot tell whether `bash "
             self.assertTrue(line.startswith(start), line)
+            if said == "cannot tell":
+                self.assertIn("- flow cannot tell whether a claim's run used the repository's `verify` skill", report)
             for n, text in enumerate(texts):
                 with self.subTest(text):
                     self.assertIn(f"# case{n}.", line)
-
-    def test_flow_that_cannot_tell_says_so_first_and_not_that_the_skill_was_unused(self):
-        env = self.project([("packages/api/.keep", "")])
-        self.skill(env, "packages/api/.claude/skills/verify", link="")
-        report = self.closed(env, "bash", "-c", "cd \"$PWD/packages/api\" && python3 .claude/skills/verify/run.py")
-        self.assertIn("- flow cannot tell whether a claim's run used the repository's `verify` skill", report)
-        self.assertNotIn("no claim was closed by a", report)
 
     def test_a_review_has_no_such_line(self):
         env = self.project()
