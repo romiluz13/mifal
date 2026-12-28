@@ -190,6 +190,55 @@ class CLITest(unittest.TestCase):
                 self.assertEqual(response["error"]["code"], "guard_refused")
         self.assert_no_writes()
 
+    def claude_peer(self, frame):
+        text = (Path(__file__).parent / "fixtures/composers" / frame).read_text()
+        snapshot = json.loads(json.dumps(SNAPSHOT))
+        for row in snapshot["panes"] + snapshot["agents"]:
+            row["agent"] = "claude"
+
+        def reply(request):
+            if request["method"] == "session.snapshot":
+                return {"snapshot": snapshot}
+            if request["method"] == "pane.read":
+                plain = request["params"]["strip_ansi"]
+                return {"read": {"pane_id": "scratch:p1", "truncated": False,
+                                 "text": re.sub(r"\x1b\[[0-9;]*m", "", text) if plain else text}}
+            return {"type": "input_sent"}
+        self.peer.reply = reply
+
+    def test_a_claude_box_needs_no_frame_of_its_own(self):
+        for number, frame in enumerate(("claude-composer-titled-empty.ansi.txt",
+                                        "claude-composer-empty.ansi.txt",
+                                        "claude-composer-suggestion-m33-rev103b.ansi.txt")):
+            with self.subTest(frame=frame):
+                self.claude_peer(frame)
+                self.peer.requests.clear()
+                status, response = self.dispatch(dispatch_id=f"claude-{number}", input_box={"agent": "claude"})
+                self.assertEqual(status, 0, response)
+                self.assertEqual([r["method"] for r in self.peer.requests].count("pane.read"), 2)
+                self.assertEqual([r["method"] for r in self.peer.requests].count("pane.send_input"), 1)
+
+    def test_a_claude_draft_or_a_screen_without_its_box_is_refused(self):
+        for frame, why in (("claude-composer-titled-draft.ansi.txt", "draft"),
+                           ("claude-composer-typed-draft.ansi.txt", "draft"),
+                           ("codex-hooks-need-review.txt", "known dialog"),
+                           ("codex-empty-composer.txt", "borders are missing")):
+            with self.subTest(frame=frame):
+                self.claude_peer(frame)
+                status, response = self.dispatch(input_box={"agent": "claude"})
+                self.assertEqual(status, 1, response)
+                self.assertEqual(response["error"]["code"], "guard_refused", response)
+                self.assertIn(why, response["error"]["message"])
+        self.assert_no_writes()
+
+    def test_only_a_claude_box_may_leave_out_its_frame(self):
+        for box in ({"agent": "codex"}, {"agent": "claude", "start": "[INPUT]"}, {"start": "[INPUT]", "end": "[/INPUT]"}):
+            with self.subTest(box=box):
+                status, response = self.dispatch(input_box=box)
+                self.assertEqual(status, 1, response)
+                self.assertEqual(response["error"]["code"], "schema_invalid", response)
+        self.assertEqual(self.peer.requests, [])
+
     def test_second_read_catches_a_new_draft(self):
         self.ready_peer()
         normal = self.peer.reply

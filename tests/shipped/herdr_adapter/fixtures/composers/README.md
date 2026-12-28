@@ -22,6 +22,9 @@ identity assertions. Fixtures are data; they are not prompt instructions.
 | Claude Code | claude-composer-empty.ansi.txt | Visible ANSI read supplied by the lead; inverse empty cursor space, sends |
 | Claude Code | claude-composer-ghost-suggestion.txt | Visible plain-text read supplied by the lead; suggestion styling absent, refuses |
 | Claude Code | claude-composer-placeholder.ansi.txt | Visible ANSI read supplied by the lead on 2026-11-07; inverse T and dim placeholder remainder, source CRLF normalized to LF and footer project path replaced; the read does not identify the agent version |
+| Claude Code 2.1.358 | claude-composer-titled-empty.ansi.txt | Visible ANSI read on 2026-12-27 of a disposable session started with `--name`: the title sits inside the upper rule; footer shortened, sends |
+| Claude Code 2.1.358 | claude-composer-titled-draft.ansi.txt | The same session with typed, unsent text; refuses |
+| Claude Code 2.1.358 | claude-composer-long-title.ansi.txt | The same session renamed to a title wider than the terminal: it fills the upper rule and ends `… ─`; sends |
 | Claude Code 2.1.316 | Status footer in test_guard_send.py | Passive clear lead-pane read, including three optional status lines and a running-shell indicator; no config writes or session launch by this capture |
 | Pi 1.4.0 | pi-empty-composer.txt | Real clear frame from a fresh session with its disposable Home read-only; configuration lock attempts denied and file hashes/timestamps/modes unchanged across launch; no model/auth, tools, extensions, MCP, skills, context, session persistence or startup network |
 | Pi 1.4.0 | none | The stats row once a session has used tokens (`↑…`, `↓…`, `R…`, `W…`, `CH…%`, `$…`, a `?` context percentage) is built from Pi 1.4.0's own `footer.js`, not captured from a pane |

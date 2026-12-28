@@ -162,7 +162,7 @@ to the production team tree; production record commits remain caller-owned.
 (absolute directory containing the governing `AGENTS.md`), `workspace_id`,
 `lead_pane_id`, `mission`, `members`, and `tasks`. The lead requires a distinct
 pane. Every member has `name`, explicit `pane_id`, and the adapter's verified
-`input_box` profile. Live identities are captured on first look and compared on
+`input_box` profile (`{"agent": "claude"}` for Claude). Live identities are captured on first look and compared on
 subsequent turns.
 
 Example task in the `tasks` array:
@@ -311,7 +311,10 @@ JSON
   sequence does not prove its output finished rendering. No inner polling or
   focus call is added; unchanged doorbells remain deduplicated. Parse
   whole-line doorbells with the contract validator, excluding the editable
-  input frame. The frame begins at a line that is exactly its start token;
+  input frame. The frame begins at a line that is exactly its start token, or at
+  the upper rule of Claude's box. On a Claude screen the mark before an answer (`⏺`
+  or `●`) is ignored, the rows of a prompt or of a command's output are not doorbells
+  while its first row is visible, and without the box none is read;
   prose that mentions the token does not hide the lines below it. Resume uses
   the same parse. Read durable returns too, so a wrapped/missed DONE cannot erase
   a receipt. The return file is authoritative, not the doorbell: a lead checks

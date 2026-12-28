@@ -444,6 +444,7 @@ class SoloEntry(unittest.TestCase):
         "<role> --cwd <worktree> -- \"$SHELL\" -lc 'exec <agent>'`.",
         "so a bare `claude` or `pi` fails with `spawn_failed`. Start Codex with `codex --no-daemon`, or its "
         "commands run outside hc.",
+        "Start Claude on your account: `exec env CLAUDE_CONFIG_DIR=\"<yours>\" claude` (`env -u` if you have none).",
         "Record each name and its `t` address in `state.md`: a later lead session reaches the team by those "
         "names, and kills and removes each teammate (`hc kill <role>; hc rm <role>`) when its last related work "
         "is accepted.",
@@ -511,8 +512,9 @@ class SoloEntry(unittest.TestCase):
         " or an idle state. The lead owns the overall wait bound; workers need no improvised timers",
         "`~/.agents/mifal/tools/herdr_adapter/LEAD.md` before choosing its one-turn socket controller and resume "
         "reconciliation.",
-        "Its verified input-box framing and trusted expected-artifact digests are prerequisites; the zero-model "
-        "live fixtures do not establish native Claude, Codex, Droid or Pi framing. Use herdr.md's guarded send "
+        "Its verified input-box framing and trusted expected-artifact digests are prerequisites: for Claude it "
+        "reads the captured box itself, and the zero-model live fixtures do not establish native Codex, Droid or Pi "
+        "framing. Use herdr.md's guarded send "
         "when that controller is unsuitable, after checking the receiving harness. Do not invent frame delimiters"
         " or weaken the production draft guards.",
     )

@@ -21,8 +21,9 @@ import tempfile
 import time
 import uuid
 
-from adapter import (Client, Parser, Refusal, dispatch, durable_write, identifier,
+from adapter import (Client, Parser, Refusal, box_fields, dispatch, durable_write, identifier,
                      invalid, json_loads, object_fields, observe)
+from composer import claude_box
 from event_loop import watch
 
 
@@ -820,8 +821,7 @@ def init(params):
         if len(name) > MAX_MEMBER_NAME:
             invalid(f"member names must be at most {MAX_MEMBER_NAME} characters, the longest a QUIET event carries")
         identifier(member["pane_id"], "pane_id")
-        object_fields(member["input_box"], {"agent", "start", "end"}, {"agent", "start", "end"})
-        for value in member["input_box"].values():
+        for value in box_fields(member["input_box"]).values():
             identifier(value, "input box value")
         members[name] = member
     if not members or len({m["pane_id"] for m in members.values()}) != len(members):
@@ -1172,9 +1172,23 @@ def receipt_suffix(task, text):
     return text[len(task["brief_text"]):]
 
 
-def above_input(text, start):
-    """Visible lines above the editable input frame, which begins at a line that is exactly its start token."""
-    lines = []
+def above_input(text, box):
+    """Visible lines above the editable input frame, which begins at a line that is exactly its start token, or at
+    the upper rule of Claude's box."""
+    if "start" not in box:
+        lines = [line.rstrip() for line in text.splitlines()]
+        found = claude_box(lines)
+        heard, quoted = [], False
+        # Without its box nothing tells a draft from an answer. A mark (⏺, or ● on some systems) starts an answer;
+        # the rows of a prompt (❯) or of a command's output (⎿) look like an answer's, so nothing counts until the
+        # next mark.
+        for line in lines[:found[0]] if found else []:
+            answer = re.match(r"[⏺●] ", line)
+            quoted = not answer and (quoted or line.startswith("❯") or line.lstrip().startswith("⎿"))
+            if not quoted:
+                heard.append(line[2:] if answer else line)
+        return heard
+    start, lines = box["start"], []
     for line in text.splitlines():
         if line.rstrip() == start:
             break
@@ -1182,11 +1196,11 @@ def above_input(text, start):
     return lines
 
 
-def pane_rings(text, start):
+def pane_rings(text, box):
     """The doorbells a member rang above its input box, as (line, parsed ring). QUIET comes only from the Stop
     hook's event files: a member never rings it, so a pane line is never one."""
     rings = []
-    for line in above_input(text, start):
+    for line in above_input(text, box):
         ring, errors = contracts.parse_doorbell(line)
         if not errors and ring["type"] != "QUIET":
             rings.append((line.strip(), ring))
@@ -1253,7 +1267,7 @@ def look(client, root, state):
             raise Refusal("output_unreadable", "cannot read member transition")
         if not isinstance(read.get("text"), str):
             raise Refusal("output_unreadable", "missing visible output")
-        rings = [line for line, _ in pane_rings(read["text"], member["input_box"]["start"])]
+        rings = [line for line, _ in pane_rings(read["text"], member["input_box"])]
         counts = {}
         for line in rings:
             counts[line] = counts.get(line, 0) + 1

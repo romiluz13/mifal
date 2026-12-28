@@ -137,8 +137,9 @@ known-pattern detection, not general dialog recognition. Quoted dialog text abov
 refuse; plain text cannot distinguish a perfectly copied menu from UI, or a draft that exactly reproduces an accepted
 placeholder. The check-to-send race with human typing or a changing UI remains: no atomic lock or compare-and-swap is
 claimed. A Codex pane whose status line is off or holds one item refuses, and says so: its footer can't be told from a
-draft without a captured form. Claude's box is the last two column-0 rules in the frame: a footer drawing rules of its
-own could move it, though no captured footer does.
+draft without a captured form. Claude's box is the last two column-0 rules in the frame, the upper one with the
+session's title inside it when it has one: a footer drawing rules of its own could move it, though no captured footer
+does.
 
 ## Chains of your own
 
@@ -170,6 +171,6 @@ owns the overall wait bound; workers need no improvised timers or task factory f
 For a sustained fleet loop, read the agency tooling guide `~/.agents/mifal/tools/herdr_adapter/LEAD.md` before
 choosing its one-turn socket controller and resume reconciliation. This is tooling, not another skill or an
 automatically running scheduler. Its verified input-box framing and trusted expected-artifact digests are
-prerequisites; the zero-model live fixtures do not establish native Claude, Codex, Droid or Pi framing. Use herdr.md's
-guarded send when that controller is unsuitable, after checking the receiving harness. Do not invent frame delimiters
-or weaken the production draft guards.
+prerequisites: for Claude it reads the captured box itself, and the zero-model live fixtures do not establish native
+Codex, Droid or Pi framing. Use herdr.md's guarded send when that controller is unsuitable, after checking the
+receiving harness. Do not invent frame delimiters or weaken the production draft guards.

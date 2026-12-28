@@ -271,7 +271,7 @@ def inspect_task(client, root, state, task, options, budget, picture, screens):
     rings = [ring for ring in state["pending"]
              if ring["member"] == task["owner"] and
              (ring["attempt"] or ring["task"]) == task["active"]]
-    for _, ring in lead.pane_rings(screens[pane], member["input_box"]["start"]):
+    for _, ring in lead.pane_rings(screens[pane], member["input_box"]):
         if (ring["attempt"] or ring["task"]) == task["active"]:
             rings.append(ring)
     row["pane_inspected"] = True
