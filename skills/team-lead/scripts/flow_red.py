@@ -111,7 +111,7 @@ MARK = re.compile(r"&&|\|\||[<>]+[&|]?|&>+|[|&;()\n]")
 LEADS = {"!", "time", "command", "builtin"}
 # The words that move a shell, and those that open a command flow does not read to its end.
 MOVES = {"cd", "pushd", "popd"}
-COMPOUND = {"{", "if", "case", "for", "while", "until", "select"}
+COMPOUND = {"{", "function", "if", "case", "for", "while", "until", "select"}
 # A quoted span or an escaped character, else a comment: shlex drops the quotes, so what they hold is hidden first.
 QUOTED = re.compile(r"""('[^']*'|"(?:\\.|[^"\\])*"|\\.)|(?<![^\s;&|()<>])#[^\n]*""", re.S)
 HIDDEN = {ord(mark): 0xE000 + n for n, mark in enumerate(sorted(MARKS))}
@@ -164,35 +164,45 @@ def real(base, name):
 
 
 def reversals(text):
-    """How many `!` and `||` a shell reads in `text` since its last `;` or line end outside brackets, each of which can
-    turn a result round."""
-    count, first, inside, last = 0, True, 0, ""
-    for is_mark, word in shell_lines(text):
+    """How much in `text` can turn a result round: the `!` and `||` a shell reads since the last `;` or line end of the
+    same brackets, and each `exit 0`, which skips what follows it."""
+    words = shell_lines(text)
+    quits = sum(one == (False, "exit") and two == (False, "0") for one, two in zip(words, words[1:]))
+    count, first, outer, last = 0, True, [0], ""
+    for is_mark, word in words:
         if not is_mark:
             count, first, last = count + (first and word == "!"), word in LEADS, ""
             continue
         first = True
         for mark in MARK.findall(word):
-            inside = max(inside + (mark == "(") - (mark == ")"), 0)
+            if mark == "(":
+                outer.append(count)
+            elif mark == ")" and len(outer) > 1:
+                outer.pop()
             if mark == "||":
                 count += 1
-            elif not inside and (mark == ";" or mark == "\n" and last not in ("&&", "||", "|")):
-                count = 0
+            elif mark == ";" or mark == "\n" and last not in ("&&", "||", "|"):
+                count = outer[-1]
             last = last if mark == "\n" else mark
-    return count
+    return count + quits
 
 
 def lost(words):
     """Up to where in `words` of a shell text a result is gone at its end: a later command's stands in its place, or
     nothing waits for it."""
-    gone, behind = 0, False
+    gone, behind, pipefail, before = 0, False, False, ""
     for at, (is_mark, word) in enumerate(words):
         if is_mark:
             marks = MARK.findall(word)
             gone = at if "&" in marks else gone
-            behind = behind or "&&" not in marks and not {";", "\n", "|", "||"}.isdisjoint(marks)
-        elif behind:
-            gone, behind = at, False
+            drops = {";", "\n", "||", "" if pipefail else "|"}
+            behind = behind or "&&" not in marks and not drops.isdisjoint(marks)
+        else:
+            # After `set -o pipefail` a pipe keeps a failure.
+            pipefail = pipefail or word == "pipefail" and re.fullmatch(r"-\w*o", before) is not None
+            if behind:
+                gone, behind = at, False
+        before = word
     return gone
 
 
@@ -216,6 +226,13 @@ def folder_after(folder, command):
     return os.path.normpath(os.path.join(folder or os.sep, target))
 
 
+def hides(words):
+    """Whether a shell text runs a command whose result it does not return: in a substitution, or in a function it only
+    defines."""
+    return any("()" in word or "<(" in word or word.startswith("(") and before.endswith("$") if is_mark else "`" in word
+               for (is_mark, word), (_, before) in zip(words, [(False, ""), *words]))
+
+
 def walked(text, cwd):
     """(word, where it leads, whether its command's result is the text's) of each word of a shell text, from the folder
     its `cd`s have reached by then. Brackets and the sides of a pipe keep their moves to themselves; after a `cd` that
@@ -224,9 +241,10 @@ def walked(text, cwd):
     if not words:
         yield text, None, True
         return
-    gone = len(words) if reversals(text) else lost(words)
+    gone = len(words) if reversals(text) or hides(words) else lost(words)
     # Where a compound command begins and ends is not read, so no `cd` of such a text surely ran.
-    compound = any(not is_mark and word in COMPOUND for is_mark, word in words)
+    compound = any(not is_mark and word in COMPOUND and (before or prior in LEADS)
+                   for (is_mark, word), (before, prior) in zip(words, [(True, ""), *words]))
     folder, outer, command, before, chained = str(cwd), [], [], "", False
     for at, (is_mark, word) in enumerate([*words, (True, "\n")]):
         if not is_mark:
@@ -246,7 +264,7 @@ def walked(text, cwd):
                 chained = chained or moved != folder and before == "&&"
                 folder = moved
             # A `cd` behind `&&` ran for what follows it in the same chain, and only there.
-            if chained and mark in (";", "\n", "||", "&"):
+            if chained and mark in (";", "\n", "&"):
                 folder, chained = None, False
             command, before = [], mark
             if mark == "(":

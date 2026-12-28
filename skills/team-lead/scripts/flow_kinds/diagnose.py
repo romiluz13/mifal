@@ -147,6 +147,8 @@ def collect(ctx, record, args, rules):
     own = bool(bug) and "red" in loaded and reproduce.command(loaded["red"][1]) == reproduce.command(bug) \
         and flow_red.fault(ctx.vc, loaded["red"][1], bug=True)[1] == flow_red.fault(ctx.vc, bug, bug=True)[1]
     entry = implement.prove(ctx, record, loaded, why, rules, again, old=old, bug=own)
+    said = (record.evidence().get(reproduce.NAME) or {}).get("notes", [])
+    entry["notes"] = [n for n in entry["notes"] if n not in said]
     left = probes(ctx, record, entry["repo"], entry["trees"])
     rules.check("diagnose-probes", not left, f"lines this fix added still hold a [DEBUG-...] tag, in "
                 f"{', '.join(left[:5])}", "take them out, commit, then " + again + ", then --check with it")

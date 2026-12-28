@@ -213,6 +213,20 @@ class Reproduced(Red):
         # The reproduction said it, so this step does not say it again.
         self.assertNotIn("syntax error", said)
 
+    def test_what_the_reproduction_said_of_another_file_is_not_said_again(self):
+        env = self.debugging([("app.py", BROKEN), ("test_app.py", "import app\n")])
+        test = [sys.executable, "-B", "test_app.py"]
+        self.ok(env, "done", "reproduce", "--red", env.run("bug", *test))
+        self.ok(env, *self.guessed(env), "--hard-to-reverse", "no")
+        self.have(env, "tdd")
+        red = env.run("red", *test)
+        env.write("app.py", "\n")
+        green = env.run("green", *test)
+        env.commit("fix")
+        said = self.ok(env, "done", "diagnose", "--red", red, "--green", green, "--check", env.run("check", *test),
+                       "--cause", "1")
+        self.assertNotIn("syntax error", said)
+
     def test_the_bugs_command_failing_on_what_the_reproduction_did_not_show_is_refused(self):
         raises = "def main():\n    raise ValueError\n"
         for name, files in (("another kind", [("app.py", raises), ("test_app.py", "import app\napp.main()\n")]),

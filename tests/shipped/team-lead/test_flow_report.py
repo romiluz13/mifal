@@ -44,6 +44,8 @@ SAME_COMMAND = [
     ("python3 x.py", ["bash", "-c", "true || true\npython3 x.py"], True),
     ("python3 x.py", ["bash", "-c", "! false; python3 x.py"], True),
     ("python3 no.py", ["bash", "-c", "time ! python3 no.py"], False),
+    # Leaving with success skips the check, whatever stands between.
+    ("python3 x.py", ["bash", "-c", "[ -f gone ] || exit 0; python3 x.py"], False),
 ]
 
 
@@ -239,7 +241,8 @@ class RunningProduct(Reported):
                     f"if false; then {go}; fi; {run}", f"case x in y) {go};; esac; {run}", f"f() {{ {go}; }}; {run}",
                     f"{{ {go}; }} | cat; {run}", f"for d in; do {go}; done; {run}",
                     f"while false; do {go}; done; {run}", f"until true; do {go}; done; {run}",
-                    f"select d in a; do {go}; done </dev/null; {run}")
+                    f"select d in a; do {go}; done </dev/null; {run}",
+                    f"true && {go} && true & {run}", f"function f {{ {go}; }}; {run}")
 
     def test_a_cd_behind_and_holds_for_what_follows_in_its_chain(self):
         go = "cd .agents/skills/verify"
@@ -264,12 +267,16 @@ class RunningProduct(Reported):
     def test_a_run_that_turns_or_drops_the_skills_result_is_no_check(self):
         bad, good = "python3 .agents/skills/verify/fails.py", "python3 .agents/skills/verify/run.py"
         self.untold(f"! {bad}", f"{bad} || true", f"{bad}; true", f"{bad}\ntrue", f"{bad} 2>&1 | tail -1",
-                    f"({good})|tee /dev/null", f"{bad} & wait", f"true || (:; {good})", f"if false; then {good}; fi")
+                    f"({good})|tee /dev/null", f"{bad} & wait", f"true || (:; {good})", f"if false; then {good}; fi",
+                    f"echo $({bad})", f"export X=$({bad})", f"cat <({bad})", f"echo `{bad}`", f"f() ({good})",
+                    f"[ -f nope ] || exit 0\n{good}", f"(! {bad}) && true")
 
     def test_a_run_whose_result_is_the_skills_checks_the_product(self):
         good = "python3 .agents/skills/verify/run.py"
         self.checked(f"{good} && echo ok", f"{good} &&\necho ok", f"{good} >/dev/null 2>&1", f"true | {good}",
-                     f"({good})", f"{good};", f"set -e; {good}", f"false; {good}")
+                     f"({good})", f"{good};", f"set -e; {good}", f"false; {good}", f"set -o pipefail; {good} 2>&1 | tail -1",
+                     f"set -euo pipefail\n{good} | cat", "(cd .agents || exit 1; python3 skills/verify/run.py)",
+                     "cd .agents && python3 skills/verify/run.py select")
 
     def test_a_cd_written_in_a_here_document_moves_nothing(self):
         env = self.project([("run.py", "print('not the skill')\n")])
