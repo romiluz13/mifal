@@ -372,7 +372,7 @@ def role_settings(ctx, record, role, rules, fix):
     if os.path.lexists(manifest):
         try:
             held = json.loads(ctx.vc.regular_text(manifest))
-        except (OSError, UnicodeError, ValueError):
+        except (OSError, UnicodeError, ValueError, RecursionError):
             held = None
     repair = f"repair or remove the file, then {fix}"
     if not rules.check("brief-role-file", isinstance(held, dict),

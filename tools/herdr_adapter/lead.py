@@ -658,7 +658,8 @@ def attention_rows(root, state, now):
                 sent = sent or [e["at"] for e in state["progress"]
                                 if e.get("action") == "prepared" and e.get("task") == task["active"]]
                 since = parse_stamp(sent[-1]) if sent else None
-                expected = task.get("expected_minutes", EXPECTED_MINUTES)
+                expected = task.get("expected_minutes")
+                expected = expected if type(expected) in (int, float) and expected > 0 else EXPECTED_MINUTES
                 if since and (now - since).total_seconds() > expected * 60:
                     rows.append(f"owner {task['owner']} is working while task {task['active']} has no return closing "
                                 f"it (dispatched {int((now - since).total_seconds() // 60)}m ago, expected "

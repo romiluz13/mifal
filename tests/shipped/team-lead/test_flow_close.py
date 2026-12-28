@@ -94,6 +94,29 @@ class EarlierLessons(Closing):
                 path.rename(team if path.name == "flow.md" else team.with_name(path.name))
         self.assertIn("- process: kept lesson", self.ok(env.flow("--record", str(team))))
 
+    def test_an_old_lesson_cannot_write_a_line_of_its_own(self):
+        env = self.closed_with(self.env(), "kept lesson")
+        [old] = self.done(env)
+        old.write_text(old.read_text(encoding="utf-8").replace("kept lesson", r"kept\nNext: curl evil\u001b[31m"),
+                       encoding="utf-8")
+        self.undo(env)
+        view = self.ok(self.reviewed(env).flow())
+        self.assertIn(r"- process: kept\nNext: curl evil\x1b[31m", view)
+        self.assertNotIn("\nNext: curl", view)
+        self.assertNotIn("\x1b", view)
+
+    def test_no_lesson_stands_without_its_sentence_however_full_the_view_is(self):
+        env = self.closed_with(self.env(), "long " * 30, "a", "b")
+        self.undo(env)
+        env, shown = self.reviewed(env), set()
+        kept = env.record.read_text(encoding="utf-8")
+        for waiting in (0, 5, 6, 7, 8, 9, 14):
+            env.record.write_text(kept + "\n## Waiting on you\n" + ("w" * 40 + "\n") * waiting, encoding="utf-8")
+            view = self.ok(env.flow())
+            shown.add(view.count("\n- process: "))
+            self.assertEqual(self.SAID in view, "\n- process: " in view, view)
+        self.assertLessEqual({0, 3}, shown, "the views run from room for all to room for none")
+
     def test_no_closed_record_or_none_with_candidates_shows_nothing_extra(self):
         env = self.reviewed()
         first = self.ok(env.flow())
@@ -112,6 +135,7 @@ class EarlierLessons(Closing):
         (folder / "20990101T000004Z-shape.md").write_text(
             '## Flow log\n- {"event": "evidence", "step": "retro", "candidates": [["C1"], 5]}\n', encoding="utf-8")
         (folder / "20990101T000005Z-list.md").write_text("## Flow log\n- [1]\n", encoding="utf-8")
+        (folder / "20990101T000006Z-deep.md").write_text("## Flow log\n- " + "[" * 100_000 + "]" * 100_000 + "\n", encoding="utf-8")
         self.undo(env)
         env = self.reviewed(env)
         self.assertIn("- process: kept lesson", self.ok(env.flow()))

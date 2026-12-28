@@ -21,6 +21,10 @@ def add_arguments(parser):
     pass
 
 
+# What a record nobody checked can raise: another program, or a person, may have written it.
+UNREADABLE = (records.Refused, OSError, UnicodeError, ValueError, TypeError, KeyError, AttributeError, RecursionError)
+
+
 def team_record(ctx):
     """An open flow record at this worktree's .team/state.md, where a team lead keeps one, or None."""
     root = ctx.worktree()
@@ -30,7 +34,7 @@ def team_record(ctx):
             found = records.Record(ctx, path, records.expanded(ctx.vc.regular_text(path), path))
             if found.is_flow() and not found.closed():
                 return path
-    except (OSError, UnicodeError, ValueError):
+    except UNREADABLE:
         pass
     return None
 
@@ -74,9 +78,9 @@ def lessons(ctx, record):
     for path in sorted((folder / "done").glob("*.md"), reverse=True):
         try:
             old = records.Record(ctx, path, records.expanded(ctx.vc.regular_text(path), path))
-            found += [f"- {clip(f'{kind}: {what}', 110)} ({records.tilde(path)})"
+            found += [f"- {clip(ctx.vc.shown(f'{kind}: {what}'), 110)} ({ctx.vc.shown(records.tilde(path))})"
                       for _, kind, what, _ in old.evidence().get("retro", {}).get("candidates", [])]
-        except (records.Refused, OSError, UnicodeError, ValueError, TypeError, KeyError, AttributeError):
+        except UNREADABLE:
             continue
         if len(found) >= 3:
             break
@@ -177,6 +181,8 @@ def view(ctx, record, moved=""):
     for line in more + earlier + rest:
         # A lesson's record path is the user's folders too: it costs no lesson its place.
         size = len(line.encode("utf-8")) + 1 - (in_paths(line) if line in earlier else 0)
+        if line in earlier[1:] and earlier[0] not in extra:
+            continue
         if size <= room - words - 1:
             extra.append(line)
             room -= size

@@ -3194,6 +3194,24 @@ class LeadTest(unittest.TestCase):
         self.turn()
         self.assertIn("(dispatched 75m ago, expected 60m)", "".join(self.owner_rows()), self.attention())
 
+    def test_slow_worker_a_damaged_expected_minutes_counts_as_the_default(self):
+        self.init()
+        self.turn()
+        self.snapshot["agents"][0]["agent_status"] = "working"
+        self.dispatched_ago(30)
+        self.turn()
+        for value in ("60", None, [], True, 0, -5):
+            with self.subTest(value=value):
+                state = self.lead_state()
+                state["tasks"]["7"]["expected_minutes"] = value
+                (self.root / "lead-state.json").write_text(json.dumps(state))
+                self.dispatched_ago(30)
+                self.rerender()
+                self.assertEqual(self.owner_rows(), [], self.attention())
+                self.dispatched_ago(75)
+                self.rerender()
+                self.assertIn("(dispatched 75m ago, expected 60m)", "".join(self.owner_rows()), self.attention())
+
     def test_slow_worker_expected_minutes_must_be_a_positive_number_at_init(self):
         for value in (0, -5, True, "60", None):
             with self.subTest(value=value):

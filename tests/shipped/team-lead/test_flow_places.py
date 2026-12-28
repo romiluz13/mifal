@@ -318,6 +318,10 @@ class RecordTests(FlowCase):
         self.assertEqual(self.ok(env.flow()), plain)
         state.write_bytes(b"\xff\xfe")
         self.assertEqual(self.ok(env.flow()), plain)
+        for entry in ("{not json", "[1]", "[" * 100_000 + "]" * 100_000):
+            with self.subTest(entry=entry[:9]):
+                state.write_text(f"## Workflow\nFlow: 1\n\n## Flow log\n- {entry}\n", encoding="utf-8")
+                self.assertEqual(self.ok(env.flow()), plain)
         state.unlink()
         self.ok(self.stated(env, "--record", ".team/state.md"))
         self.ok(env.flow("stop", "--reason", "the fixture ends", "--record", ".team/state.md"))

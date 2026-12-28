@@ -510,10 +510,11 @@ class RoleSettings(unittest.TestCase):
         self.assertNotIn("Never stop.", text)
 
     def test_a_broken_role_file_or_latitude_is_refused_with_the_file_named(self):
-        cases = ("{not json", "[1]", '{"defaultLatitude": "boss"}', '{"defaultLatitude": null}')
+        cases = ("{not json", "[1]", '{"defaultLatitude": "boss"}', '{"defaultLatitude": null}',
+                 "[" * 100_000 + "]" * 100_000)
         for text in cases:
             for extra in ((), ("--latitude", "look")):
-                with self.subTest(text=text, extra=extra):
+                with self.subTest(text=text[:30], extra=extra):
                     manifest = self.override(text=text)
                     done = self.asked("7", *extra)
                     self.assertEqual(done.returncode, 1, done.stdout)
