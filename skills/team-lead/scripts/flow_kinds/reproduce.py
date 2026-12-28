@@ -56,9 +56,8 @@ def collect(ctx, record, args, rules):
     rules.stop()
     target, digest, run = fresh(ctx, record, "red", args.red, rules, again)
     rules.check("red-fails", run["outcome"] != "passed", "--red passed; it must fail on this bug", again)
-    why, note = flow_red.fault(ctx.vc, run)
-    rules.check("red-false", not why, f"--red {why}", again)
     rules.stop()
+    note = flow_red.fault(ctx.vc, run, bug=True)[1]
     return {"kind": NAME, "files": [[target, digest]], "runs": [digest], "notes": [note] if note else [],
             "covers": f"`{' '.join(run['argv'])[:200]}` {run['outcome']} at {run['before']['head'][:12]}"}
 

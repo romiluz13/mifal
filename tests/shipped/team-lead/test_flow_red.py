@@ -46,13 +46,19 @@ ACCEPTED = OTHER_FILE + (
     "node_runner_a_failure_beside_a_broken_file", "jest_error_while_loading", "two_runners_the_first_ran_none")
 
 
+# An application that does not parse: the bug.
+BROKEN = "def main(:\n    pass\n"
+
+
 class Red(Routes):
     def replayed(self, env, fixture, name="bug"):
         return env.run(name, sys.executable, "-B", "replay.py", str(OUTPUTS / f"{fixture}.txt"))
 
-    def debugging(self):
+    def debugging(self, files=()):
         env = self.env()
         env.write("replay.py", REPLAY)
+        for name, text in files:
+            env.write(name, text)
         for name in NAMED:
             if not (env.repo / name).exists():
                 env.write(name, "\n")
@@ -68,53 +74,138 @@ class Red(Routes):
         env.record.write_bytes(before)
         return result
 
+    def building(self):
+        """A build up to implement: what takes a test written first."""
+        env = self.env()
+        env.write("replay.py", REPLAY)
+        for name in NAMED:
+            if not (env.repo / name).exists():
+                env.write(name, "\n")
+        env.commit("what the outputs name")
+        self.start(env, "build", "--single", "one function", "--stated", "make add return the sum", "--source",
+                   str(env.repo / "request.md"))
+        self.have(env, "implement", "tdd")
+        return env
+
+    def fix(self, env):
+        env.fix_code()
+        env.commit("fix")
+        return env.check_run()
+
+    def implement(self, env, red, green, check):
+        """`done implement` of these runs, with the record put back as it was."""
+        before = env.record.read_bytes()
+        result = env.flow("done", "implement", "--red", red, "--green", green, "--check", check)
+        env.record.write_bytes(before)
+        return result
+
+    def judged(self, fixtures):
+        """(fixture, what `done implement` said) with the output `fixture` as the red run of an honest fix."""
+        env = self.building()
+        reds = {name: self.replayed(env, name, f"red_{name}") for name in fixtures}
+        check = self.fix(env)
+        for name, red in reds.items():
+            yield name, self.implement(env, red, self.replayed(env, name, f"green_{name}"), check)
+
 
 class FalseReds(Red):
+    """A test written first: it has to fail on the missing behaviour."""
+
     def test_a_syntax_error_in_the_test_file_is_no_red(self):
-        env = self.debugging()
-        for fixture in SYNTAX:
+        for fixture, result in self.judged(SYNTAX):
             with self.subTest(fixture):
-                result = self.reproduce(env, self.replayed(env, fixture))
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn("--red failed on a syntax error in the test file", result.stderr)
 
     def test_a_run_of_no_tests_that_names_no_missing_module_is_no_red(self):
-        env = self.debugging()
-        for fixture in NO_TESTS:
+        for fixture, result in self.judged(NO_TESTS):
             with self.subTest(fixture):
-                result = self.reproduce(env, self.replayed(env, fixture))
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn("--red ran no tests and names no missing module", result.stderr)
 
     def test_every_real_or_doubtful_failure_is_accepted(self):
-        env = self.debugging()
-        for fixture in ACCEPTED:
+        for fixture, result in self.judged(ACCEPTED):
             with self.subTest(fixture):
-                result = self.reproduce(env, self.replayed(env, fixture))
                 self.assertEqual(result.returncode, 0, result.stderr)
 
+    def refused_as_the_test_file(self, name, text):
+        env = self.building()
+        env.write(name, text)
+        red = env.run("red", sys.executable, "-B", name)
+        env.write(name, "from calc import add\nassert add(1, 2) == 3\n")
+        check = self.fix(env)
+        result = self.implement(env, red, env.run("green", sys.executable, "-B", name), check)
+        self.assertIn(f"--red failed on a syntax error in the test file {name}", result.stderr)
+
     def test_a_test_script_that_does_not_parse_is_no_red_when_it_really_runs(self):
-        env = self.debugging()
-        env.write("test_calc.py", "from calc import add\nassert add(1, 2 == 3\n")
-        result = self.reproduce(env, env.run("bug", sys.executable, "-B", "test_calc.py"))
-        self.assertIn("--red failed on a syntax error in the test file test_calc.py", result.stderr)
+        self.refused_as_the_test_file("test_calc.py", "from calc import add\nassert add(1, 2 == 3\n")
 
     def test_the_command_that_names_a_file_makes_it_the_test_file(self):
-        env = self.debugging()
-        env.write("checks.py", "assert add(1, 2 == 3\n")
-        result = self.reproduce(env, env.run("bug", sys.executable, "-B", "checks.py"))
-        self.assertIn("--red failed on a syntax error in the test file checks.py", result.stderr)
+        self.refused_as_the_test_file("checks.py", "assert add(1, 2 == 3\n")
 
     def test_a_path_that_cannot_be_looked_up_is_a_doubt(self):
-        env = self.debugging()
+        env = self.building()
         (env.repo / "loop_a").symlink_to("loop_b")
         (env.repo / "loop_b").symlink_to("loop_a")
         for name, shown in (("a name too long", "'x' * 300 + '.py'"), ("a loop of links", "'loop_a'")):
             with self.subTest(name):
-                env.write("printed.py", "import sys\n"
-                          f"sys.stderr.write('  File \"' + {shown} + '\", line 1\\nSyntaxError: bad\\n')\nsys.exit(1)\n")
-                result = self.reproduce(env, env.run("bug", sys.executable, "-B", "printed.py", "loop_a"))
+                env.write("calc.py", "def add(a, b):\n    return 0\n")
+                env.write("printed.py", "import sys\nif 'a + b' not in open('calc.py').read():\n"
+                          f"    sys.stderr.write('  File \"' + {shown} + '\", line 1\\nSyntaxError: bad\\n')\n"
+                          "    sys.exit(1)\n")
+                env.commit(f"print {name}")
+                red = env.run("red", sys.executable, "-B", "printed.py", "loop_a")
+                check = self.fix(env)
+                result = self.implement(env, red, env.run("green", sys.executable, "-B", "printed.py", "loop_a"), check)
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class Reproduced(Red):
+    """A reproduction: its failing command is the bug itself, so nothing about it is refused; the report says what was
+    seen."""
+
+    def report(self, env, run):
+        """The report of a diagnosis alone, after `run` reproduced the bug."""
+        self.ok(env, "done", "reproduce", "--red", run)
+        self.ok(env, *self.guessed(env), "--hard-to-reverse", "no")
+        self.ok(env, "done", "diagnose", "--diagnosis-only", "the owner fixes it", "--cause", "1")
+        return self.ok(env, "done", "report", "--met", "sum: I read it")
+
+    def test_every_output_that_is_no_red_for_a_test_reproduces_a_bug(self):
+        env = self.debugging()
+        for fixture in SYNTAX + NO_TESTS:
+            with self.subTest(fixture):
+                result = self.reproduce(env, self.replayed(env, fixture))
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_script_that_does_not_parse_is_reproduced_the_plain_way(self):
+        for how in (("app.py",), ("-m", "py_compile", "app.py")):
+            with self.subTest(how):
+                env = self.debugging([("app.py", BROKEN)])
+                report = self.report(env, env.run("bug", sys.executable, "-B", *how))
+                self.assertIn("The run that reproduced the bug failed on a syntax error in app.py; it was accepted, so "
+                              "check that this error is the bug", report)
+                self.assertNotIn("test file", report)
+
+    def test_a_runner_that_finds_no_test_is_reproduced_and_noted(self):
+        env = self.debugging()
+        report = self.report(env, self.replayed(env, "unittest_no_tests"))
+        self.assertIn("The run that reproduced the bug ran no tests and names no missing module; it was accepted, so "
+                      "check that this is the bug", report)
+
+    def test_the_test_that_imports_the_broken_file_holds_its_fix(self):
+        env = self.debugging([("app.py", BROKEN)])
+        self.ok(env, "done", "reproduce", "--red", env.run("bug", sys.executable, "-B", "app.py"))
+        self.ok(env, *self.guessed(env), "--hard-to-reverse", "no")
+        self.have(env, "tdd")
+        env.write("test_app.py", "import app\napp.main()\n")
+        test = [sys.executable, "-B", "test_app.py"]
+        red = env.run("red", *test)
+        env.write("app.py", "def main():\n    pass\n")
+        green = env.run("green", *test)
+        env.commit("fix")
+        self.ok(env, "done", "diagnose", "--red", red, "--green", green, "--check", env.run("check", *test), "--loop",
+                env.run("loop", sys.executable, "-B", "app.py"), "--cause", "1")
 
 
 class EveryPlace(Red):
@@ -131,6 +222,33 @@ class EveryPlace(Red):
         env.commit("fix")
         self.no(env, "--red ran no tests", "done", "implement", "--red", red, "--green", green,
                 "--check", env.check_run())
+
+    def test_a_test_first_red_names_the_files_it_did_before(self):
+        # Only a `cd` that opens the text moves the folder a test file is named from, so this run stays accepted.
+        env = self.building()
+        env.write("pkg/app.py", "def main(:\n    pass\n")
+        test = ["bash", "-c", f"set -e; cd pkg; {sys.executable} -B app.py"]
+        red = env.run("red", *test)
+        env.write("pkg/app.py", "def main():\n    pass\n")
+        check = self.fix(env)
+        result = self.implement(env, red, env.run("green", *test), check)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_the_report_says_a_syntax_error_in_another_file_was_accepted(self):
+        env = self.building()
+        env.write("calc.py", "def add(a, b)\n    return 0\n")
+        red = env.check_run("red")
+        env.fix_code()
+        green = env.check_run("green")
+        env.commit("fix")
+        self.ok(env, "done", "implement", "--red", red, "--green", green, "--check", env.check_run())
+        self.have(env, "code-review")
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+        self.have(env, "retro", "writing-for-agents")
+        report = self.ok(env, "done", "retro", "--smooth", "the diff", "--met",
+                         f"sum: {env.run('claim', sys.executable, '-B', 'test_calc.py')}")
+        self.assertIn("The red run failed on a syntax error in calc.py, which is no test file, and was accepted",
+                      report)
 
     def test_diagnose_refuses_a_false_red(self):
         env = self.debugging()

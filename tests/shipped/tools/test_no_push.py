@@ -11,13 +11,15 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[3] / "tools" / "no-push.sh"
 LOCK = "mifal-push-is-the-leads:"
-# Two remotes a user's own rules rewrite, one that needs no rule, one with two addresses and one with a space.
+# Two remotes a user's own rules rewrite, one that needs no rule, one with two addresses, one with a space, and one
+# that holds quotes and shell words, since the script evaluates what it reads.
 REMOTES = {
     "origin": ["https://example.invalid/acme/app.git"],
     "mirror": ["https://mirror.invalid/acme/app.git"],
     "plain": ["git@plain.invalid:acme/app.git"],
     "both": ["https://one.invalid/a.git", "https://two.invalid/b.git"],
     "disk": ["../bare copy.git"],
+    "marks": ["../it's $HOME `id`; \\n.git"],
 }
 USER_RULES = (("url.ssh://git@example.invalid/.insteadOf", "https://example.invalid/"),
               ("url.git@mirror.invalid:.pushInsteadOf", "https://mirror.invalid/"))
@@ -96,6 +98,24 @@ class NoPushTests(unittest.TestCase):
         done = self.locked("echo ${GIT_CONFIG_COUNT:-none}; git remote add later ../later.git "
                            "&& git remote get-url --push later")
         self.assertEqual((done.returncode, done.stdout), (0, "none\n../later.git\n"), done.stderr)
+
+    def test_the_command_gets_no_variable_of_the_script_and_the_callers_own_unchanged(self):
+        self.add_remotes()
+        show = 'echo "${url-unset}|${remote-unset}|${n-unset}"'
+        self.assertEqual(self.locked(show).stdout, "unset|unset|unset\n")
+        env = dict(self.env, url="the caller's url", remote="kept", n="41")
+        self.assertEqual(self.locked(show, env).stdout, "the caller's url|kept|41\n")
+        added = self.locked("env").stdout.split("\n")
+        plain = subprocess.run(["sh", "-c", "env"], cwd=self.repo, env=self.env, capture_output=True,
+                               text=True, check=True).stdout.split("\n")
+        self.assertEqual({line.split("=")[0] for line in set(added) - set(plain) if not line.startswith("GIT_CONFIG_")},
+                         set())
+
+    def test_an_empty_address_locks_no_other(self):
+        self.plain(self.repo, "remote", "add", "origin", "https://example.invalid/acme/app.git")
+        self.plain(self.repo, "config", "remote.hollow.url", "")
+        done = self.locked("git remote add later ../later.git && git remote get-url --push later")
+        self.assertEqual(done.stdout, "../later.git\n", done.stderr)
 
     def test_the_command_gets_its_arguments_and_gives_its_exit_status(self):
         done = subprocess.run(["sh", str(SCRIPT), "sh", "-c", 'printf "%s|" "$@"; exit 7', "sh", "two words", "*"],

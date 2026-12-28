@@ -1,6 +1,8 @@
 """What the report shows of the proof: the commands, the files changed between red and green, the running product and
 the part to look at first."""
 import os
+import shlex
+import shutil
 import sys
 import unittest
 
@@ -26,6 +28,17 @@ SAME_COMMAND = [
     # A file with a folder in front is another file, and the shell's marks are words of their own.
     ("x.py ok", ["python3", "other/x.py", "ok"], False),
     ("python3 x.py; echo done", ["bash", "-c", "python3 x.py ; echo done"], True),
+    # `!` and `||` before the check turn its result round.
+    ("python3 no.py", ["bash", "-c", "! python3 no.py"], False),
+    ("python3 no.py", ["bash", "-c", "true || python3 no.py"], False),
+    ("python3 no.py", ["bash", "-c", "set -e\n! python3 no.py"], False),
+    ("python3 x.py", ["bash", "-c", "false ||\npython3 x.py"], False),
+    ("python3 x.py", ["bash", "-c", "[ ! -e gone ] && python3 x.py"], True),
+    ("! grep -q gone f", ["bash", "-c", "! grep -q gone f"], True),
+    ("false || python3 x.py", ["bash", "-c", "false || python3 x.py"], True),
+    # A comment and a quoted word are no operator.
+    ("python3 x.py", ["bash", "-c", "# a || b\npython3 x.py"], True),
+    ("python3 x.py", ["bash", "-c", "grep -c '||' f; python3 x.py"], True),
 ]
 
 
@@ -59,6 +72,7 @@ class Reported(Routes):
 class AnotherCommand(Reported):
     def test_the_cases_of_the_agreed_check(self):
         env = self.project([("x.py", "print('ok')\n"), ("other/x.py", "\n"), ("my_test.py", "\n"), ("f", "a b\n"),
+                            ("no.py", "raise SystemExit(1)\n"),
                             ("sub/Makefile", "test:\n\t@true\n"), ("tests/one.py", "\n"),
                             ("bin/pytest", "#!/bin/sh\nexit 0\n")])
         (env.repo / "bin/pytest").chmod(0o755)
@@ -144,6 +158,90 @@ class RunningProduct(Reported):
         report = self.closed(env, "bash", "-c", "cd docs; (python3 ../.claude/skills/verify/run.py)|tee /dev/null")
         self.assertTrue(self.line(report).startswith(CHECKED), report)
 
+    def moved(self, folder, *texts):
+        """The line on the running product of one build with a claim closed by each shell text of `texts`, which the line
+        then names by its mark."""
+        env = self.project([("packages/api/.keep", ""), ("packages/other/.keep", "")])
+        self.skill(env, folder, link="")
+        self.built(env, *[(f"c{n}", "python3 test_calc.py") for n in range(len(texts))])
+        met = [(f"c{n}", env.run(f"c{n}", "bash", "-c", f": case{n}; {text}")) for n, text in enumerate(texts)]
+        return self.line(self.report(env, met))
+
+    def named(self, line, texts):
+        for n, text in enumerate(texts):
+            with self.subTest(text):
+                self.assertIn(f": case{n};", line)
+
+    def test_the_folder_follows_cd_as_the_shell_does(self):
+        run = "python3 .claude/skills/verify/run.py"
+        api = "packages/api"
+        texts = (f"(cd {api} && {run})",
+                 f"set -e; cd {api}; {run}",
+                 f"cd packages; cd api && {run}",
+                 f"cd packages/other\ncd ../api\n{run}",
+                 f"# from the package (the api one)\ncd {api} >/dev/null && {run}",
+                 f"cd {api} || exit 1; {run}",
+                 f"set -e; (cd packages/other); cd {api}; {run}",
+                 f"cd packages/other | cat; cd {api}; {run}",
+                 f"CDPATH= cd {api} && {run}",
+                 f"pushd {api} >/dev/null && {run}",
+                 # A quoted mark is a word: it starts no comment and ends no brackets.
+                 f"echo \"### go\"; cd {api} && {run}",
+                 f"(cd {api}; echo \")\"; {run})")
+        line = self.moved(f"{api}/.claude/skills/verify", *texts)
+        self.assertTrue(line.startswith(CHECKED), line)
+        self.named(line, texts)
+
+    def test_a_cd_in_brackets_ends_with_them(self):
+        run = "python3 .claude/skills/verify/run.py"
+        texts = (f"(cd packages/other && true); {run}", f"echo \"$(cd packages/other && pwd)\"; {run}",
+                 f"cd packages/other | true; {run}", f"true | cd packages/other; {run}")
+        line = self.moved(".claude/skills/verify", *texts)
+        self.assertTrue(line.startswith(CHECKED), line)
+        self.named(line, texts)
+
+    def test_what_flow_cannot_follow_is_said_and_never_that_no_run_used_the_skill(self):
+        run = "python3 .claude/skills/verify/run.py"
+        texts = (f"P=packages/api; cd \"$P\" && {run}",
+                 "cd \"$PWD/packages/api/.claude/skills\" && python3 verify/run.py",
+                 "cd \"$PWD/packages/api/.claude/skills/verify\" && python3 run.py",
+                 f"cat <<END\ndon't\nEND\ncd packages/api && {run}",
+                 "eval 'cd packages/api && python3 .claude/skills/verify/run.py'",
+                 "python3 -c \"import runpy; runpy.run_path('packages/api/.claude/skills/verify/run.py')\"",
+                 f"cd packages/$(echo api) && {run}")
+        line = self.moved("packages/api/.claude/skills/verify", *texts)
+        self.assertTrue(line.startswith("Running product: flow cannot tell whether `bash -c "), line)
+        self.assertTrue(line.endswith(" ran a file of the `verify` skill"), line)
+        self.named(line, texts)
+
+    def test_a_cd_written_in_a_here_document_moves_nothing(self):
+        env = self.project([("run.py", "print('not the skill')\n")])
+        self.skill(env)
+        report = self.closed(env, "bash", "-c", "cat <<END >/dev/null\ncd .claude/skills/verify\nEND\npython3 run.py")
+        self.assertNotIn("checked by", self.line(report))
+
+    def test_flow_that_cannot_tell_says_so_first_and_not_that_the_skill_was_unused(self):
+        env = self.project([("packages/api/.keep", "")])
+        self.skill(env, "packages/api/.claude/skills/verify", link="")
+        report = self.closed(env, "bash", "-c", "cd \"$PWD/packages/api\" && python3 .claude/skills/verify/run.py")
+        self.assertIn("- flow cannot tell whether a claim's run used the repository's `verify` skill", report)
+        self.assertNotIn("no claim was closed by a", report)
+
+    def test_a_run_that_names_only_the_skills_page_checks_nothing(self):
+        env = self.project()
+        self.skill(env)
+        texts = ("cat .agents/skills/verify/SKILL.md", "cat .claude/skills/verify/SKILL.md",
+                 "cd .claude/skills/verify && head -1 SKILL.md", "test -f \"$PWD/.agents/skills/verify/SKILL.md\"")
+        self.built(env, *[(f"c{n}", "python3 test_calc.py") for n in range(len(texts))])
+        report = self.report(env, [(f"c{n}", env.run(f"c{n}", "bash", "-c", text)) for n, text in enumerate(texts)])
+        self.assertEqual(self.line(report), UNCHECKED)
+
+    def test_the_skills_page_named_beside_another_file_of_it_still_counts(self):
+        env = self.project()
+        self.skill(env)
+        report = self.closed(env, "bash", "-c", "head -1 .agents/skills/verify/SKILL.md; python3 .agents/skills/verify/run.py")
+        self.assertTrue(self.line(report).startswith(CHECKED), report)
+
     def test_a_review_has_no_such_line(self):
         env = self.project()
         env.git("checkout", "-qb", "feature")
@@ -208,6 +306,28 @@ class LookHereFirst(Reported):
             self.assertIn(line, said)
         # Said once: the first part points at the list and does not repeat it.
         self.assertEqual(report.count("use the plus operator | source: request"), 1, report)
+
+    def test_rejected_findings_are_five_at_most_each_with_its_ticket(self):
+        build = Tickets(self, count=2)
+        for number, n, rejected in ((7, 1, 3), (8, 2, 4)):
+            build.brief(number, f"0{n}")
+            ids = range(1, rejected + 1)
+            build.work(number, n, *[f"- F{i} | t{n}.py:1 | trigger {i} | none" for i in ids],
+                       *[f"Ruling: F{i} | rejected | reason {n}.{i}" for i in ids])
+            build.ok("accept", str(number))
+            build.merge(number)
+        build.ok("done", "implement", "--check", build.integration_check())
+        build.have("code-review", "retro", "writing-for-agents")
+        build.ok("done", "review", "--findings", str(build.whole_review()))
+        report = build.ok("done", "retro", "--smooth", "tasks/7.md and tasks/8.md", "--met",
+                          f"all: {build.integration_check()}")
+        said = [line for line in self.part(report) if "rejected finding" in line.lower()]
+        self.assertEqual(said, ["- Rejected finding F1 of ticket 01: reason 1.1",
+                                "- Rejected finding F2 of ticket 01: reason 1.2",
+                                "- Rejected finding F3 of ticket 01: reason 1.3",
+                                "- Rejected finding F1 of ticket 02: reason 2.1",
+                                "- Rejected finding F2 of ticket 02: reason 2.2",
+                                "- 2 more rejected findings, in the reviews listed below and in the record"])
 
     def test_text_from_others_writes_no_line_of_its_own(self):
         env = self.project()
@@ -314,6 +434,63 @@ class Commands(Reported):
         report = self.report(env, [("sum", env.run("claim", "python3", "test_calc.py"))])
         [line] = self.proofs(report)
         self.assertTrue(line.endswith("; changed between red and green: calc.py, vendor"), line)
+
+    def retro(self, new, committed):
+        """(the Git processes `done retro` starts, the report's proof line) of a fix that adds `new` files, which the
+        green run sees committed or not."""
+        env = self.project()
+        self.ok(env, "start", "build", "--goal", "add returns the sum", "--done", "sum: python3 test_calc.py", "--single",
+                "one function", "--stated", "make add return the sum", "--source", str(env.repo / "request.md"),
+                "--read", "engineering-workflow,ask-matt," + BODIES)
+        red = env.check_run("red")
+        env.fix_code()
+        for n in range(new):
+            env.write(f"new/{n:02d}.py", f"N = {n}\n")
+        if committed:
+            env.commit("fix")
+        green = env.check_run("green")
+        env.commit("fix")
+        self.ok(env, "done", "implement", "--red", red, "--green", green, "--check", env.check_run())
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+        claim = env.run("claim", "python3", "test_calc.py")
+        stand_in = env.tmp / "stand-in"
+        stand_in.mkdir()
+        log = stand_in / "log"
+        real = shutil.which("git", path=env.environment["PATH"])
+        (stand_in / "git").write_text(f'#!/bin/sh\necho >>{shlex.quote(str(log))}\nexec {shlex.quote(real)} "$@"\n')
+        (stand_in / "git").chmod(0o755)
+        result = env.flow("done", "retro", "--smooth", "the diff", "--met", f"sum: {claim}",
+                          env={"PATH": f"{stand_in}{os.pathsep}{env.environment['PATH']}"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [line] = self.proofs(result.stdout)
+        return len(log.read_text().splitlines()), line
+
+    def test_what_changed_costs_the_same_git_processes_whatever_the_number_of_files(self):
+        for committed in (True, False):
+            with self.subTest(committed=committed):
+                (without, _), (with_forty, line) = self.retro(0, committed), self.retro(40, committed)
+                self.assertEqual(with_forty, without)
+                self.assertTrue(line.endswith("; changed between red and green: calc.py, new/00.py, new/01.py, "
+                                              "new/02.py, new/03.py and 36 more"), line)
+
+    def test_files_a_run_saw_uncommitted_are_compared_by_what_it_saw(self):
+        env = self.project([("gone.txt", "was here\n"), ("tool.sh", "true\n"), ("kept.txt", "a\n")])
+        self.ok(env, "start", "build", "--goal", "add returns the sum", "--done", "sum: python3 test_calc.py", "--single",
+                "one function", "--stated", "make add return the sum", "--source", str(env.repo / "request.md"),
+                "--read", "engineering-workflow,ask-matt," + BODIES)
+        env.write("kept.txt", "b\n")
+        env.write("same new.txt", "n\n")
+        red = env.check_run("red")
+        env.fix_code()
+        (env.repo / "gone.txt").unlink()
+        (env.repo / "tool.sh").chmod(0o755)
+        green = env.check_run("green")
+        env.commit("fix")
+        self.ok(env, "done", "implement", "--red", red, "--green", green, "--check", env.check_run())
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+        report = self.report(env, [("sum", env.run("claim", "python3", "test_calc.py"))])
+        [line] = self.proofs(report)
+        self.assertTrue(line.endswith("; changed between red and green: calc.py, gone.txt, tool.sh"), line)
 
     def test_a_build_of_tickets_shows_one_line_for_each(self):
         build = Tickets(self, count=2)

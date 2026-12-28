@@ -138,11 +138,13 @@ def listed(names):
 
 def is_agreed_check(check, argv):
     """Whether the run of `argv` is the check agreed for its claim: its last words are the check's, the program perhaps
-    with a folder in front."""
+    with a folder in front, and a shell text holds no `!` or `||` that the check does not."""
     agreed = flow_red.shell_words(check)
-    for words in flow_red.commands_in(argv) if agreed else ():
+    texts = [None, *(argv[at] for at in flow_red.texts_at(argv))]
+    for text, words in zip(texts, flow_red.commands_in(argv)) if agreed else ():
         start = len(words) - len(agreed)
-        if start < 0 or words[start + 1:] != agreed[1:]:
+        if start < 0 or words[start + 1:] != agreed[1:] \
+                or text is not None and flow_red.reversals(text) > flow_red.reversals(check):
             continue
         # A word with an ending names a file; further on, it was handed to a program: `python3 other/x.py`.
         program = start == 0 or not re.search(r"\.[A-Za-z]\w*$", agreed[0])
@@ -156,7 +158,7 @@ def plain(ctx, text):
     return ctx.vc.shown(" ".join(text.split()))
 
 
-def closed_claims(ctx, record, closing):
+def closed_claims(ctx, closing):
     """(claim, the agent's words or None, its passing run or None, the rest of its proof) of each Done means claim."""
     for name, (text, stated) in closing["met"].items():
         proof, _, path = (text, "", "") if stated else text.rpartition(" | ")
@@ -165,7 +167,7 @@ def closed_claims(ctx, record, closing):
 
 def claim_lines(ctx, record, closing):
     lines, quoted, agreed = [], closing.get("quotes", {}), retro.claims(record)
-    for name, words, run, proof in closed_claims(ctx, record, closing):
+    for name, words, run, proof in closed_claims(ctx, closing):
         if run is None:
             lines.append(f"Claim {name}: stated by the agent, no run record: {words}")
         else:
@@ -191,56 +193,80 @@ def verify_skills(ctx, repo):
             if folder and repo in folder.parents and (folder / "SKILL.md").is_file()}
 
 
+# A path into a `verify` skill, other than to its SKILL.md.
+SKILL_PATH = re.compile(r"skills/verify(?:/(?!SKILL\.md(?![\w.-]))|(?![\w./-]))", re.I)
+
+
+def names_unfound_skill(run, skills):
+    """Whether the run names a path into a `verify` skill, or a file of one of `skills`, that flow could not find from
+    where it took the run to be."""
+    names = {path.name for folder in skills.values() for path in folder.rglob("*") if path.is_file()} - {"SKILL.md"}
+    return any(not (path and path.exists()) and (SKILL_PATH.search(word) or Path(word.split("::")[0]).name in names)
+               for word, path in flow_red.words_in(run))
+
+
 def running_product(ctx, record, closing):
-    """(the line on the running product or None, whether a `verify` skill of the repository was left unused). It says
-    what was run, not what that run reached."""
+    """(the line on the running product or None, what of it to look at first or ''). It says what was run, not what that
+    run reached, and where flow cannot read a command that names the skill it says that."""
     unclosed = "Running product: no claim was closed by a `verify` run"
     if record.route() not in ("build", "debug"):
-        return None, False
+        return None, ""
     repo = flow_place.place(ctx, record) if record.work() else flow_place.repository(ctx, record)
     if repo is None:
-        return unclosed, False
+        return unclosed, ""
     repo = repo.resolve()
-    skills, commands, used = verify_skills(ctx, repo), [], set()
-    for _, _, run, _ in closed_claims(ctx, record, closing):
+    skills, commands, used, unread = verify_skills(ctx, repo), [], set(), []
+    for _, _, run, _ in closed_claims(ctx, closing):
         if run is None:
             continue
         ran_in = Path(run["repo"]).resolve()
         inside = [repo / path.relative_to(ran_in) for path in flow_red.named_by(run) if ran_in in path.parents]
         here = {name for name, folder in skills.items() for path in inside
-                if path.is_file() and folder in path.parents}
+                if path.is_file() and folder in path.parents and not path.samefile(folder / "SKILL.md")}
         if here:
             used |= here
             commands.append(plain(ctx, implement.command_line(run)))
+        elif skills and names_unfound_skill(run, skills):
+            unread.append(plain(ctx, implement.command_line(run)))
+    if not commands and unread:
+        said = ", ".join(f"`{c}`" for c in dict.fromkeys(unread))
+        return f"Running product: flow cannot tell whether {said} ran a file of the `verify` skill", \
+            "flow cannot tell whether a claim's run used the repository's `verify` skill"
     if not commands:
-        return unclosed, bool(skills)
+        return unclosed, "The repository has a `verify` skill and no claim was closed by a run of it" if skills else ""
     changed = [flow_red.real(repo, name) for name in (record.work() or {}).get("changed", {})]
     said = any(skills[name] == path or skills[name] in path.parents for name in used for path in changed if path)
     line = "Running product: checked by " + ", ".join(f"`{c}`" for c in dict.fromkeys(commands))
-    return line + "; files of that skill changed in this work" * said, False
+    return line + "; files of that skill changed in this work" * said, ""
 
 
 def rejected(record):
-    """(finding, why) of every finding that was rejected, in the record and in the accepted returns."""
-    ruled = [*record.rulings().values(), *(r for event in record.logged("accept") for r in event.get("rulings", []))]
-    return list(dict.fromkeys((r["id"], r["why"]) for r in ruled if r["verdict"] == "rejected"))
+    """(ticket or '', finding, why) of every finding that was rejected, in the record and in the accepted returns."""
+    ruled = [("", r) for r in record.rulings().values()]
+    ruled += [(event.get("ticket", ""), r) for event in record.logged("accept") for r in event.get("rulings", [])]
+    return list(dict.fromkeys((name, r["id"], r["why"]) for name, r in ruled if r["verdict"] == "rejected"))
 
 
-def look_first(ctx, record, closing, unused):
-    """What a person should check before the rest, from facts the report already holds; `unused` says the repository
-    has a `verify` skill that no claim used."""
+def look_first(ctx, record, closing, product):
+    """What a person should check before the rest, from facts the report already holds; `product` is what the running
+    product adds to them, or ''."""
     agreed, found = retro.claims(record), []
-    for name, _, run, _ in closed_claims(ctx, record, closing):
+    for name, _, run, _ in closed_claims(ctx, closing):
         if run is None:
             found.append(f"Claim {name} was only stated by the agent")
         elif not is_agreed_check(agreed.get(name, ""), run["argv"]):
             found.append(f"Claim {name} was closed by another command than its agreed check")
-    if unused:
-        found.append("The repository has a `verify` skill and no claim was closed by a run of it")
+    if product:
+        found.append(product)
     if record.work():
         found += [f"Commits put before no reviewer: {line[len(flow_looked.IN_NO_RANGE):]}"
                   for line in flow_looked.lines(ctx, record, whole=False) if line.startswith(flow_looked.IN_NO_RANGE)]
-    found += [f"Rejected finding {finding}: {why}" for finding, why in rejected(record)]
+    turned_down = rejected(record)
+    found += [f"Rejected finding {finding}{f' of ticket {name}' * bool(name)}: {why}"
+              for name, finding, why in turned_down[:5]]
+    more = len(turned_down) - 5
+    if more > 0:
+        found.append(f"{more} more rejected finding{'s' * (more != 1)}, in the reviews listed below and in the record")
     for step, entry in flow_words.interviews(record):
         # The list further down says which choices and why; here they are only pointed at.
         at = f" at {step}" * (step != "grilling")
@@ -265,28 +291,45 @@ def held_run(ctx, files, digest):
         return None
 
 
+def committed(ctx, repo, head, names):
+    """{name: (the digest of its bytes, whether they can run)} of those of `names` that `head` holds, in two Git
+    processes for any number of them."""
+    if not names:
+        return {}
+    listed = ctx.tool.git(repo, "ls-tree", "-r", "-z", "--full-tree", head)
+    rows = (row.split(b"\t", 1) for row in listed.split(b"\0") if row)
+    held = {os.fsdecode(name): meta.split() for meta, name in rows if os.fsdecode(name) in names}
+    blobs = list(dict.fromkeys(item for _, kind, item in held.values() if kind == b"blob"))
+    answer = ctx.tool.git(repo, "cat-file", "--batch", data=b"".join(item + b"\n" for item in blobs)) if blobs else b""
+    digests, at = {}, 0
+    for item in blobs:
+        end = answer.index(b"\n", at)
+        size = int(answer[at:end].split()[2])
+        digests[item] = hashlib.sha256(answer[end + 1:end + 1 + size]).hexdigest()
+        at = end + size + 2
+    return {name: (digests[item], mode == b"100755") if kind == b"blob" else (item.decode(), False)
+            for name, (mode, kind, item) in held.items()}
+
+
 def differing_between(ctx, record, repo, red, green):
-    """The files whose content differs between what the `red` and the `green` run saw, or None when `repo` cannot say."""
+    """The files whose content differs between what the `red` and the `green` run saw, or None when `repo` cannot say.
+    Git's own comparison of the two commits answers for every file neither run saw uncommitted."""
     heads = [red["before"]["head"], green["before"]["head"]]
     if not all(ctx.holds(repo, head) for head in heads):
         return None
-    names = set(flow_place.differing(ctx, record, repo, *heads)) | {*red["before"]["files"], *green["before"]["files"]}
+    changed = set(flow_place.differing(ctx, record, repo, *heads))
+    loose = {*red["before"]["files"], *green["before"]["files"]}
 
-    def seen(run, name):
-        """(the digest of the bytes, whether they can run) of `name` as `run` saw it, or None without the file."""
-        state = run["before"]["files"].get(name)
-        if state:
-            return None if state["kind"] == "deleted" else (state["sha256"], state.get("executable", False))
-        row = ctx.tool.git(repo, "ls-tree", "-z", "--full-tree", run["before"]["head"], "--", f":(top,literal){name}")
-        if not row:
-            return None
-        mode, kind, blob = row.split(b"\t", 1)[0].split()
-        if kind != b"blob":
-            return blob.decode(), False
-        return hashlib.sha256(ctx.tool.git(repo, "cat-file", "blob", blob.decode())).hexdigest(), mode == b"100755"
+    def seen(run):
+        """{name: (digest, can run) or None without the file} of each loose file as `run` saw it."""
+        files = run["before"]["files"]
+        held = committed(ctx, repo, run["before"]["head"], loose - set(files))
+        return {name: held.get(name) if name not in files else None if files[name]["kind"] == "deleted"
+                else (files[name]["sha256"], files[name].get("executable", False)) for name in loose}
 
+    was, now = seen(red), seen(green)
     folder = flow_place.record_folder(ctx, record, repo)
-    return sorted(n for n in names if flow_place.outside(n, folder) and seen(red, n) != seen(green, n))
+    return sorted(n for n in changed - loose | {n for n in loose if was[n] != now[n]} if flow_place.outside(n, folder))
 
 
 def proof_line(ctx, record, repo, of, keys, files, digests):
@@ -365,8 +408,8 @@ LIMIT = "Flow proves files, digests and order, not that anyone read or thought"
 def plain_report(ctx, record, closing):
     """The report of a route that delivers no code."""
     repo = flow_place.repository(ctx, record)
-    running, unused = running_product(ctx, record, closing)
-    lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, unused),
+    running, product = running_product(ctx, record, closing)
+    lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, product),
              *flow_request.report_lines(record), *flow_document.report(record),
              *review_lines(ctx, record, repo, ctx.head(repo) if repo else None), *flow_looked.lines(ctx, record)]
     lines += claim_lines(ctx, record, closing) + [running] * bool(running)
@@ -391,8 +434,8 @@ def report(ctx, record):
     against = record.value("Start")[:12]
     made = "Delivered" if record.work_step() else f"Judged against {against}" + \
         ", review cut by the human" * ("review" not in evidence)
-    running, unused = running_product(ctx, record, closing)
-    lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, unused),
+    running, product = running_product(ctx, record, closing)
+    lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, product),
              f"{made}: {records.tilde(repo)} at {head[:12]}" + (f" ({name})" if name else "")]
     lines += flow_request.report_lines(record)
     other = flow_place.elsewhere(ctx, record)
