@@ -193,6 +193,40 @@ class Reproduced(Red):
         self.assertIn("The run that reproduced the bug ran no tests and names no missing module; it was accepted, so "
                       "check that this is the bug", report)
 
+    def reproduced(self):
+        """A debug record at diagnose, after `python3 app.py` reproduced that app.py does not parse; and that command."""
+        env = self.debugging([("app.py", BROKEN), ("pkg/app.py", BROKEN)])
+        bug = [sys.executable, "-B", "app.py"]
+        self.ok(env, "done", "reproduce", "--red", env.run("bug", *bug))
+        self.ok(env, *self.guessed(env), "--hard-to-reverse", "no")
+        self.have(env, "tdd")
+        return env, bug
+
+    def test_the_bugs_own_command_is_the_red_run_of_its_fix(self):
+        env, bug = self.reproduced()
+        red = env.run("red", *bug)
+        env.write("app.py", "def main():\n    pass\n")
+        green = env.run("green", *bug)
+        env.commit("fix")
+        self.ok(env, "done", "diagnose", "--red", red, "--green", green, "--check", env.run("check", *bug), "--cause",
+                "1")
+
+    def test_another_command_on_a_broken_test_file_is_still_refused_at_diagnose(self):
+        for name, file, folder in (("another command", "test_app.py", ""), ("another folder", "app.py", "pkg")):
+            with self.subTest(name):
+                env, bug = self.reproduced()
+                if not folder:
+                    env.write(file, "assert (\n")
+                test, where = [sys.executable, "-B", file], env.repo / folder
+                red = env.run("red", *test, repo=where)
+                env.write("app.py", "def main():\n    pass\n")
+                env.write(str(Path(folder) / file), "def main():\n    pass\n")
+                green = env.run("green", *test, repo=where)
+                env.commit("fix")
+                self.no(env, f"--red failed on a syntax error in the test file {Path(folder) / file}", "done",
+                        "diagnose", "--red", red, "--green", green, "--check", env.run("check", *bug), "--loop",
+                        env.run("loop", *bug), "--cause", "1")
+
     def test_the_test_that_imports_the_broken_file_holds_its_fix(self):
         env = self.debugging([("app.py", BROKEN)])
         self.ok(env, "done", "reproduce", "--red", env.run("bug", sys.executable, "-B", "app.py"))
