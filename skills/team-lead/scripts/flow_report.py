@@ -242,10 +242,13 @@ def look_first(ctx, record, closing, unused):
                   for line in flow_looked.lines(ctx, record, whole=False) if line.startswith(flow_looked.IN_NO_RANGE)]
     found += [f"Rejected finding {finding}: {why}" for finding, why in rejected(record)]
     for step, entry in flow_words.interviews(record):
+        # The list further down says which choices and why; here they are only pointed at.
+        at = f" at {step}" * (step != "grilling")
         if entry["form"] == "self_settled":
-            found += [f"Decided alone: {decision}" for decision in decisions(entry)]
+            found.append(f"Decisions the agent took alone{at}: {len(decisions(entry))}, listed below under 'Decisions "
+                         "taken for you (self-settled)'")
         elif entry["form"] == "none":
-            found.append(f"No interview, as the agent judged: {entry['covers']}")
+            found.append(f"No interview{at} was held, as the agent judged; its reason is below")
     if not found:
         return ["Look here first: nothing flow knows of"]
     return ["Look here first:", *[f"- {plain(ctx, line)}" for line in found]]

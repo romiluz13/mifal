@@ -107,12 +107,12 @@ class RunningProduct(Reported):
 
     def test_a_nested_skill_run_through_a_shell_counts(self):
         env = self.project()
-        self.skill(env, "packages/api/.claude/skills/verify", link=None)
+        self.skill(env, "packages/api/.claude/skills/verify", link="")
         report = self.closed(env, "bash", "-c", "cd packages/api && python3 .claude/skills/verify/run.py")
         # The file is named from the folder the shell moved to first.
         self.assertTrue(self.line(report).startswith(CHECKED), report)
         env = self.project()
-        self.skill(env, "packages/api/.claude/skills/verify", link=None)
+        self.skill(env, "packages/api/.claude/skills/verify", link="")
         report = self.closed(env, "bash", "-c", "python3 packages/api/.claude/skills/verify/run.py")
         self.assertTrue(self.line(report).startswith(CHECKED), report)
 
@@ -204,8 +204,10 @@ class LookHereFirst(Reported):
                      "- The repository has a `verify` skill and no claim was closed by a run of it",
                      f'- Commits put before no reviewer: {late} "an empty commit after the review"',
                      "- Rejected finding F1: the names are the request's",
-                     "- Decided alone: use the plus operator | source: request | cost: one line | reversible: yes"):
+                     "- Decisions the agent took alone: 1, listed below under 'Decisions taken for you (self-settled)'"):
             self.assertIn(line, said)
+        # Said once: the first part points at the list and does not repeat it.
+        self.assertEqual(report.count("use the plus operator | source: request"), 1, report)
 
     def test_text_from_others_writes_no_line_of_its_own(self):
         env = self.project()
@@ -226,6 +228,21 @@ class Cleaned(Reported):
         report = self.report(env, [("sum", env.run("claim", "python3", "-c", "pass", "\x1b[2K"))])
         self.assertNotIn("\x1b", report)
         self.assertIn("\\x1b[2K", self.claim(report, "sum"))
+
+    def test_a_quoted_runs_command_writes_no_control_character(self):
+        env = self.project()
+        self.ok(env, "start", "build", "--goal", "add returns the sum", "--done", "sum: python3 test_calc.py", "--single",
+                "one function", "--stated", "make add return the sum", "--source", str(env.repo / "request.md"),
+                "--read", "engineering-workflow,ask-matt," + BODIES)
+        red = env.check_run("red")
+        env.fix_code()
+        env.commit("fix")
+        quiet = env.run("check", sys.executable, "-B", "-c", "print('Ran 0 tests in 0.000s\\n\\nOK')", "\x1b[2K")
+        self.ok(env, "done", "implement", "--red", red, "--green", env.check_run("green"), "--check", quiet)
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+        report = self.report(env, [("sum", env.run("claim", "python3", "test_calc.py"))])
+        self.assertNotIn("\x1b", report)
+        self.assertIn("The check run, `", report)
 
     def test_a_diagnosis_alone_kept_outside_git_still_closes(self):
         env = self.project()

@@ -166,7 +166,8 @@ def failed_before(ctx, record, repo, loaded, tree, since, rules, again):
 def quotes(ctx, loaded):
     """What the passing runs among `loaded` printed when every test summary known in it reports no test that ran."""
     said = {name: ctx.vc.quiet_summaries(run) for name, (_, run) in loaded.items()}
-    return [f"The {name} run, `{command_line(loaded[name][1])}`: {quote}" for name, quote in said.items() if quote]
+    return [f"The {name} run, `{ctx.vc.shown(command_line(loaded[name][1]))}`: {quote}"
+            for name, quote in said.items() if quote]
 
 
 def command_line(run):
