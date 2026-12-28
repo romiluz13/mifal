@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shlex
+import stat
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -188,6 +189,53 @@ def keep(record, target, stem):
     return kept
 
 
+# Where a folder lies: one command asks it many times, from more than one Context, and Git is a process each time.
+LOCATION = {("rev-parse", "--show-toplevel"), ("rev-parse", "--git-common-dir"), ("rev-parse", "--git-dir")}
+# It ends with the process, which is one command.
+_answers = {}
+
+
+def _folder_stamp(folder):
+    """The folder, the nearest `.git` at or above it and, where that is a file, the Git folder it names, as they are
+    now. None: keep no answer about the folder."""
+    try:
+        here = os.stat(folder)
+        for above in (Path(folder), *Path(folder).parents):
+            try:
+                found = os.stat(above / ".git")
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            stamp = here.st_dev, here.st_ino, above, found.st_ino, found.st_mtime_ns, found.st_size
+            if stat.S_ISREG(found.st_mode):
+                # A linked worktree: its Git folder can go, or be moved, while this file stays.
+                named = os.fsdecode((above / ".git").read_bytes()).partition("gitdir:")[2].strip()
+                there = os.stat(above / named)
+                stamp += there.st_ino, there.st_mtime_ns
+            return stamp
+    except OSError:
+        pass
+    return None
+
+
+def _asked_once(ask):
+    """`ask` (the snapshot tool's `git`) with each LOCATION question asked once per folder while that folder stays."""
+    def git(repo, *args, data=None):
+        if data is not None or args not in LOCATION:
+            return ask(repo, *args, data=data)
+        folder = os.path.realpath(repo)
+        # Read before asking, so that a change while Git answers is asked about again.
+        stamp = _folder_stamp(folder)
+        kept = _answers.get((folder, args))
+        if stamp and kept and kept[0] == stamp:
+            return kept[1]
+        answer = ask(repo, *args)  # A failed answer raises, so it is never kept.
+        if stamp:
+            _answers[folder, args] = stamp, answer
+        return answer
+
+    return git
+
+
 class Context:
     def __init__(self, vc, prog, named, cwd):
         self.vc, self.prog, self.cwd = vc, prog, Path(cwd).resolve()
@@ -198,6 +246,8 @@ class Context:
     def tool(self):
         if self._tool is None:
             self._tool = self.vc.run_snapshot_tool()
+            # The tool's own functions, `snapshot` among them, ask through this name too.
+            self._tool.git = _asked_once(self._tool.git)
         return self._tool
 
     def worktree(self, folder=None):
