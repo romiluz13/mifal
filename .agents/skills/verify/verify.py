@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -48,7 +49,7 @@ class Product:
         said = " ".join(shlex.quote(word) for word in command)
         try:
             result = subprocess.run(command, cwd=self.repo, env=self.environment, stdin=subprocess.DEVNULL,
-                                    capture_output=True, text=True, timeout=45)
+                                    capture_output=True, encoding="utf-8", errors="replace", timeout=45)
         except subprocess.TimeoutExpired:
             raise Failed(f"{stage}: no end after 45 s: {said}")
         except OSError as error:
@@ -124,7 +125,14 @@ def build(product):
     return report
 
 
+def stopped(number, frame):
+    raise SystemExit(128 + number)
+
+
 def main():
+    # A plain kill would end Python without the `with` below removing its folder.
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, stopped)
     started = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="mifal-verify-") as folder:
         product = Product(Path(folder).resolve())
