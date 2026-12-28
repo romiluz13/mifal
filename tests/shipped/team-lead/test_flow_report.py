@@ -26,6 +26,14 @@ SAME_COMMAND = [
     # A file with a folder in front is another file, and the shell's marks are words of their own.
     ("x.py ok", ["python3", "other/x.py", "ok"], False),
     ("python3 x.py; echo done", ["bash", "-c", "python3 x.py ; echo done"], True),
+    # `!` and `||` before the check turn its result round.
+    ("python3 no.py", ["bash", "-c", "! python3 no.py"], False),
+    ("python3 no.py", ["bash", "-c", "true || python3 no.py"], False),
+    ("python3 no.py", ["bash", "-c", "set -e\n! python3 no.py"], False),
+    ("python3 x.py", ["bash", "-c", "false ||\npython3 x.py"], False),
+    ("python3 x.py", ["bash", "-c", "[ ! -e gone ] && python3 x.py"], True),
+    ("! grep -q gone f", ["bash", "-c", "! grep -q gone f"], True),
+    ("false || python3 x.py", ["bash", "-c", "false || python3 x.py"], True),
 ]
 
 
@@ -59,6 +67,7 @@ class Reported(Routes):
 class AnotherCommand(Reported):
     def test_the_cases_of_the_agreed_check(self):
         env = self.project([("x.py", "print('ok')\n"), ("other/x.py", "\n"), ("my_test.py", "\n"), ("f", "a b\n"),
+                            ("no.py", "raise SystemExit(1)\n"),
                             ("sub/Makefile", "test:\n\t@true\n"), ("tests/one.py", "\n"),
                             ("bin/pytest", "#!/bin/sh\nexit 0\n")])
         (env.repo / "bin/pytest").chmod(0o755)

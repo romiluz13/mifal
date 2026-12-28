@@ -138,11 +138,13 @@ def listed(names):
 
 def is_agreed_check(check, argv):
     """Whether the run of `argv` is the check agreed for its claim: its last words are the check's, the program perhaps
-    with a folder in front."""
+    with a folder in front, and a shell text holds no `!` or `||` that the check does not."""
     agreed = flow_red.shell_words(check)
-    for words in flow_red.commands_in(argv) if agreed else ():
+    texts = [None, *(argv[at] for at in flow_red.texts_at(argv))]
+    for text, words in zip(texts, flow_red.commands_in(argv)) if agreed else ():
         start = len(words) - len(agreed)
-        if start < 0 or words[start + 1:] != agreed[1:]:
+        if start < 0 or words[start + 1:] != agreed[1:] \
+                or text is not None and flow_red.turns(text) > flow_red.turns(check):
             continue
         # A word with an ending names a file; further on, it was handed to a program: `python3 other/x.py`.
         program = start == 0 or not re.search(r"\.[A-Za-z]\w*$", agreed[0])

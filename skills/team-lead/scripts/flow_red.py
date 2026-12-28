@@ -152,6 +152,17 @@ def real(base, name):
     return path
 
 
+def turns(text):
+    """How many `!` and `||` a shell reads in `text`, each of which can turn a result round."""
+    count, first = 0, True
+    for word in shell_words(text, lines=True):
+        if set(word) <= MARKS:
+            count, first = count + word.count("||"), True
+        else:
+            count, first = count + (first and word == "!"), word in LEADS
+    return count
+
+
 def leads_to(folder, word):
     """Where `word` of a command run in `folder` leads, or None when flow cannot say; `folder` None is unknown."""
     name = word.split("::")[0]
