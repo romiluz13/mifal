@@ -46,7 +46,7 @@ Measured on 29 December 2026: every file a page fetched when scrolled to its end
 
 | Starter | Compressed | Uncompressed | Notes |
 |---|---|---|---|
-| `scene-3d/` | 207 KB + 155 KB | 235 KB + 751 KB | the second figure is Three.js from jsDelivr, sent with Brotli; phones get a smaller still |
+| `scene-3d/` | 208 KB + 323 KB | 236 KB + 2.2 MB | the second figure is Three.js from jsDelivr, sent with Brotli; phones get a smaller still |
 | `drawn-story/` | 79 KB | 167 KB | most of it is the drawing |
 | `play/` | 51 KB | 79 KB | |
 | `film/` | 1.45 MB | 1.46 MB | 1.34 MB is the film; with less motion asked for it is not fetched |
@@ -55,5 +55,5 @@ Measured on 29 December 2026: every file a page fetched when scrolled to its end
 
 ## What comes with them
 
-- **Three.js 0.185.0** comes from jsDelivr, pinned, with integrity hashes in the import map, because vendoring it would add 750 KB to every copy of this skill. MIT, `scene-3d/THREE-LICENSE.txt`. To run without the CDN, serve the two files yourself and point the import map at them.
+- **Three.js 0.188.0** comes from jsDelivr, pinned, with integrity hashes in the import map, because vendoring it would add 2.2 MB to every copy of this skill. Since 0.186 Three.js publishes no minified files, so these are its full ones; the `.min.js` names jsDelivr answers for are made on the fly, and an integrity hash cannot hold them. A project with a build step installs `three` and lets its bundler shrink it. MIT, `scene-3d/THREE-LICENSE.txt`. To run without the CDN, serve the two files yourself and point the import map at them.
 - **Fonts** are Latin subsets from Fontsource, under the SIL Open Font License; each `fonts/OFL.txt` travels with its files. Text in another script needs another subset.

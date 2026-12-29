@@ -20,7 +20,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # tests update an install of an earlier release tag
           persist-credentials: false
@@ -43,7 +43,7 @@ jobs:
           git add -A -- skills third_party
           if ! git diff --cached --quiet -- skills; then /bin/bash maint/rebuild-inventory.sh; git add -A -- skills; fi
           git diff --cached --binary > "$report/change.patch"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: change
           path: ${{ runner.temp }}/report
@@ -57,7 +57,7 @@ jobs:
           /bin/bash tests/run.sh > "$report/tests.log" 2>&1 || code=$?
           echo "$code" > "$report/tests.code"
           tail -n 40 "$report/tests.log" | sed 's/^/    /'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tests
           path: ${{ runner.temp }}/report/tests.*
@@ -74,10 +74,10 @@ jobs:
       pull-requests: write
       issues: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           merge-multiple: true

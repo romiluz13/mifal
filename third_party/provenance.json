@@ -545,7 +545,7 @@
       "name": "three",
       "repo": "mrdoob/three.js",
       "licence": "MIT",
-      "revision": "0.185.0",
+      "revision": "0.188.0",
       "paths": [
         "skills/frontend-design/starters/scene-3d/THREE-LICENSE.txt"
       ],
