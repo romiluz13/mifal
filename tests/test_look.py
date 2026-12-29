@@ -458,9 +458,9 @@ PAGES = {
     "cloak": """<style>[v-cloak], .wait { display: none } .tiny { transform: scale(0) }</style>
         <div v-cloak><p>held behind a cloak</p></div><p class=wait>held until a class goes</p>
         <p class=tiny>held at no size</p><form class=wait><h2>held heading of a form</h2>
-        <label>held label of a form <input></label></form><script>
-        document.querySelectorAll('[v-cloak], .wait, .tiny').forEach(e => { e.removeAttribute('v-cloak')
-          e.classList.remove('wait', 'tiny') })</script>""",
+        <label>held label of a form <input></label></form><button type=button hidden>Copy it</button><script>
+        document.querySelectorAll('[v-cloak], .wait, .tiny, [hidden]').forEach(e => { e.removeAttribute('v-cloak')
+          e.classList.remove('wait', 'tiny'); e.hidden = false })</script>""",
     # An app: the page itself holds no word, a script makes them all.
     "app": """<div id=root></div><script>document.getElementById('root').innerHTML =
         '<h1>Your lists</h1><p>Nothing is due today.</p><button>Add a list</button>'</script>""",
@@ -661,7 +661,8 @@ class InABrowser(unittest.TestCase):
                   if f["mode"] == "noscript" and f["why"] == "hidden until a script runs"}
         self.assertEqual(hidden, {"held behind a cloak", "held until a class goes", "held at no size",
                                   "held heading of a form", "held label of a form"}, found["unreachable"][:6])
-        self.assertEqual(json.loads((self.root / "cloak/look.json").read_text())["apart"], [])
+        # A button that does nothing without a script is right to wait for one, and is only mentioned.
+        self.assertEqual({text for text, _ in self.apart("cloak")}, {"Copy it"})
 
     def test_a_page_that_scripts_build_whole_is_said_once_and_does_not_fail(self):
         self.assertEqual(self.found("app", 0)["unreachable"], [])

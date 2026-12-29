@@ -31,6 +31,7 @@ LONG = 20
 # Gone without scripts, but part of a form or a button: only a script could have worked it.
 BY_SCRIPT = "made by a script: does the page still do its job without it?"
 HELD = "hidden until a script runs"
+IDLE = "a button that only a script can work, hidden until one runs"
 FILLED = "a word a script fills into a line: is the line right without it?"
 ALL_BY_SCRIPT = "scripts build every word of it: a choice for an app, a fault for a page the public must be able to read"
 QUICK = ("A quick look only: 1440x900 and 390x844, as it is and with scripts blocked; no reduced motion, refused "
@@ -113,7 +114,8 @@ const collect = () => { const walk = document.createTreeWalker(document.body, No
   while (walk.nextNode()) { const n = walk.currentNode, e = n.parentElement;
     if (!texts.has(n) && n.data.trim() && !e.closest('svg,script,style,template') && !srOnly(e))
       texts.set(n, {n, e, seen: new Set(), want: 0, why: ''}); } };
-const opaque = c => c !== 'transparent' && !/[,/] 0\)$/.test(c);
+// A colour of no alpha, and not black, which also ends in a nought.
+const opaque = c => c !== 'transparent' && !/^rgba\(.*, 0\)$|\/ 0\)$/.test(c);
 const drawn = s => opaque(s.backgroundColor) || s.backgroundImage !== 'none' || s.boxShadow !== 'none' ||
   s.backdropFilter !== 'none' || ['Top', 'Right', 'Bottom', 'Left'].some(side =>
     parseFloat(s[`border${side}Width`]) > 0 && opaque(s[`border${side}Color`]));
@@ -188,7 +190,7 @@ const said = kept => { const whole = new Map();
   kept.sort((a, b) => a.n.compareDocumentPosition(b.n) & 4 ? -1 : 1)
     .forEach(t => whole.set(block(t.e), (whole.get(block(t.e)) || '') + t.n.data));
   return kept.map(t => ({text: tidy(t.n.data), block: bare(whole.get(block(t.e))), spoken: !!t.e.closest(SPOKEN),
-                         control: control(t.e)})); };
+                         control: control(t.e), idle: !!t.e.closest('button[type=button]')})); };
 // A button, a choice or a label; or a hint inside a fieldset or beside a field. A heading never is, nor a paragraph
 // that a form merely wraps.
 const control = e => !e.closest('h1,h2,h3,h4,h5,h6') &&
@@ -397,18 +399,22 @@ def gone(before, now, held, listed, broken, why):
     there, holds = among(now), among(held)
     missing = [one for one in before if not (one["spoken"] or one["text"][:80] in listed or there(one))]
     # Words the page holds were written to be read: a script that has to uncover them is a fault, whatever they are.
-    hidden = [one for one in missing if holds(one)]
+    held_back = [one for one in missing if holds(one)]
+    # A button of type button does nothing by itself, so a page is right to keep it back until its script runs.
+    idle = [one for one in held_back if one["idle"]]
+    hidden = [one for one in held_back if not one["idle"]]
     made = [one for one in missing if not holds(one)]
     lost = [{"text": one["text"][:80], "why": HELD} for one in hidden]
+    waiting = [{"text": one["text"][:80], "why": IDLE} for one in idle]
     # Words that are there and out of reach are `broken`: such a page is not one that scripts build.
-    if made and not hidden and not broken and len(made) == sum(not one["spoken"] for one in before):
-        return lost, [{"text": "The whole page", "why": ALL_BY_SCRIPT}]
+    if made and not hidden and not broken and len(made) == sum(not one["spoken"] for one in before) - len(idle):
+        return lost, waiting + [{"text": "The whole page", "why": ALL_BY_SCRIPT}]
     # One word or number missing from a line that is otherwise there: a year, a name that rotates.
     around = {one["block"] for one in before if there(one)}
     filled = [one for one in made if len(one["text"].split()) == 1 and one["block"] in around]
     made = [one for one in made if one not in filled]
     return (lost + [{"text": one["text"][:80], "why": why} for one in made if not one["control"]],
-            [{"text": one["text"][:80], "why": BY_SCRIPT} for one in made if one["control"]] +
+            waiting + [{"text": one["text"][:80], "why": BY_SCRIPT} for one in made if one["control"]] +
             [{"text": one["text"][:80], "why": FILLED} for one in filled])
 
 
