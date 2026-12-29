@@ -232,6 +232,22 @@ class Stubbed(unittest.TestCase):
         self.assertEqual(len({name.lower() for name in pictures}), 4, pictures)
         self.assertIn("jump-main.png", pictures)
 
+    def test_a_quick_look_is_two_sizes_as_it_is_and_without_scripts_and_says_it_is_not_the_full_one(self):
+        result = self.look("--quick", links=["main"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        said = result.stdout.splitlines()
+        self.assertEqual([line for line in said if line.startswith("looking:")], [
+            "looking: normal 1440x900", "looking: normal 390x844", "looking: noscript 1440x900",
+            "looking: noscript 390x844"])
+        for name in ("record", "pdf", "media", "route"):
+            self.assertEqual(self.commands(name), [], name)
+        summary = (self.out / "SUMMARY.md").read_text()
+        for text in (said[-1], summary):
+            self.assertIn("quick look", text)
+            self.assertIn("acceptance needs the full one", text)
+        self.assertNotIn("jump-", summary)
+        self.assertIn("not filmed: --quick", said)
+
     def test_exit_codes(self):
         lost = [{"text": "a menu", "why": "invisible"}, {"text": "buried", "why": "covered by p"}]
         cases = ((1, {"lost": lost}), (1, {"errors": [{"text": "Error: planted"}]}), (1, {"overflow": 40}),
@@ -425,6 +441,18 @@ PAGES = {
     "reveal": """<style>.js .late { opacity: 0 } .js .late.on { opacity: 1 }</style><h1>Title</h1>
         <p class=late>Revealed a moment after load</p><script>document.documentElement.className = 'js'
         setTimeout(() => document.querySelector('.late').classList.add('on'), 2500)</script>""",
+    # A radio at opacity 0 lies over its own label, and a sheet nobody can see lies over a line.
+    "overlaid": """<style>label { position: relative; display: block; padding: 20px }
+        input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0 }</style>
+        <label><input type=radio name=night><span>Friday the first</span></label>
+        <div style="position:relative"><p>under a sheet nobody sees</p>
+        <div style="position:absolute;inset:0;opacity:.03;background:#000"></div></div>""",
+    # A form that only a script makes, and a line it writes outside the form.
+    "booking": """<div id=form></div><p id=said></p><script>
+        document.getElementById('form').innerHTML = '<form><fieldset><legend>Which night?</legend>' +
+          '<label>How many of you? <input type=number></label></fieldset><p>Nothing is sent until you send it.</p>' +
+          '</form><button>Copy the note</button>'
+        document.getElementById('said').textContent = 'Said outside the form by a script'</script>""",
 }
 
 
@@ -576,6 +604,18 @@ class InABrowser(unittest.TestCase):
 
     def test_words_revealed_a_while_after_loading_are_waited_for_at_every_size(self):
         self.assertEqual(self.found("reveal", 0)["unreachable"], [])
+
+    def test_what_cannot_be_seen_covers_nothing(self):
+        self.assertEqual(self.found("overlaid", 0)["unreachable"], [])
+
+    def test_a_form_that_only_a_script_makes_is_listed_apart_and_the_rest_that_is_gone_is_not(self):
+        found = self.found("booking", 1)
+        self.assertEqual({f["text"] for f in found["unreachable"]}, {"Said outside the form by a script"}, found)
+        apart = json.loads((self.root / "booking/look.json").read_text())["apart"]
+        self.assertEqual({f["text"] for f in apart},
+                         {"Which night?", "How many of you?", "Nothing is sent until you send it.", "Copy the note"})
+        self.assertEqual({f["why"] for f in apart},
+                         {"made by a script: does the page still do its job without it?"})
 
     def test_two_headlines_over_each_other_are_reported_without_failing(self):
         found = self.found("ghost", 0)

@@ -27,6 +27,11 @@ MODES = (("normal", "", "as it is", SIZES), ("reduced", "reduced-", "reduced mot
 GONE = {"noscript": "gone without scripts", "noscriptfile": "gone without its script files"}
 # From this length a text found inside another one is the same words split differently; shorter, it may be chance.
 LONG = 20
+# Gone without scripts, but part of a form or a button: only a script could have worked it.
+BY_SCRIPT = "made by a script: does the page still do its job without it?"
+QUICK = ("A quick look only: 1440x900 and 390x844, as it is and with scripts blocked; no reduced motion, refused "
+         "script files, other sizes, links, print or film. It is for use while building; acceptance needs the full one, "
+         "without --quick.")
 # The recorder falls behind on large screens; a page may drop its motion on small ones.
 FILM_SIZES = ((1280, 800), (1280, 800), (800, 500), (800, 500))
 CAP = 12
@@ -86,8 +91,8 @@ PAGE = r"""(selector => {
 const doc = document.documentElement, texts = new Map(), overlaps = new Set();
 // Words here are there because a script speaks them, so a page without scripts does not owe them.
 const SPOKEN = 'output,[aria-live],[role=status],[role=timer],[role=log]';
-// Below this a word cannot be read; a pale label above it can.
-const FAINT = .2;
+// Below this a word cannot be read; a pale label above it can. Below UNSEEN a thing hides nothing under it.
+const FAINT = .2, UNSEEN = .05;
 const style = e => getComputedStyle(e);
 const tidy = s => s.replace(/\s+/g, ' ').trim(), clean = s => tidy(s).slice(0, 80);
 const end = () => Math.max(0, doc.scrollHeight - innerHeight);
@@ -125,7 +130,10 @@ const reach = t => {
       if (x < c.left || x > c.right) box.scrollLeft += x - c.left - c.width / 2;
       if (y < c.top || y > c.bottom) box.scrollTop += y - c.top - c.height / 2;
       [x, y] = at(); }
-    const hit = document.elementFromPoint(x, y);
+    let hit = document.elementFromPoint(x, y);
+    // A radio at opacity 0 over its own label does not cover it.
+    if (hit && !e.contains(hit) && alpha(hit) < UNSEEN)
+      hit = document.elementsFromPoint(x, y).find(one => alpha(one) >= UNSEEN);
     if (hit && e.contains(hit)) t.seen.add(p);
     else if (hit && !hit.contains(e)) t.why = 'covered by ' + hit.tagName.toLowerCase() +
       (hit.classList[0] ? '.' + hit.classList[0] : '');
@@ -152,12 +160,15 @@ const heads = () => {
 };
 const check = () => { heads(); finish(); collect(); texts.forEach(reach); heads(); return texts.size; };
 const bare = s => s.replace(/\s+/g, '');
-const block = e => { while (e.parentElement && /^(inline|contents)/.test(style(e).display)) e = e.parentElement; return e; };
+const BUTTON = 'button,[role=button]';
+const block = e => { while (e.parentElement && !e.matches(BUTTON) && /^(inline|contents)/.test(style(e).display))
+  e = e.parentElement; return e; };
 // Every word the page was seen to say, each with all the words of its paragraph: a script may split either one.
 const said = kept => { const whole = new Map();
   kept.sort((a, b) => a.n.compareDocumentPosition(b.n) & 4 ? -1 : 1)
     .forEach(t => whole.set(block(t.e), (whole.get(block(t.e)) || '') + t.n.data));
-  return kept.map(t => ({text: tidy(t.n.data), block: bare(whole.get(block(t.e))), spoken: !!t.e.closest(SPOKEN)})); };
+  return kept.map(t => ({text: tidy(t.n.data), block: bare(whole.get(block(t.e))), spoken: !!t.e.closest(SPOKEN),
+                         control: !!t.e.closest('form,fieldset,label,legend,' + BUTTON)})); };
 const up = e => { const out = []; for (; e; e = e.parentElement) out.push(e); return out; };
 const controlled = () => new Set([...document.querySelectorAll('[aria-expanded=false][aria-controls]')]
   .flatMap(c => c.getAttribute('aria-controls').split(/\s+/)).map(id => document.getElementById(id)));
@@ -212,7 +223,7 @@ const report = () => {
   shown.filter(t => !all(t)).forEach(t => { const on = apart(t, shut);
     (on ? aside : lost).push({text: clean(t.n.data), why: on || t.why}); });
   return {lost, apart: aside, words: lost.length > 0 || anyWords(document.body),
-          seen: said(shown.filter(t => all(t) && !t.e.closest('button,[role=button]'))),
+          seen: said(shown.filter(all)),
           overlaps: [...overlaps].map(JSON.parse), overflow: clipped ? 0 : doc.scrollWidth - doc.clientWidth};
 };
 // A script may ease its way to where the scroll stopped, changing nothing in the document for a while. So a jump back
@@ -332,13 +343,15 @@ def thin(items):
 
 
 def gone(before, now, listed, why):
-    """The words seen with scripts that are not among the words seen now."""
+    """The words seen with scripts that are not among the words seen now: those lost, and those of controls."""
     bare = lambda text: "".join(text.split())
     there = {bare(one["text"]) for one in now} | {one["block"] for one in now}
     joined = " ".join(one["text"] for one in now)
-    return [{"text": one["text"][:80], "why": why} for one in before
-            if not (one["spoken"] or one["text"][:80] in listed or bare(one["text"]) in there or one["block"] in there
-                    or len(one["text"]) >= LONG and one["text"] in joined)]
+    missing = [one for one in before
+               if not (one["spoken"] or one["text"][:80] in listed or bare(one["text"]) in there or
+                       one["block"] in there or len(one["text"]) >= LONG and one["text"] in joined)]
+    return ([{"text": one["text"][:80], "why": why} for one in missing if not one["control"]],
+            [{"text": one["text"][:80], "why": BY_SCRIPT} for one in missing if one["control"]])
 
 
 class Look:
@@ -436,7 +449,9 @@ class Look:
                 self.found["empty"].append(where)
         elif mode in GONE:
             listed = {t["text"] for t in lost + got["apart"]}
-            lost = lost + gone(self.seen.get(size, []), got["seen"], listed, GONE[mode])
+            missing, controls = gone(self.seen.get(size, []), got["seen"], listed, GONE[mode])
+            lost = lost + missing
+            self.apart += [dict(where, **one) for one in controls]
         self.found["unreachable"] += [dict(where, **one) for one in lost]
         self.found["overlaps"] += [dict(where, a=a, b=b) for a, b in got["overlaps"]]
         if got["overflow"] > 1:
@@ -530,10 +545,14 @@ def say(stage):
     print(f"looking: {stage}", flush=True)
 
 
-def look(run, film):
+def look(run, film, quick):
     (run.out / "stills").mkdir()
-    filmed = "not filmed: --no-film"
+    filmed, film = "not filmed: --quick" if quick else "not filmed: --no-film", film and not quick
     for mode, prefix, shown, sizes in MODES:
+        if quick:
+            if mode not in ("normal", "noscript"):
+                continue
+            sizes = sizes[:2]
         if mode == "reduced":
             run.ab.run("set", "media", "reduced-motion")
         if mode == "noscriptfile":
@@ -548,7 +567,7 @@ def look(run, film):
             say(f"{mode} {size}")
             page = run.load()
             run.size(page, mode, prefix, size, shown)
-            if mode == "normal" and (width, height) == SIZES[0]:
+            if mode == "normal" and (width, height) == SIZES[0] and not quick:
                 say("links")
                 run.jumps(page["links"])
                 say("print")
@@ -572,7 +591,7 @@ def unreached(fault):
     return f'"{fault["text"]}" ({fault["why"]}{hint})'
 
 
-def write(run, filmed):
+def write(run, filmed, quick):
     today = datetime.date.today().isoformat()
     notes = list(dict.fromkeys(run.notes))  # a size that was looked at twice says its note once
     sections = (("Text no reader can reach", "unreachable", unreached),
@@ -582,7 +601,7 @@ def write(run, filmed):
                 ("Sideways overflow", "overflow", lambda f: f"{f['px']} px"),
                 ("Page errors", "errors", lambda f: " ".join(f["text"].split())))
     lines = [f"# A look at {run.url}", "", f"Date: {today}. 320x256 stands for 1280 wide at 400% zoom.", "",
-             "## Found", ""]
+             *([QUICK, ""] if quick else []), "## Found", ""]
     for title, key, label in sections:
         if run.found[key]:
             lines += [f"### {title}", "", *grouped(run.found[key], label), ""]
@@ -594,7 +613,7 @@ def write(run, filmed):
               *[f"- {p['file']}: {p['shows']}" for p in run.pictures], "",
               "## Not looked at", "", *[f"- {line}" for line in (*NOT_LOOKED_AT, *notes)]]
     (run.out / "SUMMARY.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    record = {"url": run.url, "date": today, "findings": run.found, "apart": run.apart, "film": filmed,
+    record = {"url": run.url, "date": today, "quick": quick, "findings": run.found, "apart": run.apart, "film": filmed,
               "pictures": run.pictures, "notes": notes}
     (run.out / "look.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
 
@@ -605,6 +624,7 @@ def main():
     parser.add_argument("--out", required=True, metavar="FOLDER", help="a new or empty folder")
     parser.add_argument("--step", metavar="SELECTOR", help="the elements whose moments to photograph")
     parser.add_argument("--no-film", action="store_true")
+    parser.add_argument("--quick", action="store_true", help="two sizes, for use while building; not for acceptance")
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(2))
     out, made, work, browser, looked = None, [], None, None, False
@@ -620,8 +640,8 @@ def main():
         work = Path(tempfile.mkdtemp(prefix="mifal-look-"))
         browser = Browser(work)
         run = Look(browser, args.url, out, args.step)
-        filmed = look(run, not args.no_film)
-        write(run, filmed)
+        filmed = look(run, not args.no_film, args.quick)
+        write(run, filmed, args.quick)
         looked = True
     except Exception as e:
         print(f"look.py: could not look: {one_line(e)}", file=sys.stderr)
@@ -637,6 +657,8 @@ def main():
           f", {len(run.apart)} listed apart (counted per mode and size)")
     print(filmed)
     print(f"Summary: {out / 'SUMMARY.md'}")
+    if args.quick:
+        print(QUICK)
     return 1 if any(run.found[key] for key in ("unreachable", "empty", "overflow", "errors")) else 0
 
 
