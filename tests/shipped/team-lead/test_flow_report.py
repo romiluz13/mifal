@@ -47,9 +47,11 @@ SAME_COMMAND = [
     # The check holds marks that stand together, a substitution and a comment, and ran word for word.
     ("(cd other && cat x.py); true", ["bash", "-c", "(cd other && cat x.py); true"], True),
     ("diff <(cat x.py) <(cat x.py)", ["bash", "-c", "diff <(cat x.py) <(cat x.py)"], True),
-    ("test $(cat $(ls x.py | head -1) | wc -l) -gt 0", ["bash", "-c", "test $(cat $(ls x.py | head -1) | wc -l) -gt 0"],
-     True),
+    ("test $(cat $(ls x.py)) != 1", ["bash", "-c", "test $(cat $(ls x.py)) != 1"], True),
     ("python3 x.py # unit", ["bash", "-c", "python3 x.py # unit"], True),
+    # An empty word is a word.
+    ("grep -c '' f", ["grep", "-c", "", "f"], True),
+    ("python3 x.py ''", ["python3", "x.py"], False),
 ]
 
 SKILL_RUN, SKILL_FAILS = "python3 .agents/skills/verify/run.py", "python3 .agents/skills/verify/fails.py"

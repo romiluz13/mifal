@@ -134,7 +134,7 @@ def shell_tokens(text):
     text = QUOTED.sub(lambda found: (found[1] or "").translate(HIDDEN), text.replace("\\\n", ""))
     last = ";"
     for word in shell_words(text.rstrip(), "();<>|&\n", " \t\r"):
-        if not set(word) <= MARKS:
+        if not word or not set(word) <= MARKS:
             last = ""
             yield False, word.translate(BACK)
             continue
