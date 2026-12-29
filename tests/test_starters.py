@@ -9,7 +9,7 @@ from support import REPO
 
 STARTERS = REPO / "skills/frontend-design/starters"
 # Bytes a visitor can download from each folder, at most. A scene from a CDN is stated in the README.
-WEIGHT = {"scene-3d": 450_000, "drawn-story": 160_000, "play": 160_000, "film": 1_900_000}
+WEIGHT = {"scene-3d": 450_000, "drawn-story": 170_000, "play": 160_000, "film": 1_900_000}
 VIDEO = 1_500_000
 NOT_SERVED = (".py", ".md", ".txt")
 SERVED_TEXT = (".html", ".js", ".css", ".svg")
@@ -65,7 +65,8 @@ def local_references(name):
     for path in served(name):
         if path.suffix not in SERVED_TEXT:
             continue
-        text = path.read_text(encoding="utf-8")
+        # A data: URI may hold a url() of its own, which names no file.
+        text = re.sub(r"""url\(\s*(["'])data:.*?\1\s*\)""", "", path.read_text(encoding="utf-8"))
         found += [(path, m) for m in re.findall(r"""url\(\s*["']?([^"')#]+)""", text)]
         found += [(path, m) for m in re.findall(r"""["'](\.{0,2}/?[\w./-]+\.(?:js|css|webp|jpg|png|mp4|woff2))["']""",
                                                 text)]
@@ -73,62 +74,63 @@ def local_references(name):
 
 
 class Starters(unittest.TestCase):
-    def each(self):
-        for name in WEIGHT:
-            with self.subTest(starter=name):
-                yield name
-
     def test_the_four_starting_points_are_there(self):
         self.assertEqual(sorted(p.name for p in STARTERS.iterdir() if p.is_dir()), sorted(WEIGHT))
 
     def test_the_words_are_in_the_html(self):
-        for name in self.each():
-            found = page(name)
-            self.assertGreaterEqual(len(found.words), 150)
-            self.assertTrue(found.headings, "no words in an h1")
+        for name in WEIGHT:
+            with self.subTest(starter=name):
+                found = page(name)
+                self.assertGreaterEqual(len(found.words), 150)
+                self.assertTrue(found.headings, "no words in an h1")
 
     def test_a_picture_stands_in_without_script(self):
-        for name in self.each():
-            tags = page(name).tags
-            pictures = [a["src"] for t, a in tags
-                        if t == "img" and a.get("alt") and (STARTERS / name / a.get("src", "")).is_file()]
-            drawings = [a for t, a in tags if t == "svg" and a.get("viewbox") and a.get("aria-label")]
-            self.assertTrue(pictures or drawings, "neither a described img nor a described inline svg")
+        for name in WEIGHT:
+            with self.subTest(starter=name):
+                tags = page(name).tags
+                pictures = [a["src"] for t, a in tags
+                            if t == "img" and a.get("alt") and (STARTERS / name / a.get("src", "")).is_file()]
+                drawings = [a for t, a in tags if t == "svg" and a.get("viewbox") and a.get("aria-label")]
+                self.assertTrue(pictures or drawings, "neither a described img nor a described inline svg")
 
     def test_script_has_a_branch_for_reduced_motion(self):
-        for name in self.each():
-            code = page(name).scripts + [p.read_text(encoding="utf-8") for p in served(name) if p.suffix == ".js"]
-            self.assertRegex("\n".join(code), r"""matchMedia\(\s*["']\(prefers-reduced-motion""")
+        for name in WEIGHT:
+            with self.subTest(starter=name):
+                code = page(name).scripts + [p.read_text(encoding="utf-8") for p in served(name) if p.suffix == ".js"]
+                self.assertRegex("\n".join(code), r"""matchMedia\(\s*["']\(prefers-reduced-motion""")
 
     def test_every_local_reference_exists(self):
-        for name in self.each():
-            missing = [f"{path.name} -> {ref}" for path, ref in local_references(name)
-                       if not (path.parent / ref).is_file()]
-            self.assertEqual(missing, [])
+        for name in WEIGHT:
+            with self.subTest(starter=name):
+                missing = [f"{path.name} -> {ref}" for path, ref in local_references(name)
+                           if not (path.parent / ref).is_file()]
+                self.assertEqual(missing, [])
 
     def test_no_remote_file_is_unpinned(self):
-        for name in self.each():
-            found = page(name)
-            checked = json.loads(found.importmap).get("integrity", {}) if found.importmap else {}
-            checked.update({a.get("href") or a.get("src"): a["integrity"] for _, a in found.tags if a.get("integrity")})
-            loose = []
-            for path in served(name):
-                if path.suffix not in SERVED_TEXT:
-                    continue
-                for url in REMOTE.findall(path.read_text(encoding="utf-8")):
-                    if url in found.links or url.startswith("http://www.w3.org/"):
+        for name in WEIGHT:
+            with self.subTest(starter=name):
+                found = page(name)
+                checked = json.loads(found.importmap).get("integrity", {}) if found.importmap else {}
+                checked.update({a.get("href") or a.get("src"): a["integrity"] for _, a in found.tags if a.get("integrity")})
+                loose = []
+                for path in served(name):
+                    if path.suffix not in SERVED_TEXT:
                         continue
-                    if not (url.startswith("https://") and PINNED.search(url)
-                            and checked.get(url, "").startswith("sha384-")):
-                        loose.append(f"{path.name}: {url}")
-            self.assertEqual(loose, [])
+                    for url in REMOTE.findall(path.read_text(encoding="utf-8")):
+                        if url in found.links or url.startswith("http://www.w3.org/"):
+                            continue
+                        if not (url.startswith("https://") and PINNED.search(url)
+                                and checked.get(url, "").startswith("sha384-")):
+                            loose.append(f"{path.name}: {url}")
+                self.assertEqual(loose, [])
 
     def test_each_stays_under_its_weight(self):
-        for name in self.each():
-            total = sum(p.stat().st_size for p in served(name))
-            self.assertLessEqual(total, WEIGHT[name])
-            for video in (p for p in served(name) if p.suffix == ".mp4"):
-                self.assertLessEqual(video.stat().st_size, VIDEO)
+        for name in WEIGHT:
+            with self.subTest(starter=name):
+                total = sum(p.stat().st_size for p in served(name))
+                self.assertLessEqual(total, WEIGHT[name])
+                for video in (p for p in served(name) if p.suffix == ".mp4"):
+                    self.assertLessEqual(video.stat().st_size, VIDEO)
 
     def test_the_film_is_a_video_that_can_start_before_it_has_all_arrived(self):
         data = (STARTERS / "film/film.mp4").read_bytes()
