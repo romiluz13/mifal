@@ -37,3 +37,11 @@
 **Ruling**: the one decision on a review finding: upheld, rejected or later.
 
 **Boundary**: the recorded decision about context between two steps, such as continue or start fresh.
+
+**Agreed check**: the check written beside a claim when the work starts. The report says so when a claim was closed by something else.
+
+**False red**: a failing run that does not show the missing behaviour, such as a test file that does not parse or a runner that ran no tests.
+
+**Running product**: the line of the report that names the passing run of a project's own `verify` skill that closed a claim, says there was none, or says that flow cannot tell. It shows that the run passed, not what the run touched.
+
+**Push lock**: the settings in a worker's environment that make Git refuse to push to the project's remotes. It stops mistakes, not intent.

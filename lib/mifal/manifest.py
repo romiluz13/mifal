@@ -43,10 +43,24 @@ def installer_for(data: dict, args: str = "", extra=()) -> str:
     return installer(source.get("path"), args, source.get("url"))
 
 
-def uninstaller_for(data: dict, args: str = "") -> str:
+def _recorded_mifal(data: dict):
+    """The recorded clone's mifal, quoted for a command line, or None when it is gone."""
     clone = (data.get("source") or {}).get("path")
     script = Path(clone) / "bin" / "mifal" if clone else None
-    return (shlex.quote(str(script)) if script and script.is_file() else "mifal") + " uninstall" + args
+    return shlex.quote(str(script)) if script and script.is_file() else None
+
+
+def uninstaller_for(data: dict, args: str = "") -> str:
+    return (_recorded_mifal(data) or "mifal") + " uninstall" + args
+
+
+def finish_uninstall(data: dict, args: str = "") -> str:
+    """The command that finishes a stopped uninstall. The installed mifal may be half removed, so it is the recorded
+    clone's, or a new clone's when that is gone."""
+    mifal = _recorded_mifal(data)
+    if mifal is None:
+        mifal = f"{manual_commands((data.get('source') or {}).get('url'))[0]} && mifal/bin/mifal"
+    return f"{mifal} uninstall{args}"
 
 
 class Home:

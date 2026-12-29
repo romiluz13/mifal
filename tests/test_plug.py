@@ -531,14 +531,13 @@ class FixLines(Plug):
         self.shell(self.command_in(fix))
         self.assertIn("PASS guide codex", self.doctor().stdout)
 
-    def test_duplicated_blocks_and_a_link_in_place_of_a_block_need_the_person(self):
+    def test_duplicated_blocks_are_repaired_and_a_link_in_place_of_a_block_needs_the_person(self):
         rules = self.first / "CLAUDE.md"
         text = rules.read_text()
         block = text[text.index("<!-- mifal:begin"):]
         rules.write_text(text.replace(block, "") + block.replace("@~", "@x~") + block.replace("@~", "@y~"))
         fix = self.fix_under("FAIL guide claude")
-        self.assertIn("remove the extra Mifal blocks", fix)
-        rules.write_text(text.replace(block, ""))
+        self.assertIn("--overwrite-edits", fix)
         self.shell(self.command_in(fix))
         self.assertEqual(self.doctor().returncode, 0)
         (self.home / "elsewhere.md").write_text("mine\n")

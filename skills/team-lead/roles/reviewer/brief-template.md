@@ -40,6 +40,8 @@ file has the lines `Reviewed: FULL COMMIT` (of a document, `Reviewed: sha256:DIG
 `Reviewer: YOUR NAME` and a `Spec: PATH` line (or `Spec: none: WHY`), then `## Standards` and `## Spec`, never merged or reranked. Each finding is one line, `- F1 | where, or missing | trigger, rule,
 smell or spec line | consequence`; a section without findings says `none: WHAT WAS EXAMINED`. A Standards finding names the rule or smell it breaks, a Spec
 finding the spec line it misses.
+When the change reaches a user or caller, say whether a claim was checked on it with the project's nearest `verify`
+skill, and what that script really exercised.
 
 ## Reserved
 

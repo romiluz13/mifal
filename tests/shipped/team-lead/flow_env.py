@@ -1,4 +1,6 @@
 """A throwaway repository that drives `flow` as a program, for the flow tests."""
+import atexit
+import functools
 import hashlib
 import json
 import os
@@ -14,6 +16,48 @@ from paths import SCRIPTS
 READ_ENTRY = ["--read", "engineering-workflow,ask-matt"]
 
 
+def direct_git(path):
+    """`path` with Git's own folder just before /usr/bin when `git` there is Apple's launcher, which looks Git up
+    again at every call. That folder also holds python3 and make, which /usr/bin would launch from it anyway, so it
+    goes no further forward than this."""
+    if sys.platform != "darwin" or shutil.which("git", path=path) != "/usr/bin/git":
+        return path
+    found = subprocess.run(["/usr/bin/xcrun", "--find", "git"], capture_output=True, text=True, check=True)
+    folders = path.split(os.pathsep)
+    at = next(i for i, folder in enumerate(folders) if os.path.normpath(folder) == "/usr/bin")
+    return os.pathsep.join([*folders[:at], str(Path(found.stdout.strip()).parent), *folders[at:]])
+
+
+PATH = direct_git(os.environ.get("PATH", os.defpath))
+
+# Run as `flow` starts, then compile what that loaded: under a prefix even the standard library is read from there.
+WARM = """
+import py_compile, runpy, sys
+from pathlib import Path
+scripts = Path(sys.argv[1]).resolve()
+sys.argv = [str(scripts / "flow.py")]
+runpy.run_path(sys.argv[0], run_name="warm")["flow_commands"].load()
+import flow_kinds
+flow_kinds.load()
+import locale  # the standard library imports it while a command runs
+files = {getattr(module, "__file__", None) for module in list(sys.modules.values())}
+files |= {str(path) for path in [*scripts.rglob("*.py"), scripts.parents[2] / "tools" / "review-snapshot.py"]}
+for name in files:
+    if name and name.endswith(".py") and Path(name).is_file():
+        py_compile.compile(name, doraise=True)
+"""
+
+
+@functools.lru_cache(maxsize=None)
+def compiled(python):
+    """A folder of bytecode for `python` to start the shipped `flow` from, made once a test process and apart from the
+    tree. Python still reads each source's time and size, so an edited file is compiled again."""
+    folder = tempfile.mkdtemp(prefix="flow-pyc-")
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    subprocess.run([python, "-X", f"pycache_prefix={folder}", "-c", WARM, str(SCRIPTS)], check=True)
+    return folder
+
+
 class Env:
     def __init__(self, scripts=SCRIPTS, name="repo", git=True):
         self.tmp = Path(tempfile.mkdtemp(prefix="flow-test-")).resolve()
@@ -22,7 +66,7 @@ class Env:
         self.out = self.tmp / "out"
         self.repo.mkdir()
         self.out.mkdir()
-        self.environment = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", GIT_CONFIG_COUNT="1",
+        self.environment = dict(os.environ, PATH=PATH, PYTHONDONTWRITEBYTECODE="1", GIT_CONFIG_COUNT="1",
                                 GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false",
                                 # Apple's Git sets its own defaults in a system file.
                                 GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
@@ -63,7 +107,9 @@ class Env:
         self.git("commit", "-qm", message, "--allow-empty")
 
     def flow(self, *args, cwd=None, env=None, python=sys.executable):
-        return subprocess.run([python, "-B", str(self.scripts / "flow.py"), *args], cwd=cwd or self.repo,
+        # Only the shipped scripts, which no test edits: bytecode could outlive a change made within a second.
+        cache = ["-X", f"pycache_prefix={compiled(python)}"] if self.scripts == SCRIPTS else []
+        return subprocess.run([python, "-B", *cache, str(self.scripts / "flow.py"), *args], cwd=cwd or self.repo,
                               capture_output=True, text=True, env=dict(self.environment, **(env or {})))
 
     def gate(self, record=None, level="entry"):

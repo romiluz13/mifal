@@ -1,0 +1,9 @@
+Source: real output of Python 3.15.3, saved 2026-12-28 in a throwaway folder shown here as /repo: unittest -k with a name no test has
+EXIT 5
+--- stdout
+--- stderr
+
+----------------------------------------------------------------------
+Ran 0 tests in 0.000s
+
+NO TESTS RAN

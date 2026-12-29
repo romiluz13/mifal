@@ -50,8 +50,7 @@ when a teammate wrote the bug. If a teammate did something excellent, that's the
 
 ## One agent or a team
 
-A teammate starts cold and both handoffs drop detail. It earns its context in three
-cases:
+A teammate starts cold and both handoffs drop detail. It earns its context for:
 
 - **a large read you won't need afterwards** (research, a log dig, a codebase survey);
 - **truly independent slices**: separately testable, on disjoint files, with a written seam contract agreed
@@ -76,21 +75,20 @@ worker's read doesn't count as yours.
   [team memory](references/team-memory.md) when you create it. Tell the team the outcome, how to challenge you and what
   you need.
 - **Returning:** trust the record and the repository over recollection. Reconcile in-flight tasks against disk and live
-  teammates before dispatching anything, so that finished work is not sent again. A phase label is not a passed gate. Read [team memory](references/team-memory.md) on a return.
+  teammates before dispatching anything, so finished work is not sent again. A phase label is not a passed gate. Read [team memory](references/team-memory.md) on a return.
 
 ## Assigning
 
 A question you can state precisely is a task even while blocked; one you can't phrase yet stays an open area.
 
-**The plan is the main review gate.** Check the decomposition and the done-means before any code exists: a wrong
-direction is cheap there.
+**The plan is the main review gate.** Check the decomposition and the done-means before any code exists.
 
 1. **Write the brief** with `flow brief ID --role implementer|reviewer|griller|researcher`. You supply the goal and
-   why, as an outcome and not a procedure; `--done` claims, each naming a command wherever one exists, red without the work and
-   green with it (a claim only a reader can judge gets a reviewer); the stop rule; the latitude (`--latitude`) when it
-   isn't the role's default; what you are least sure of; and with
-   `--how` the workspace, the files to read and when, and the specialists that apply, saying why a relevant one is left
-   out. Could a strong engineer holding only this message do it right?
+   why, as an outcome, not a procedure; `--done` claims, each naming a command where one exists, red without the work and
+   green with it (a claim only a reader can judge gets a reviewer; when a change reaches a user or caller, one given to `flow start` names the project's nearest `verify`); the stop rule; the latitude (`--latitude`) when it
+   isn't the role's default; what you are least sure of; with
+   `--how` the workspace, the files to read and when, the specialists that apply and why a relevant one is left
+   out. Could a strong engineer with only this message do it right?
 2. **Reserved.** What the human reserves beyond the entry's list goes under `## Reserved` in `state.md`, and `flow brief`
    adds it to every worker's list. Each brief that uses a grant quotes it,
    `--granted "WHAT" --quote "WORDS" --source FILE`; nothing else in a brief is a grant.
@@ -109,7 +107,7 @@ Read these when they apply: [communication](references/communication.md) when th
 ambiguous or consequential, or agents run in parallel; [messages](references/messages.md#briefs) when a brief feels weak;
 [stewardship](stewardship/README.md) when no listed skill description settles the specialist;
 [roles](roles/README.md) when you onboard a durable teammate. With tiered instruction checks, read the
-[compliance contract](references/contracts/compliance.md) before dispatch: a tier-0 violator gets no brief.
+[compliance contract](references/contracts/compliance.md) before dispatch.
 
 ## The loop
 
@@ -124,7 +122,5 @@ ambiguous or consequential, or agents run in parallel; [messages](references/mes
 Spend your context on judgment: open the artifact that decides the question, and take returns as claims with pointers,
 not transcripts.
 
-Moments: **M3** teammates working, or one gone quiet · **M4** an approval, a question, a missing capability, a STOP ·
-**M5** a return, a review, CI or a pull request comment · **M6** a challenge to your plan · **M7** a failure, or a false
-success found late · **M8** a milestone, or two thirds of the tickets merged · **M9** news for the human, or the human
-returns · **M10** a cap, a stop, an unattended run, the outcome met.
+Moments: M3 working, quiet · M4 approval, question, STOP, capability gap · M5 return, review, CI · M6 challenge ·
+M7 failure · M8 milestone, 2/3 merged · M9 human · M10 cap, stop, outcome met, unattended.

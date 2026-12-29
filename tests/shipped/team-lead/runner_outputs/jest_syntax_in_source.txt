@@ -1,0 +1,27 @@
+Source: real output of jest 30.5.2, saved 2026-12-28 in a throwaway folder shown here as /repo: the file under test does not parse; stack frames after the third removed
+EXIT 1
+--- stdout
+--- stderr
+FAIL ./calc.test.js
+  ● Test suite failed to run
+
+    SyntaxError: /repo/calc.js: Unexpected token, expected "," (1:31)
+
+    > 1 | module.exports.add = (a, b => 0;
+        |                                ^
+      2 |
+
+    > 1 | const {add} = require('./calc');
+        |               ^
+      2 | test('add', () => { expect(add(1, 2)).toBe(3); });
+      3 |
+
+      at constructor (../../js/node_modules/@babel/parser/src/parse-error.ts:96:45)
+      at Parser.toParseError [as raise] (../../js/node_modules/@babel/parser/src/tokenizer/index.ts:1564:19)
+      at Parser.raise [as unexpected] (../../js/node_modules/@babel/parser/src/tokenizer/index.ts:1604:16)
+
+Test Suites: 1 failed, 1 total
+Tests:       0 total
+Snapshots:   0 total
+Time:        0.223 s
+Ran all test suites.

@@ -1,0 +1,18 @@
+Source: real output of jest 30.5.2, saved 2026-12-28 in a throwaway folder shown here as /repo: a test file with no test; stack frames after the third removed
+EXIT 1
+--- stdout
+--- stderr
+FAIL ./calc.test.js
+  ● Test suite failed to run
+
+    Your test suite must contain at least one test.
+
+      at onResult (../../js/node_modules/@jest/core/build/index.js:1054:18)
+      at ../../js/node_modules/emittery/index.js:363:13
+          at Array.map (<anonymous>)
+
+Test Suites: 1 failed, 1 total
+Tests:       0 total
+Snapshots:   0 total
+Time:        0.243 s
+Ran all test suites.

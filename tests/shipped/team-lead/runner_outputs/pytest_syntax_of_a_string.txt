@@ -1,0 +1,28 @@
+Source: real output of pytest 9.2.0, Python 3.15, saved 2026-12-28 in a throwaway folder shown here as /repo: a test of a parser fails on a string it compiles
+EXIT 1
+--- stdout
+======================================= test session starts ========================================
+platform darwin -- Python 3.15.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /repo
+collected 1 item
+
+test_calc.py F                                                                               [100%]
+
+============================================= FAILURES =============================================
+______________________________________________ test_p ______________________________________________
+
+    def test_p():
+>       compile('def f(:', 'x', 'exec')
+E         File "x", line 1
+E           def f(:
+E                 ^
+E       SyntaxError: invalid syntax
+
+test_calc.py:2: SyntaxError
+===================================== short test summary info ======================================
+FAILED test_calc.py::test_p -   File "x", line 1
+    def f(:
+          ^
+SyntaxError: invalid syntax
+======================================== 1 failed in 0.02s =========================================
+--- stderr

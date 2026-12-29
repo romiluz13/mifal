@@ -1,0 +1,8 @@
+Source: real output of Python 3.9.6, saved 2026-12-28 in a throwaway folder shown here as /repo: python3 test_calc.py, which does not parse
+EXIT 1
+--- stdout
+--- stderr
+  File "/repo/test_calc.py", line 2
+    def test_add(:
+                 ^
+SyntaxError: invalid syntax

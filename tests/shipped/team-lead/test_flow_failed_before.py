@@ -1,0 +1,100 @@
+"""Tests that failed before the work: recorded when the agent gives that run, never required, and named in the report."""
+import sys
+import unittest
+
+from flow_routes import BUG, Routes
+from flow_ticket_env import Tickets
+
+OLD = ("import unittest\n\n\nclass Old(unittest.TestCase):\n    def test_old_rounding(self):\n"
+       "        self.assertEqual(round(2.5), 3)\n")
+SUITE = [sys.executable, "-B", "-m", "unittest", "test_old"]
+SAID = "Failed before the work began: `"
+
+
+class FailedBefore(Routes):
+    def building(self):
+        env = self.env()
+        env.write("test_old.py", OLD)
+        env.commit("a test that already fails")
+        self.start(env, "build", "--single", "one function", "--stated", "make add return the sum", "--source",
+                   str(env.repo / "request.md"))
+        self.have(env, "implement", "tdd")
+        return env
+
+    def closed(self, env):
+        self.have(env, "code-review", "retro", "writing-for-agents")
+        self.ok(env, "done", "review", "--findings", self.findings(env))
+        return self.ok(env, "done", "retro", "--smooth", "the diff", "--met", f"sum: {env.repo / '.mifal' / 'check.json'}")
+
+    def test_the_report_names_the_tests_that_failed_before_the_work(self):
+        env = self.building()
+        old = env.run("before", *SUITE)
+        self.ok(env, "done", "implement", *env.implemented(), "--failed-before", old)
+        report = self.closed(env)
+        [line] = [line for line in report.splitlines() if line.startswith(SAID)]
+        self.assertIn("-m unittest test_old` at ", line)
+        self.assertIn("test_old_rounding (test_old.Old", line)
+
+    def test_it_is_never_required(self):
+        env = self.building()
+        self.ok(env, "done", "implement", *env.implemented())
+        self.assertNotIn("Failed before the work", self.closed(env))
+
+    def test_a_run_that_is_not_of_the_start_is_refused(self):
+        env = self.building()
+        passed = env.run("passed", sys.executable, "-B", "-c", "pass")
+        env.write("calc.py", "def add(a, b):\n    return None\n")
+        changed = env.run("changed", *SUITE)
+        env.git("checkout", "-q", "calc.py")
+        runs = env.implemented()
+        self.no(env, "--failed-before passed", "done", "implement", *runs, "--failed-before", passed)
+        self.no(env, "--failed-before did not run on the content the work started from", "done", "implement", *runs,
+                "--failed-before", changed)
+        after = env.run("after", *SUITE)
+        self.no(env, "--failed-before did not run on the content the work started from", "done", "implement", *runs,
+                "--failed-before", after)
+
+    def test_a_bug_fix_records_them_too(self):
+        env = self.env()
+        env.write("test_old.py", OLD)
+        env.commit("a test that already fails")
+        self.start(env, "debug")
+        self.have(env, "diagnosing-bugs")
+        old = env.run("before", *SUITE)
+        self.ok(env, "done", "reproduce", "--red", env.run("bug", *BUG))
+        self.ok(env, *self.guessed(env), "--hard-to-reverse", "no")
+        self.have(env, "tdd")
+        out = self.ok(env, "done", "diagnose", *self.fixing(env), "--failed-before", old)
+        self.assertNotIn("refused", out)
+        self.assertIn("test_old_rounding", env.text())
+
+    def test_a_ticket_return_records_them_in_the_tickets_line(self):
+        build = Tickets(self, count=1)
+        build.brief(7, "01")
+        repo = build.worktree(7)
+        old = build.run(7, "before", [sys.executable, "-B", "-c",
+                                      "print('--- FAIL: TestOld (0.00s)'); raise SystemExit(1)"], repo)
+        proof = build.build(7, 1, repo)
+        proof["Findings"] = build.findings(7, repo)
+        proof["Failed before"] = old
+        build.fill(7, proof)
+        build.ok("accept", "7")
+        [event] = build.events("accept")
+        self.assertTrue(any("TestOld" in note and note.startswith("failed before the work began") for note in event["notes"]),
+                        event["notes"])
+
+    def test_a_return_that_names_two_runs_is_refused(self):
+        build = Tickets(self, count=1)
+        build.brief(7, "01")
+        repo = build.worktree(7)
+        old = build.run(7, "before", SUITE[:2] + ["-c", "raise SystemExit(1)"], repo)
+        proof = build.build(7, 1, repo)
+        proof["Findings"] = build.findings(7, repo)
+        proof["Failed before"] = old
+        path = build.fill(7, proof)
+        path.write_text(path.read_text() + f"- Failed before: {old}\n")
+        build.refused("the return names more than one 'Failed before'", "accept", "7")
+
+
+if __name__ == "__main__":
+    unittest.main()

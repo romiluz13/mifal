@@ -7,10 +7,11 @@ from pathlib import Path
 
 import flow_place
 import flow_record as records
+import flow_red
 from flow_kinds import implement, reproduce
 
 NAME = "diagnose"
-FLAGS = ("loop", "red", "green", "no_seam", "check", "diagnosis_only", "cause")
+FLAGS = ("loop", "red", "green", "no_seam", "check", "failed_before", "diagnosis_only", "cause")
 ONLY = "n/a: diagnosis-only: "
 CAUSE = " --cause NUMBER"
 
@@ -122,6 +123,7 @@ def collect(ctx, record, args, rules):
     rules.stop()
     loaded = {n: implement.load(ctx, getattr(args, n), n, rules, again)
               for n in ("check", "loop", "red", "green") if getattr(args, n) is not None}
+    old = implement.load(ctx, args.failed_before, "failed-before", rules, again) if args.failed_before else None
     rules.stop()
     bug = reproduce.seen(ctx, record, rules, ctx.command())
     if bug:
@@ -141,7 +143,12 @@ def collect(ctx, record, args, rules):
         rules.check("tdd-read", "tdd" in record.read_names(), "a regression test needs the read of tdd",
                     ctx.command("load tdd"))
     rules.stop()
-    entry = implement.prove(ctx, record, loaded, why, rules, again)
+    # The bug's own command is no test written first, as long as it fails on what it failed on when it showed the bug.
+    own = bool(bug) and "red" in loaded and reproduce.command(loaded["red"][1]) == reproduce.command(bug) \
+        and flow_red.fault(ctx.vc, loaded["red"][1], bug=True)[1] == flow_red.fault(ctx.vc, bug, bug=True)[1]
+    entry = implement.prove(ctx, record, loaded, why, rules, again, old=old, bug=own)
+    said = (record.evidence().get(reproduce.NAME) or {}).get("notes", [])
+    entry["notes"] = [n for n in entry["notes"] if n not in said]
     left = probes(ctx, record, entry["repo"], entry["trees"])
     rules.check("diagnose-probes", not left, f"lines this fix added still hold a [DEBUG-...] tag, in "
                 f"{', '.join(left[:5])}", "take them out, commit, then " + again + ", then --check with it")

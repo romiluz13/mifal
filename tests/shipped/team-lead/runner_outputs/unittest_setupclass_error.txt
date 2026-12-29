@@ -1,0 +1,17 @@
+Source: real output of Python 3.15.3, saved 2026-12-28 in a throwaway folder shown here as /repo: setUpClass raises, so no test is counted
+EXIT 1
+--- stdout
+--- stderr
+E
+======================================================================
+ERROR: setUpClass (test_calc.T)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/repo/test_calc.py", line 5, in setUpClass
+    raise ValueError('x')
+ValueError: x
+
+----------------------------------------------------------------------
+Ran 0 tests in 0.000s
+
+FAILED (errors=1)

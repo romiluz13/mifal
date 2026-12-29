@@ -1,0 +1,29 @@
+Source: real output of jest 30.5.2, saved 2026-12-28 in a throwaway folder shown here as /repo: the module under test does not exist yet
+EXIT 1
+--- stdout
+--- stderr
+FAIL ./calc.test.js
+  ● Test suite failed to run
+
+    Cannot find module './calc' from 'calc.test.js'
+
+    However, Jest was able to find:
+    	'./calc.test.js'
+
+    You might want to include a file extension in your import, or update your 'moduleFileExtensions', which is currently ['js', 'mjs', 'cjs', 'jsx', 'ts', 'mts', 'cts', 'tsx', 'json', 'node'].
+
+    See https://jestjs.io/docs/configuration#modulefileextensions-arraystring
+
+    > 1 | const {add} = require('./calc');
+        |               ^
+      2 | test('add', () => { expect(add(1, 2)).toBe(3); });
+      3 |
+
+      at Resolver._throwModNotFoundError (../../js/node_modules/jest-resolve/build/index.js:1031:11)
+      at Object.require (calc.test.js:1:15)
+
+Test Suites: 1 failed, 1 total
+Tests:       0 total
+Snapshots:   0 total
+Time:        0.201 s
+Ran all test suites.

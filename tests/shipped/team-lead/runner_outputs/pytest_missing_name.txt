@@ -1,0 +1,24 @@
+Source: real output of pytest 9.2.0, Python 3.15, saved 2026-12-28 in a throwaway folder shown here as /repo: the function under test does not exist yet
+EXIT 2
+--- stdout
+======================================= test session starts ========================================
+platform darwin -- Python 3.15.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /repo
+collected 0 items / 1 error
+
+============================================== ERRORS ==============================================
+__________________________________ ERROR collecting test_calc.py ___________________________________
+ImportError while importing test module '/repo/test_calc.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_calc.py:1: in <module>
+    from calc import add
+E   ImportError: cannot import name 'add' from 'calc' (/repo/calc.py)
+===================================== short test summary info ======================================
+ERROR test_calc.py
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+========================================= 1 error in 0.05s =========================================
+--- stderr

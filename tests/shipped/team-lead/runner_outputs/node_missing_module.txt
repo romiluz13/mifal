@@ -1,0 +1,28 @@
+Source: real output of Node 26.15.1, saved 2026-12-28 in a throwaway folder shown here as /repo: the required file does not exist yet
+EXIT 1
+--- stdout
+--- stderr
+node:internal/modules/cjs/loader:1607
+  throw err;
+  ^
+
+Error: Cannot find module './calc'
+Require stack:
+- /repo/test_calc.js
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1603:15)
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1145:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1169:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1196:12)
+    at Module._load (node:internal/modules/cjs/loader:1370:5)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.require (node:internal/modules/cjs/loader:1713:12)
+    at require (node:internal/modules/helpers:332:16)
+    at Object.<anonymous> (/repo/test_calc.js:2:15)
+    at Module._compile (node:internal/modules/cjs/loader:1968:14) {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: [
+    '/repo/test_calc.js'
+  ]
+}
+
+Node.js v26.15.1
