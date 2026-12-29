@@ -483,7 +483,9 @@ def run(ctx, args):
     proof = briefs.FILED if whole else ()
     if args.role == "implementer":
         how.append(seams_line(ctx, record, args.seams))
-        how.append("Run the repository's own check before your first edit. If it fails there, name that run " + (
+        agreed = record.at_start().get("check")
+        named = f" (`{agreed}`)" if agreed else ""
+        how.append(f"Run the repository's own check{named} before your first edit. If it fails there, name that run " + (
             "on the Failed before line." if ticket else "under Evidence, for `--failed-before`."))
     if ticket:
         how += corrects_how(ctx, record, earlier, holds, others, start, given) + ticket_how(

@@ -247,6 +247,18 @@ def rejected(record):
     return list(dict.fromkeys((name, r["id"], r["why"]) for name, r in ruled if r["verdict"] == "rejected"))
 
 
+def off_agreed(ctx, record):
+    """The line, if any, for work that closed on another command than the check agreed at start."""
+    work, agreed = record.work() or {}, record.at_start().get("check")
+    if not agreed or "check" not in work.get("names", []):
+        return []
+    run = held_run(ctx, work["files"], work["runs"][work["names"].index("check")])
+    if run is None or is_agreed_check(agreed, run["argv"]):
+        return []
+    return [f"{record.work_step().capitalize()} closed on `{implement.command_line(run)}`, another command than the "
+            f"agreed check `{agreed}`"]
+
+
 def look_first(ctx, record, closing, product):
     """What a person should check before the rest, from facts the report already holds; `product` is what the running
     product adds to them, or ''."""
@@ -258,7 +270,7 @@ def look_first(ctx, record, closing, product):
             found.append(f"Claim {name} was closed by another command than its agreed check")
     if product:
         found.append(product)
-    found += flow_screen.unjudged(record)
+    found += off_agreed(ctx, record) + flow_screen.unjudged(record)
     if record.work():
         found += [f"Commits put before no reviewer: {line[len(flow_looked.IN_NO_RANGE):]}"
                   for line in flow_looked.lines(ctx, record, whole=False) if line.startswith(flow_looked.IN_NO_RANGE)]

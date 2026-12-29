@@ -21,6 +21,8 @@ def add_arguments(parser):
     parser.add_argument("--goal", default="", help="what the task delivers, one line")
     parser.add_argument("--done", action="append", default=[], help="one 'CLAIM: CHECK' (repeat)")
     flow_route.add_arguments(parser)
+    parser.add_argument("--check", help="the repository's agreed check, one command; the report says when implement "
+                                         "closed on another")
     parser.add_argument("--single", help="with --stated: why the build fits one session, with no spec or tickets")
     parser.add_argument("--stated", help="the request's words stating the behaviour (with --single)")
     parser.add_argument("--source", help="where --stated was said")
@@ -86,6 +88,9 @@ def run(ctx, args):
         sep and "\n" not in name + check and ctx.vc.workflow_value(name) and ctx.vc.workflow_value(check)
         for name, sep, check in claims), "--done needs 'CLAIM: CHECK', each part filled", fix)
     rules.check("done-unique", len({c[0] for c in claims}) == len(claims), "--done claim names must be unique", fix)
+    agreed = None if args.check is None else args.check.strip()
+    rules.check("agreed-check", agreed is None or ("\n" not in agreed and agreed != "CHECK" and ctx.vc.workflow_value(agreed)),
+                "--check needs the command, one non-empty line", fix)
     rules.check("executor", ctx.vc.workflow_value(args.executor) and not set("|:\n") & set(args.executor),
                 "--executor needs a plain name", fix)
     read = names(args.read)
@@ -134,6 +139,7 @@ def run(ctx, args):
     root = ctx.worktree()
     record.log(event="start", request=None, at=records.log_stamp(when), untracked=ctx.untracked(root) if root else {},
                common=ctx.common_dir(root) if root else None, first=pinned,
+               **({"check": agreed} if agreed else {}),
                **({"files": ctx.untracked(root, staged=True)} if root and not head else {}))
     flow_route.apart(ctx, record, root, rules)
     flow_route.begin(ctx, record, args, ctx.vc.uncommitted(ctx.tool, root) if args.route == "review" else ())
@@ -173,7 +179,9 @@ def run(ctx, args):
     record.write()
     print("\n".join([show.view(ctx, record), *scope_offers(ctx, record)]))
     if args.route in ("build", "debug"):
-        print("Run the repository's own check now, before the first edit; keep a failing run record for --failed-before.")
+        named = f" (`{agreed}`)" if agreed else ""
+        print(f"Run the repository's own check now, before the first edit{named}; keep a failing run record for "
+              "--failed-before.")
     if len(str(path.parent).split()) > 1:
         print("No worker or griller can be briefed from this record: a brief cannot name a path with a space. For a "
               f"team or a grilling, {ctx.command('stop --reason WHY')}, then start again with --record in a folder "

@@ -45,12 +45,12 @@ class BeforeTheFirstEdit(Routes):
 
 
 class FailedBefore(Routes):
-    def building(self):
+    def building(self, *extra):
         env = self.env()
         env.write("test_old.py", OLD)
         env.commit("a test that already fails")
         self.start(env, "build", "--single", "one function", "--stated", "make add return the sum", "--source",
-                   str(env.repo / "request.md"))
+                   str(env.repo / "request.md"), *extra)
         self.have(env, "implement", "tdd")
         return env
 
@@ -127,6 +127,39 @@ class FailedBefore(Routes):
         path = build.fill(7, proof)
         path.write_text(path.read_text() + f"- Failed before: {old}\n")
         build.refused("the return names more than one 'Failed before'", "accept", "7")
+
+
+class AgreedCheck(Routes):
+    building, closed = FailedBefore.building, FailedBefore.closed
+    OFF = "Implement closed on `"
+
+    def test_the_report_says_when_implement_closed_on_another_command(self):
+        env = self.building("--check", "make check")
+        self.ok(env, "done", "implement", *env.implemented())
+        report = self.closed(env)
+        first = report.split("Look here first:")[1].split("\n\n")[0]
+        [line] = [line for line in first.splitlines() if self.OFF in line]
+        self.assertIn("test_calc.py`, another command than the agreed check `make check`", line)
+
+    def test_the_agreed_check_itself_is_not_reported(self):
+        env = self.building("--check", "python3 -B test_calc.py")
+        self.ok(env, "done", "implement", *env.implemented())
+        self.assertNotIn(self.OFF, self.closed(env))
+
+    def test_it_is_named_before_the_first_edit(self):
+        [line] = [x for x in self.start(self.env(), "build", "--check", "make check").splitlines() if ASK in x]
+        self.assertIn("`make check`", line)
+        build = Tickets(self, count=1)
+        path = build.record
+        path.write_text(path.read_text().replace('"event": "start", ', '"event": "start", "check": "make check", ', 1))
+        self.assertIn("(`make check`) before your first edit", build.brief(7, "01").read_text(encoding="utf-8"))
+
+    def test_a_blank_is_no_check(self):
+        for check in ("", "CHECK", "a\nb"):
+            with self.subTest(check=check):
+                env = self.env()
+                self.no(env, "--check", "start", "build", "--goal", "add returns the sum", "--done",
+                        "sum: python3 test_calc.py", "--check", check, "--read", "engineering-workflow,ask-matt")
 
 
 if __name__ == "__main__":
