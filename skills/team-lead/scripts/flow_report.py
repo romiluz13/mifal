@@ -272,7 +272,7 @@ def look_first(ctx, record, closing, product):
             found.append(f"Claim {name} was closed by another command than its agreed check")
     if product:
         found.append(product)
-    found += off_agreed(ctx, record) + flow_screen.unjudged(record)
+    found += off_agreed(ctx, record) + flow_screen.still_open(record) + flow_screen.unjudged(record)
     if record.work():
         found += [f"Commits put before no reviewer: {line[len(flow_looked.IN_NO_RANGE):]}"
                   for line in flow_looked.lines(ctx, record, whole=False) if line.startswith(flow_looked.IN_NO_RANGE)]
@@ -346,8 +346,8 @@ def same_work(ctx, repo, one, two, own):
 
 
 def failed_again(vc, output, latest):
-    """Whether the run just written at `output` is the first that fails on the same tests as the run of that command
-    before it, on other content. A passing run, or other names, start the count again."""
+    """Whether the run just written at `output` is the first to fail on the same tests of that command on a third content
+    in a row: the start and two tries. A passing run, or other names, start the count again."""
     names = set(flow_red.failed_tests(vc, latest))
     if not names:
         return False
@@ -366,8 +366,14 @@ def failed_again(vc, output, latest):
     inside = output.parent.relative_to(repo).parts[:1] if output.parent.is_relative_to(repo) else ()
     own = inside[0] + "/" if inside and inside[0].startswith(".") else ""
     ctx = SimpleNamespace(tool=vc.run_snapshot_tool())
-    changed = [not same_work(ctx, repo, one, two, own) for one, two in zip(streak, streak[1:])]
-    return bool(changed) and changed[0] and not any(changed[1:])
+    contents, new = [], False  # one run of each content, oldest first
+    for run in reversed(streak):
+        new = not any(same_work(ctx, repo, run, known, own) for known in contents)
+        if new:
+            contents.append(run)
+        if len(contents) > 3:
+            return False
+    return new and len(contents) == 3
 
 
 def differing_between(ctx, record, repo, red, green):

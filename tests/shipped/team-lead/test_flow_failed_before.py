@@ -164,8 +164,9 @@ class AgreedCheck(Routes):
                         "sum: python3 test_calc.py", "--check", check, "--read", "engineering-workflow,ask-matt")
 
 
-class SameFailureTwice(unittest.TestCase):
-    SAY = "Same failure twice: change the approach or the brief."
+class SameFailureAfterTwoTries(unittest.TestCase):
+    SAY = ("Same failure after two tries: change the approach or the brief, unless these tests failed before your "
+           "work.")
 
     def setUp(self):
         self.env = Env()
@@ -186,30 +187,44 @@ class SameFailureTwice(unittest.TestCase):
     def edit(self, n):
         self.env.write("calc.py", f"def add(a, b):\n    return {n}\n")
 
-    def test_it_is_said_once_after_the_content_changed(self):
+    def test_it_is_said_once_on_the_third_content_the_start_and_two_tries(self):
         self.assertEqual([self.said(), self.said()], [False, False])
         self.edit(1)
+        self.assertEqual([self.said(), self.said()], [False, False])
+        self.edit(2)
         self.assertTrue(self.said())
         self.assertFalse(self.said())
-        self.edit(2)
+        self.edit(3)
         self.assertFalse(self.said())
 
-    def test_a_commit_of_the_same_content_is_no_change(self):
+    def test_content_seen_before_counts_once(self):
         self.edit(1)
         self.assertFalse(self.said())
         self.env.commit("the same bytes")
         self.assertFalse(self.said())
         self.edit(2)
+        self.assertFalse(self.said())
+        self.edit(1)
+        self.assertFalse(self.said())
+        self.edit(3)
         self.assertTrue(self.said())
 
     def test_a_pass_or_another_failing_name_starts_again(self):
-        self.assertFalse(self.said())
-        self.env.write("test_old.py", OLD.replace("test_old_rounding", "test_other"))
-        self.assertFalse(self.said())
-        self.env.write("test_old.py", OLD.replace("3)", "2)"))
-        self.assertFalse(self.said())
-        self.env.write("test_old.py", OLD)
-        self.assertFalse(self.said())
+        for name, broken in (("another name", OLD.replace("test_old_rounding", "test_other")),
+                             ("a pass", OLD.replace("3)", "2)"))):
+            with self.subTest(name):
+                self.env.write("test_old.py", OLD)
+                self.edit(1)
+                self.said()
+                self.edit(2)
+                self.said()
+                self.env.write("test_old.py", broken)
+                self.assertFalse(self.said())
+                self.env.write("test_old.py", OLD)
+                self.edit(3)
+                self.assertFalse(self.said())
+                self.edit(4)
+                self.assertFalse(self.said())
 
     def test_the_records_own_folder_is_not_content(self):
         runs = self.env.repo / ".team" / "runs"
@@ -218,6 +233,8 @@ class SameFailureTwice(unittest.TestCase):
         self.env.write(".team/state.md", "one\n")
         self.assertFalse(self.said(runs))
         self.env.write(".team/state.md", "two\n")
+        self.assertFalse(self.said(runs))
+        self.env.write(".team/state.md", "three\n")
         self.assertFalse(self.said(runs))
 
 

@@ -37,6 +37,9 @@ Settle these before choosing an effect [C: scroll-craft
 | Snapping, callbacks, long sequenced scrubs | GSAP ScrollTrigger | When sticky and a timeline cannot say it [I] |
 | Video, a shader uniform or an image sequence | [Scroll video](scroll-video.md) | CSS cannot write `currentTime` or uniforms [I] |
 
+GSAP's licence is "no charge", not an OSI one, and bars tools that compete with
+Webflow's visual animation builder [P: [licence](https://gsap.com/standard-license/)].
+
 ## Pinned scenes
 
 - A callback is not proof anyone saw the item. By default a reload or jump fires

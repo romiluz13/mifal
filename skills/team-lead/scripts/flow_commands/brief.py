@@ -46,7 +46,7 @@ def add_arguments(parser):
     parser.add_argument("--ticket", help="implementer, in a build of several tickets: the ticket's name or file")
     parser.add_argument("--seams", help="implementer: the seams settled for its tests; default: what the plan says")
     parser.add_argument("--screen", help="implementer: the screen this work finishes; adds frontend-design and "
-                                         "ux-acceptance to this brief, and the first screen of a build owes a judge")
+                                         "ux-acceptance to this brief, and reminds of a judge (it never refuses for one)")
     parser.add_argument("--end", help="reviewer: the last commit to review; default: HEAD")
     parser.add_argument("--of", help="reviewer: the ID of the worker's brief whose return is under review")
 

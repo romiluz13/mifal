@@ -44,8 +44,9 @@ repair needs a short walkthrough.
 
 ## Look at the page
 
-One command photographs and films a web page, and fails when text cannot be
-reached:
+One command photographs and films a web page. It fails on text out of reach,
+page errors and sideways overflow, and takes about two minutes, so run it in
+the background:
 
 ```sh
 python3 ~/.agents/mifal/tools/look.py URL --out FOLDER [--step SELECTOR] [--no-film]
@@ -82,20 +83,26 @@ reviewer does too, a small component change included. Hand them
 [judges.md](judges.md).
 
 With a team, `flow brief --screen "WHAT"` marks the brief that finishes a
-screen, and adds this page and `frontend-design` to it. The return of the
-first accepted one says who judged it, in one line under Evidence:
+screen, and adds this page and `frontend-design` to it. Its return says who
+judged it, in one line under Evidence:
 `- Judge: NAME | accept | PICTURES`,
 `- Judge: NAME | fix | PICTURES | WHAT STAYS OPEN`, or `- Judge: none: WHY`.
-NAME is not the builder; PICTURES are files, a comma between two. `flow brief`
-alone asks for this line, so without a brief, record the verdict yourself.
+NAME is not the builder; PICTURES are files, a comma between two. With both
+judges it is still one line: both names in NAME and the harsher verdict. Solo,
+with no brief, the line goes in the review's findings file, in the same three
+forms. flow reminds of a missing line and never refuses for one; a line that
+says too little is refused.
 
 The lead checks the required loads, the decisive evidence and the final
 revision. A specialist left out is requested when it matters; reading it late
 does not prove earlier compliance. A solo agent applies the same gate. A
-required check that failed or could not run keeps that gate open.
+required check that failed or could not run keeps that gate open; a screen
+nobody judged holds none, and the report says so.
 
 Put revision, environment, starting state, viewport and input, steps, results
 and evidence paths in the existing receipt or task note, each claim passed,
 failed or untested with why. Keep secrets and private user data out. A passed
 checklist is not accessibility conformance: check the applicable WCAG criteria
-before claiming it.
+before claiming it. Reduced motion on interaction is
+[animation from interactions](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html),
+Level AAA: a project quality bar, not an AA failure.
