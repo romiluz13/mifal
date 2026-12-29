@@ -708,5 +708,6 @@ new IntersectionObserver(([e]) => [nav, pause].forEach(el => el.classList.toggle
 try {
   open();
 } catch (error) {
+  document.documentElement.classList.add('no-walk');
   console.warn('The live scene could not start, so the page keeps its still picture.', error.message);
 }

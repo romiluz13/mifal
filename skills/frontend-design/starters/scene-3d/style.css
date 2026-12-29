@@ -92,5 +92,8 @@ footer p{max-width:46em}
   h1{font-size:34px}
   h2{font-size:28px}
 }
+/* No walk (no script, no Three.js or no WebGL): there is no picture to leave room for. */
+html.no-walk .stop:not(.first){min-height:0}
+@media (scripting:none){.stop:not(.first){min-height:0}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 @media print{.stage{position:relative;height:auto}.stage canvas,.pause,.stops{display:none}.still{position:static;height:auto}.story{margin:0}.stop{min-height:0!important}body{background:#fff;color:#111}.say{text-shadow:none;width:auto!important;background:none!important}}
