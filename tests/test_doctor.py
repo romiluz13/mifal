@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import unittest
+from pathlib import Path
 
 import test_update
 from support import PYTHON, REPO, Sandbox, snapshot
@@ -213,9 +214,23 @@ class Broken(Doctor):
         self.assertRegex(result.stdout, r"(?m)^PASS ffmpeg: ")
         self.assertEqual([c for c in self.called() if c.startswith("ffmpeg")], [])
 
+    def path_without(self, name):
+        """The usual PATH; a system folder that really holds `name`, as Linux's /usr/bin may, is a folder of links."""
+        folders = []
+        for number, folder in enumerate((self.fakebin, Path("/usr/bin"), Path("/bin"))):
+            if (folder / name).exists():
+                links = self.root / f"system-{number}"
+                links.mkdir()
+                for entry in folder.iterdir():
+                    if entry.name != name:
+                        (links / entry.name).symlink_to(entry)
+                folder = links
+            folders.append(str(folder))
+        return os.pathsep.join(folders)
+
     def test_a_missing_ffmpeg_warns_with_what_it_costs_and_how_to_get_it(self):
         self.unfake("ffmpeg")
-        result = self.doctor()
+        result = self.doctor(PATH=self.path_without("ffmpeg"))
         self.assertEqual(self.failed(result), [], result.stdout)
         self.assertRegex(result.stdout, r"(?m)^WARN ffmpeg: .*not on PATH.*no film")
         self.assertRegex(result.stdout, r"(?m)^ +fix: .*ffmpeg")
