@@ -132,7 +132,6 @@ function line(scene, moved) {
     at(lead.head, 0, -372, `rotate(${track(p, [[0, 4], [.09, 7], [.13, -5], [.2, 0], [STOP, 0], [.43, 5], [.6, 5], [.63, -4], [.7, 0]])})`);
     at(reviewer.head, 0, -372, `rotate(${track(p, [[.40, 0], [STOP, -9], [.55, -9], [.575, 0]])})`);
 
-    // The lead prints a brief, tears it off and hands it to the rail; later it does the same with the second one.
     const paper = p < .3 ? track(p, [[0, .35], [.09, 1], [.096, 1], [.110, 0]]) : track(p, [[.572, 0], [.594, 1], [.600, 1], [.612, 0]]);
     at(print, 0, -240, `scale(1 ${paper}) translate(0 240)`); see(print, paper > .02 ? 1 : 0);
     const lift = Math.max(track(p, [[.075, 0], [.108, 1], [.14, 1], [.18, 0]]), track(p, [[.56, 0], [.588, 1], [.64, 1], [.67, 0]]));
@@ -184,13 +183,33 @@ function line(scene, moved) {
     shown = null;
     step(performance.now());
   }
+  // The page changes its height with its form, so the reader goes back to the same share of the same section.
+  // The place is noted while scrolling: by the time a resize is heard, the browser has already moved the page.
+  const sections = [...document.querySelectorAll('main > section')], LINE = 80;
+  let place;
+  function note() {
+    const section = sections.find(s => s.getBoundingClientRect().bottom > LINE) || sections.at(-1);
+    const {top, height} = section.getBoundingClientRect();
+    place = {section, share: (LINE - top) / height};
+  }
+  function keep(change) {
+    const was = page.className;
+    change();
+    if (page.className === was) return;
+    const {top, height} = place.section.getBoundingClientRect();
+    scrollBy({top: top + place.share * height - LINE, behavior: 'instant'});
+    if (!live) return moved();
+    shown = null;
+    step(performance.now());
+  }
   fit();
+  note();
   scene.classList.add('ready');
-  addEventListener('scroll', ask, {passive: true});
-  addEventListener('resize', fit);
+  addEventListener('scroll', () => { note(); ask(); }, {passive: true});
+  addEventListener('resize', () => keep(fit));
   reduced.addEventListener('change', ask);
-  addEventListener('beforeprint', still);
-  addEventListener('afterprint', fit);
+  addEventListener('beforeprint', () => keep(still));
+  addEventListener('afterprint', () => keep(fit));
   document.fonts.ready.then(fit);
 }
 
