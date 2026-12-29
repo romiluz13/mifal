@@ -478,7 +478,7 @@ function build(renderer) {
     s.rotation.y = a;
   }
 
-  // gulls
+  // gulls, circling well behind the tower: the camera never gets near enough to show how simple they are
   const feather = std('#4a4a48', {side: THREE.DoubleSide, roughness: .9});
   const wing = side => {
     const g = new THREE.BufferGeometry();
@@ -488,10 +488,9 @@ function build(renderer) {
   };
   const gulls = Array.from({length: 7}, (_, i) => {
     const bird = new THREE.Group(), l = wing(-1), r = wing(1);
-    bird.scale.setScalar(1.25);
     bird.add(l, r);
     scene.add(bird);
-    return {bird, l, r, r0: 9 + hash(i, 1, 8) * 12, y: 17 + hash(i, 2, 8) * 17, a: hash(i, 3, 8) * 6.28, speed: .11 + hash(i, 4, 8) * .09};
+    return {bird, l, r, r0: 10 + hash(i, 1, 8) * 12, y: 22 + hash(i, 2, 8) * 18, a: hash(i, 3, 8) * 6.28, speed: .11 + hash(i, 4, 8) * .09};
   });
 
   // a boat far out: the last view is what its sailor sees
@@ -545,12 +544,12 @@ function build(renderer) {
       beamMaterial.uniforms.uPower.value = .03 + .42 * smooth(.1, .9, night);
       gulls.forEach(({bird, l, r, r0, y, a, speed}) => {
         const at = a + t * speed;
-        bird.position.set(Math.sin(at) * r0, y + Math.sin(at * 3) * .8, Math.cos(at) * r0);
+        bird.position.set(23 + Math.sin(at) * r0, y + Math.sin(at * 3) * .8, -70 + Math.cos(at) * r0);
         bird.rotation.y = at + Math.PI / 2;
         const beat = Math.sin(t * 3.1 + a * 9) * .45;
         l.rotation.z = -beat;
         r.rotation.z = beat;
-        bird.scale.setScalar(1.25 * (1 - smooth(.3, .6, night)));
+        bird.scale.setScalar(1.7 * (1 - smooth(.3, .6, night)));
       });
       boat.position.y = Math.sin(t * 1.1) * .16;
       boat.rotation.z = Math.sin(t * .8) * .04;
