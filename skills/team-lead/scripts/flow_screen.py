@@ -20,6 +20,9 @@ NO_REASON, SELF_ONLY = "no reason given", "self-review only"
 SELF = {"self", "self-review", "self review"}
 # What a worker may put round a word without changing it.
 DRESS = " `-–—."
+# However a line says that nobody judged, it is never refused.
+UNJUDGED = re.compile(r"[\W_]*(?:none|nobody|no[ -]one|not[ -]judged|unjudged|n/a)(?![^\W_])", re.I)
+SELF_FIRST = re.compile(r"[\W_]*self(?![^\W_])", re.I)
 
 
 def forms(dash="", screen=""):
@@ -115,21 +118,43 @@ def how(record, screen, folder):
     return lines
 
 
+def why_nobody(value):
+    """What follows the words of a line that says nobody judged, or "" for no reason; None where it says no such thing."""
+    if "|" in value:
+        return None
+    if value.strip(DRESS) == flow_briefs.JUDGE_BLANK.strip(DRESS):
+        return ""
+    found = UNJUDGED.match(value)
+    if not found:
+        return None
+    why = value[found.end():].strip().lstrip(" `-–—:,.;)]").strip()
+    opened = value.lstrip(" -–—")[:1]
+    closing = {"(": ")", "[": "]", "`": "`"}.get(opened)
+    if closing and why.rstrip(" .").endswith(closing):
+        why = why.rstrip(" .")[:-1]
+    if why[:1] + why[-1:] in ("()", "[]"):
+        why = why[1:-1]
+    return why if records.filled(why) and why.strip(DRESS) not in ("", "WHY") else ""
+
+
+def names_builder(name, builder):
+    # "agent" is the id of a solo worker that named none, and a word any judge's name may hold.
+    if builder.casefold() == "agent":
+        return name.casefold() == "agent"
+    return bool(re.search(rf"(?<![\w-]){re.escape(builder)}(?![\w-])", name, re.I))
+
+
 def said_of(ctx, value, holder, builder, rules, fix):
     """(what a `Judge:` value says, its pictures), held to the forms; `holder` is the file that says it."""
-    head, _, why = value.partition(":")
-    blank = value.strip(DRESS) == flow_briefs.JUDGE_BLANK.strip(DRESS)
-    if blank or head.strip(DRESS).casefold() in ("none", "nobody"):
-        why = why.strip()
-        why = why.rstrip("`").strip() if head.startswith("`") else why
-        said = not blank and records.filled(why) and why.strip(DRESS) not in ("", "WHY")
-        return ({"none": why} if said else {"none": NO_REASON, "owed": True}), []
+    why = why_nobody(value)
+    if why is not None:
+        return ({"none": why} if why else {"none": NO_REASON, "owed": True}), []
     name, verdict, pictures, still = ([p.strip() for p in value.split("|", 3)] + ["", "", ""])[:4]
     rules.check("judge-name", records.filled(name) and name != "NAME", "the Judge: line names nobody", fix)
     names = {n.strip(" `.") for n in re.split(r",|&|\+|\band\b", name.casefold())} - {""}
-    if names and names <= SELF:
+    if SELF_FIRST.match(name):
         return {"none": SELF_ONLY, "owed": True}, []
-    rules.check("judge-other", not (SELF | {builder.casefold()}) & (names | {name.casefold()}),
+    rules.check("judge-other", not SELF & names and not names_builder(name, builder),
                 f"the Judge: line names {name}, who built it", fix)
     rules.check("judge-verdict", verdict in ("accept", "fix"), f"the Judge: line's verdict is accept or fix, not '{verdict}'", fix)
     rules.check("judge-open", verdict != "fix" or (records.filled(still) and still != "WHAT STAYS OPEN"),
@@ -149,6 +174,8 @@ def judge(ctx, record, before, brief, latest, rules):
     values = [v for v in flow_proof.said(latest, "Judge") if v != flow_briefs.JUDGE_BLANK] if screen else []
     if not values:  # nobody judging is reminded, never refused; a line that is there is held to the forms
         return {}, []
+    # Beside a verdict, a line that says nobody judged is what was not taken out.
+    values = [v for v in values if why_nobody(v) is None] or values[-1:]
     fix = (f"make it one line under Evidence in {records.tilde(brief)}: {forms('- ')}, then "
            + ctx.command("accept " + before["id"]))
     if not rules.check("judge-line", len(values) == 1, "the return has more than one Judge: line", fix):
@@ -169,7 +196,7 @@ def split(line, known):
         found = re.match(rf"(?:- )?Judge\s*\(\s*{re.escape(name)}\s*\)\s*:(.*)", line, re.I)
         if found:
             return name, found[1].strip()
-    found = re.match(r"(?:- )?Judge\s*(?:\((.*?)\))?\s*:(.*)", line)
+    found = re.match(r"(?:- )?Judge\s*(?:\((.*?)\))?\s*:(.*)", line, re.I)
     return (found[1] or "").strip(), found[2].strip()
 
 
@@ -179,14 +206,17 @@ def found(ctx, record, lines, holder, rules, fix):
     several = len(known) > 1
     fix = f"write {forms(screen='SCREEN' if several else '')}, or take the Judge: line out, then {fix}"
     out = {}
-    for line in lines:
-        name, value = split(line, known)
-        if known and (name not in known if name else several):
+    # Verdicts first: a line that says nobody judged only fills where none stands, and is never refused.
+    for name, value in sorted((split(line, known) for line in lines), key=lambda one: why_nobody(one[1]) is not None):
+        nobody = why_nobody(value) is not None
+        if known and (name not in known if name else several and not nobody):
             which = f"the Judge: line names '{name}', which is no screen" if name else "the Judge: line names no screen"
-            rules.check("judge-screen", False, f"{which}; the screens are {quoted(known)}", fix)
+            rules.check("judge-screen", nobody, f"{which}; the screens are {quoted(known)}", fix)
             continue
-        name = name or (known[0] if known else "")
+        name = name or (known[0] if len(known) == 1 else "")
         of = f" for '{name}'" if name else ""
+        if nobody and name in out:
+            continue
         if rules.check("judge-line", name not in out, f"the findings file has more than one Judge: line{of}", fix):
             said, paths = said_of(ctx, value, holder, record.value("Executor"), rules, fix)
             out[name] = ({**said, **({"screen": name} if name else {})}, paths)
@@ -224,7 +254,8 @@ def words(record):
         if event.get("event") == "accept" and "judge" in event:
             said = [{**event["judge"], "by": f"return {event['id']}", "id": event["id"]}]
         elif event in rounds:
-            said = [{**one, "by": "the review's findings"} for one in lines_of(event)]
+            said = [{**one, "by": "the review's findings"} for one in
+                    sorted(lines_of(event), key=lambda one: "screen" in one)]
         else:
             continue
         for one in said:
@@ -321,6 +352,7 @@ def report_lines(record):
     briefs = {e["id"]: e["screen"] for e in record.logged("brief") if e.get("screen")}
     latest = {e["id"]: e for e in record.logged("accept") if e["id"] in briefs}
     heard, lines = words(record), []
+    standing = [v for v in map(fix_stands, heard.values()) if v]
     for number, event in latest.items():
         before = [n for n, e in latest.items() if same_work(e, event)]
         before = before[:before.index(number)]
@@ -335,15 +367,17 @@ def report_lines(record):
         elif "none" in said:
             lines.append(f"{head} says nobody judged it: {said['none']}")
         else:
-            lines.append(f"{head} says {verdict_said(said)}")
+            lines.append(f"{head} says {verdict_said(said, standing)}")
     for event in review.looked(record):
         for said in lines_of(event):
             screen = f", {said['screen']}," if len(screens(record)) > 1 and said.get("screen") else ","
             head = f"Screen{screen} as {Path(event['file']).name} says:"
-            lines.append(f"{head} nobody judged it: {said['none']}" if "none" in said else f"{head} {verdict_said(said)}")
+            lines.append(f"{head} nobody judged it: {said['none']}" if "none" in said else f"{head} {verdict_said(said, standing)}")
     return lines
 
 
-def verdict_said(said):
-    return (f"{said['name']} judged it: {said['verdict']}" + (f", still open: {said['open']}" if said["open"] else "")
+def verdict_said(said, standing):
+    # A fix that a later verdict ended is told as it was said, and not as open.
+    still = said["open"] and any(all(now.get(key) == value for key, value in said.items()) for now in standing)
+    return (f"{said['name']} judged it: {said['verdict']}" + (f", still open: {said['open']}" if still else "")
             + f" ({', '.join(records.tilde(Path(p)) for p in said['pictures'])})")

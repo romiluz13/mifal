@@ -125,7 +125,7 @@ def parse(text, axes=AXES):
         key, sep, value = line.partition(":")
         if sep and key in ("Reviewed", "Reviewer", "Spec") and key not in heads:
             heads[key] = value.strip()
-        elif re.match(r"(?:- )?Judge\s*(?:\(.*\)\s*)?:", line):
+        elif re.match(r"(?:- )?Judge\s*(?:\(.*\)\s*)?:", line, re.I):
             judge.append(line)
         else:
             held.setdefault(axis, []).append(line)

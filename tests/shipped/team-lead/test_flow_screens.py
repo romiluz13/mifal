@@ -117,6 +117,46 @@ class Screens(unittest.TestCase):
         self.assertIn(f"- {NOBODY} (the list of open orders): no reason given\n", report)
         self.assertRegex(report, r"(?m)^Screen, the list of open orders: return 7 says nobody judged it: no reason given$")
 
+    def test_a_line_that_says_nobody_judged_is_never_refused_however_it_is_spelt(self):
+        build = self.build(count=1)
+        self.screen(build, 7, 1)
+        for judge, why in (("none - no browser here", "no browser here"), ("none (no browser here)", "no browser here"),
+                           ("(none: no browser here)", "no browser here"), ("None, no browser here", "no browser here"),
+                           ("`none — no browser here`", "no browser here"), ("nobody judged it", "judged it"),
+                           ("not judged", "no reason given"), ("Unjudged.", "no reason given"),
+                           ("no one", "no reason given"), ("N/A", "no reason given"), ("[none]", "no reason given")):
+            with self.subTest(judge):
+                self.say(build, 7, judge)
+                build.ok("accept", "7")
+                self.assertEqual(build.events("accept")[-1]["judge"]["none"], why)
+
+    def test_one_line_that_says_nobody_judged_covers_every_screen_with_no_verdict(self):
+        build, _ = self.two(None, "a sub-agent | accept | PICTURES")
+        for line in ("Judge: none", "judge: Nobody - no browser here", "Judge (a third page): none"):
+            with self.subTest(line):
+                build.ok("findings", self.findings(build, line))
+        build.ok("findings", self.findings(build, "Judge: not judged: no browser here"))
+        self.assertNotIn("tools/look.py", build.ok("done", "review"))
+        first = self.report(build, "ticket 01, ticket 02").split("Delivered")[0]
+        self.assertIn(f"- {NOBODY} ({ORDERS}): no browser here\n", first)
+        self.assertNotIn(f"({PAGE})", first)
+
+    def test_the_builder_anywhere_in_a_name_is_no_independent_judge(self):
+        build = self.build(count=1)
+        self.screen(build, 7, 1)
+        for name in ("a friend/implementer-7", "reviewed by implementer-7", "a friend (Implementer-7)"):
+            with self.subTest(name):
+                self.say(build, 7, f"{name} | accept | {self.pictures}")
+                build.refused("who built it", "accept", "7")
+        for name in ("Self-review by implementer-7", "self review, a second pass", "(self) after lunch"):
+            with self.subTest(name):
+                self.say(build, 7, f"{name} | accept | {self.pictures}")
+                self.reminded(build, 7)
+                self.assertEqual(build.events("accept")[-1]["judge"]["none"], "self-review only")
+        self.say(build, 7, f"implementer-70 | accept | {self.pictures}")
+        build.ok("accept", "7")
+        self.assertIn("name", build.events("accept")[-1]["judge"])
+
     def test_the_builder_among_several_names_is_refused(self):
         build = self.build(count=1)
         self.screen(build, 7, 1)
@@ -197,7 +237,8 @@ class Screens(unittest.TestCase):
         build.ok("findings", self.findings(build, self.written(said, ORDERS), self.written(said, PAGE)))
         self.assertNotIn("tools/look.py", build.ok("done", "review"))
         report = self.report(build, "ticket 01, ticket 02")
-        self.assertNotIn("still open:", report.split("Delivered")[0])
+        self.assertNotIn("still open", report)
+        self.assertRegex(report, rf"(?m)^Screen, {ORDERS}: return 7 says a sub-agent judged it: fix \(")
         self.assertRegex(report, rf"(?m)^Screen, {PAGE}, as review-\d\.md says: a fresh sub-agent judged it: accept ")
 
     def test_a_findings_verdict_on_one_screen_touches_no_other(self):
@@ -222,7 +263,7 @@ class Screens(unittest.TestCase):
                 refused = build.refused(says, "findings", self.findings(build, line.replace("PICTURES", self.pictures)))
                 for wanted in (ORDERS, PAGE, "Judge (SCREEN): NAME | accept | PICTURES"):
                     self.assertIn(wanted, refused)
-        twice = self.findings(build, *(f"Judge ({PAGE}): none: no browser",) * 2)
+        twice = self.findings(build, *(f"Judge ({PAGE}): a sub-agent | accept | {self.pictures}",) * 2)
         build.refused(f"more than one Judge: line for '{PAGE}'", "findings", twice)
 
     def as_an_earlier_release_logged_it(self, record):
@@ -590,6 +631,11 @@ class Solo(Closing):
                 self.assertIn("take the Judge: line out", refused.stderr)
                 for form in THREE:
                     self.assertIn(f"`{form}`", refused.stderr)
+
+    def test_the_word_agent_in_a_name_is_not_the_builder_nobody_named(self):
+        env = self.built()
+        self.ok(env.flow("done", "review", "--findings", self.judged(env, "Judge: a fresh agent | accept | wide.png")))
+        self.assertIn("a fresh agent judged it: accept", self.ok(self.finish(env)))
 
     def test_a_bare_none_and_a_self_review_are_taken_and_reminded(self):
         for line, why in (("Judge: none", "no reason given"), ("Judge: `nobody`", "no reason given"),
