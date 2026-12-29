@@ -3,8 +3,9 @@ import * as THREE from 'three';
 // Replace first: STOPS (where the camera stands), then build() (what it looks at), then the two skies.
 const STOPS = {
   // pos and at are world points; night runs 0 (dusk) to 1; shift moves the subject off centre, out of the words' way.
+  // boat is where it lies, [x, z], for the last view.
   wide: {
-    w: 1600, h: 1000, fov: 36,
+    w: 1600, h: 1000, fov: 36, boat: [-.6, 126],
     stops: [
       {pos: [-30, 13, 77], at: [0, 18, 0], shift: [.2, 0], night: 0},
       {pos: [8.5, 33.2, 14.5], at: [0, 31.7, 0], shift: [.2, 0], night: .24},
@@ -13,7 +14,7 @@ const STOPS = {
     ],
   },
   tall: {
-    w: 900, h: 1600, fov: 56,
+    w: 900, h: 1600, fov: 56, boat: [0, 118],
     stops: [
       {pos: [-27, 14, 70], at: [0, 17, 0], shift: [0, .17], night: 0},
       {pos: [9, 33, 17], at: [0, 31.4, 0], shift: [0, .17], night: .24},
@@ -510,7 +511,6 @@ function build(renderer) {
 
   // a boat far out: the last view is what its sailor sees
   const boat = new THREE.Group();
-  boat.position.set(-.6, 0, 126);
   const tar = std('#14222b', {roughness: .7});
   const hull = new THREE.Shape().moveTo(-3.2, .9).quadraticCurveTo(-2.4, -.5, 0, -.55).quadraticCurveTo(2.6, -.45, 3.6, 1.15).lineTo(-3.2, .9);
   put(new THREE.ExtrudeGeometry(hull, {depth: 1.6, bevelEnabled: true, bevelSize: .12, bevelThickness: .12, bevelSegments: 2}).translate(0, 0, -.8), tar, 0, .1, 0, boat);
@@ -530,7 +530,7 @@ function build(renderer) {
     scene,
     reflect,
     // Everything that changes is a function of the hour and of the clock, never of what came before.
-    set(night, t, camera) {
+    set(night, t, camera, [boatX, boatZ]) {
       uniforms.uNight.value = night;
       uniforms.uTime.value = t;
       uniforms.uSun.value.set(.285, mix(.04, -.11, night), -.958).normalize();
@@ -568,8 +568,7 @@ function build(renderer) {
         bird.scale.setScalar(1.7 * (1 - smooth(.3, .6, night)));
       });
       // The camera pulls back through the boat's own water, so the boat sails in from the side once it is past.
-      boat.position.x = -.6 + (1 - smooth(.9, 1, night)) * 40;
-      boat.position.y = Math.sin(t * 1.1) * .16;
+      boat.position.set(boatX + (1 - smooth(.9, 1, night)) * 40, Math.sin(t * 1.1) * .16, boatZ);
       boat.rotation.z = Math.sin(t * .8) * .04;
     },
   };
@@ -600,7 +599,7 @@ function open() {
     camera.aspect = ref.w / ref.h;
     camera.setViewOffset(fw, fh, (fw - width) / 2 - mix(from.shift[0], to.shift[0], f) * fw,
       (fh - height) / 2 + mix(from.shift[1], to.shift[1], f) * fh, width, height);
-    world.set(mix(from.night, to.night, f), t, camera);
+    world.set(mix(from.night, to.night, f), t, camera, ref.boat);
     renderer.render(world.scene, camera);
   }
 
