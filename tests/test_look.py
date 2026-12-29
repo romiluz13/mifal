@@ -458,7 +458,14 @@ PAGES = {
     "cloak": """<style>[v-cloak], .wait { display: none } .tiny { transform: scale(0) }</style>
         <div v-cloak><p>held behind a cloak</p></div><p class=wait>held until a class goes</p>
         <p class=tiny>held at no size</p><form class=wait><h2>held heading of a form</h2>
-        <label>held label of a form <input></label></form><button type=button hidden>Copy it</button><script>
+        <label>held label of a form <input></label></form><button type=button hidden>Copy it</button>
+        <p aria-live=polite class=wait>held in a live region</p><p aria-hidden=true style="opacity:0">held from readers too</p>
+        <p inert style="opacity:0">held inert</p><p style="position:absolute;left:-9999px">held far off the page</p>
+        <button role=tab aria-selected=false aria-controls=one>One</button>
+        <div role=tabpanel id=one class=wait>held in a tab</div><script>
+        document.querySelectorAll('[inert], [aria-hidden], [style]').forEach(e => { e.inert = false; e.style = ''
+          e.removeAttribute('aria-hidden') })
+        document.querySelector('[role=tab]').setAttribute('aria-selected', 'true')
         document.querySelectorAll('[v-cloak], .wait, .tiny, [hidden]').forEach(e => { e.removeAttribute('v-cloak')
           e.classList.remove('wait', 'tiny'); e.hidden = false })</script>""",
     # An app: the page itself holds no word, a script makes them all.
@@ -660,7 +667,9 @@ class InABrowser(unittest.TestCase):
         hidden = {f["text"] for f in found["unreachable"]
                   if f["mode"] == "noscript" and f["why"] == "hidden until a script runs"}
         self.assertEqual(hidden, {"held behind a cloak", "held until a class goes", "held at no size",
-                                  "held heading of a form", "held label of a form"}, found["unreachable"][:6])
+                                  "held heading of a form", "held label of a form", "held in a live region",
+                                  "held from readers too", "held inert", "held far off the page", "held in a tab"},
+                         found["unreachable"][:6])
         # A button that does nothing without a script is right to wait for one, and is only mentioned.
         self.assertEqual({text for text, _ in self.apart("cloak")}, {"Copy it"})
 

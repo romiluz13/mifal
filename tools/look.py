@@ -29,6 +29,7 @@ GONE = {"noscript": "gone without scripts", "noscriptfile": "gone without its sc
 # From this length a text found inside another one is the same words split differently; shorter, it may be chance.
 LONG = 20
 # Gone without scripts, but part of a form or a button: only a script could have worked it.
+MOVING = ("cut off in a row that an endless animation moves", "a slide of a carousel")
 BY_SCRIPT = "made by a script: does the page still do its job without it?"
 HELD = "hidden until a script runs"
 IDLE = "a button that only a script can work, hidden until one runs"
@@ -397,7 +398,9 @@ def among(words):
 def gone(before, now, held, listed, broken, why):
     """The words seen with scripts that are not seen now: those lost, and those only a script could have shown."""
     there, holds = among(now), among(held)
-    missing = [one for one in before if not (one["spoken"] or one["text"][:80] in listed or there(one))]
+    # What a live region says comes and goes, unless the page itself holds the words.
+    missing = [one for one in before if not (one["text"][:80] in listed or there(one) or
+                                             one["spoken"] and not holds(one))]
     # Words the page holds were written to be read: a script that has to uncover them is a fault, whatever they are.
     held_back = [one for one in missing if holds(one)]
     # A button of type button does nothing by itself, so a page is right to keep it back until its script runs.
@@ -508,7 +511,6 @@ class Look:
     def record(self, got, mode, size):
         where = {"mode": mode, "size": size}
         lost = got["lost"]
-        self.apart += [dict(where, **one) for one in got["apart"]]
         if mode == "normal":
             self.seen[size] = got["seen"]
             if not got["words"]:
@@ -516,11 +518,17 @@ class Look:
         elif mode in GONE:
             seen = {one["text"][:80] for one in self.seen.get(size, [])}
             lost = [dict(one, why=HELD) if one["why"] == "invisible" and one["text"] in seen else one for one in lost]
+            # No sign that words are out of sight on purpose excuses words that scripts had to bring into it, except
+            # where what moves by itself has them in sight at one moment and out of it at the next.
+            held_back = [one for one in got["apart"] if one["text"] in seen and one["why"] not in MOVING]
+            lost += [dict(one, why=HELD) for one in held_back]
+            got["apart"] = [one for one in got["apart"] if one not in held_back]
             listed = {t["text"] for t in lost + got["apart"]}
             missing, controls = gone(self.seen.get(size, []), got["seen"], got["held"], listed,
                                      {t["text"] for t in lost}, GONE[mode])
             lost = lost + missing
             self.apart += [dict(where, **one) for one in controls]
+        self.apart += [dict(where, **one) for one in got["apart"]]
         self.found["unreachable"] += [dict(where, **one) for one in lost]
         self.found["overlaps"] += [dict(where, a=a, b=b) for a, b in got["overlaps"]]
         if got["overflow"] > 1:
