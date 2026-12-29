@@ -105,6 +105,7 @@ const reach = t => {
   const range = document.createRange(); range.selectNodeContents(t.n);
   const rects = () => [...range.getClientRects()].filter(r => r.width > 1 && r.height > 1), points = rects().length * 3;
   t.want = Math.max(t.want, points);
+  if (rects().some(r => r.bottom > 0 && r.top < innerHeight)) t.viewed = true;
   if (points && (style(e).visibility !== 'visible' || alpha(e) < FAINT)) { t.why = t.why || 'invisible'; return; }
   const boxes = scrollers(e).map(b => [b, b.scrollLeft, b.scrollTop]), was = e.style.pointerEvents;
   e.style.pointerEvents = 'auto';
@@ -191,14 +192,15 @@ const anyWords = root => { const walk = document.createTreeWalker(root);
     if (!e.closest('script,style,template') && !srOnly(e) &&
         e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) return true; }
   return false; };
-const report = limit => {
+const report = () => {
+  // A line written while the page was scrolled elsewhere, or under the last stop, was never in front of anyone.
+  texts.forEach(t => { if (!t.viewed && t.n.isConnected && t.seen.size < t.want) {
+    go(scrollY + t.e.getBoundingClientRect().top - innerHeight / 2); reach(t); } });
   go(0); finish();
   texts.forEach(t => { const link = t.e.closest('a[href^="#"]');
     if (link && t.seen.size < t.want) { link.focus({preventScroll: true}); finish(); reach(t); link.blur(); } });
   const all = t => t.seen.size >= t.want;
-  // Of a list without an end, what was never scrolled to is not judged.
-  const beyond = t => limit !== null && !all(t) && t.e.getBoundingClientRect().top + scrollY > limit + innerHeight;
-  const shown = [...texts.values()].filter(t => t.want && t.n.isConnected && !beyond(t));
+  const shown = [...texts.values()].filter(t => t.want && t.n.isConnected);
   const clipped = [doc, document.body].some(e => /hidden|clip/.test(style(e).overflowX));
   const lost = [], aside = [], shut = controlled();
   shown.filter(t => !all(t)).forEach(t => { const on = apart(t, shut);
@@ -383,7 +385,7 @@ class Look:
         return str(self.out / name)
 
     def check(self, page, mode, size, shown):
-        pause, stops, checked, limit = settled(mode), page["stops"], 0, None
+        pause, stops, checked, endless = settled(mode), page["stops"], 0, False
         while stops:
             self.ab.batch([command for y in stops for command in
                            (["eval", f"__look.go({y})"], pause, ["eval", "__look.check()"])]
@@ -393,8 +395,8 @@ class Look:
             stops = self.ab.js(f"__look.more({last})")["more"]
             if stops and checked >= MAX_STOPS:
                 self.notes.append(f"The page kept growing at {size}, {shown}: it was checked down to {last} px.")
-                stops, limit = [], last
-        return self.ab.js(f"__look.report({json.dumps(limit)})")
+                stops, endless = [], True
+        return self.ab.js("__look.report()"), endless
 
     def size(self, page, mode, prefix, size, shown):
         """Photograph and check one size, once more when the words changed in the meantime."""
@@ -402,8 +404,9 @@ class Look:
             self.pulse(mark=True)
             # Pictures first: the check scrolls everywhere, and a page that reveals its words once stays revealed.
             self.stills(page, mode, prefix, size, shown)
-            got = self.check(page, mode, size, shown)
-            if not self.pulse()["moved"]:
+            got, endless = self.check(page, mode, size, shown)
+            # A list without an end has new words however often it is looked at.
+            if endless or not self.pulse()["moved"]:
                 break
             if again:
                 self.notes.append(f"The page's words kept changing at {size}, {shown}: its pictures may not show "

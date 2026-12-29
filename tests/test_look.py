@@ -182,6 +182,9 @@ class Stubbed(unittest.TestCase):
         result = self.look("--no-film", grows=150)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual((self.out / "SUMMARY.md").read_text().count("kept growing at 1440x900, as it is"), 1)
+        shutil.rmtree(self.out)
+        again = self.look("--no-film", grows=150, moved=True)  # a second look at a list without an end gains nothing
+        self.assertNotIn("looking: again", again.stdout)
 
     def test_a_session_that_does_not_close_is_said(self):
         result = self.look("--no-film", fail="close")
@@ -414,6 +417,10 @@ PAGES = {
         <script>let i = 0; setInterval(() => n.textContent = ++i, 100)</script>""",
     # A request that is never answered, as a long poll holds one.
     "poll": "<p>fine words</p><script>fetch('/never')</script>",
+    # A line a script rewrites while the reader is further down, so the new words are never passed on the way.
+    "readout": """<p id=now aria-live=off>Ready to start</p><div style="height:2500px"></div><p>end of the page</p>
+        <script>addEventListener('scroll', () => { if (scrollY > 600) now.textContent = 'Written while away' })
+        </script>""",
 }
 
 
@@ -559,6 +566,9 @@ class InABrowser(unittest.TestCase):
     def test_a_page_that_never_settles_is_waited_for_once_and_then_said(self):
         self.found("poll", 0)
         self.assertEqual(self.notes("poll").count("had not settled after 8 s"), 1)
+
+    def test_words_written_while_the_page_is_scrolled_elsewhere_are_gone_to(self):
+        self.assertEqual(self.found("readout", 0)["unreachable"], [])
 
     def test_two_headlines_over_each_other_are_reported_without_failing(self):
         found = self.found("ghost", 0)
