@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 import flow_record as records
-from flow_kinds import file, grilling, implement, reproduce
+from flow_kinds import file, grilling, implement
 
 NAME = "hypothesis"
 FLAGS = ("file", "minimised", "hard_to_reverse", "plan", "quote", "source")

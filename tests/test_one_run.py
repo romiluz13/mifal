@@ -87,7 +87,7 @@ class OneRunAtATime(Sandbox):
 
     def test_dry_runs_doctor_version_and_flow_are_not_blocked(self):
         self.install()
-        self.release("0.9.0", **{"SKILL.md": "grilling 0.9.0\n"})
+        self.release("0.99.0", **{"SKILL.md": "grilling 0.99.0\n"})
         first = self.held("install")
         for args in (("install", "--dry-run"), ("uninstall", "--dry-run"), ("doctor",), ("version",),
                      ("flow", "--help")):

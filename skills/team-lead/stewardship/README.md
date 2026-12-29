@@ -85,5 +85,5 @@ loads or follows a skill. Keep methodology ownership and mirror scopes in
 the selection decision. Automatic eligibility does not authorize external
 actions or make every skill relevant to every task.
 
-The vendored `stewardship/invocation_policy.py` supplies the parsing and
-normalization rules for that policy file.
+The vendored `stewardship/invocation_policy.py` supplies the parsing
+rules for that policy file.

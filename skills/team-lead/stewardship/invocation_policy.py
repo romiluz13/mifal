@@ -80,15 +80,3 @@ def controlled_lines(content, relative):
 def declared(content, relative):
     _, flags = controlled_lines(content, relative)
     return flags[0][1][2].lower() == "true" if flags else None
-
-
-def normalize(content, relative):
-    if relative not in ("SKILL.md", "agents/openai.yaml"):
-        return content
-    lines, flags = controlled_lines(content, relative)
-    for i, match in flags:
-        if relative == "SKILL.md":
-            lines[i] = ""
-        elif match[2].lower() == "false":
-            lines[i] = match[1] + "true" + match[3] + (match[4] or "")
-    return "".join(lines).encode()

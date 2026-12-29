@@ -316,7 +316,7 @@ class Releases(Update):
         self.assertEqual(self.head(), ahead)
 
     def test_versions_sort_numerically_and_prereleases_are_not_releases(self):
-        self.cut("0.9.0")
+        self.cut("0.9.1")
         ten = self.cut("0.10.0", None, "-a", "-m", "release 0.10.0")
         self.publish("candidate", VERSION="0.11.0-rc1\n")
         self.tag("v0.11.0-rc1")

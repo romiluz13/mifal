@@ -111,7 +111,7 @@ class Recovery(NoWrite, Sandbox):
 class InterruptedUpdate(NoWrite, test_update.Update):
     def interrupt(self):
         self.previous = self.manifest()["version"]
-        self.publish("a later release", **{"VERSION": "0.9.0\n"})
+        self.publish("a later release", **{"VERSION": "0.99.0\n"})
         result = self.update("--yes", MIFAL_TEST_FAIL_AT="after-fast-forward:exit")
         self.assertEqual(result.returncode, 70, result.stdout + result.stderr)
         self.assertEqual(self.manifest()["state"], "installing")
