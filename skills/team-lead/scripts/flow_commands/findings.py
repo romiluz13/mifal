@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import flow_place
 import flow_record as records
+import flow_screen
 from flow_commands import show
 from flow_kinds import review
 
@@ -31,7 +32,8 @@ def run(ctx, args):
     if args.here:
         moved = flow_place.here(ctx, record, rules) or moved
     if after:
-        rules.check("findings-reopen", review.stale(ctx, record) is not None,
+        # A verdict on a screen may arrive after the review closed on the same content.
+        rules.check("findings-reopen", review.stale(ctx, record) is not None or flow_screen.verdict_in(ctx, args.file),
                     "the delivered content is the reviewed one, so there is nothing to look at", ctx.command())
         rules.stop()
         names = [r.step for r in record.steps()]

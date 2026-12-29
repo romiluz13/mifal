@@ -3,9 +3,14 @@ import re
 import unittest
 
 import test_flow_routes as routes
+from flow_env import review_text
 from flow_ticket_env import WORK, Tickets, Workers
+from test_flow_applies import SMALL, UX
+from test_flow_claims import START
+from test_flow_close import BODIES, Closing
 
 SCREEN = "applies: the list of open orders"
+NOBODY = "Nobody judged the look of this screen"
 
 
 class Screens(unittest.TestCase):
@@ -161,6 +166,91 @@ class Screens(unittest.TestCase):
         report = walk.ok(env, "done", "retro", "--smooth", "the diff", "--met", "sum: compared")
         self.assertRegex(report, "(?m)^Screen, a page: return 7 says nobody judged it: no browser here$")
         walk.finished(env, report)
+
+
+class Solo(Closing):
+    """A screen built without a brief: nobody is asked for a Judge line, so closing review and the report say so."""
+
+    def built(self, *ux):
+        env = self.env()
+        self.ok(env.flow(*START, *SMALL, *(ux or UX), "--read", "engineering-workflow,ask-matt,ux-acceptance," + BODIES))
+        self.ok(env.flow("done", "implement", *env.implemented()))
+        (env.out / "wide.png").write_bytes(b"\x89PNG one")
+        return env
+
+    def judged(self, env, *lines, name="findings.md"):
+        path = env.out / name
+        path.write_text(review_text(env.git("rev-parse", "HEAD")) + "".join(f"{line}\n" for line in lines))
+        return str(path)
+
+    def reminders(self, out):
+        return [line for line in out.splitlines() if line.startswith((NOBODY, "The judge of this screen said fix"))]
+
+    def first(self, report):
+        lines = report.splitlines()
+        at = next(n for n, line in enumerate(lines) if line.startswith("Look here first"))
+        end = next(n for n in range(at + 1, len(lines)) if not lines[n].startswith("- "))
+        return lines[at:end]
+
+    def test_a_screen_nobody_judged_is_reminded_once_at_review_and_named_first_in_the_report(self):
+        env = self.built()
+        out = self.ok(env.flow("done", "review", "--findings", self.judged(env)))
+        [said] = self.reminders(out)
+        for wanted in ("tools/look.py URL --out FOLDER", "team-lead/references/judges.md", "`Judge: NAME | accept | PICTURES`",
+                       "findings FILE"):
+            self.assertIn(wanted, said)
+        self.assertIn(f"- {NOBODY}", self.first(self.ok(self.finish(env))))
+
+    def test_a_judge_line_in_the_findings_file_is_kept_and_reported(self):
+        for line in ("Judge: a fresh sub-agent | accept | wide.png", "- Judge: a fresh sub-agent | accept | wide.png"):
+            with self.subTest(line):
+                env = self.built()
+                out = self.ok(env.flow("done", "review", "--findings", self.judged(env, line)))
+                self.assertEqual(self.reminders(out), [])
+                (env.out / "wide.png").unlink()
+                report = self.ok(self.finish(env))
+                self.assertRegex(report, r"(?m)^Screen, as review-1\.md says: a fresh sub-agent judged it: accept "
+                                         r"\(\S+/review-1/wide\.png\)$")
+                self.assertNotIn(NOBODY, report)
+
+    def test_a_judge_line_that_says_nobody_could_is_taken_and_named_first_with_the_reason(self):
+        env = self.built()
+        out = self.ok(env.flow("done", "review", "--findings", self.judged(env, "Judge: none: no browser here")))
+        self.assertEqual(self.reminders(out), [])
+        self.assertIn(f"- {NOBODY}: no browser here", self.first(self.ok(self.finish(env))))
+
+    def test_a_judge_line_that_says_too_little_is_refused_as_in_a_return(self):
+        env = self.built()
+        for line, says in (("Judge: agent | accept | wide.png", "who built it"),
+                           ("Judge: self | accept | wide.png", "who built it"),
+                           ("Judge: a sub-agent | accept", "names no picture"),
+                           ("Judge: none", "why nobody judged it")):
+            with self.subTest(line):
+                refused = env.flow("done", "review", "--findings", self.judged(env, line))
+                self.assertEqual(refused.returncode, 1, refused.stdout)
+                self.assertIn(says, refused.stderr)
+                self.assertIn("take the Judge: line out", refused.stderr)
+
+    def test_a_verdict_got_after_the_review_closed_is_still_taken(self):
+        env = self.built()
+        self.ok(env.flow("done", "review", "--findings", self.judged(env)))
+        self.ok(env.flow("findings", self.judged(env, "Judge: a sub-agent | accept | wide.png", name="late.md")))
+        self.assertEqual(self.reminders(self.ok(env.flow("done", "review"))), [])
+        self.assertNotIn(NOBODY, self.ok(self.finish(env)))
+
+    def test_a_fix_verdict_is_reminded_of_a_second_look_until_one_is_written(self):
+        env = self.built()
+        fix = "Judge: a sub-agent | fix | wide.png | the total is cut off"
+        [said] = self.reminders(self.ok(env.flow("done", "review", "--findings", self.judged(env, fix))))
+        self.assertIn("the total is cut off", said)
+        self.ok(env.flow("findings", self.judged(env, "Judge: a sub-agent | accept | wide.png", name="again.md")))
+        self.assertEqual(self.reminders(self.ok(env.flow("done", "review"))), [])
+
+    def test_a_build_with_no_screen_says_nothing(self):
+        env = self.built("--ux", "n/a: no screen here")
+        out = self.ok(env.flow("done", "review", "--findings", self.judged(env)))
+        self.assertEqual(self.reminders(out), [])
+        self.assertNotIn(NOBODY, self.ok(self.finish(env)))
 
 
 if __name__ == "__main__":
