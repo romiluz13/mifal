@@ -2,17 +2,17 @@
 
 ## 0.9.0
 
-**Mifal designs bolder screens and checks them like a reader: working starters, a round of different directions first, a page checker that photographs and films, and briefs for a judge who saw no code.**
+**Mifal designs bolder screens and looks at them like a reader: rival sketches first, four working examples, a program that photographs and films a page, and a judge who saw no code.**
 
-- Before a new page or look is drawn, the agent builds two or three working prototypes in different media: type, a drawn scene, live 3D, film, a game. At most one may be the page anybody would draw for that subject. You pick; with nobody to answer, a fresh judge picks and the report says so.
-- Four starters show how the harder kinds are built: a 3D scene, a drawn story that moves as you scroll, a small game that explains something, and a film. They keep working without scripts, with reduced motion and on a phone. Their technique is there to take, their look is not.
-- `tools/look.py URL --out FOLDER` opens a page as a reader does. It takes pictures at five sizes, with reduced motion and without scripts, films the scroll, and fails on text nobody can reach, sideways overflow, page errors and a page with nothing to read. What only a person can decide is listed apart. `--quick` looks at two sizes in under a minute, for use while building. It needs `agent-browser`, and `ffmpeg` for the film.
-- `references/judges.md` of the team lead holds the briefs for a visual judge and a motion reviewer, who see the pictures and the request and never the code.
-- `flow` knows about screens: a brief marked `--screen "WHAT"` names the page checker and the judge, each screen keeps its own verdict, and "Look here first" shows a screen nobody judged or a fault still open. A missing judge is only ever a reminder; nothing is refused for it.
-- `flow start --check CMD` names the repository's own check once, and the report shows what failed before the work began. `flow` says when the same check has failed three times on three different versions.
-- The design guides are shorter. Advice tied to one framework is gone, and the iPhone video advice is half as long.
+- Before a new page or a new look, the agent is told to build two or three working sketches in different media: type, a drawn scene, live 3D, film, a game. At most one may be the page anybody would draw for that subject. You pick; with nobody to answer, a fresh judge picks and the report says so.
+- Four starters in the `frontend-design` skill show how the harder kinds are built: a 3D scene, a drawn story that moves as you scroll, a small game that explains something, and a film. Without scripts their words stay, with a still picture in place of what moved. The 3D one loads Three.js from the jsDelivr network. Their technique is there to take, their look is not. With them, Mifal's skills grow from about 1.5 to 3.7 MB.
+- `tools/look.py URL --out FOLDER` opens a page as a reader does. It takes pictures at five sizes, with less motion and without scripts, and films the scroll. It fails a page with words nobody can reach or that stay hidden until a script runs, with sideways overflow, with page errors, or with nothing to read. What only a person can decide is listed apart. It does not judge colours, contrast or type size. `--quick` looks at two sizes in under a minute, for use while building. It needs `agent-browser`, which Mifal does not install, and `ffmpeg` for the film; `mifal doctor` now warns when `ffmpeg` is missing.
+- `references/judges.md` of the team lead tells a visual judge and a motion reviewer what to look at. They see the pictures and your request, never the code.
+- In `mifal flow`, a task given to a worker with `--screen "WHAT"` tells the worker to photograph the screen and have it judged. Each screen keeps its own verdict, and "Look here first" in the report shows a screen nobody judged and a fault still open. A missing judge is now only a reminder; 0.8.0 refused the first return of a screen without that line. A verdict that says too little is still refused.
+- `flow start --check CMD` names the repository's own check once, and the report says when the build was closed with another command. `validate_contracts.py run` says so when the same named tests fail a third time in a row, each time on different code, so that the agent stops and thinks again.
+- The design guides are shorter. The Astro advice is gone, and the advice on video for iPhone is less than half as long.
 
-Not tested: Safari and a real phone.
+Not tested: Safari, a real phone and a screen reader.
 
 ## 0.8.0
 

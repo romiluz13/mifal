@@ -155,14 +155,16 @@ Ask for a page that looks great, and your agent is told to draw before it builds
 
 1. **Two or three working sketches**, each in a different medium: type, a drawn scene, live 3D, film or a game. At most one may be the page anybody would have made. You pick.
 2. **Four small examples to learn from**: a 3D scene, a drawing that moves as you scroll, a game and a film. Agents take the technique, not the look.
-3. **A program that looks at the result.** `look.py` photographs the page at five sizes and films it. It fails a page whose words cannot be read, or stay hidden until a script runs.
+3. **A program that looks at the result.** `look.py` photographs the page at five sizes and films it. It fails a page with words nobody can reach, or that stay hidden until a script runs. It needs `agent-browser`, which Mifal does not install.
 4. **A judge who saw no code** looks at the pictures and says accept or fix. If nobody judged a screen, the report says so and nothing is blocked.
 
 ![Three pages for the same invented observatory: a poster with visitors climbing to a dome under a banded sunset, a dusk hill with the words Walk up into the dark, and a telescope view of the Moon beside the words Walk up. Look up.](docs/assets/three-observatories.jpg)
 
-Three Claude agents with Mifal's design skills got the same short request for an invented observatory, with no photographs. Each drew its page in code.
+Three Claude agents with Mifal's design skills got the same short request for an invented observatory, with no photographs. Each drew its page in code. The pictures show the pages as they came: `look.py` still finds faults in the first and the third.
 
-We compared pages like these without telling the judges which was which. Three judges preferred both pages made with the new design skills to both made with 0.8.0's. They scored bolder, just as useful and slightly less polished. That is two pages against two, for one request, judged by agents, so treat it as a hint and not as proof. All of them were a dome on a hill: with nobody there to pick, the familiar idea tends to win.
+Does it help? Three judges, not told which was which, ranked two pages made with the new design skills (the middle one is one of them) above two made with 0.8.0's. The new ones scored bolder, just as useful and slightly less polished. That is two pages against two, for one request, judged by agents, so treat it as a hint and not as proof.
+
+The rule against the obvious page came after that. The first and third pages were made with it: two other judges put one first and one last, so on average it changed nothing. Every page we got was still a dome on a hill.
 
 ## Quickstart
 
