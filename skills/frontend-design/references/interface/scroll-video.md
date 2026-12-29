@@ -94,10 +94,13 @@ apart from the ffmpeg flag set credited to scroll-craft.
   I].
 - The poster and static layout carry the page. A blocked clip invites a tap;
   that handler, armed before the first `play()`, primes it again with `load()`
-  first. Never retry a refusal from a timer [I].
+  first. Ignore a touch that moved, and never retry a refusal from a timer [I].
+- Before the seek loop runs again, set its target and its eased value to the
+  current scroll position, or it glides back from the stale time [I].
 - After a lock or a tab switch, seeks can land while the screen keeps the old
-  frame. On hide, show the poster; on every return, prime again behind it
-  [C: [scroll-animation video](https://github.com/gabros20/scroll-animation-skill/blob/d9178e3817e21d5224f330a72c3658bc49b43540/skills/scroll-animation/references/video.md),
+  frame. On hide, show the poster; on every return, prime again behind it. With
+  no `playing` in about 300 ms, `load()` and try once more, then treat the clip
+  as blocked [C: [scroll-animation video](https://github.com/gabros20/scroll-animation-skill/blob/d9178e3817e21d5224f330a72c3658bc49b43540/skills/scroll-animation/references/video.md),
   one author's observations].
 
 None of this was tried on a device here: it stays untested until a real phone.
