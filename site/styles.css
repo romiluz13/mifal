@@ -61,8 +61,8 @@ pre b{color:#ffb3a3;font-weight:600}
 .js .stage>svg{position:absolute;inset:0;width:100%;height:100%}
 .js .scene:not(.ready) svg{visibility:hidden}
 .js .view{display:block;position:absolute;inset:0 0 auto;height:100vh;height:100svh}
-.js .copy{position:absolute;left:var(--gutter);top:clamp(76px,11vh,110px);width:min(680px,calc(100% - 2*var(--gutter)));margin:0;opacity:0;transition:opacity .16s}
-.js .copy.on{opacity:1}
+.js .copy{position:absolute;left:var(--gutter);top:clamp(76px,11vh,110px);width:min(680px,calc(100% - 2*var(--gutter)));margin:0;opacity:0}
+.js .copy.on{opacity:1;transition:opacity .16s}
 .js .hero-copy{width:min(52vw,760px);max-width:none}
 .js .hero-copy:not(.on) .cta{visibility:hidden}
 .js .steps{display:block;margin:0}
@@ -99,6 +99,12 @@ pre b{color:#ffb3a3;font-weight:600}
 .stations b{display:block;font-size:23px;font-weight:650;margin-bottom:4px}
 .stations code{display:block;font-size:14px;line-height:1.7}
 .notes{align-items:start;font-size:17px}
+.map{margin-top:34px}
+.map summary{width:fit-content;font-weight:600;cursor:pointer;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.map summary:hover{text-decoration-thickness:3px}
+.map dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px 48px;margin:26px 0 0;font-size:16px}
+.map dt{font-weight:650}
+.map dd{margin:2px 0 0}
 .flow{margin-top:70px;align-items:center}
 .flow h3{margin-bottom:14px}
 

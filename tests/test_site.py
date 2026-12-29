@@ -17,8 +17,7 @@ class Page(HTMLParser):
         self.anchors = []
         self.files = []
         self.tags = {}
-        self.text = {}
-        self.open = []
+        self.heading = False
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
@@ -31,21 +30,16 @@ class Page(HTMLParser):
             self.files.append(attrs['href'])
         if 'src' in attrs:
             self.files.append(attrs['src'])
-        if tag in ('h1', 'h2', 'pre'):
-            self.open.append((tag, attrs.get('id')))
-            self.headings.append('') if tag != 'pre' else self.text.setdefault(attrs.get('id'), '')
+        if tag in ('h1', 'h2'):
+            self.heading = True
+            self.headings.append('')
 
     def handle_endtag(self, tag):
-        if self.open and self.open[-1][0] == tag:
-            self.open.pop()
+        if tag in ('h1', 'h2'):
+            self.heading = False
 
     def handle_data(self, data):
-        if not self.open:
-            return
-        tag, name = self.open[-1]
-        if tag == 'pre':
-            self.text[name] += data
-        else:
+        if self.heading:
             self.headings[-1] += data
 
 
@@ -80,15 +74,6 @@ class SiteTests(unittest.TestCase):
 
     def test_the_copy_button_waits_for_the_script_that_makes_it_work(self):
         self.assertIn('hidden', self.page.tags['copy'])
-
-    def test_the_install_commands_are_the_ones_in_the_readme(self):
-        readme = (REPO / 'README.md').read_text()
-        lines = self.page.text['commands'].strip().splitlines()
-        parts = [part.strip() for line in lines for part in line.removeprefix('$ ').replace('~/.local/bin/', '').split('&&')]
-        self.assertGreaterEqual(len(parts), 4)
-        for part in parts:
-            with self.subTest(part):
-                self.assertIn(part, readme)
 
     def test_the_font_s_licence_is_named_and_shipped_beside_it(self):
         self.assertIn('Rubik', (REPO / 'NOTICE').read_text())

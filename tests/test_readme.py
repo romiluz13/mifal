@@ -207,6 +207,15 @@ class CurrentText(unittest.TestCase):
                 found = re.findall(r"\b(\d+) skills\b", text(REPO / name))
                 self.assertEqual(set(found), {str(len(SHIPPED))})
 
+    def test_the_site_installs_with_the_readme_s_commands(self):
+        shown = re.search(r'(?s)<pre id="commands"[^>]*>(.*?)</pre>', text(REPO / "site/index.html"))[1]
+        parts = [part.strip() for line in shown.replace("&amp;", "&").splitlines()
+                 for part in line.replace("$ ", "", 1).replace("~/.local/bin/", "").split("&&")]
+        self.assertEqual(len(parts), 5)
+        for part in parts:
+            with self.subTest(part):
+                self.assertIn(f"\n{part}\n", text(REPO / "README.md"))
+
     def test_the_credits_name_no_project_that_ships_nothing(self):
         for name in ("README.md", "site/index.html"):
             with self.subTest(name=name):

@@ -141,6 +141,18 @@
 </ol>
 <div class="two notes"><p>Spec and tickets are skipped when the work fits one session. <code>triage</code>, <code>diagnosing-bugs</code> and <code>wayfinder</code> are other ways in, and <code>prototype</code> or <code>research</code> step in when a question needs them.</p>
 <p>Matt wrote these skills. He has no part in Mifal and has not endorsed it. Mifal lets the agent start skills that he marks for you to start by hand; <a href="https://github.com/romiluz13/mifal#what-mifal-changes-in-matts-flow">the README lists the main differences</a>.</p></div>
+<details class="map"><summary>All 26 of Matt's skills, and when each one starts</summary>
+<dl>
+<div><dt>At the start</dt><dd><code>ask-matt</code> picks the way in. <code>setup-matt-pocock-skills</code> runs once per repository.</dd></div>
+<div><dt>Other ways in</dt><dd><code>triage</code> for a pile of issues, <code>diagnosing-bugs</code> for a hard bug, <code>wayfinder</code> for work too large or too foggy.</dd></div>
+<div><dt>Interview</dt><dd><code>grill-with-docs</code>, or <code>grill-me</code> without a repository. They use <code>grilling</code> and <code>domain-modeling</code>.</dd></div>
+<div><dt>When a question needs it</dt><dd><code>prototype</code>, <code>research</code>, <code>handoff</code>, or <code>to-questionnaire</code> when someone else has the answer.</dd></div>
+<div><dt>Spec and tickets</dt><dd><code>to-spec</code>, then <code>to-tickets</code>, when the build needs more than one session.</dd></div>
+<div><dt>Build</dt><dd><code>implement</code>, or <code>implement-spec</code> for a whole spec. They use <code>tdd</code> and <code>codebase-design</code>.</dd></div>
+<div><dt>Review</dt><dd><code>code-review</code>, and <code>pr</code> when it goes up as a pull request.</dd></div>
+<div><dt>Retro</dt><dd><code>retro</code>, with <code>writing-for-agents</code>. <code>improve-codebase-architecture</code> when a fix has no good place for a test.</dd></div>
+<div><dt>When you are needed</dt><dd><code>wizard</code> writes a script for a step only you can take. <code>wait-what</code> repeats a message that did not land.</dd></div>
+</dl></details>
 <div class="two flow"><div><h3>A step stays open until its evidence is in.</h3><p>An agent's "done" is only a claim. <code>mifal flow</code> names the step and the evidence it owes. If something is missing, it refuses and prints the command that repairs it.</p></div>
 <pre tabindex="0" role="region" aria-label="Real output of mifal flow, shortened"><i>$</i> mifal flow done review
 <b>refused:</b> F1 has no ruling (…) | fix: mifal flow rule F1 VERDICT "WHY"</pre></div>
