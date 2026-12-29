@@ -8,9 +8,13 @@ from flow_ticket_env import WORK, Tickets, Workers
 from test_flow_applies import SMALL, UX
 from test_flow_claims import START
 from test_flow_close import BODIES, Closing
+from flow_ticket_env import typed
 
 SCREEN = "applies: the list of open orders"
 NOBODY = "Nobody judged the look of this screen"
+# With no brief that names a screen, `UX: applies` may be work behind one, so the words ask first.
+IF_ANY = "If a screen changed, nobody judged its look"
+THREE = ("Judge: NAME | accept | PICTURES", "Judge: NAME | fix | PICTURES | WHAT STAYS OPEN", "Judge: none: WHY")
 
 
 class Screens(unittest.TestCase):
@@ -142,6 +146,8 @@ class Screens(unittest.TestCase):
             (build.env.out / name).unlink()
         report = build.ok("done", "retro", "--smooth", "ticket 01, ticket 02, ticket 03", "--met",
                           "all: " + build.integration_check())
+        self.assertIn("\n- The judge of the screen 'the list of open orders' said fix, still open: the empty state has "
+                      "no text\n", report)
         self.assertRegex(report, r"(?m)^Screen, the list of open orders: return 7 says a fresh sub-agent judged it: fix, "
                                  r"still open: the empty state has no text \(\S+wide\.png, \S+narrow\.png\)$")
         self.assertRegex(report, r"(?m)^Screen, the order page: return 8 names no judge: nobody judged it$")
@@ -193,6 +199,37 @@ class Screens(unittest.TestCase):
         build.work("7.2", 1, repo=repo, value=9)
         self.say(build, "7.2", f"a fresh sub-agent | accept | {self.pictures}")
         self.assertNotIn("nobody has looked again", build.ok("accept", "7.2"))
+
+    def test_a_screen_told_fix_twice_stands_under_look_here_first(self):
+        build = self.build(count=1)
+        self.screen(build, 7, 1, f"a fresh sub-agent | fix | {self.pictures} | the empty state has no text")
+        build.ok("accept", "7")
+        build.merge(7)
+        build.brief("7.2")
+        repo = build.worktree("7.2")
+        build.work("7.2", 1, repo=repo, value=9)
+        self.say(build, "7.2", f"a fresh sub-agent | fix | {self.pictures} | the total is cut off")
+        self.assertNotIn("nobody has looked again", build.ok("accept", "7.2"))
+        build.merge("7.2")
+        build.ok("done", "implement", "--check", build.integration_check())
+        build.have("code-review", "retro", "writing-for-agents")
+        build.ok("done", "review", "--findings", str(build.whole_review()))
+        report = build.ok("done", "retro", "--smooth", "ticket 01", "--met", "all: " + build.integration_check())
+        first = report.split("Look here first:\n")[1].split("\nDelivered")[0]
+        self.assertIn("- The judge of the screen 'the list of open orders' said fix, still open: the total is cut off", first)
+        self.assertNotIn("no text", first)
+
+    def test_review_names_the_judge_line_while_a_briefed_screen_is_unjudged(self):
+        build = self.build(count=1)
+        self.screen(build, 7, 1)
+        build.ok("accept", "7")
+        build.merge(7)
+        build.ok("done", "implement", "--check", build.integration_check())
+        view = build.ok()
+        self.assertIn("step: review", view)
+        for wanted in THREE:
+            self.assertIn(wanted, view)
+        self.assertNotIn("If a screen changed", view)
 
     def test_a_screen_nobody_judged_is_in_the_report_with_the_reason(self):
         build = self.build(count=1)
@@ -283,7 +320,8 @@ class Solo(Closing):
         return str(path)
 
     def reminders(self, out):
-        return [line for line in out.splitlines() if line.startswith((NOBODY, "The judge of this screen said fix"))]
+        return [line for line in out.splitlines()
+                if line.startswith((NOBODY, IF_ANY, "The judge of this screen said fix"))]
 
     def first(self, report):
         lines = report.splitlines()
@@ -295,10 +333,64 @@ class Solo(Closing):
         env = self.built()
         out = self.ok(env.flow("done", "review", "--findings", self.judged(env)))
         [said] = self.reminders(out)
-        for wanted in ("tools/look.py URL --out FOLDER", "team-lead/references/judges.md", "`Judge: NAME | accept | PICTURES`",
-                       "findings FILE"):
+        self.assertTrue(said.startswith(IF_ANY), said)
+        for wanted in ("tools/look.py URL --out FOLDER", "team-lead/references/judges.md", "findings FILE",
+                       "`Judge: none: no screen changed`", "the motion reviewer's", *[f"`{form}`" for form in THREE]):
             self.assertIn(wanted, said)
-        self.assertIn(f"- {NOBODY}", self.first(self.ok(self.finish(env))))
+        self.assertIn(f"- {IF_ANY}", self.first(self.ok(self.finish(env))))
+
+    def test_review_names_the_judge_line_before_it_closes(self):
+        env = self.built()
+        view = self.ok(env.flow())
+        self.assertIn("step: review", view)
+        self.assertIn("If a screen changed", view)
+        for wanted in (*THREE, "Judge: none: no screen changed"):
+            self.assertIn(wanted, view)
+        self.ok(env.flow("findings", self.judged(env)))
+        self.assertIn("Judge: NAME | accept | PICTURES", self.ok(env.flow()))
+        self.assertNotIn("Judge:", self.ok(self.built("--ux", "n/a: no screen here").flow()))
+
+    def test_work_that_changed_no_screen_says_so_and_nothing_is_left_to_look_at_first(self):
+        env = self.built()
+        self.ok(env.flow("done", "review", "--findings", self.judged(env)))
+        self.ok(env.flow("findings", self.judged(env, "Judge: none: no screen changed", name="late.md")))
+        self.assertEqual(self.reminders(self.ok(env.flow("done", "review"))), [])
+        first = "\n".join(self.first(self.ok(self.finish(env))))
+        self.assertNotRegex(first, "(?i)screen|judge")
+
+    def followed(self, env, said):
+        """A findings file written from the reminder's printed words alone, and its printed command run."""
+        values = {"<commit>": env.git("rev-parse", "HEAD"), "<what was examined>": "the diff",
+                  "WHY": "there is no browser here"}
+
+        def filled(words):
+            for blank, value in values.items():
+                words = words.replace(blank, value)
+            return words
+
+        heads = [re.search(rf"'({name}: [^']+)'", said)[1] for name in ("Reviewed", "Reviewer")]
+        spec = re.findall(r"'(Spec: [^']+)'", said)[-1]
+        nothing = re.search(r"'(none: <[^']+)'", said)[1]
+        axes = [f"{axis}\n{nothing}" for axis in (re.search(rf"'(## {name})'", said)[1] for name in ("Standards", "Spec"))]
+        judge = re.search(r"`(Judge: none: WHY)`", said)[1]
+        path = env.out / "followed.md"
+        path.write_text(filled("\n".join([*heads, spec, *axes, judge])) + "\n")
+        command = typed(next(part for part in re.findall(r"python3 \S+flow\.py [^,.;]*?findings FILE", said)))
+        self.ok(env.flow(*[str(path) if word == "FILE" else word for word in command]))
+
+    def test_following_the_reminder_word_for_word_works_the_first_time(self):
+        for request in ((), ("--request", "request.md")):
+            with self.subTest(request=request):
+                env = self.env()
+                self.ok(env.flow(*START, *SMALL, *UX, *request, "--read",
+                                 "engineering-workflow,ask-matt,ux-acceptance," + BODIES))
+                self.ok(env.flow("done", "implement", *env.implemented()))
+                [said] = self.reminders(self.ok(env.flow("done", "review", "--findings", self.review_of(env))))
+                self.followed(env, said)
+                self.ok(env.flow("done", "review"))
+
+    def review_of(self, env):
+        return self.judged(env)
 
     def test_a_judge_line_in_the_findings_file_is_kept_and_reported(self):
         for line in ("Judge: a fresh sub-agent | accept | wide.png", "- Judge: a fresh sub-agent | accept | wide.png"):
@@ -329,6 +421,8 @@ class Solo(Closing):
                 self.assertEqual(refused.returncode, 1, refused.stdout)
                 self.assertIn(says, refused.stderr)
                 self.assertIn("take the Judge: line out", refused.stderr)
+                for form in THREE:
+                    self.assertIn(f"`{form}`", refused.stderr)
 
     def test_a_verdict_got_after_the_review_closed_is_still_taken(self):
         env = self.built()
@@ -342,8 +436,20 @@ class Solo(Closing):
         fix = "Judge: a sub-agent | fix | wide.png | the total is cut off"
         [said] = self.reminders(self.ok(env.flow("done", "review", "--findings", self.judged(env, fix))))
         self.assertIn("the total is cut off", said)
+        for form in THREE:
+            self.assertIn(f"`{form}`", said)
         self.ok(env.flow("findings", self.judged(env, "Judge: a sub-agent | accept | wide.png", name="again.md")))
         self.assertEqual(self.reminders(self.ok(env.flow("done", "review"))), [])
+
+    def test_a_solo_fix_verdict_stands_under_look_here_first_after_a_second_one_too(self):
+        env = self.built()
+        fix = "Judge: a sub-agent | fix | wide.png | the total is cut off"
+        self.ok(env.flow("done", "review", "--findings", self.judged(env, fix)))
+        again = fix.replace("cut off", "too small")
+        self.ok(env.flow("findings", self.judged(env, again, name="again.md")))
+        self.assertEqual(self.reminders(self.ok(env.flow("done", "review"))), [])
+        first = self.first(self.ok(self.finish(env)))
+        self.assertIn("- The judge of the screen said fix, still open: the total is too small", first)
 
     def test_a_build_with_no_screen_says_nothing(self):
         env = self.built("--ux", "n/a: no screen here")

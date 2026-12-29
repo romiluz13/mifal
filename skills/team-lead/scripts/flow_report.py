@@ -272,7 +272,7 @@ def look_first(ctx, record, closing, product):
             found.append(f"Claim {name} was closed by another command than its agreed check")
     if product:
         found.append(product)
-    found += off_agreed(ctx, record) + flow_screen.unjudged(record)
+    found += off_agreed(ctx, record) + flow_screen.still_open(record) + flow_screen.unjudged(record)
     if record.work():
         found += [f"Commits put before no reviewer: {line[len(flow_looked.IN_NO_RANGE):]}"
                   for line in flow_looked.lines(ctx, record, whole=False) if line.startswith(flow_looked.IN_NO_RANGE)]

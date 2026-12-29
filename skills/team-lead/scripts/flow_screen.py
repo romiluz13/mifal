@@ -12,10 +12,26 @@ from flow_kinds import review
 SKILL = "frontend-design"
 FORMS = ("NAME | accept | PICTURES", "NAME | fix | PICTURES | WHAT STAYS OPEN", "none: WHY")
 NOBODY = "Nobody judged the look of this screen"
+# `UX: applies` also covers work with no screen, so where no brief named one the words ask first.
+IF_ANY = "If a screen changed, nobody judged its look"
+NO_SCREEN = "no screen changed"
 
 
 def forms(dash=""):
     return ", or ".join(f"`{dash}Judge: {f}`" for f in FORMS)
+
+
+def briefed(record):
+    return any(e.get("screen") for e in record.logged("brief"))
+
+
+def owed(record):
+    """What the review's evidence text says of the Judge line while nobody has judged."""
+    if not in_play(record) or words(record):
+        return ""
+    if briefed(record):
+        return f" For the screen, a findings file says who judged it: {forms()}."
+    return f" If a screen changed, a findings file says who judged it: {forms()}, or `Judge: none: {NO_SCREEN}`."
 
 
 def judged(record):
@@ -106,10 +122,10 @@ def found(ctx, record, values, holder, rules, fix):
 
 
 def verdict_in(ctx, path):
-    """Whether the findings file at `path` names who judged a screen."""
+    """Whether the findings file at `path` has a Judge: line."""
     target = (ctx.cwd / path).resolve()
     values = review.parse(target.read_text(encoding="utf-8"))["judge"] if target.is_file() else []
-    return any("|" in value for value in values)
+    return bool(values)
 
 
 def of_findings(record):
@@ -159,21 +175,30 @@ def unanswered(ctx, record, number, screen, brief):
         f"in {records.tilde(brief)}: {forms('- ')}, then {ctx.command('accept ' + number)}")
 
 
-HOW = ("Film it (python3 ~/.agents/mifal/tools/look.py URL --out FOLDER) and give FOLDER and "
-       "~/.agents/skills/team-lead/references/judges.md (name one of its briefs) to a fresh judge; then `Judge: NAME | accept | PICTURES` (or "
-       "`fix`) goes in a findings file: ")
-
-
 def reminder(ctx, record):
     """The line closing review prints where a screen was not judged, or its correction not looked at again."""
     if not in_play(record):
         return []
     said = words(record)
-    how = HOW + ctx.command("findings FILE")
-    if not said:
-        return [f"{NOBODY}. {how}"]
-    return [f"The judge of this screen said fix ({again['open']}): get a second look at the correction. {how}"
-            for again in [next(filter(None, (open_fix(record, screen) for screen in said)), None)] if again]
+    again = next(filter(None, (open_fix(record, screen) for screen in said)), None)
+    if said and not again:
+        return []
+    asks = not said and not briefed(record)
+    lead = f"The judge of this screen said fix ({again['open']}): get a second look at the correction" if again \
+        else IF_ANY if asks else NOBODY
+    return [f"{lead}. Film it (python3 ~/.agents/mifal/tools/look.py URL --out FOLDER) and give FOLDER and "
+            "~/.agents/skills/team-lead/references/judges.md to a fresh judge, naming the visual judge's brief, and the "
+            "motion reviewer's too where motion changed (both names in NAME, the harsher verdict). Then write a findings "
+            f"file that holds {review.form(ctx, record)}, and one line, {forms()}"
+            + f" (with no screen changed, `Judge: none: {NO_SCREEN}`)" * asks + f"; and run {ctx.command('findings FILE')}"]
+
+
+def still_open(record):
+    """A `fix` that is a screen's last verdict, a second look's too. A findings file speaks after the returns."""
+    named = {screen: [j for j in all_ if "name" in j] for screen, all_ in words(record).items()}
+    last = [("", named[""][-1])] if named.get("") else [(screen, all_[-1]) for screen, all_ in named.items() if all_]
+    return [f"The judge of the screen{f' {screen!r}' if screen else ''} said fix, still open: {said['open']}"
+            for screen, said in last if said["verdict"] == "fix"]
 
 
 def unjudged(record):
@@ -186,8 +211,9 @@ def unjudged(record):
     accepted = {e["id"] for e in record.logged("accept")}
     said = {**{e["screen"]: [] for e in record.logged("brief") if e.get("screen") and e["id"] in accepted}, **said}
     lines = [NOBODY + f" ({screen})" * bool(screen) + (f": {all_[-1]['none']}" if all_ else "")
-             for screen, all_ in said.items() if not any("name" in j for j in all_)]
-    return lines or ([] if said else [NOBODY])
+             for screen, all_ in said.items() if not any("name" in j for j in all_)
+             and not (all_ and all_[-1]["none"].rstrip(".").casefold() == NO_SCREEN)]
+    return lines or ([] if said else [NOBODY if briefed(record) else IF_ANY])
 
 
 def same_work(one, other):
