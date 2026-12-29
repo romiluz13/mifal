@@ -1,7 +1,9 @@
 """Tests that failed before the work: recorded when the agent gives that run, never required, and named in the report."""
+import subprocess
 import sys
 import unittest
 
+from flow_env import Env
 from flow_routes import BUG, Routes
 from flow_ticket_env import Tickets
 
@@ -160,6 +162,63 @@ class AgreedCheck(Routes):
                 env = self.env()
                 self.no(env, "--check", "start", "build", "--goal", "add returns the sum", "--done",
                         "sum: python3 test_calc.py", "--check", check, "--read", "engineering-workflow,ask-matt")
+
+
+class SameFailureTwice(unittest.TestCase):
+    SAY = "Same failure twice: change the approach or the brief."
+
+    def setUp(self):
+        self.env = Env()
+        self.addCleanup(self.env.close)
+        self.env.write("test_old.py", OLD)
+        self.env.commit("a test that fails")
+        self.number = 0
+
+    def said(self, out=None, argv=SUITE):
+        self.number += 1
+        path = (out or self.env.out) / f"run-{self.number}.json"
+        done = subprocess.run([sys.executable, "-B", str(self.env.scripts / "validate_contracts.py"), "run", "--out",
+                               str(path), "--", *argv], cwd=self.env.repo, capture_output=True, text=True,
+                              env=self.env.environment)
+        self.assertIn("ok: run record", done.stdout, done.stderr)
+        return self.SAY in done.stdout
+
+    def edit(self, n):
+        self.env.write("calc.py", f"def add(a, b):\n    return {n}\n")
+
+    def test_it_is_said_once_after_the_content_changed(self):
+        self.assertEqual([self.said(), self.said()], [False, False])
+        self.edit(1)
+        self.assertTrue(self.said())
+        self.assertFalse(self.said())
+        self.edit(2)
+        self.assertFalse(self.said())
+
+    def test_a_commit_of_the_same_content_is_no_change(self):
+        self.edit(1)
+        self.assertFalse(self.said())
+        self.env.commit("the same bytes")
+        self.assertFalse(self.said())
+        self.edit(2)
+        self.assertTrue(self.said())
+
+    def test_a_pass_or_another_failing_name_starts_again(self):
+        self.assertFalse(self.said())
+        self.env.write("test_old.py", OLD.replace("test_old_rounding", "test_other"))
+        self.assertFalse(self.said())
+        self.env.write("test_old.py", OLD.replace("3)", "2)"))
+        self.assertFalse(self.said())
+        self.env.write("test_old.py", OLD)
+        self.assertFalse(self.said())
+
+    def test_the_records_own_folder_is_not_content(self):
+        runs = self.env.repo / ".team" / "runs"
+        runs.mkdir(parents=True)
+        (runs / ".gitignore").write_text("*\n", encoding="utf-8")
+        self.env.write(".team/state.md", "one\n")
+        self.assertFalse(self.said(runs))
+        self.env.write(".team/state.md", "two\n")
+        self.assertFalse(self.said(runs))
 
 
 if __name__ == "__main__":
