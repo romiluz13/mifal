@@ -64,7 +64,7 @@ class Stubbed(unittest.TestCase):
     def look(self, *args, out=True, env=None, status=200, lost=(), overlaps=(), overflow=0, errors=(), fail="",
              film_failures=0):
         page = {"status": status, "matched": 0, "stops": [0], "ys": [0], "links": [], "lost": list(lost), "seen": [],
-                "overlaps": list(overlaps), "overflow": overflow}
+                "overlaps": list(overlaps), "overflow": overflow, "words": True}
         (self.root / "page.json").write_text(json.dumps(page))
         (self.root / "errors.json").write_text(json.dumps(list(errors)))
         env = {"PATH": str(self.bin), "HOME": str(self.root), "STUB": str(self.root), "STUB_FAIL": fail,
@@ -311,6 +311,16 @@ PAGES = {
           e: 'Said by log', f: 'Said by nobody marked'}
         for (const id in said) document.getElementById(id).textContent = said[id]
         </script>""",
+    # A short word that is also part of a longer one, and headings a script splits into words and letters.
+    "pieces": """<p>Google is named here</p><p id=x></p><h2 class=words>We build quiet tools</h2>
+        <h2 class=letters>Slowly</h2><script>document.getElementById('x').textContent = 'Go'
+        for (const [name, by] of [['words', ' '], ['letters', '']]) { const h = document.querySelector('.' + name)
+          h.innerHTML = h.textContent.split(by).map(w => `<span style="display:inline-block">${w}</span>`).join(by) }
+        </script>""",
+    "empty": "<div id=root></div>",
+    # All its words are in a shadow tree, which is not read but is not nothing.
+    "shadow": """<div id=root></div><script>document.getElementById('root').attachShadow({mode: 'open'})
+        .innerHTML = '<p>words in a shadow tree</p>'</script>""",
 }
 
 
@@ -383,6 +393,18 @@ class InABrowser(unittest.TestCase):
         self.assertEqual(gone, {"Said by nobody marked"})
         self.assertIn(("normal", "1440x900"), self.lost(found, "stuck status words"))
 
+    def test_a_short_word_inside_a_longer_one_is_still_missed_and_split_words_are_not(self):
+        found = self.found("pieces", 1)
+        self.assertEqual({f["text"] for f in found["unreachable"]}, {"Go"}, found)
+
+    def test_a_page_that_shows_no_text_fails(self):
+        found = self.found("empty", 1)
+        self.assertEqual({f["size"] for f in found["empty"]}, set(SIZES))
+        self.assertIn("the page shows no text", (self.root / "empty/SUMMARY.md").read_text())
+
+    def test_a_page_with_words_in_a_shadow_tree_only_is_not_called_empty(self):
+        self.assertEqual(self.found("shadow", 0)["empty"], [])
+
     def test_two_headlines_over_each_other_are_reported_without_failing(self):
         found = self.found("ghost", 0)
         self.assertIn("First headline", json.dumps(found["overlaps"]))
@@ -401,7 +423,7 @@ class InABrowser(unittest.TestCase):
 
     def test_the_repaired_page_passes(self):
         found = self.found("repaired", 0)
-        self.assertEqual(found, {"unreachable": [], "overlaps": [], "overflow": [], "errors": []})
+        self.assertEqual(found, {"unreachable": [], "empty": [], "overlaps": [], "overflow": [], "errors": []})
 
     def test_every_size_and_mode_has_a_picture_per_step_and_the_summary_lists_each(self):
         out = self.root / "repaired"

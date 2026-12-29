@@ -24,6 +24,8 @@ MODES = (("normal", "", "as it is", SIZES), ("reduced", "reduced-", "reduced mot
          ("noscriptfile", "noscriptfile-", "script files refused", SIZES[:2]),
          ("noscript", "noscript-", "scripts blocked", SIZES))
 GONE = {"noscript": "gone without scripts", "noscriptfile": "gone without its script files"}
+# From this length a text found inside another one is the same words split differently; shorter, it may be chance.
+LONG = 20
 # The recorder falls behind on large screens; a page may drop its motion on small ones.
 FILM_SIZES = ((1280, 800), (1280, 800), (800, 500), (800, 500))
 CAP = 12
@@ -37,7 +39,7 @@ const doc = document.documentElement, texts = new Map(), overlaps = new Set();
 // Words here are there because a script speaks them, so a page without scripts does not owe them.
 const SPOKEN = 'output,[aria-live],[role=status],[role=timer],[role=log]';
 const style = e => getComputedStyle(e);
-const clean = s => s.replace(/\s+/g, ' ').trim().slice(0, 80);
+const tidy = s => s.replace(/\s+/g, ' ').trim(), clean = s => tidy(s).slice(0, 80);
 const end = () => Math.max(0, doc.scrollHeight - innerHeight);
 let jumped = 0;
 const go = y => { jumped = (y - scrollY) / innerHeight; scrollTo({top: y, behavior: 'instant'}); };
@@ -98,14 +100,31 @@ const heads = () => {
   }));
 };
 const check = () => { heads(); finish(); collect(); texts.forEach(reach); heads(); return texts.size; };
+const bare = s => s.replace(/\s+/g, '');
+const block = e => { while (e.parentElement && /^(inline|contents)/.test(style(e).display)) e = e.parentElement; return e; };
+// Every word the page was seen to say, each with all the words of its paragraph: a script may split either one.
+const said = kept => { const whole = new Map();
+  kept.sort((a, b) => a.n.compareDocumentPosition(b.n) & 4 ? -1 : 1)
+    .forEach(t => whole.set(block(t.e), (whole.get(block(t.e)) || '') + t.n.data));
+  return kept.map(t => ({text: tidy(t.n.data), block: bare(whole.get(block(t.e))), spoken: !!t.e.closest(SPOKEN)})); };
+// Shadow trees are not read, but words in them are not nothing.
+const anyWords = root => { const walk = document.createTreeWalker(root);
+  while (walk.nextNode()) { const n = walk.currentNode;
+    if (n.shadowRoot && anyWords(n.shadowRoot)) return true;
+    if (n.nodeType !== 3 || !n.data.trim()) continue;
+    const e = n.parentElement || n.getRootNode().host;
+    if (!e.closest('script,style,template') && !srOnly(e) &&
+        e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) return true; }
+  return false; };
 const report = () => {
   go(0); finish();
   texts.forEach(t => { const link = t.e.closest('a[href^="#"]');
     if (link && t.seen.size < t.want) { link.focus({preventScroll: true}); finish(); reach(t); link.blur(); } });
   const shown = [...texts.values()].filter(t => t.want && t.n.isConnected), all = t => t.seen.size >= t.want;
   const clipped = [doc, document.body].some(e => /hidden|clip/.test(style(e).overflowX));
-  return {lost: shown.filter(t => !all(t)).map(t => ({text: clean(t.n.data), why: t.why})),
-          seen: shown.filter(t => all(t) && !t.e.closest('button,[role=button],' + SPOKEN)).map(t => clean(t.n.data)),
+  const lost = shown.filter(t => !all(t)).map(t => ({text: clean(t.n.data), why: t.why}));
+  return {lost, words: lost.length > 0 || anyWords(document.body),
+          seen: said(shown.filter(t => all(t) && !t.e.closest('button,[role=button]'))),
           overlaps: [...overlaps].map(JSON.parse), overflow: clipped ? 0 : doc.scrollWidth - doc.clientWidth};
 };
 // A script may ease its way to where the scroll stopped, changing nothing in the document for a while. So a jump back
@@ -220,10 +239,20 @@ def thin(items):
     return items if len(items) <= CAP else [items[round(i * (len(items) - 1) / (CAP - 1))] for i in range(CAP)]
 
 
+def gone(before, now, listed, why):
+    """The words seen with scripts that are not among the words seen now."""
+    bare = lambda text: "".join(text.split())
+    there = {bare(one["text"]) for one in now} | {one["block"] for one in now}
+    joined = " ".join(one["text"] for one in now)
+    return [{"text": one["text"][:80], "why": why} for one in before
+            if not (one["spoken"] or one["text"][:80] in listed or bare(one["text"]) in there or one["block"] in there
+                    or len(one["text"]) >= LONG and one["text"] in joined)]
+
+
 class Look:
     def __init__(self, browser, url, out, step):
         self.ab, self.url, self.out, self.step = browser, url, out, step
-        self.found = {"unreachable": [], "overlaps": [], "overflow": [], "errors": []}
+        self.found = {"unreachable": [], "empty": [], "overlaps": [], "overflow": [], "errors": []}
         self.pictures, self.notes, self.seen = [], [], {}
 
     def load(self):
@@ -249,10 +278,10 @@ class Look:
         lost = got["lost"]
         if mode == "normal":
             self.seen[size] = got["seen"]
+            if not got["words"]:
+                self.found["empty"].append(where)
         elif mode in GONE:
-            there, listed = " ".join(got["seen"]), {t["text"] for t in lost}
-            lost = lost + [{"text": text, "why": GONE[mode]} for text in self.seen.get(size, [])
-                           if text not in there and text not in listed]
+            lost = lost + gone(self.seen.get(size, []), got["seen"], {t["text"] for t in lost}, GONE[mode])
         self.found["unreachable"] += [dict(where, **one) for one in lost]
         self.found["overlaps"] += [dict(where, a=a, b=b) for a, b in got["overlaps"]]
         if got["overflow"] > 1:
@@ -379,6 +408,7 @@ def unreached(fault):
 def write(run, filmed):
     today = datetime.date.today().isoformat()
     sections = (("Text no reader can reach", "unreachable", unreached),
+                ("Nothing to read", "empty", lambda f: "the page shows no text"),
                 ("Headlines over each other (reported, not a failure)", "overlaps",
                  lambda f: f'"{f["a"]}" and "{f["b"]}"'),
                 ("Sideways overflow", "overflow", lambda f: f"{f['px']} px"),
@@ -436,7 +466,7 @@ def main():
     print(", ".join(f"{len(found)} {name}" for name, found in run.found.items()) + " (counted per mode and size)")
     print(filmed)
     print(f"Summary: {out / 'SUMMARY.md'}")
-    return 1 if any(run.found[key] for key in ("unreachable", "overflow", "errors")) else 0
+    return 1 if any(run.found[key] for key in ("unreachable", "empty", "overflow", "errors")) else 0
 
 
 if __name__ == "__main__":
