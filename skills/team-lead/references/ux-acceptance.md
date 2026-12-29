@@ -1,101 +1,85 @@
 # UI, UX and motion acceptance
 
-Read during planning when work changes a user journey, visual direction or
-interaction, including backend changes that alter user-visible behavior.
-Read again before accepting the affected implementation. For research or
-plan-only work, define the checks; execution remains outside that deliverable.
-This is Mifal's acceptance guidance within the selected engineering
-phase, not another lifecycle, tracker or installed design methodology.
+Read at planning, and again before accepting, when work changes a user journey,
+visual direction or interaction, backend changes a user can see included.
+Research and planning define the checks and run none. Backend work with no
+effect on a journey keeps its normal checks and reads nothing here. This is
+acceptance inside the current engineering phase, not another lifecycle or
+tracker.
 
-## Select the work, then the specialist
+What to read before doing the work is one table in
+[the interface procedure](../../frontend-design/references/interface/interface.md#select-the-work):
+load `frontend-design` and follow it. A pinned or scroll-driven story includes
+[scroll media](../../frontend-design/references/interface/scroll-media.md). A
+behavior-only repair is not a visual redesign. The project's design system,
+accepted direction and libraries stay.
 
-Keep UI and UX responsibilities distinct; one agent can perform both.
-UI covers visual direction and interface craft. UX covers whether a person
-can complete the intended task, understand the state and recover from errors.
-The Team Lead selects applicable procedures in the brief and checks their
-use on return. Without a team, the executing agent makes these selections
-in its existing task plan; no Team Lead session or fleet is required.
+Read a selected body before its work; for a discovery stub such as
+`agent-browser`, also load the CLI's own guide. For a missing tool, use a
+permitted equivalent or mark the check untested; installing is a separate
+decision. Use DDD for the installed library's animation or platform behavior.
 
-| Changed behavior | Select | Leave unloaded unless separately relevant |
-|---|---|---|
-| Backend work with no user-journey effect | Normal engineering checks | This reference, visual design and motion skills |
-| New UI or a substantial visual redesign | The shared `frontend-design` Matt interface branch, plus the relevant UX checks below | Competing full design packages; motion libraries without a task need |
-| Form, navigation, loading, error or recovery behavior | This reference, [the affected design/UX sections](../../frontend-design/references/interface/design.md) in the `frontend-design` Matt branch and the selected build/debug procedure | A visual redesign for a behavior-only repair |
-| Purposeful animation or complex interaction | `frontend-design` motion guidance, relevant UX checks and DDD's official documentation for the actual installed library/platform | A new animation library or skill merely for polish |
-| Scroll-scrubbed or looping scene video, pinned scroll story, WebGL media hero | The `frontend-design` [scroll media](../../frontend-design/references/interface/scroll-media.md) reference with motion guidance, including its gates and evidence; a real phone for iOS video claims | A second scroll engine or a paid asset service the task did not choose |
-| Design-stage accessibility review | An applicable audit if exposed to this worker and permitted | Treating a static design audit as runtime accessibility proof |
+## Check the journey
 
-Use the repository's design system and accepted visual direction. Preserve
-existing library choices unless the task justifies a change. A visual
-specialist's preference cannot replace journey requirements or the brief.
-Resolve conflicting guidance by requirements, platform and source scope;
-record a consequential choice in the existing plan.
+Before building, write the person, the starting state, the task and what
+success looks like in the plan or brief. Check what the change touches; a small
+repair needs a short walkthrough.
 
-Matt uses one existing discovery entry: load `frontend-design` and follow its
-local Matt branch, reading only the selected references. It combines scoped
-UI/UX guidance with conditional motion craft; [source and update policy](../../frontend-design/references/interface/SOURCES.md)
-names the content-only adaptations. Team Lead chooses and verifies this branch;
-a single agent selects it in the existing plan. Optional art/3D/video engines
-remain task-scoped, not additional default design or development owners.
+- **Task:** walk the real controls from that start and record what happened.
+  Seeded data and API calls may set the scene; they never replace the user
+  actions the claim covers.
+- **States and recovery:** loading, empty, success and failure. For a failure:
+  the message, the kept input, the way out and a completed retry. Try back,
+  cancel and a second submit where work can be lost or doubled.
+- **Input and layout:** phone and desktop sizes, overflow, keyboard, visible
+  focus, and touch where it applies.
+- **Look:** both themes where the product has two. Colour is never the only
+  sign of anything. Compare rendered screens, not code, with the brief.
+- **Motion:** its purpose, reduced motion with state feedback kept,
+  interruption and repeated input, cleanup, and the target device or a named
+  simulation. [Motion craft](../../frontend-design/references/interface/motion.md)
+  has the procedures.
+- **Accessibility:** run the project's own accessibility check if it has one.
+  A design-time audit is not runtime proof.
 
-Verify available skills/tools in the actual worker. A skill file can exist
-without its CLI or credentials being usable. Load selected bodies before
-their work; for a discovery stub such as `agent-browser`, also load the
-installed CLI's workflow guide before running browser commands. If an
-applicable tool is unavailable, use a permitted equivalent or mark the
-required check untested. Installation is a separate decision.
+## Look at the page
 
-## Define and exercise the affected journey
+One command photographs and films a web page, and fails when text cannot be
+reached:
 
-Before building, name the person, starting state, intended task and observable
-success in the existing plan or brief. Select only checks affected by the
-change; a small repair needs a short walkthrough, not a second QA program.
+```sh
+python3 ~/.agents/mifal/tools/look.py URL --out FOLDER [--step SELECTOR] [--no-film]
+```
 
-- **Task completion:** traverse the real controls from the stated starting
-  point. Record steps and the observed outcome. Direct API calls, seeded
-  storage and test fixtures can prepare a scenario, but cannot replace the
-  user interactions the acceptance claim covers.
-- **State and recovery:** check relevant loading, empty, success and failure
-  states. For input or network failures, inspect the message, preserved input,
-  recovery action and the completed retry. Exercise back/cancel and repeated
-  submission where the changed behavior can lose work or duplicate actions.
-- **Input and layout:** inspect relevant mobile/desktop layouts and overflow.
-  Exercise keyboard navigation, visible focus and applicable touch controls.
-  Define any required assistive-technology checks separately; a screenshot
-  does not establish keyboard or screen-reader behavior.
-- **Motion:** state the purpose. For changed animation, check reduced-motion
-  behavior, interruption/repeated input, cleanup and the actual target device
-  or recorded simulation, and require the motion reviewer's disposition from
-  [motion craft](../../frontend-design/references/interface/motion.md). Preserve necessary state feedback when motion is
-  reduced. Record performance observations as observations unless measured.
-- **Visual craft:** when visual direction changed, compare rendered states
-  with the brief/design system, not only source code or an initial mockup.
+It writes `stills/`, `film/film.mp4`, `film/sheet.png`, `look.json` and
+`SUMMARY.md`. `--step` names the steps of a staged or scrolled page, and
+`--no-film` suits a page where nothing moves. Read `SUMMARY.md` and the
+pictures. A failure is a fault to fix; a capture that failed is an untested
+check.
 
-Capture the revision, environment, starting state, viewport/input mode,
-steps, observed results and evidence pointers in the existing receipt or
-task note. Each selected claim is passed, failed or untested with a reason.
-Use screenshots for visual claims and interaction traces/checks for behavior.
-Keep secrets and private user data out of evidence.
+## What a script cannot judge
 
-## Accept or correct
+Look for these yourself, and report each:
 
-The lead checks the required procedure loads, decisive evidence and final
-revision. If a relevant specialist was omitted, establish why and request
-the missing procedure/check when it matters; late reading alone is not
-evidence of earlier compliance. The single executing agent applies the same
-gate. A required failed or blocked check keeps the affected gate incomplete.
-Use a bounded correction within the existing workflow and authorization.
+- Words over a drawing, at every step and every size.
+- A fixed header after each jump to a link inside the page: it covers no
+  heading or focused control, and its colour matches where it landed.
+- Pages that link here (README, share text and picture): what they promise is
+  still true of this page.
+- After cutting words: every caveat is still there and every sentence is true.
+- Safari's engine and a real phone: looked at, or named as untested. Never
+  change the person's browser settings to get there.
 
-**Visual judge.** For new UI and substantial visual redesigns, a fresh
-session or sub-agent judges the rendered result before acceptance. It
-receives the brief, the design system or reference screenshots, the
-inspected viewport screenshots and this rubric, and nothing of the code,
-the conversation or the builder's own assessment. It rates each dimension
-met or gap, citing a screenshot: fit to the brief and the surface's
-purpose; first read and hierarchy; typography; color and contrast; spacing
-and alignment; state and content coverage; and distinctiveness from generic
-templates. It returns accept or fix with its three largest gaps. A
-similarity percentage is an estimate unless a command measured it.
+A screenshot does not show keyboard or screen-reader use, and your own
+walkthrough does not show that real users understand. Record those assumptions
+for user validation.
+
+## Judge and accept
+
+For a new page or a substantial visual change, a visual judge who saw no code
+looks at the evidence folder before acceptance. For changed motion, a motion
+reviewer does too, a small component change included. Hand them
+[judges.md](judges.md).
 
 With a team, `flow brief --screen "WHAT"` marks the brief that finishes a
 screen, and adds this page and `frontend-design` to it. The return of the
@@ -105,29 +89,13 @@ first accepted one says who judged it, in one line under Evidence:
 NAME is not the builder; PICTURES are files, a comma between two. `flow brief`
 alone asks for this line, so without a brief, record the verdict yourself.
 
-**Fresh-review rounds**, for the visual judge and the motion reviewer: at
-most two, the review and then a verdict on the fixes, in which the same
-reviewer (or a fresh one given the prior findings and new evidence) scores
-each fix resolved, partial or unresolved. Stop early when a round resolves
-nothing, and report what remains open. The human's judgment overrides the
-reviewer. With no second session, label the result self-review.
+The lead checks the required loads, the decisive evidence and the final
+revision. A specialist left out is requested when it matters; reading it late
+does not prove earlier compliance. A solo agent applies the same gate. A
+required check that failed or could not run keeps that gate open.
 
-An agent walkthrough can expose broken behavior. It does not prove that
-real users understand the product. Record consequential usability assumptions
-for user validation instead of reporting them as tested. No skill set or
-passed checklist establishes universal UX quality or accessibility conformance.
-
-## Source boundaries
-
-The shared `frontend-design` preserves its provider visual guidance and adds
-the local Matt interface branch for UI/UX and conditional motion. This is a
-configured procedure; live design quality and user outcomes require the actual
-project exercise.
-
-These local acceptance choices are informed by
-[WCAG 2.2 error identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html)
-and [animation from interactions](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html).
-The former is Level A; the latter is Level AAA, so reduced-motion expectations
-here are a project quality criterion, not a claim that every motion defect
-violates AA. Evaluate the applicable criteria and their exceptions before
-making a conformance claim.
+Put revision, environment, starting state, viewport and input, steps, results
+and evidence paths in the existing receipt or task note, each claim passed,
+failed or untested with why. Keep secrets and private user data out. A passed
+checklist is not accessibility conformance: check the applicable WCAG criteria
+before claiming it.

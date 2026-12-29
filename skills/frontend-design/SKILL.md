@@ -73,16 +73,13 @@ Keep the tone conversational: plain verbs, sentence case, no filler, with tone m
 ## Local Matt interface branch
 
 For Matt-owned UI, user-journey or motion work, read
-[the interface procedure](references/interface/interface.md) before its
-work. It selects the applicable design, UX, motion and creative-engine
-references inside the current engineering phase; keep the existing plan and
-acceptance gates. This is the primary Matt interface branch. The provider's
-visual guidance above remains supporting reference, not another planning or
-confirmation lifecycle.
+[the interface procedure](references/interface/interface.md) before its work.
+Before a new page or a new visual direction is drawn, it holds the direction
+round. It picks the other references; the plan and acceptance gates stay the
+workflow's. The visual guidance above is supporting reference, not a second
+planning or confirmation step.
 
-The local appendix and references are intentionally adapted, not a full
-Impeccable/LottieFiles plugin installation. Their automation and blanket
-motion rules are excluded; [provenance and update policy](references/interface/SOURCES.md)
-records the reviewed sources and compatibility choices.
+The references are adapted text, not the Impeccable or LottieFiles plugins:
+[sources](references/interface/SOURCES.md).
 
 <!-- Modified by Mifal: Mifal widened the description and added the local interface appendix. Upstream, revision and licence: third_party/provenance.json. -->

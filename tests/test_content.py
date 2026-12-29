@@ -793,6 +793,10 @@ class InterfaceReferenceRouting(unittest.TestCase):
         self.assertIn((REPO / self.FOLDER / "scroll-media.md").resolve(),
                       self.links("skills/team-lead/references/ux-acceptance.md"))
 
+    def test_ux_acceptance_hands_the_judges_their_briefs(self):
+        self.assertIn((REPO / "skills/team-lead/references/judges.md").resolve(),
+                      self.links("skills/team-lead/references/ux-acceptance.md"))
+
 
 class AgentNeutralText(unittest.TestCase):
     def guide(self):
