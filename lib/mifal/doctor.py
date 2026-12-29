@@ -255,6 +255,12 @@ def doctor(h: mf.Home, env, out) -> int:
     else:
         r.line("WARN", "agent-browser", "the agent-browser skill's CLI is not on PATH, and Mifal does not install it; "
                "browser checks need it", "npm i -g agent-browser && agent-browser install")
+    if shutil.which("ffmpeg"):
+        r.line("PASS", "ffmpeg", "on PATH; tools/look.py films with it")
+    else:
+        r.line("WARN", "ffmpeg", "not on PATH, and Mifal does not install it; tools/look.py makes no film and no "
+               "contact sheet without it",
+               "brew install ffmpeg" if herdr.homebrew_is_usual() else "install ffmpeg with your package manager")
 
     if shell.get("FACTORY_HOME_OVERRIDE"):
         r.line("WARN", "droid", "FACTORY_HOME_OVERRIDE is set; Droid may not read the wiring in ~/.factory")
