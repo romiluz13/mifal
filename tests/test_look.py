@@ -448,11 +448,14 @@ PAGES = {
         <div style="position:relative"><p>under a sheet nobody sees</p>
         <div style="position:absolute;inset:0;opacity:.03;background:#000"></div></div>""",
     # A form that only a script makes, and a line it writes outside the form.
-    "booking": """<div id=form></div><p id=said></p><script>
+    "booking": """<h1>Said in the page itself</h1><div id=form></div><p id=said></p><script>
         document.getElementById('form').innerHTML = '<form><fieldset><legend>Which night?</legend>' +
           '<label>How many of you? <input type=number></label></fieldset><p>Nothing is sent until you send it.</p>' +
           '</form><button>Copy the note</button>'
         document.getElementById('said').textContent = 'Said outside the form by a script'</script>""",
+    # An app: the page itself holds no word, a script makes them all.
+    "app": """<div id=root></div><script>document.getElementById('root').innerHTML =
+        '<h1>Your lists</h1><p>Nothing is due today.</p><button>Add a list</button>'</script>""",
 }
 
 
@@ -616,6 +619,13 @@ class InABrowser(unittest.TestCase):
                          {"Which night?", "How many of you?", "Nothing is sent until you send it.", "Copy the note"})
         self.assertEqual({f["why"] for f in apart},
                          {"made by a script: does the page still do its job without it?"})
+
+    def test_a_page_that_scripts_build_whole_is_said_once_and_does_not_fail(self):
+        self.assertEqual(self.found("app", 0)["unreachable"], [])
+        apart = json.loads((self.root / "app/look.json").read_text())["apart"]
+        self.assertEqual({f["text"] for f in apart}, {"The whole page"})
+        self.assertIn("a fault for a page the public must be able to read",
+                      (self.root / "app/SUMMARY.md").read_text())
 
     def test_two_headlines_over_each_other_are_reported_without_failing(self):
         found = self.found("ghost", 0)

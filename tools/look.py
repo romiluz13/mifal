@@ -29,6 +29,7 @@ GONE = {"noscript": "gone without scripts", "noscriptfile": "gone without its sc
 LONG = 20
 # Gone without scripts, but part of a form or a button: only a script could have worked it.
 BY_SCRIPT = "made by a script: does the page still do its job without it?"
+ALL_BY_SCRIPT = "scripts build every word of it: a choice for an app, a fault for a page the public must be able to read"
 QUICK = ("A quick look only: 1440x900 and 390x844, as it is and with scripts blocked; no reduced motion, refused "
          "script files, other sizes, links, print or film. It is for use while building; acceptance needs the full one, "
          "without --quick.")
@@ -350,6 +351,9 @@ def gone(before, now, listed, why):
     missing = [one for one in before
                if not (one["spoken"] or one["text"][:80] in listed or bare(one["text"]) in there or
                        one["block"] in there or len(one["text"]) >= LONG and one["text"] in joined)]
+    # Words that are there and out of reach are in `listed`: such a page is broken, not built by scripts.
+    if missing and not listed and len(missing) == sum(not one["spoken"] for one in before):
+        return [], [{"text": "The whole page", "why": ALL_BY_SCRIPT}]
     return ([{"text": one["text"][:80], "why": why} for one in missing if not one["control"]],
             [{"text": one["text"][:80], "why": BY_SCRIPT} for one in missing if one["control"]])
 
