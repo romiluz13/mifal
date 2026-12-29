@@ -154,8 +154,8 @@ class Screens(unittest.TestCase):
         self.assertRegex(report, r"(?m)^Screen, the order page: return 8 names no judge: nobody judged it$")
         self.assertIn(f"- {NOBODY} (the order page)\n", report)
 
-    def test_a_second_screen_brief_that_0_8_0_wrote_without_a_judge_line_is_still_accepted(self):
-        # 0.8.0 counted `none: WHY` on the first screen as judged, so its next brief asked for no Judge line.
+    def test_a_second_screen_brief_an_earlier_release_wrote_without_a_judge_line_is_still_accepted(self):
+        # Releases that counted `none: WHY` on the first screen as judged asked for no Judge line in the next brief.
         build = self.build(count=2)
         self.screen(build, 7, 1, "none: no browser here")
         build.ok("accept", "7")
