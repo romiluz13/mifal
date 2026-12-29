@@ -536,6 +536,9 @@ def run(ctx, args):
         print(f"No request is saved, so this griller gets the plan alone. To add it: {ctx.prog} {shlex.join(again)} --request FILE")
     if args.role == "implementer" and not ticket and flow_tickets.tickets(record):
         print("This brief names no --ticket, so accepting it closes none.")
+    if args.role == "implementer" and record.applies("UX") and not screen:
+        print(f"Does this work finish a screen? Then, before you hand the brief over, remove {records.tilde(path)} and run "
+              "the command again with --screen \"WHAT\".")
     if waits_for_human(ctx, record, ticket):
         print(WAITS)
     if latitude and not args.latitude:

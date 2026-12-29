@@ -301,5 +301,52 @@ class Solo(Closing):
         self.assertNotIn(NOBODY, self.ok(self.finish(env)))
 
 
+class Offers(Closing):
+    """Design is offered while it can still change the screen, however full the view is."""
+
+    def started(self, *flags):
+        env = self.env()
+        self.ok(env.flow(*START, *flags, "--read", "engineering-workflow,ask-matt,ux-acceptance," + BODIES))
+        return env
+
+    def full(self, env):
+        env.record.write_text(env.record.read_text() + "\n## Waiting on you\n" + ("w" * 120 + "\n") * 30)
+        view = self.ok(env.flow())
+        self.assertLessEqual(env.words(view), 1500, view)
+        return view
+
+    def test_grilling_offers_the_design_skill_and_the_direction_round_however_full_the_view_is(self):
+        env = self.started(*UX)
+        view = self.full(env)
+        self.assertIn("step: grilling", view)
+        for wanted in ("frontend-design", "direction round: prototype", "Next: "):
+            self.assertIn(wanted, view)
+        self.assertEqual(view.count("frontend-design"), 1, view)
+
+    def test_implement_offers_the_design_skill_however_full_the_view_is(self):
+        env = self.started(*SMALL, *UX)
+        view = self.full(env)
+        self.assertIn("step: implement", view)
+        self.assertIn("frontend-design", view)
+        self.assertNotIn("direction round", view)
+
+    def test_where_no_screen_was_declared_it_is_one_offer_among_the_others(self):
+        env = self.started()
+        self.assertRegex(self.ok(env.flow()), r"(?m)^Offers: .*if a screen changes: frontend-design")
+
+    def test_an_implementer_brief_without_a_screen_asks_one_question_when_a_journey_changes(self):
+        work = ("--goal", "make add return the sum", "--done", "sum: python3 test_calc.py", "--stop", "Stop.")
+        env = self.started(*SMALL, *UX)
+        asked = [line for line in self.ok(env.flow("brief", "7", "--role", "implementer", *work)).splitlines()
+                 if line.endswith("?") or "--screen" in line]
+        self.assertEqual(len(asked), 1, asked)
+        self.assertIn("Does this work finish a screen?", asked[0])
+        for number, extra in (("8", ("--screen", "the sum")), ("8.2", ())):
+            self.assertNotIn("finish a screen?", self.ok(env.flow("brief", number, "--role", "implementer", *work, *extra)))
+        self.assertNotIn("finish a screen?", self.ok(env.flow("brief", "9", "--role", "researcher", *work)))
+        plain = self.started(*SMALL)
+        self.assertNotIn("finish a screen?", self.ok(plain.flow("brief", "7", "--role", "implementer", *work)))
+
+
 if __name__ == "__main__":
     unittest.main()

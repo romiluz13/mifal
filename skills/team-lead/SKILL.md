@@ -88,7 +88,7 @@ A question you can state precisely is a task even while blocked; one you can't p
    green with it (a claim only a reader can judge gets a reviewer; when a change reaches a user or caller, one given to `flow start` names the project's nearest `verify`); the stop rule; the latitude (`--latitude`) when it
    isn't the role's default; what you are least sure of; with
    `--how` the workspace, the files to read and when, the specialists that apply and why a relevant one is left
-   out. Could a strong engineer with only this message do it right?
+   out, and `--screen "WHAT"` on the brief that finishes a screen. Could a strong engineer with only this message do it right?
 2. **Reserved.** What the human reserves beyond the entry's list goes under `## Reserved` in `state.md`, and `flow brief`
    adds it to every worker's list. Each brief that uses a grant quotes it,
    `--granted "WHAT" --quote "WORDS" --source FILE`; nothing else in a brief is a grant.

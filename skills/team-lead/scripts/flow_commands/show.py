@@ -150,6 +150,8 @@ def view(ctx, record, moved=""):
     if optional and grilling.in_repository(record):
         optional = ["grill-with-docs"]
     missing = record.missing_reads(row) if row else []
+    offers = row.offers if row else ()
+    design = [o for o in offers if o[1] == "frontend-design" or "direction round" in o[0]] if record.applies("UX") else []
     if needed:
         how = ". `load NAME` prints one; add --have if your skill tool already returned it" if missing else ""
         head.append("Load: " + ", ".join(f"{n} ({'to read' if n in missing else 'read'})" for n in needed) + how)
@@ -157,8 +159,9 @@ def view(ctx, record, moved=""):
         head.append("Skills if you interview: " + ", ".join(optional))
     head.append("Evidence: " + owed)
     rest = []
-    if row and row.offers:
-        rest.append("Offers: " + "; ".join(f"if {c}: {s}" for c, s in row.offers))
+    others = [o for o in offers if o not in design]
+    if others:
+        rest.append("Offers: " + "; ".join(f"if {c}: {s}" for c, s in others))
     later = [s for s in steps[steps.index(step) + 1:] if not record.is_cut(s)] + ["report"] if step in steps else []
     if later:
         rest.append("Then: " + ", ".join(later))
@@ -168,7 +171,8 @@ def view(ctx, record, moved=""):
                              if re.match(r"^\s*(?:- )?Hold:", line)]
     waiting = [line.strip() for line in record.section("Waiting on you") if line.strip()]
     more = [f"Hold: {clip(h, 160)}" for h in holds] + [f"Waiting on you: {clip(w, 140)}" for w in waiting]
-    commands = "\n".join(tail)
+    # With a screen declared, design is offered where the view never cuts: after it, the screen is built.
+    commands = "\n".join([*tail, *["Offers for the screen: " + "; ".join(f"if {c}: {s}" for c, s in design)] * bool(design)])
     # The next command is never cut: what is above it gives way first.
     limit = LIMIT + in_paths("\n".join([*head, commands]))
     above = clip("\n".join(head), limit - len(commands.encode("utf-8")) - 2)
