@@ -24,7 +24,7 @@ One inline SVG drawing with a camera moved by scroll; it rewinds exactly.
 
 ### `play/`
 
-A small game in the hero: it plays itself until somebody takes over (keys, mouse, touch).
+A small game in the hero: it plays itself until somebody takes over (mouse, touch, or keys once the focus is in the game).
 
 - **For:** a rule whose result surprises, understood by trying it.
 - **Not for:** something with no lever for the reader to pull, or a page read for reference.

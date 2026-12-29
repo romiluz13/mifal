@@ -181,7 +181,8 @@ addEventListener('blur', release);
 brake.addEventListener('click', event => { if (!event.detail) tap(); });
 steady.addEventListener('click', toggleSteady);
 pause.addEventListener('click', () => setPaused(!paused));
-addEventListener('keydown', event => {
+// Single letters work only while the focus is in the game (WCAG 2.1.4), so they take nothing from the rest of a page.
+hero.addEventListener('keydown', event => {
   if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
   // A letter typed into a field, a list or editable text belongs to it, not to the game.
   if (event.target.isContentEditable || event.target.closest?.('input, textarea, select, [role=textbox], [role=combobox], [role=listbox], [role=menu]')) return;

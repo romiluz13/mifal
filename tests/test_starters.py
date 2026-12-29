@@ -165,6 +165,10 @@ class Starters(unittest.TestCase):
         chapters = [a for _, a in page("film").tags if "chapter" in (a.get("class") or "").split()]
         self.assertEqual(len(chapters), len(stills) + 1, "one chapter for each still, and one for the end")
 
+    def test_single_letter_keys_belong_to_the_game_and_not_to_the_page(self):
+        text = (STARTERS / "play/game.js").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"(?m)^(.*)addEventListener\('keydown'", text), ["hero."])
+
     def test_no_key_is_acted_on_bare(self):
         for path in (p for name in WEIGHT for p in served(name) if p.suffix in (".js", ".html")):
             text = path.read_text(encoding="utf-8")
@@ -178,7 +182,7 @@ class Starters(unittest.TestCase):
         for path in (p for name in WEIGHT for p in served(name) if p.suffix in (".js", ".html")):
             text = path.read_text(encoding="utf-8")
             with self.subTest(file=str(path.relative_to(STARTERS))):
-                self.assertNotRegex(text, r"""toggleAttribute\(\s*["']aria-current""", "writes an empty value")
+                self.assertFalse(re.search(r"""toggleAttribute\(\s*["']aria-current""", text), "writes an empty value")
                 values = re.findall(r"""(?:\saria-current=|setAttribute\(\s*["']aria-current["']\s*,)\s*["']([^"']*)""",
                                     text)
                 self.assertEqual([v for v in values if v != "step"], [])
