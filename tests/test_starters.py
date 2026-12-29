@@ -1,9 +1,15 @@
 """The design skill's starting points: pages an agent copies and makes its own. These checks read the files a
 visitor is served; how a page looks and moves is judged in a browser, not here."""
 import json
+import math
 import re
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
 from html.parser import HTMLParser
+from pathlib import Path
 
 from support import REPO
 
@@ -140,6 +146,49 @@ class Starters(unittest.TestCase):
             boxes.append(data[at + 4:at + 8])
             at += size if size > 1 else len(data)
         self.assertLess(boxes.index(b"moov"), boxes.index(b"mdat"))
+
+    def test_the_film_has_one_source_for_its_frame_rate_and_length(self):
+        scene = (STARTERS / "film/scene.js").read_text(encoding="utf-8")
+        fps = int(re.search(r"\bFPS = (\d+)", scene)[1])
+        duration = float(re.search(r"\bDURATION = ([\d.]+)", scene)[1])
+        stills = re.search(r"\bSTILLS = \[([^\]]*)\]", scene)[1].split(",")
+        for name in ("render.py", "render.html", "scroll.js"):
+            with self.subTest(file=name):
+                text = (STARTERS / "film" / name).read_text(encoding="utf-8")
+                self.assertNotRegex(text, r"\b(FPS|DURATION)\s*=\s*\d")
+                self.assertNotRegex(text, r"\[\s*[\d.]+(\s*,\s*[\d.]+){2,}", "a second list of moments")
+        data = (STARTERS / "film/film.mp4").read_bytes()
+        at = data.index(b"mvhd") + 16
+        scale, length = (int.from_bytes(data[i:i + 4], "big") for i in (at, at + 4))
+        self.assertAlmostEqual(length / scale, (math.floor(duration * fps) + 1) / fps, delta=.5 / fps,
+                               msg="film.mp4 is not the film scene.js describes: run render.py")
+        chapters = [a for _, a in page("film").tags if "chapter" in (a.get("class") or "").split()]
+        self.assertEqual(len(chapters), len(stills) + 1, "one chapter for each still, and one for the end")
+
+    def test_no_key_is_acted_on_bare(self):
+        for path in (p for name in WEIGHT for p in served(name) if p.suffix in (".js", ".html")):
+            text = path.read_text(encoding="utf-8")
+            if "keydown" not in text:
+                continue
+            with self.subTest(file=str(path.relative_to(STARTERS))):
+                for word in ("metaKey", "ctrlKey", "altKey", "shiftKey", "contenteditable", "textarea", "select"):
+                    self.assertIn(word.lower(), text.lower())
+
+    def test_aria_current_says_step_or_is_not_there(self):
+        for path in (p for name in WEIGHT for p in served(name) if p.suffix in (".js", ".html")):
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(file=str(path.relative_to(STARTERS))):
+                self.assertNotRegex(text, r"""toggleAttribute\(\s*["']aria-current""", "writes an empty value")
+                values = re.findall(r"""(?:\saria-current=|setAttribute\(\s*["']aria-current["']\s*,)\s*["']([^"']*)""",
+                                    text)
+                self.assertEqual([v for v in values if v != "step"], [])
+
+    def test_the_drawing_is_the_one_its_generator_makes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(shutil.copytree(STARTERS / "drawn-story", Path(tmp) / "drawn-story"))
+            subprocess.run([sys.executable, "-B", str(copy / "draw.py")], check=True, capture_output=True, timeout=60)
+            self.assertTrue((copy / "index.html").read_bytes() == (STARTERS / "drawn-story/index.html").read_bytes(),
+                            "index.html and draw.py disagree: run draw.py")
 
     def test_the_readme_is_short_names_each_and_forbids_the_borrowed_look(self):
         text = (STARTERS / "README.md").read_text(encoding="utf-8")
