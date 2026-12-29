@@ -54,14 +54,15 @@ function noise(x, y, z) {
 const rough = (x, y, z) => noise(x, y, z) * .6 + noise(x * 2.3, y * 2.3, z * 2.3) * .28 + noise(x * 5.1, y * 5.1, z * 5.1) * .12;
 
 const SKY = /* glsl */`
-uniform float uNight, uTime;
+uniform float uNight, uTime, uMoonUp;
 uniform vec3 uSun, uMoon;
 uniform vec3 uHigh, uMid, uLow, uGlow, uNightHigh, uNightLow;
 float h21(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+7.1;a*=.5;}return s;}
-vec3 sky(vec3 d){
+// the sky without the two discs and the stars: what the far sea fades into
+vec3 air(vec3 d, out float cloud){
   float h=max(d.y,0.);
   vec3 flatd=normalize(vec3(d.x,0.,d.z)+1e-5), flats=normalize(vec3(uSun.x,0.,uSun.z));
   float toward=max(dot(flatd,flats),0.);
@@ -74,17 +75,22 @@ vec3 sky(vec3 d){
   // long, thin clouds, lit from underneath while the sun is still up
   vec2 q=d.xz/(h+.14);
   float c=fbm(vec2(q.x*.55,q.y*2.1)+vec2(uTime*.006,0.));
-  float cloud=smoothstep(.5,.82,c)*smoothstep(.015,.07,h)*(1.-smoothstep(.2,.5,h));
+  cloud=smoothstep(.5,.82,c)*smoothstep(.015,.07,h)*(1.-smoothstep(.2,.5,h));
   vec3 lit=mix(uMid*1.15,uGlow*1.25,pow(toward,2.));
-  col=mix(col,mix(lit,uNightLow*.7,uNight),cloud*.8);
+  return mix(col,mix(lit,uNightLow*.7,uNight),cloud*.8);
+}
+vec3 sky(vec3 d){
+  float cloud;
+  vec3 col=air(d,cloud);
+  float above=smoothstep(-.0015,.0015,d.y);
   float s0=max(dot(d,uSun),0.);
-  col+=(vec3(1.,.72,.42)*smoothstep(.99976,.99988,s0)*3.+vec3(1.,.5,.2)*pow(s0,900.)*.55)*(1.-uNight);
+  col+=(vec3(1.,.72,.42)*smoothstep(.99976,.99988,s0)*3.*above+vec3(1.,.5,.2)*pow(s0,900.)*.55)*(1.-uNight);
   float m=dot(d,uMoon);
-  col+=vec3(.82,.88,1.)*(smoothstep(.99978,.99988,m)*1.5+pow(max(m,0.),900.)*.22)*uNight;
+  col+=vec3(.82,.88,1.)*(smoothstep(.99978,.99988,m)*1.5*above+pow(max(m,0.),900.)*.22)*uMoonUp;
   vec3 cell=floor(d*230.);
   float s=h21(cell.xy+cell.z*17.);
   float spot=1.-smoothstep(.1,.45,length(fract(d*230.)-.5));
-  col+=vec3(.85,.9,1.)*step(.985,s)*spot*(.6+.4*sin(uTime*2.+s*90.))*uNight*smoothstep(.03,.2,h)*(1.-cloud);
+  col+=vec3(.85,.9,1.)*step(.985,s)*spot*(.6+.4*sin(uTime*2.+s*90.))*uNight*smoothstep(.03,.2,d.y)*(1.-cloud);
   return col;
 }`;
 
@@ -103,8 +109,8 @@ vec3 swell(vec2 p, float t){
 
 function skyUniforms() {
   return {
-    uNight: {value: 0}, uTime: {value: FIRST_MOMENT},
-    uSun: {value: new THREE.Vector3()}, uMoon: {value: new THREE.Vector3(.21, .19, -.96).normalize()},
+    uNight: {value: 0}, uTime: {value: FIRST_MOMENT}, uMoonUp: {value: 0},
+    uSun: {value: new THREE.Vector3()}, uMoon: {value: new THREE.Vector3()},
     uHigh: {value: colour('#163f5c')}, uMid: {value: colour('#5f939b')}, uLow: {value: colour('#e99c6c')},
     uGlow: {value: colour('#ffc267')}, uNightHigh: {value: colour('#030b16')}, uNightLow: {value: colour('#163b55')},
   };
@@ -164,8 +170,8 @@ function sea(uniforms) {
         vec3 deep=mix(uDeep,uNightDeep,uNight);
         deep+=vec3(.0,.055,.05)*max(w.z,0.)*(1.-uNight);
         vec3 col=mix(deep,sky(r),f);
-        col+=vec3(1.,.66,.36)*pow(max(dot(r,uSun),0.),260.)*5.*(1.-uNight);
-        col+=vec3(.7,.8,1.)*pow(max(dot(r,uMoon),0.),300.)*2.4*uNight;
+        col+=vec3(1.,.66,.36)*pow(max(dot(r,uSun),0.),260.)*5.*(1.-uNight)*smoothstep(-.02,.02,uSun.y);
+        col+=vec3(.7,.8,1.)*pow(max(dot(r,uMoon),0.),300.)*2.4*uMoonUp;
         vec3 l=normalize(uLamp-vWorld);
         col+=vec3(1.,.68,.32)*pow(max(dot(r,l),0.),120.)*(.5*uNight+2.2*uFlash)*smoothstep(12.,40.,length(p));
         // surf against the rock
@@ -176,7 +182,8 @@ function sea(uniforms) {
         float foam=clamp(ring*smoothstep(.32,.68,n1)*1.5+line*smoothstep(.45,.7,n1)*.55,0.,1.);
         col=mix(col,mix(vec3(.82,.72,.64),vec3(.13,.19,.26),uNight),foam);
         float fog=1.-exp(-pow(dist/520.,1.6));
-        col=mix(col,sky(normalize(vec3(-v.x,.004,-v.z))),fog);
+        float cloud;
+        col=mix(col,air(normalize(vec3(-v.x,.004,-v.z)),cloud),fog);
         gl_FragColor=vec4(col,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -512,6 +519,10 @@ function build(renderer) {
       uniforms.uNight.value = night;
       uniforms.uTime.value = t;
       uniforms.uSun.value.set(.285, mix(.04, -.11, night), -.958).normalize();
+      // the moon comes up from behind the sea, and only once the sun has gone
+      const rise = smooth(.6, 1, night);
+      uniforms.uMoon.value.set(.21, mix(-.04, .19, rise), -.96).normalize();
+      uniforms.uMoonUp.value = smooth(0, .3, rise);
       key.color.copy(sunColour).lerp(moonColour, night);
       key.intensity = mix(3.4, .75, night);
       key.position.copy(from).lerp(to, smooth(.5, 1, night));
