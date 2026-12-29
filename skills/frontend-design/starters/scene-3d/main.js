@@ -551,6 +551,8 @@ function build(renderer) {
         r.rotation.z = beat;
         bird.scale.setScalar(1.7 * (1 - smooth(.3, .6, night)));
       });
+      // The camera pulls back through the boat's own water, so the boat sails in from the side once it is past.
+      boat.position.x = -.6 + (1 - smooth(.9, 1, night)) * 40;
       boat.position.y = Math.sin(t * 1.1) * .16;
       boat.rotation.z = Math.sin(t * .8) * .04;
     },
