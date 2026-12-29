@@ -36,12 +36,12 @@ a{color:inherit;text-underline-offset:4px}
 .first .say{width:min(40em,48vw)}
 .nudge{color:var(--lamp);font-weight:700}
 
-.stops{position:fixed;right:14px;top:50%;z-index:3;transform:translateY(-50%);display:none;flex-direction:column;gap:4px;font-size:14px;font-weight:700;text-align:right}
-.stops a{display:flex;justify-content:flex-end;align-items:center;gap:10px;padding:6px 0;text-decoration:none;text-shadow:0 1px 8px rgba(0,0,0,.7)}
+/* The sky behind the stop names is bright at dusk, so they bring their own dark. */
+.stops{position:fixed;right:14px;top:50%;z-index:3;transform:translateY(-50%);display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:700;text-align:right;padding:8px 14px;border-radius:18px;background:rgba(7,23,32,.78)}
+.stops a{display:flex;justify-content:flex-end;align-items:center;gap:10px;padding:6px 0;text-decoration:none}
 .stops a::after{content:"";width:14px;height:2px;background:currentColor;opacity:.6;transition:width .25s}
 .stops a[aria-current]{color:var(--lamp)}
 .stops a[aria-current]::after{width:34px;opacity:1}
-.js .stops{display:flex}
 .stops.gone,.pause.gone{visibility:hidden}
 
 footer{position:relative;z-index:1;padding:64px var(--edge);background:var(--night);font-size:16px}
@@ -81,6 +81,7 @@ footer p{max-width:46em}
 @media (max-height:420px) and (max-width:640px){
   .stage{position:relative;height:70vh}
   .story{margin-top:0}
+  .pause{position:absolute;top:12px;right:12px;bottom:auto}
   .stop,.stop.first,.stop:last-child{min-height:0;padding:0}
   .say,.first .say,.stop:not(.first) .say{width:100%;margin:0;padding:26px 20px;background:none;text-shadow:none}
   h1{font-size:34px}
