@@ -330,9 +330,13 @@ class Offers(Closing):
         self.assertIn("frontend-design", view)
         self.assertNotIn("direction round", view)
 
-    def test_where_no_screen_was_declared_it_is_one_offer_among_the_others(self):
-        env = self.started()
-        self.assertRegex(self.ok(env.flow()), r"(?m)^Offers: .*if a screen changes: frontend-design")
+    def test_where_no_screen_was_declared_no_design_is_offered(self):
+        for flags in ((), ("--ux", "n/a: a script's exit code")):
+            with self.subTest(flags=flags):
+                view = self.ok(self.started(*flags).flow())
+                self.assertRegex(view, r"(?m)^Offers: if a question needs a runnable answer: prototype")
+                self.assertNotIn("frontend-design", view)
+                self.assertNotIn("direction round", view)
 
     def test_an_implementer_brief_without_a_screen_asks_one_question_when_a_journey_changes(self):
         work = ("--goal", "make add return the sum", "--done", "sum: python3 test_calc.py", "--stop", "Stop.")

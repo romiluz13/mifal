@@ -75,7 +75,7 @@ worker's read doesn't count as yours.
   [team memory](references/team-memory.md) when you create it. Tell the team the outcome, how to challenge you and what
   you need.
 - **Returning:** trust the record and the repository over recollection. Reconcile in-flight tasks against disk and live
-  teammates before dispatching anything, so finished work is not sent again. A phase label is not a passed gate. Read [team memory](references/team-memory.md) on a return.
+  teammates before dispatching anything. A phase label is not a passed gate. Read [team memory](references/team-memory.md) on a return.
 
 ## Assigning
 
@@ -119,8 +119,7 @@ ambiguous or consequential, or agents run in parallel; [messages](references/mes
 4. **Record** it in `state.md` in the same turn, a human's instruction and your own decision included.
 5. **Wait** with a limit, never on a signal alone: every assignment has a deadline, and a bounded wait wakes you by then. Never poll in a bare loop.
 
-Spend your context on judgment: open the artifact that decides the question, and take returns as claims with pointers,
-not transcripts.
+Spend your context on judgment: returns are claims with pointers, not transcripts.
 
 Moments: M3 working, quiet · M4 approval, question, STOP, capability gap · M5 return, review, CI · M6 challenge ·
 M7 failure · M8 milestone, 2/3 merged · M9 human · M10 cap, stop, outcome met, unattended.

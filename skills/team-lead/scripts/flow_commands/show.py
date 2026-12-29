@@ -151,7 +151,9 @@ def view(ctx, record, moved=""):
         optional = ["grill-with-docs"]
     missing = record.missing_reads(row) if row else []
     offers = row.offers if row else ()
-    design = [o for o in offers if o[1] == "frontend-design" or "direction round" in o[0]] if record.applies("UX") else []
+    design = [o for o in offers if o[1] == "frontend-design" or "direction round" in o[0]]
+    offers = [o for o in offers if o not in design]
+    design = design if record.applies("UX") else []  # offered only where a screen changes
     if needed:
         how = ". `load NAME` prints one; add --have if your skill tool already returned it" if missing else ""
         head.append("Load: " + ", ".join(f"{n} ({'to read' if n in missing else 'read'})" for n in needed) + how)
@@ -159,9 +161,8 @@ def view(ctx, record, moved=""):
         head.append("Skills if you interview: " + ", ".join(optional))
     head.append("Evidence: " + owed)
     rest = []
-    others = [o for o in offers if o not in design]
-    if others:
-        rest.append("Offers: " + "; ".join(f"if {c}: {s}" for c, s in others))
+    if offers:
+        rest.append("Offers: " + "; ".join(f"if {c}: {s}" for c, s in offers))
     later = [s for s in steps[steps.index(step) + 1:] if not record.is_cut(s)] + ["report"] if step in steps else []
     if later:
         rest.append("Then: " + ", ".join(later))
