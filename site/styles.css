@@ -148,6 +148,7 @@ pre b{color:#ffb3a3;font-weight:600}
 }
 @media(max-width:759px){
 body{font-size:17px}
+html{scroll-padding-top:64px}
 .mast{height:64px}
 .mast nav a:not(.go){display:none}
 .two,.who,.limits,.quotes,.shots{grid-template-columns:minmax(0,1fr)}
@@ -175,5 +176,6 @@ pre{font-size:13px;padding:20px}
 .js .cta{padding:9px 22px;font-size:16px}
 .js .works{display:none}
 .js .note{left:var(--gutter);right:auto;bottom:10px;width:calc(48% - var(--gutter) - 16px);font-size:12px;text-align:left}
+html{scroll-padding-top:56px}
 .mast{height:56px}
 }

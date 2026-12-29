@@ -217,10 +217,10 @@ function line(scene, moved) {
 function header(mast, scene) {
   const sections = [...document.querySelectorAll('main > section')];
   const tint = () => {
-    const under = sections.find(s => s.getBoundingClientRect().bottom > mast.offsetHeight / 2);
+    const under = sections.find(s => s.getBoundingClientRect().bottom > mast.offsetHeight + 1);
     const pinned = document.documentElement.className === 'js' && under === scene && scene.getBoundingClientRect().bottom >= innerHeight;
     mast.style.backgroundColor = pinned ? 'transparent' : getComputedStyle(under).backgroundColor;
-    mast.classList.toggle('dark', under.id === 'install');
+    mast.classList.toggle('dark', under.matches('.install, .design'));
   };
   addEventListener('scroll', tint, {passive: true});
   addEventListener('resize', tint);
