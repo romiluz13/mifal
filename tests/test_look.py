@@ -421,6 +421,10 @@ PAGES = {
     "readout": """<p id=now aria-live=off>Ready to start</p><div style="height:2500px"></div><p>end of the page</p>
         <script>addEventListener('scroll', () => { if (scrollY > 600) now.textContent = 'Written while away' })
         </script>""",
+    # Words a script brings in a while after the page has loaded, by a class alone: no word and no height changes.
+    "reveal": """<style>.js .late { opacity: 0 } .js .late.on { opacity: 1 }</style><h1>Title</h1>
+        <p class=late>Revealed a moment after load</p><script>document.documentElement.className = 'js'
+        setTimeout(() => document.querySelector('.late').classList.add('on'), 2500)</script>""",
 }
 
 
@@ -569,6 +573,9 @@ class InABrowser(unittest.TestCase):
 
     def test_words_written_while_the_page_is_scrolled_elsewhere_are_gone_to(self):
         self.assertEqual(self.found("readout", 0)["unreachable"], [])
+
+    def test_words_revealed_a_while_after_loading_are_waited_for_at_every_size(self):
+        self.assertEqual(self.found("reveal", 0)["unreachable"], [])
 
     def test_two_headlines_over_each_other_are_reported_without_failing(self):
         found = self.found("ghost", 0)

@@ -50,27 +50,33 @@ const ask = window.fetch; window.fetch = function (...a) { out++; return ask.app
 const send = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.send = function (...a) {
   out++; this.addEventListener('loadend', back, {once: true}); return send.apply(this, a); }; })()"""
 
-# What the page says now, without the tickers: an element that has rewritten itself three times would be waited for
-# for ever. With `mark` the words are kept, to be told later whether they are still the words that were photographed.
+# What the page says now, without the tickers: an element that goes on rewriting itself would be waited for for ever.
+# With `mark` the words are kept, to be told later whether they are still the words that were photographed.
 PULSE = r"""((mark, ticking) => {
 let w = window.__pulse;
 if (!w) {
-  w = window.__pulse = {changes: new Map(), kept: []};
+  w = window.__pulse = {words: new Map(), looks: new Map(), kept: []};
   const wordy = n => n.nodeType === 3 ? n.data.trim() :
     n.nodeType === 1 && !n.matches('script,style,template,noscript') && n.textContent.trim();
-  new MutationObserver(all => all.forEach(m => { const e = m.type === 'childList' ? m.target : m.target.parentElement;
-    if (m.type === 'childList' && ![...m.addedNodes, ...m.removedNodes].some(wordy)) return;
-    const c = w.changes.get(e) || {count: 0, first: performance.now()}; c.count++; c.last = performance.now();
-    w.changes.set(e, c); })).observe(document.documentElement, {subtree: true, childList: true, characterData: true});
+  const note = (map, e) => { const c = map.get(e) || {count: 0, first: performance.now()};
+    c.count++; c.last = performance.now(); map.set(e, c); };
+  new MutationObserver(all => all.forEach(m => {
+    if (m.type === 'attributes') note(w.looks, m.target);
+    else if (m.type === 'characterData') note(w.words, m.target.parentElement);
+    else if ([...m.addedNodes, ...m.removedNodes].some(wordy)) note(w.words, m.target);
+  })).observe(document.documentElement, {subtree: true, childList: true, characterData: true,
+    attributeFilter: ['class', 'style', 'hidden', 'open']});
 }
-const ticker = e => { const c = w.changes.get(e); return c && c.count >= 3 && c.last - c.first >= ticking; };
+const endless = c => c && c.count >= 3 && c.last - c.first >= ticking;
+const ticker = e => endless(w.words.get(e));
 const words = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
 while (walk.nextNode()) { const e = walk.currentNode.parentElement;
   if (!e.closest('script,style,template')) words.push([e, walk.currentNode.data]); }
 const still = list => list.filter(([e]) => !ticker(e)).map(one => one[1]).join('').replace(/\s+/g, '');
 const moved = still(words) !== still(w.kept);
 if (mark) w.kept = words;
-const latest = Math.max(0, ...[...w.changes].filter(([e]) => !ticker(e)).map(([, c]) => c.last));
+// When the page last changed what it says or how it shows it: a reveal by a class alone changes no word.
+const latest = Math.max(0, ...[...w.words.values(), ...w.looks.values()].filter(c => !endless(c)).map(c => c.last));
 return {at: performance.now(), busy: window.__lookBusy ? window.__lookBusy() : 0, text: still(words),
         height: document.documentElement.scrollHeight, latest, moved};
 })(MARK, TICKING)"""
