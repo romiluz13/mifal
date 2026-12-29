@@ -216,6 +216,13 @@ class CurrentText(unittest.TestCase):
             with self.subTest(part):
                 self.assertIn(f"\n{part}\n", text(REPO / "README.md"))
 
+    def test_every_link_into_the_site_lands(self):
+        ids = set(re.findall(r'\bid="([^"]+)"', text(REPO / "site/index.html")))
+        for name in ("README.md", "CONTRIBUTING.md"):
+            with self.subTest(name=name):
+                links = re.findall(re.escape("https://romiluz13.github.io/mifal/") + r"#([\w-]+)", text(REPO / name))
+                self.assertEqual(set(links) - ids, set())
+
     def test_the_credits_name_no_project_that_ships_nothing(self):
         for name in ("README.md", "site/index.html"):
             with self.subTest(name=name):

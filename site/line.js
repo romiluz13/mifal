@@ -2,7 +2,9 @@
 // the reader has scrolled through the scene, so scrolling back rewinds the story exactly.
 // Drawing units: the floor is y 0 and up is negative.
 const LEAD = 250, BUILD = 960, CHECK = 1600, GATE = 1790, END = 2150, RAIL = -500, BELT = -172, TOP = -540;
-const YELLOW = '#ffd43b', MINT = '#8fd9b4', RED = '#ff8f78';
+const YELLOW = '#ffd43b', MINT = '#8fd9b4', RED = '#ff8f78', PAPER = [255, 248, 230], CORAL = [250, 124, 99];
+
+const STOP = .418; // where the gate lands: the lamp, the price and the reviewer change with it
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -38,17 +40,19 @@ function look(robot, dx, dy) {
   robot.pupils.forEach(pupil => at(pupil, dx / far * k, dy / far * k));
 }
 
-function line(scene) {
+function line(scene, moved) {
+  const page = document.documentElement;
   const $ = s => scene.querySelector(s), $$ = s => [...scene.querySelectorAll(s)];
   const stage = $('.stage'), view = $('.view'), svg = $('svg'), hero = $('.hero-copy'), lede = $('.lede'), copies = $$('.copy');
   const steps = copies.map(el => ({el, from: Number(el.dataset.from || 0), hold: Number(el.dataset.hold || 0)}));
   const arm = el => ({bones: [...el.querySelectorAll('.ink, .skin')], elbow: el.querySelector('.elbow'), hand: el.querySelector('.hand')});
-  const [lead, builder, reviewer] = ['.lead', '.builder', '.reviewer'].map(s => ({
+  const [lead, builder, reviewer] = ['.lead-robot', '.builder-robot', '.reviewer-robot'].map(s => ({
     head: $(`${s} .head`), pupils: $$(`${s} .pupil`), near: arm($(`${s} .near`)), far: arm($(`${s} .far`))}));
   const [work, ticks, one, two, tag, tagFace, price, gate, lamp, brief, finding, secondBrief, print] =
     ['#work', '#ticks', '#part-one', '#part-two', '#price-tag', '#price-tag rect', '#price', '#gate', '#lamp', '#brief', '#finding', '#second-brief', '.print'].map($);
   const rollers = $$('.roll'), eyes = $$('.blink');
-  let frame, shown = null, last = 0, asked = 0, now = -1;
+  const served = svg.getAttribute('viewBox');
+  let frame, live = false, shown = null, last = 0, asked = 0, now = -1;
 
   // Where the words end decides how large the drawing may be, so the two never overlap.
   function measure() {
@@ -71,14 +75,15 @@ function line(scene) {
       small = large = room(62);
     }
     frame = {W, full, floor, small, large, largeFloor, heroAt, wide: W / small > 1250};
+    return Math.max(below, heroBelow) <= H;
   }
 
-  // A slip leaves a hand, rides the rail and drops at its station.
-  function ride(el, p, t0, t1, from, to, fromY, toY) {
-    const t = clamp((p - t0) / (t1 - t0));
-    const x = mix(from, to, span(t, .16, .84)), y = mix(mix(fromY, RAIL, span(t, 0, .22)), toY, span(t, .8, 1));
-    at(el, x, y);
-    see(el, p > t0 && p < t1 + .035 ? 1 : 0);
+  function ride(el, p, {start, sent, there, taken, end}, from, to, into) {
+    const t = clamp((p - sent) / (there - sent)), gone = span(p, taken, end);
+    const x = mix(from[0], to[0], span(t, .16, .84)), y = mix(mix(from[1], RAIL, span(t, 0, .22)), to[1], span(t, .8, 1));
+    const size = span(p, start, sent) * (1 - gone);
+    at(el, mix(x, into[0], gone), mix(y, into[1], gone), `scale(${size})`);
+    see(el, size > .02 ? 1 : 0);
     return [x, y];
   }
 
@@ -99,7 +104,8 @@ function line(scene) {
       copies.forEach((c, i) => c.classList.toggle('on', i === step));
       if (!reduced.matches) eyes.forEach(eye => eye.animate({transform: ['none', 'scaleY(.08)', 'none']}, {duration: 260, delay: 350}));
     }
-    scene.classList.toggle('stop', p > .43 && p < .53);
+    const stopped = track(p, [[.412, 0], [.424, 1], [.528, 1], [.542, 0]]);
+    scene.style.backgroundColor = `rgb(${PAPER.map((from, i) => Math.round(mix(from, CORAL[i], stopped)))})`;
     camera(p);
 
     const x = track(p, [[.17, 690], [.24, BUILD + 10], [.34, BUILD + 10], [.40, CHECK + 20], [.555, CHECK + 20], [.64, BUILD + 10], [.725, BUILD + 10], [.765, CHECK + 20], [.82, CHECK + 20], [.93, END - 90]]);
@@ -111,47 +117,48 @@ function line(scene) {
     at(two, (1 - second) * -20, (1 - second) * -120); see(two, clamp(second * 3));
     see(tag, p > .325 ? 1 : 0);
     price.textContent = fixed ? '90.01' : '90.009';
-    paint(tagFace, fixed ? MINT : p > .43 ? RED : '#fff');
+    paint(tagFace, fixed ? MINT : p > STOP ? RED : '#fff');
 
-    at(gate, 0, (1 - track(p, [[.415, 0], [.43, 1], [.805, 1], [.825, 0]])) * -150);
-    paint(lamp, p >= .79 ? '#35c27c' : p > .43 ? '#ff4d2e' : YELLOW);
+    at(gate, 0, (1 - track(p, [[.403, 0], [STOP, 1], [.805, 1], [.825, 0]])) * -150);
+    paint(lamp, p >= .79 ? '#35c27c' : p > STOP ? '#ff4d2e' : YELLOW);
 
-    const b1 = ride(brief, p, .11, .205, LEAD + 200, BUILD - 100, -390, -420);
-    const f1 = ride(finding, p, .535, .60, CHECK - 90, LEAD + 215, -420, -380);
-    const b2 = ride(secondBrief, p, .61, .672, LEAD + 200, BUILD - 100, -390, -420);
+    const b1 = ride(brief, p, {start: .108, sent: .122, there: .205, taken: .222, end: .24}, [LEAD + 200, -390], [BUILD - 100, -420], [BUILD - 20, -270]);
+    const f1 = ride(finding, p, {start: .52, sent: .536, there: .592, taken: .594, end: .606}, [CHECK - 130, -425], [LEAD + 215, -380], [LEAD + 196, -350]);
+    const b2 = ride(secondBrief, p, {start: .612, sent: .624, there: .672, taken: .69, end: .705}, [LEAD + 200, -390], [BUILD - 100, -420], [BUILD - 20, -270]);
     const [lookX, lookY] = p < .1 ? [LEAD + 420, -260] : p < .21 ? b1 : p < .535 ? [x, BELT - 60] : p < .605 ? f1 : p < .675 ? b2 : [x, BELT - 60];
     look(lead, lookX - LEAD, lookY + 372);
     look(builder, lookX - BUILD, lookY + 398);
     look(reviewer, lookX - CHECK, lookY + 398);
-    at(lead.head, 0, -372, `rotate(${track(p, [[0, 4], [.09, 7], [.13, -5], [.2, 0], [.43, 0], [.44, 5], [.6, 5], [.63, -4], [.7, 0]])})`);
-    at(reviewer.head, 0, -372, `rotate(${track(p, [[.41, 0], [.43, -9], [.53, -9], [.56, 0]])})`);
+    at(lead.head, 0, -372, `rotate(${track(p, [[0, 4], [.09, 7], [.13, -5], [.2, 0], [STOP, 0], [.43, 5], [.6, 5], [.63, -4], [.7, 0]])})`);
+    at(reviewer.head, 0, -372, `rotate(${track(p, [[.40, 0], [STOP, -9], [.55, -9], [.575, 0]])})`);
 
-    // The lead prints a brief and lifts it to the rail; later it takes the finding and sends the second brief.
-    const paper = p < .3 ? track(p, [[0, .35], [.10, 1]]) : track(p, [[.58, 0], [.605, 1]]);
-    const held = (p > .11 && p < .58) || p > .612 ? 0 : 1;
-    at(print, 0, (paper - 1) * 56); see(print, held);
-    const lift = Math.max(track(p, [[.085, 0], [.125, 1], [.15, 1], [.19, 0]]), track(p, [[.57, 0], [.6, 1], [.63, 1], [.66, 0]]));
+    // The lead prints a brief, tears it off and hands it to the rail; later it does the same with the second one.
+    const paper = p < .3 ? track(p, [[0, .35], [.09, 1], [.096, 1], [.110, 0]]) : track(p, [[.572, 0], [.594, 1], [.600, 1], [.612, 0]]);
+    at(print, 0, -240, `scale(1 ${paper}) translate(0 240)`); see(print, paper > .02 ? 1 : 0);
+    const lift = Math.max(track(p, [[.075, 0], [.108, 1], [.14, 1], [.18, 0]]), track(p, [[.56, 0], [.588, 1], [.64, 1], [.67, 0]]));
     reach(lead.near, 84, -262, mix(150, 196, lift), mix(-168, -350, lift), -1);
-    reach(lead.far, -84, -262, mix(-128, -58, paper * held), mix(-140, -176, paper * held), 1);
+    reach(lead.far, -84, -262, mix(-128, -58, paper), mix(-140, -176, paper), 1);
     const busy = Math.max(track(p, [[.235, 0], [.25, 1], [.32, 1], [.35, 0]]), track(p, [[.66, 0], [.68, 1], [.71, 1], [.73, 0]]));
     reach(builder.near, 82, -262, mix(140, 74, busy), mix(-150, -262 + Math.sin(p * 900) * 9, busy), -1);
     reach(builder.far, -82, -262, -140, -150, 1);
     const probe = Math.max(track(p, [[.385, 0], [.41, 1], [.53, 1], [.56, 0]]), track(p, [[.755, 0], [.775, 1], [.80, 1], [.82, 0]]));
-    const halt = track(p, [[.425, 0], [.435, 1], [.53, 1], [.55, 0]]);
+    const halt = track(p, [[.405, 0], [STOP, 1], [.552, 1], [.578, 0]]);
     reach(reviewer.near, 82, -262, mix(150, 96, probe), mix(-150, -214, probe), -1);
-    reach(reviewer.far, -82, -262, mix(-140, -104, halt), mix(-150, -404, halt), 1);
+    reach(reviewer.far, -82, -262, mix(-140, -130, halt), mix(-150, -404, halt), 1);
   }
 
   function step(time) {
     asked = 0;
+    if (!live) return;
     const box = scene.getBoundingClientRect();
     let target = clamp(-box.top / (box.height - stage.clientHeight));
     if (reduced.matches) target = steps.reduce((hold, s) => (target >= s.from ? s.hold : hold), 0);
     if (shown === null || reduced.matches) shown = target;
-    else shown += (target - shown) * (1 - Math.exp(-Math.min(time - last, 100) / 75));
+    else shown += (target - shown) * (1 - Math.exp(-clamp(time - last, 0, 100) / 75));
     if (Math.abs(target - shown) < .0004) shown = target;
     last = time;
     draw(shown);
+    moved();
     if (shown !== target) ask();
   }
   function ask() {
@@ -159,14 +166,32 @@ function line(scene) {
     if (shown === null || performance.now() - last > 100) last = performance.now();
     asked = requestAnimationFrame(step);
   }
-  const fit = () => { measure(); ask(); };
+  // The page as it is served: for paper, and for a screen too small to hold a step's words.
+  function still() {
+    live = false;
+    page.className = '';
+    draw(.48);
+    svg.setAttribute('viewBox', served);
+    scene.style.backgroundColor = '';
+    moved();
+  }
+  function fit() {
+    const moving = live;
+    page.className = 'js';
+    live = measure();
+    if (!live) return still();
+    if (moving) return ask();
+    shown = null;
+    step(performance.now());
+  }
+  fit();
+  scene.classList.add('ready');
   addEventListener('scroll', ask, {passive: true});
   addEventListener('resize', fit);
   reduced.addEventListener('change', ask);
+  addEventListener('beforeprint', still);
+  addEventListener('afterprint', fit);
   document.fonts.ready.then(fit);
-  measure();
-  step(performance.now());
-  scene.classList.add('ready');
 }
 
 // The header takes the colour of the section under it, so nothing shows through its links.
@@ -174,13 +199,14 @@ function header(mast, scene) {
   const sections = [...document.querySelectorAll('main > section')];
   const tint = () => {
     const under = sections.find(s => s.getBoundingClientRect().bottom > mast.offsetHeight / 2);
-    const pinned = under === scene && scene.getBoundingClientRect().bottom >= innerHeight;
+    const pinned = document.documentElement.className === 'js' && under === scene && scene.getBoundingClientRect().bottom >= innerHeight;
     mast.style.backgroundColor = pinned ? 'transparent' : getComputedStyle(under).backgroundColor;
     mast.classList.toggle('dark', under.id === 'install');
   };
   addEventListener('scroll', tint, {passive: true});
   addEventListener('resize', tint);
   tint();
+  return tint;
 }
 
 function copying(button, status, commands) {
@@ -197,11 +223,12 @@ function copying(button, status, commands) {
 }
 
 const byId = id => document.getElementById(id), scene = document.querySelector('.scene');
+const tint = header(document.querySelector('.mast'), scene);
 try {
-  line(scene);
+  line(scene, tint);
 } catch (error) {
   document.documentElement.className = '';
+  tint();
   console.error(error);
 }
-header(document.querySelector('.mast'), scene);
 copying(byId('copy'), byId('copied'), byId('commands'));

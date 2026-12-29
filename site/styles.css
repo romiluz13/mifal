@@ -39,6 +39,7 @@ pre b{color:#ffb3a3;font-weight:600}
 .mast.dark :focus-visible{outline-color:var(--yellow)}
 
 /* The scene as it is served: the words, the whole line as one picture, then the six steps */
+.scene{background:var(--paper)}
 .stage{display:flex;flex-direction:column;gap:30px;padding:40px 0 70px}
 .view{display:contents}
 .stage>svg{order:1;width:100%;height:clamp(210px,23vw,420px)}
@@ -55,14 +56,13 @@ pre b{color:#ffb3a3;font-weight:600}
 
 /* The scene once line.js drives it: the stage stays on screen and one step shows at a time */
 .js .mast{position:fixed;inset:0 0 auto}
-.js .scene{height:780vh;background:var(--paper);transition:background-color .18s linear}
-.js .scene.stop{background:#fa7c63}
+.js .scene{height:780vh}
 .js .stage{--layout:side;position:sticky;top:0;display:block;height:100vh;height:100lvh;padding:0;overflow:hidden}
 .js .stage>svg{position:absolute;inset:0;width:100%;height:100%}
 .js .scene:not(.ready) svg{visibility:hidden}
 .js .view{display:block;position:absolute;inset:0 0 auto;height:100vh;height:100svh}
-.js .copy{position:absolute;left:var(--gutter);top:clamp(76px,11vh,110px);width:min(680px,calc(100% - 2*var(--gutter)));margin:0;opacity:0}
-.js .copy.on{opacity:1;transition:opacity .16s}
+.js .copy{position:absolute;left:var(--gutter);top:clamp(76px,11vh,110px);width:min(680px,calc(100% - 2*var(--gutter)));margin:0;opacity:0;pointer-events:none}
+.js .copy.on{opacity:1;pointer-events:auto;transition:opacity .16s}
 .js .hero-copy{width:min(52vw,760px);max-width:none}
 .js .hero-copy:not(.on) .cta{visibility:hidden}
 .js .steps{display:block;margin:0}
@@ -91,6 +91,8 @@ pre b{color:#ffb3a3;font-weight:600}
 .quotes blockquote:last-child{margin-top:88px}
 .quotes cite{display:block;font-style:normal;font-size:15px;margin-top:16px}
 
+.source{margin-top:34px}
+
 .skills{background:var(--paper)}
 .stations{display:grid;grid-template-columns:repeat(6,1fr);margin:60px 0 34px;border-top:14px solid var(--ink)}
 .stations li{position:relative;padding:28px 12px 0 0}
@@ -107,6 +109,7 @@ pre b{color:#ffb3a3;font-weight:600}
 .map dd{margin:2px 0 0}
 .flow{margin-top:70px;align-items:center}
 .flow h3{margin-bottom:14px}
+.flow .small{margin-top:12px}
 
 .install{background:var(--ink);color:var(--cream)}
 .install p:not([class]):not([id]){margin-top:18px;max-width:36em}
@@ -120,6 +123,10 @@ pre b{color:#ffb3a3;font-weight:600}
 .links{display:flex;flex-wrap:wrap;gap:12px 30px;margin:52px 0 40px;font-weight:500}
 .foot{font-size:14px;max-width:62em;color:#d5d2c8;padding-bottom:40px}
 
+@media print{
+.mast{position:static}
+.skip{display:none}
+}
 /* Words above, line below: phones and upright tablets */
 @media(max-width:759px),(max-width:1023px) and (orientation:portrait){
 .js .stage{--layout:stack}
@@ -141,6 +148,7 @@ body{font-size:17px}
 .cta{padding:13px 26px;font-size:17px}
 h3{font-size:26px}
 pre{font-size:13px;padding:20px}
+.install pre{font-size:12px;padding:18px 16px;white-space:pre-wrap}
 .js .note{font-size:12px}
 }
 /* A phone on its side: words left, line right */
@@ -153,6 +161,6 @@ pre{font-size:13px;padding:20px}
 .js .lede,.js .steps p{font-size:16px;line-height:1.4;margin:10px 0 14px}
 .js .cta{padding:9px 22px;font-size:16px}
 .js .works{display:none}
-.js .note{display:none}
+.js .note{left:var(--gutter);right:auto;bottom:10px;width:calc(48% - var(--gutter) - 16px);font-size:12px;text-align:left}
 .mast{height:56px}
 }

@@ -8,7 +8,7 @@
 <meta property="og:title" content="Mifal: your agents, run like a factory">
 <meta property="og:description" content="Your agent becomes the lead: it writes the briefs, has the code reviewed, and sends it back when something is wrong.">
 <meta property="og:image" content="https://romiluz13.github.io/mifal/media/og.jpg">
-<meta property="og:image:alt" content="The line is stopped: a one-eyed robot reviewer holds up a hand beside a part marked 90.009, in front of a closed gate.">
+<meta property="og:image:alt" content="The whole line, stopped: the lead looks on while a one-eyed robot reviewer holds up a hand beside a part marked 90.009, in front of a closed gate.">
 <meta property="og:url" content="https://romiluz13.github.io/mifal/">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
@@ -16,8 +16,12 @@
 <link rel="icon" href="media/icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/rubik-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
-<script>document.documentElement.className = 'js'</script>
-<script type="module" src="line.js" onerror="document.documentElement.className = ''"></script>
+<script>
+document.documentElement.className = 'js';
+// If line.js could not run, show the page as it is served.
+addEventListener('load', () => document.querySelector('.scene.ready') || (document.documentElement.className = ''));
+</script>
+<script type="module" src="line.js"></script>
 </head>
 <body>
 <a class="skip" href="#install">Skip to install</a>
@@ -29,33 +33,34 @@
 <defs>
 <g id="roller"><circle r="17" fill="#f9f0df" class="o"/><circle r="4" fill="#182127"/><path d="M0 -15V-7" stroke-width="4" class="o"/></g></defs>
 
-<g id="world" stroke-width="5"><path d="M-3000 0H6000" stroke="#182127"/><rect x="-3000" y="2" width="9000" height="900" fill="#efdfbb"/><path d="M420 -500H2150" stroke="#182127" stroke-width="9"/><path d="M420 -502H2150" stroke="#ffd43b" stroke-width="3"/>
+<g stroke-width="5"><path d="M-3000 0H6000" stroke="#182127"/><rect x="-3000" y="2" width="9000" height="900" fill="#efdfbb"/><path d="M420 -500H2150" stroke="#182127" stroke-width="9"/><path d="M420 -502H2150" stroke="#ffd43b" stroke-width="3"/>
 <g transform="translate(755 -500)"><path d="M-46 0V34M46 0V34" stroke-width="4" class="o"/><rect x="-78" y="32" width="156" height="44" rx="9" fill="#f9f0df" class="o"/><text y="63" text-anchor="middle" font-size="26" font-weight="650" fill="#182127">Build</text></g>
 <g transform="translate(1385 -500)"><path d="M-46 0V34M46 0V34" stroke-width="4" class="o"/><rect x="-78" y="32" width="156" height="44" rx="9" fill="#f9f0df" class="o"/><text y="63" text-anchor="middle" font-size="26" font-weight="650" fill="#182127">Review</text></g>
 <g transform="translate(20 0)"><rect x="-62" y="-222" width="124" height="222" rx="12" fill="#f9f0df" class="o"/><rect x="-48" y="-208" width="96" height="58" rx="8" fill="#f4806a" class="o"/><rect x="-48" y="-142" width="96" height="58" rx="8" fill="#8fd9b4" class="o"/><rect x="-48" y="-76" width="96" height="58" rx="8" fill="#ffd43b" class="o"/><path d="M-14 -190h28M-14 -124h28M-14 -58h28" stroke-width="9" class="o"/></g>
 <g transform="translate(2420 0)"><rect x="-150" y="-430" width="330" height="430" fill="#2055e8" class="o"/><rect x="-116" y="-344" width="262" height="344" fill="#f9f0df" class="o"/><path d="M-116 -290H146" stroke-width="4" class="o"/><path d="M-116 -236H146" stroke-width="4" class="o"/><path d="M-116 -182H146" stroke-width="4" class="o"/><path d="M-116 -128H146" stroke-width="4" class="o"/><path d="M-116 -74H146" stroke-width="4" class="o"/><path d="M-116 -20H146" stroke-width="4" class="o"/><text x="15" y="-372" text-anchor="middle" font-size="46" font-weight="750" fill="#fff">main</text></g>
+<g id="finding" transform="translate(1510 -420)" opacity="0"><path d="M-8 0 a8 8 0 1 1 16 0 V20" fill="none" stroke-width="4" class="o"/><path d="M-46 18 h92 v72 l-14 14 h-78z" fill="#ff8f78" class="o"/><text y="54" text-anchor="middle" font-size="23" font-weight="700" fill="#182127">Hold</text><path d="M-28 70h50" stroke-width="4" class="o"/></g>
 <g transform="translate(960 -26)">
-<g class="robot builder">
-<g class="arm far"><path class="ink o" fill="none" stroke-width="32" d="M-82 -262 L-151.8 -227.1 L-140 -150"/><path class="skin" fill="none" stroke="#f9f0df" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M-82 -262 L-151.8 -227.1 L-140 -150"/><circle class="elbow o" r="16" fill="#2055e8" transform="translate(-151.8 -227.1)"/>
+<g class="builder-robot">
+<g class="far"><path class="ink o" fill="none" stroke-width="32" d="M-82 -262 L-151.8 -227.1 L-140 -150"/><path class="skin" fill="none" stroke="#f9f0df" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M-82 -262 L-151.8 -227.1 L-140 -150"/><circle class="elbow o" r="16" fill="#2055e8" transform="translate(-151.8 -227.1)"/>
 <g class="hand" transform="translate(-140 -150) rotate(81.3)"><path d="M2 -17 h22 a8 8 0 0 1 0 15 h-20 M2 2 h24 a8 8 0 0 1 0 15 h-22" fill="#f9f0df" stroke-width="4" class="o"/><circle r="18" fill="#2055e8" class="o"/></g></g><path d="M-34 -150 L-37 -86 L-44 -34" stroke-width="31" fill="none" class="o"/><path d="M-34 -150 L-37 -86 L-44 -34" stroke="#f9f0df" stroke-width="21" fill="none" stroke-linejoin="round"/><circle cx="-37" cy="-88" r="16" fill="#f4806a" class="o"/><path d="M-78 0 V-22 Q-78 -44 -52 -44 H-30 Q-4 -42 -2 -14 V0Z" fill="#f4806a" class="o"/><path d="M36 -150 L33 -86 L36 -34" stroke-width="31" fill="none" class="o"/><path d="M36 -150 L33 -86 L36 -34" stroke="#f9f0df" stroke-width="21" fill="none" stroke-linejoin="round"/><circle cx="33" cy="-88" r="16" fill="#f4806a" class="o"/><path d="M2 0 V-22 Q2 -44 28 -44 H50 Q76 -42 78 -14 V0Z" fill="#f4806a" class="o"/><rect x="-22" y="-312" width="44" height="34" fill="#3a444b" class="o"/><rect x="-94" y="-290" width="188" height="152" rx="36" fill="#8fd9b4" class="o"/><path d="M-88 -176 C-80 -146 -62 -142 -50 -142 H50 C70 -142 84 -152 88 -176 V-168 C88 -150 76 -141 58 -141 H-58 C-76 -141 -88 -150 -88 -168Z" fill="#0002"/><path d="M-52 -282 V-190 H52 V-282" fill="#ffd43b" class="o"/><rect x="-26" y="-236" width="52" height="30" rx="8" fill="#f9f0df" stroke-width="4" class="o"/>
 <g class="head" transform="translate(0 -372)"><path d="M0 -66 L0 -84" stroke-width="17" class="o"/><rect x="-27" y="-104" width="54" height="24" rx="11" fill="#f4806a" class="o"/><rect x="-98" y="-22" width="28" height="50" rx="12" fill="#2055e8" class="o"/><rect x="70" y="-22" width="28" height="50" rx="12" fill="#2055e8" class="o"/><path d="M-82 62 L-82 -6 C-82 -52 -46 -70 0 -70 C46 -70 82 -52 82 -6 L82 62 Z" fill="#f9f0df" class="o"/><path d="M-78 46 L78 46 L78 58 L-78 58Z" fill="#e2d5bd"/><rect x="-62" y="-34" width="124" height="54" rx="14" fill="#182127"/>
 <g class="blink"><circle cx="-28" cy="-7" r="18" fill="#fff"/>
 <g class="pupil" transform="translate(8.7 2.2)"><circle cx="-28" cy="-7" r="11.2" fill="#2055e8"/><circle cx="-28" cy="-7" r="6.1" fill="#0b1013"/><circle cx="-24.4" cy="-11.3" r="2.7" fill="#fff"/></g></g>
 <g class="blink"><circle cx="28" cy="-7" r="18" fill="#fff"/>
 <g class="pupil" transform="translate(8.7 2.2)"><circle cx="28" cy="-7" r="11.2" fill="#2055e8"/><circle cx="28" cy="-7" r="6.1" fill="#0b1013"/><circle cx="31.6" cy="-11.3" r="2.7" fill="#fff"/></g></g><path d="M-20 38 H20" stroke-width="4" class="o"/></g>
-<g class="arm near"><path class="ink o" fill="none" stroke-width="32" d="M82 -262 L151.8 -227.1 L140 -150"/><path class="skin" fill="none" stroke="#f9f0df" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M82 -262 L151.8 -227.1 L140 -150"/><circle class="elbow o" r="16" fill="#2055e8" transform="translate(151.8 -227.1)"/>
+<g class="near"><path class="ink o" fill="none" stroke-width="32" d="M82 -262 L151.8 -227.1 L140 -150"/><path class="skin" fill="none" stroke="#f9f0df" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M82 -262 L151.8 -227.1 L140 -150"/><circle class="elbow o" r="16" fill="#2055e8" transform="translate(151.8 -227.1)"/>
 <g class="hand" transform="translate(140 -150) rotate(98.7)"><path d="M2 -17 h22 a8 8 0 0 1 0 15 h-20 M2 2 h24 a8 8 0 0 1 0 15 h-22" fill="#f9f0df" stroke-width="4" class="o"/><circle r="18" fill="#2055e8" class="o"/>
-<g class="tool"><path d="M14 -8H52V8H14Z" fill="#3a444b" stroke-width="4" class="o"/><circle cx="60" r="17" fill="#ffd43b" stroke-width="4" class="o"/></g></g></g></g></g>
+<g><path d="M14 -8H52V8H14Z" fill="#3a444b" stroke-width="4" class="o"/><circle cx="60" r="17" fill="#ffd43b" stroke-width="4" class="o"/></g></g></g></g></g>
 <g transform="translate(1600 -26)">
-<g class="robot reviewer">
-<g class="arm far"><path class="ink o" fill="none" stroke-width="32" d="M-82 -262 L-63 -337.6 L-104 -404"/><path class="skin" fill="none" stroke="#f9f0df" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M-82 -262 L-63 -337.6 L-104 -404"/><circle class="elbow o" r="16" fill="#2055e8" transform="translate(-63 -337.6)"/>
+<g class="reviewer-robot">
+<g class="far"><path class="ink o" fill="none" stroke-width="32" d="M-82 -262 L-63 -337.6 L-104 -404"/><path class="skin" fill="none" stroke="#f9f0df" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M-82 -262 L-63 -337.6 L-104 -404"/><circle class="elbow o" r="16" fill="#2055e8" transform="translate(-63 -337.6)"/>
 <g class="hand" transform="translate(-104 -404) rotate(-121.7)"><path d="M2 -17 h22 a8 8 0 0 1 0 15 h-20 M2 2 h24 a8 8 0 0 1 0 15 h-22" fill="#f9f0df" stroke-width="4" class="o"/><circle r="18" fill="#2055e8" class="o"/></g></g><path d="M-34 -150 L-37 -86 L-44 -34" stroke-width="31" fill="none" class="o"/><path d="M-34 -150 L-37 -86 L-44 -34" stroke="#f9f0df" stroke-width="21" fill="none" stroke-linejoin="round"/><circle cx="-37" cy="-88" r="16" fill="#2055e8" class="o"/><path d="M-78 0 V-22 Q-78 -44 -52 -44 H-30 Q-4 -42 -2 -14 V0Z" fill="#2055e8" class="o"/><path d="M36 -150 L33 -86 L36 -34" stroke-width="31" fill="none" class="o"/><path d="M36 -150 L33 -86 L36 -34" stroke="#f9f0df" stroke-width="21" fill="none" stroke-linejoin="round"/><circle cx="33" cy="-88" r="16" fill="#2055e8" class="o"/><path d="M2 0 V-22 Q2 -44 28 -44 H50 Q76 -42 78 -14 V0Z" fill="#2055e8" class="o"/><rect x="-22" y="-312" width="44" height="34" fill="#3a444b" class="o"/><rect x="-94" y="-290" width="188" height="152" rx="36" fill="#f4806a" class="o"/><path d="M-88 -176 C-80 -146 -62 -142 -50 -142 H50 C70 -142 84 -152 88 -176 V-168 C88 -150 76 -141 58 -141 H-58 C-76 -141 -88 -150 -88 -168Z" fill="#0002"/><circle cx="34" cy="-250" r="11" fill="#ffd43b" stroke-width="4" class="o"/><path d="M-56 -200h64M-56 -184h44" stroke="#182127" stroke-width="5" stroke-linecap="round"/>
 <g class="head" transform="translate(0 -372) rotate(-9)"><path d="M44 -62 L48 -100" stroke-width="15" class="o"/><path d="M44 -62 L48 -100" stroke="#8fd9b4" stroke-width="6"/><circle cx="49" cy="-108" r="14" fill="#8fd9b4" class="o"/><rect x="-104" y="-28" width="30" height="58" rx="13" fill="#8fd9b4" class="o"/><rect x="74" y="-28" width="30" height="58" rx="13" fill="#8fd9b4" class="o"/><rect x="-86" y="-64" width="172" height="130" rx="24" fill="#f9f0df" class="o"/><path d="M-80 44 H80 V50 C80 58 72 62 62 62 H-62 C-72 62 -80 58 -80 50Z" fill="#e2d5bd"/><rect x="-52" y="-44" width="104" height="84" rx="12" fill="#182127"/>
 <g class="blink"><circle cx="0" cy="-1" r="32" fill="#fff"/>
-<g class="pupil" transform="translate(1.1 8.9)"><circle cx="0" cy="-1" r="19.8" fill="#2055e8"/><circle cx="0" cy="-1" r="10.9" fill="#0b1013"/><circle cx="6.4" cy="-8.7" r="4.8" fill="#fff"/></g></g><path class="brow" d="M-34 -36 H34" stroke="#f9f0df" stroke-width="6" stroke-linecap="round"/></g>
-<g class="arm near"><path class="ink o" fill="none" stroke-width="32" d="M82 -262 L159.9 -258.7 L96 -214"/><path class="skin" fill="none" stroke="#f9f0df" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M82 -262 L159.9 -258.7 L96 -214"/><circle class="elbow o" r="16" fill="#2055e8" transform="translate(159.9 -258.7)"/>
+<g class="pupil" transform="translate(1.1 8.9)"><circle cx="0" cy="-1" r="19.8" fill="#2055e8"/><circle cx="0" cy="-1" r="10.9" fill="#0b1013"/><circle cx="6.4" cy="-8.7" r="4.8" fill="#fff"/></g></g><path d="M-34 -36 H34" stroke="#f9f0df" stroke-width="6" stroke-linecap="round"/></g>
+<g class="near"><path class="ink o" fill="none" stroke-width="32" d="M82 -262 L159.9 -258.7 L96 -214"/><path class="skin" fill="none" stroke="#f9f0df" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M82 -262 L159.9 -258.7 L96 -214"/><circle class="elbow o" r="16" fill="#2055e8" transform="translate(159.9 -258.7)"/>
 <g class="hand" transform="translate(96 -214) rotate(145.1)"><path d="M2 -17 h22 a8 8 0 0 1 0 15 h-20 M2 2 h24 a8 8 0 0 1 0 15 h-22" fill="#f9f0df" stroke-width="4" class="o"/><circle r="18" fill="#2055e8" class="o"/>
-<g class="tool"><path d="M16 -26 H58 V-14 H30 V14 H58 V26 H16Z" fill="#3a444b" stroke-width="4" class="o"/></g></g></g></g></g>
+<g><path d="M16 -26 H58 V-14 H30 V14 H58 V26 H16Z" fill="#3a444b" stroke-width="4" class="o"/></g></g></g></g></g>
 <g transform="translate(1794 0)"><rect x="-16" y="-452" width="32" height="300" fill="#2055e8" class="o"/><circle id="lamp" cy="-474" r="24" fill="#ff4d2e" class="o"/></g><rect x="700" y="-108" width="46" height="96" fill="#3a444b" class="o"/><rect x="686" y="-16" width="74" height="16" rx="5" fill="#182127"/><rect x="1190" y="-108" width="46" height="96" fill="#3a444b" class="o"/><rect x="1176" y="-16" width="74" height="16" rx="5" fill="#182127"/><rect x="1420" y="-108" width="46" height="96" fill="#3a444b" class="o"/><rect x="1406" y="-16" width="74" height="16" rx="5" fill="#182127"/><rect x="1960" y="-108" width="46" height="96" fill="#3a444b" class="o"/><rect x="1946" y="-16" width="74" height="16" rx="5" fill="#182127"/><rect x="600" y="-172" width="1550" height="68" rx="34" fill="#182127"/>
 <g transform="translate(650 -138)"><use class="roll" href="#roller"/></g>
 <g transform="translate(742 -138)"><use class="roll" href="#roller"/></g>
@@ -84,8 +89,8 @@
 <g transform="translate(2205 0)"><rect x="-44" y="-128" width="88" height="128" rx="12" fill="#f9f0df" class="o"/>
 <g transform="translate(0 -122) rotate(-24)"><path d="M0 0V-112" stroke-width="19" class="o"/><path d="M0 0V-112" stroke="#3a444b" stroke-width="9"/><circle cy="-120" r="25" fill="#f4806a" class="o"/></g><rect x="-36" y="-102" width="72" height="34" rx="6" fill="#ffd43b" stroke-width="4" class="o"/><text y="-78" text-anchor="middle" font-size="21" font-weight="750">You</text></g>
 <g transform="translate(250 0)">
-<g class="robot lead">
-<g class="arm far"><path class="ink o" fill="none" stroke-width="32" d="M-84 -262 L-146.8 -215.7 L-128 -140"/><path class="skin" fill="none" stroke="#f9f0df" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M-84 -262 L-146.8 -215.7 L-128 -140"/><circle class="elbow o" r="16" fill="#2055e8" transform="translate(-146.8 -215.7)"/>
+<g class="lead-robot">
+<g class="far"><path class="ink o" fill="none" stroke-width="32" d="M-84 -262 L-146.8 -215.7 L-128 -140"/><path class="skin" fill="none" stroke="#f9f0df" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M-84 -262 L-146.8 -215.7 L-128 -140"/><circle class="elbow o" r="16" fill="#2055e8" transform="translate(-146.8 -215.7)"/>
 <g class="hand" transform="translate(-128 -140) rotate(76.1)"><path d="M2 -17 h22 a8 8 0 0 1 0 15 h-20 M2 2 h24 a8 8 0 0 1 0 15 h-22" fill="#f9f0df" stroke-width="4" class="o"/><circle r="18" fill="#2055e8" class="o"/></g></g><path d="M-34 -150 L-37 -86 L-44 -34" stroke-width="31" fill="none" class="o"/><path d="M-34 -150 L-37 -86 L-44 -34" stroke="#f9f0df" stroke-width="21" fill="none" stroke-linejoin="round"/><circle cx="-37" cy="-88" r="16" fill="#2055e8" class="o"/><path d="M-78 0 V-22 Q-78 -44 -52 -44 H-30 Q-4 -42 -2 -14 V0Z" fill="#2055e8" class="o"/><path d="M36 -150 L33 -86 L36 -34" stroke-width="31" fill="none" class="o"/><path d="M36 -150 L33 -86 L36 -34" stroke="#f9f0df" stroke-width="21" fill="none" stroke-linejoin="round"/><circle cx="33" cy="-88" r="16" fill="#2055e8" class="o"/><path d="M2 0 V-22 Q2 -44 28 -44 H50 Q76 -42 78 -14 V0Z" fill="#2055e8" class="o"/><rect x="-22" y="-312" width="44" height="34" fill="#3a444b" class="o"/><rect x="-94" y="-290" width="188" height="152" rx="36" fill="#2055e8" class="o"/><path d="M-88 -176 C-80 -146 -62 -142 -50 -142 H50 C70 -142 84 -152 88 -176 V-168 C88 -150 76 -141 58 -141 H-58 C-76 -141 -88 -150 -88 -168Z" fill="#0002"/><rect x="-66" y="-268" width="132" height="122" rx="22" fill="#ffd43b" class="o"/><rect x="-44" y="-252" width="88" height="24" rx="9" fill="#182127"/>
 <g class="print" transform="translate(0 -56)" opacity="0"><path d="M-32 -240 h64 v62 l-8 -6 -8 6 -8 -6 -8 6 -8 -6 -8 6 -8 -6 -8 6z" fill="#fff" stroke-width="4" class="o"/><path d="M-20 -222h40M-20 -210h40M-20 -198h26" stroke="#3a444b" stroke-width="4"/></g><rect x="-44" y="-254" width="88" height="14" rx="7" fill="#182127"/>
 <g class="head" transform="translate(0 -372) rotate(5)"><path d="M-62 -60 L-68 -104" stroke-width="15" class="o"/><path d="M-62 -60 L-68 -104" stroke="#ffd43b" stroke-width="6"/><circle cx="-69" cy="-112" r="15" fill="#ffd43b" class="o"/><rect x="-124" y="-32" width="36" height="66" rx="16" fill="#8fd9b4" class="o"/><rect x="90" y="-32" width="36" height="66" rx="16" fill="#8fd9b4" class="o"/><rect x="-108" y="-66" width="216" height="134" rx="58" fill="#f9f0df" class="o"/><path d="M-100 26 C-84 62 -50 62 0 62 C50 62 84 62 100 26 C94 58 70 66 50 66 L-50 66 C-72 66 -94 58 -100 26Z" fill="#e2d5bd"/><rect x="-80" y="-42" width="160" height="86" rx="41" fill="#182127"/>
@@ -93,10 +98,9 @@
 <g class="pupil" transform="translate(9 0.9)"><circle cx="-35" cy="1" r="16.1" fill="#2055e8"/><circle cx="-35" cy="1" r="8.8" fill="#0b1013"/><circle cx="-29.8" cy="-5.2" r="3.9" fill="#fff"/></g></g>
 <g class="blink"><circle cx="35" cy="1" r="26" fill="#fff"/>
 <g class="pupil" transform="translate(9 0.9)"><circle cx="35" cy="1" r="16.1" fill="#2055e8"/><circle cx="35" cy="1" r="8.8" fill="#0b1013"/><circle cx="40.2" cy="-5.2" r="3.9" fill="#fff"/></g></g></g>
-<g class="arm near"><path class="ink o" fill="none" stroke-width="32" d="M84 -262 L160.2 -245.3 L150 -168"/><path class="skin" fill="none" stroke="#f9f0df" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M84 -262 L160.2 -245.3 L150 -168"/><circle class="elbow o" r="16" fill="#2055e8" transform="translate(160.2 -245.3)"/>
+<g class="near"><path class="ink o" fill="none" stroke-width="32" d="M84 -262 L160.2 -245.3 L150 -168"/><path class="skin" fill="none" stroke="#f9f0df" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M84 -262 L160.2 -245.3 L150 -168"/><circle class="elbow o" r="16" fill="#2055e8" transform="translate(160.2 -245.3)"/>
 <g class="hand" transform="translate(150 -168) rotate(97.5)"><path d="M2 -17 h22 a8 8 0 0 1 0 15 h-20 M2 2 h24 a8 8 0 0 1 0 15 h-22" fill="#f9f0df" stroke-width="4" class="o"/><circle r="18" fill="#2055e8" class="o"/></g></g></g></g>
 <g id="brief" transform="translate(860 -420)" opacity="0"><path d="M-8 0 a8 8 0 1 1 16 0 V20" fill="none" stroke-width="4" class="o"/><path d="M-46 18 h92 v72 l-14 14 h-78z" fill="#ffd43b" class="o"/><text y="54" text-anchor="middle" font-size="23" font-weight="700" fill="#182127">Brief</text><path d="M-28 70h50" stroke-width="4" class="o"/></g>
-<g id="finding" transform="translate(1510 -420)" opacity="0"><path d="M-8 0 a8 8 0 1 1 16 0 V20" fill="none" stroke-width="4" class="o"/><path d="M-46 18 h92 v72 l-14 14 h-78z" fill="#ff8f78" class="o"/><text y="54" text-anchor="middle" font-size="23" font-weight="700" fill="#182127">Hold</text><path d="M-28 70h50" stroke-width="4" class="o"/></g>
 <g id="second-brief" transform="translate(450 -390)" opacity="0"><path d="M-8 0 a8 8 0 1 1 16 0 V20" fill="none" stroke-width="4" class="o"/><path d="M-46 18 h92 v72 l-14 14 h-78z" fill="#ffd43b" class="o"/><text y="54" text-anchor="middle" font-size="23" font-weight="700" fill="#182127">Brief 2</text><path d="M-28 70h50" stroke-width="4" class="o"/></g></g>
 </svg>
 <div class="view">
@@ -107,12 +111,12 @@
 <ol class="steps">
 <li class="copy" data-from=".07" data-hold=".21"><h2>The lead writes the brief.</h2><p>You ask for 10% off orders over 100. The brief says why it matters, what done means and when to stop.</p></li>
 <li class="copy" data-from=".22" data-hold=".33"><h2>A builder builds it.</h2><p>Then the work moves on. "Done" is only a claim until someone else has looked.</p></li>
-<li class="copy" data-from=".40" data-hold=".50"><h2>The reviewer stops the line.</h2><p>An order of 100.01 comes out at 90.009. That is not a price, so nothing gets past this gate.</p></li>
+<li class="copy" data-from=".403" data-hold=".50"><h2>The reviewer stops the line.</h2><p>An order of 100.01 comes out at 90.009. That is not a price, so nothing gets past this gate.</p></li>
 <li class="copy" data-from=".53" data-hold=".655"><h2>The work goes back.</h2><p>The finding returns to the lead. The lead agrees with it, and a new brief goes out.</p></li>
 <li class="copy" data-from=".67" data-hold=".80"><h2>Fixed, then checked again.</h2><p>A price has two decimals. The reviewer measures the new work, and only then does the gate lift.</p></li>
 <li class="copy" data-from=".83" data-hold="1"><h2>The last lever is yours.</h2><p>You get the change on a branch, and a report of what was proven and what was not. Your agent is told to leave merging and releasing to you.</p></li>
 </ol>
-<p class="small note">An illustration. The fault is real: it comes from a recorded run in a throwaway repository.</p>
+<p class="small note">An illustration. The fault is real, from a scripted run in a throwaway repository.</p>
 </div>
 </div></section>
 
@@ -124,14 +128,15 @@
 <div class="you"><h3>You keep</h3><ul><li>The goal and its scope</li><li>Which steps may be skipped</li><li>Pushing, merging, installs, spending and anything destructive</li><li>The last look at the pull request</li></ul></div>
 </div></div></section>
 
-<section class="band proof" id="proof"><div class="in">
+<section class="band proof"><div class="in">
 <h2>It happened while building Mifal.</h2>
-<p class="big">On 19 and 20 October 2026 the reviewer stopped the line five times, with 21 blocking findings. Every one was closed before the public release.</p>
+<p class="big">The price above is an example. This is the record: on 19 and 20 October 2026 the reviewer stopped the line five times, with 21 blocking findings. Every one was closed before the public release.</p>
 <div class="quotes">
 <blockquote><p>Now I need you to break my plan before I build it, because a wrong design costs minutes here and days in the code.</p><cite>The lead, to the researcher</cite></blockquote>
 <blockquote class="hold"><p>HOLD: eight installer defects, among them an edit lost while an update waited for approval.</p><cite>The reviewer, to the lead</cite></blockquote>
 <blockquote><p>Each of your 12 probes is now a test: all red before the fix, all green after.</p><cite>The lead, to the reviewer</cite></blockquote>
-</div></div></section>
+</div>
+<p class="small source">Adapted from Mifal's own build record. A few of the 21 were what remained of an earlier finding.</p></div></section>
 
 <section class="band skills" id="skills"><div class="in">
 <div class="two"><h2>Matt Pocock's skills are the line.</h2>
@@ -145,7 +150,7 @@
 <dl>
 <div><dt>At the start</dt><dd><code>ask-matt</code> picks the way in. <code>setup-matt-pocock-skills</code> runs once per repository.</dd></div>
 <div><dt>Other ways in</dt><dd><code>triage</code> for a pile of issues, <code>diagnosing-bugs</code> for a hard bug, <code>wayfinder</code> for work too large or too foggy.</dd></div>
-<div><dt>Interview</dt><dd><code>grill-with-docs</code>, or <code>grill-me</code> without a repository. They use <code>grilling</code> and <code>domain-modeling</code>.</dd></div>
+<div><dt>Interview</dt><dd><code>grill-with-docs</code>, or <code>grill-me</code> without a repository. Both run <code>grilling</code>; the first also runs <code>domain-modeling</code>.</dd></div>
 <div><dt>When a question needs it</dt><dd><code>prototype</code>, <code>research</code>, <code>handoff</code>, or <code>to-questionnaire</code> when someone else has the answer.</dd></div>
 <div><dt>Spec and tickets</dt><dd><code>to-spec</code>, then <code>to-tickets</code>, when the build needs more than one session.</dd></div>
 <div><dt>Build</dt><dd><code>implement</code>, or <code>implement-spec</code> for a whole spec. They use <code>tdd</code> and <code>codebase-design</code>.</dd></div>
@@ -154,20 +159,20 @@
 <div><dt>When you are needed</dt><dd><code>wizard</code> writes a script for a step only you can take. <code>wait-what</code> repeats a message that did not land.</dd></div>
 </dl></details>
 <div class="two flow"><div><h3>A step stays open until its evidence is in.</h3><p>An agent's "done" is only a claim. <code>mifal flow</code> names the step and the evidence it owes. If something is missing, it refuses and prints the command that repairs it.</p></div>
-<pre tabindex="0" role="region" aria-label="Real output of mifal flow, shortened"><i>$</i> mifal flow done review
-<b>refused:</b> F1 has no ruling (…) | fix: mifal flow rule F1 VERDICT "WHY"</pre></div>
+<div><pre tabindex="0" role="region" aria-label="Real output of mifal flow, shortened"><i>$</i> mifal flow done review
+<b>refused:</b> F1 has no ruling (…) | fix: mifal flow rule F1 VERDICT "WHY"</pre><p class="small">Real output, shortened. A script typed the command, so it shows what the program refuses, not how an agent behaves.</p></div></div>
 </div></section>
 
 <section class="band install" id="install"><div class="in">
 <div class="two"><div><h2>Open the factory.</h2>
 <p class="big">macOS or Linux, git and Python 3.9 or later. The dry run lists every write and changes nothing.</p>
-<p>It adds the same 36 skills and one marked block of rules to each agent it finds: Claude Code, Codex, Droid, Pi and OpenCode. If Herdr is missing, it installs it with Homebrew, or asks before it runs Herdr's own script.</p></div>
-<div class="cmd"><pre id="commands" tabindex="0" role="region" aria-label="The commands to install Mifal">$ git clone https://github.com/romiluz13/mifal.git
+<p>It adds the same 36 skills and one marked block of rules to each agent it finds: Claude Code, Codex, Droid, Pi and OpenCode. It says so when it has to skip one. If Herdr is missing, it installs it with Homebrew, or asks before it runs Herdr's own script.</p></div>
+<div><pre id="commands" tabindex="0" role="region" aria-label="The commands to install Mifal">$ git clone https://github.com/romiluz13/mifal.git
 $ cd mifal &amp;&amp; ./install.sh --dry-run
-$ ./install.sh &amp;&amp; ~/.local/bin/mifal doctor</pre><button id="copy" type="button" hidden>Copy the commands</button><p id="copied" role="status"></p></div></div>
+$ ./install.sh &amp;&amp; ~/.local/bin/mifal doctor</pre><button id="copy" type="button" hidden>Copy the commands</button><p id="copied" role="status"></p><p>Then open one of your agents in a project and ask for engineering work as you normally would. <code>mifal uninstall</code> takes Mifal out again.</p></div></div>
 <h3>What is not proven yet</h3>
 <ul class="limits">
-<li><b>Mifal is alpha.</b> Real agents ran four builds on Linux, and each result passed a test the agent never saw. The person was away, so the interview is untried.</li>
+<li><b>Mifal is alpha.</b> Real agents ran four builds on Linux. Each was told where Mifal's rules are, and each result passed a test the agent never saw. The person was away, so the interview is untried.</li>
 <li><b>Nothing forces an agent to follow it.</b> An agent that never runs the program is not stopped, so look for the report.</li>
 <li><b>Much is untried with a real agent:</b> Macs, Herdr, the routes other than build and debug, and whether an agent loads Mifal's rules by itself. For Droid, Pi and OpenCode, 0.2.4 was the last live check, and it was mixed.</li>
 <li><b>There is no sandbox.</b> Agents run with the permissions you give them.</li>
