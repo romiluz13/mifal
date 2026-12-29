@@ -2,6 +2,7 @@
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 
 from flow_env import Env
 from flow_routes import BUG, Routes
@@ -144,7 +145,7 @@ class AgreedCheck(Routes):
         self.assertIn("test_calc.py`, another command than the agreed check `make check`", line)
 
     def test_the_agreed_check_itself_is_not_reported(self):
-        env = self.building("--check", "python3 -B test_calc.py")
+        env = self.building("--check", f"{Path(sys.executable).name} -B test_calc.py")
         self.ok(env, "done", "implement", *env.implemented())
         self.assertNotIn(self.OFF, self.closed(env))
 

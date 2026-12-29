@@ -135,7 +135,8 @@ pre b{color:#ffb3a3;font-weight:600}
 .foot{font-size:14px;max-width:62em;color:#d5d2c8;padding-bottom:40px}
 
 @media print{
-.mast{position:static}
+.mast{position:static;background:none!important}
+.mast.dark{color:var(--ink)}
 .skip{display:none}
 }
 /* Words above, line below: phones and upright tablets */
