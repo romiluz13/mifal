@@ -303,9 +303,20 @@ function build(renderer) {
   uniforms.uSun.value.set(.285, .04, -.958).normalize();
   const around = new THREE.Scene();
   around.add(new THREE.Mesh(dome.geometry, skyMaterial));
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(around, .02, 1, 2000).texture;
-  pmrem.dispose();
+  let skylight;
+  // It lives only on the graphics card, so it is made again whenever a lost context comes back.
+  function reflect() {
+    const hour = [uniforms.uNight.value, uniforms.uMoonUp.value, uniforms.uSun.value.y];
+    uniforms.uNight.value = uniforms.uMoonUp.value = 0;
+    uniforms.uSun.value.set(.285, .04, -.958).normalize();
+    skylight?.dispose();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    skylight = pmrem.fromScene(around, .02, 1, 2000);
+    scene.environment = skylight.texture;
+    pmrem.dispose();
+    [uniforms.uNight.value, uniforms.uMoonUp.value, uniforms.uSun.value.y] = hour;
+  }
+  reflect();
 
   const key = new THREE.DirectionalLight('#ffb470', 3.4);
   key.position.set(-70, 24, 26);
@@ -517,6 +528,7 @@ function build(renderer) {
 
   return {
     scene,
+    reflect,
     // Everything that changes is a function of the hour and of the clock, never of what came before.
     set(night, t, camera) {
       uniforms.uNight.value = night;
@@ -646,10 +658,21 @@ function open() {
     ask();
   }
 
-  canvas.addEventListener('webglcontextlost', () => {
+  // Without .live the still stays with the first words, so it is never seen beside the night's.
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault();
     lost = true;
     stage.classList.remove('live');
     pause.hidden = true;
+    links.forEach(link => link.removeAttribute('aria-current'));
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    lost = false;
+    world.reflect();
+    shown = calm.matches ? Math.round(progress()) : progress();
+    size();
+    stage.classList.add('live');
+    wake();
   });
   pause.addEventListener('click', () => {
     paused = !paused;
