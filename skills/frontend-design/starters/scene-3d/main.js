@@ -637,7 +637,7 @@ function open() {
     if (moving) time += dt;
     draw(shown, time);
     canvas.dataset.frames = ++frames;
-    links.forEach((link, i) => link.toggleAttribute('aria-current', i === Math.round(shown)));
+    links.forEach((link, i) => i === Math.round(shown) ? link.setAttribute('aria-current', 'step') : link.removeAttribute('aria-current'));
     if (moving || shown !== goal) ask();
   }
   function ask() {
@@ -676,7 +676,6 @@ function open() {
   });
   pause.addEventListener('click', () => {
     paused = !paused;
-    pause.setAttribute('aria-pressed', paused);
     pause.textContent = paused ? 'Move the sea' : 'Pause the sea';
     wake();
   });
