@@ -2486,7 +2486,8 @@ def execute_run(args):
         if record["outcome"] != "passed":
             try:
                 if flow_module("flow_report").failed_again(sys.modules[__name__], output, record):
-                    print("Same failure twice: change the approach or the brief.")
+                    print("Same failure after two tries: change the approach or the brief, unless these tests failed "
+                          "before your work.")
             except Exception:  # advice only: the record is written and the command's exit status must stand
                 pass
         return status if status >= 0 else 128 - status
