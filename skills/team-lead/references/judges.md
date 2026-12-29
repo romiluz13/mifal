@@ -28,7 +28,8 @@ the judge. With no second session, label the result self-review.
 
 ## Visual judge
 
-Look at every picture, in both themes where there are two. Check fit to the
+Look at every picture at full size, in both themes where there are two: a sheet
+of thumbnails hides drawing faults. Check fit to the
 request and the page's purpose, what the eye reads first, type, colour and
 contrast, spacing and alignment, words crossing a drawing, and states and
 content that are missing.

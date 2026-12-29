@@ -12,7 +12,7 @@ A live Three.js scene that the camera walks through as the reader scrolls.
 
 - **For:** a thing with a shape worth walking round: a place, a building, a product, a machine.
 - **Not for:** a flat idea, a page that must be light, or a subject you cannot model so it looks better than a photograph.
-- **Replace first:** `STOPS` in `main.js` (where the camera stands), then `build()` (what it looks at), then the two skies. Then run `poster.py`, or the still picture shows the old scene.
+- **Replace first:** `STOPS` in `main.js` (where the camera stands), then `build()` (what it looks at), then the two skies. Then run `poster.py`, or the still picture shows the old scene. **Opened from disk:** it does not run; the still picture and every word show. If the WebGL context is lost, the still returns with the opening words, and the scene comes back with the context.
 
 ### `drawn-story/`
 
