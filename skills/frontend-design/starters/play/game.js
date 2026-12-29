@@ -1,14 +1,14 @@
-// Twenty-two cars on a circle. Each driver only looks at the car ahead, and that is enough to make jams.
-// Replace first: ROAD (the model), then paint() (how it looks), then DEMO (what it shows by itself).
-const ROAD = {length: 230, cars: 22, carLength: 4.5, vmax: 12, comfortable: 11, sharpness: 1.6, urgency: 1.4, matching: 1, calm: .9};
+// Replace first: ROAD in road.js (the model), then paint() (how it looks), then DEMO (what it shows by itself).
+// After any of the first two, run still.mjs, or the picture without script shows the old road.
+import {ROAD, STEP, CRUISE, cars, history, advance, jam, angle, fill} from './road.js';
+
 const PACE = 1.7; // seconds of road time for each second watched
-const STEP = 1 / 30, SAMPLE = .5, KEPT = 48;
 const DEMO = [
-  {for: 3.5, caption: 'Everyone cruises. No jam.'},
-  {for: 1, brake: true, caption: 'Now one driver touches the brake.'},
   {for: 8, caption: 'The cars go forwards. The stop travels backwards.'},
   {for: 13, steady: true, caption: 'The blue car holds an even speed and leaves room.'},
   {for: 3, steady: true, caption: 'Flowing again.'},
+  {for: 3.5, caption: 'Everyone cruises. No jam.'},
+  {for: 1, brake: true, caption: 'Now one driver touches the brake.'},
 ];
 
 const root = document.documentElement;
@@ -17,49 +17,15 @@ const state = hero.querySelector('#state'), speed = hero.querySelector('#speed')
 const controls = hero.querySelector('.controls'), brake = hero.querySelector('#brake'), steady = hero.querySelector('#steady'), pause = hero.querySelector('#pause');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-const desired = gap => {
-  const {vmax, comfortable, sharpness, carLength} = ROAD, shift = Math.tanh((comfortable - carLength) / sharpness);
-  return Math.max(0, vmax * (Math.tanh((gap - comfortable) / sharpness) + shift) / (1 + shift));
-};
-const CRUISE = desired(ROAD.length / ROAD.cars);
-let cars, history, clock, sampled;
-function reset() {
-  cars = Array.from({length: ROAD.cars}, (_, i) => ({x: i * ROAD.length / ROAD.cars, v: CRUISE, braking: 0}));
-  history = [];
-  clock = sampled = 0;
+// How far the words in the middle reach from the centre, in the canvas's thousand units.
+let hole = 0;
+function clearOfWords() {
+  const road = canvas.getBoundingClientRect(), x = road.left + road.width / 2, y = road.top + road.height / 2;
+  hole = Math.max(0, ...[state, speed].map(words => {
+    const box = words.getBoundingClientRect();
+    return Math.hypot(Math.max(x - box.left, box.right - x), Math.max(y - box.top, box.bottom - y));
+  })) / road.width * 1000 + 8;
 }
-
-function advance(isSteady) {
-  const next = cars.map((c, i) => {
-    const front = cars[(i + 1) % cars.length];
-    const gap = (front.x - c.x + ROAD.length) % ROAD.length;
-    let a = ROAD.urgency * (desired(gap) - c.v) + ROAD.matching * (front.v - c.v) * Math.min(3, 10 / gap);
-    if (i === 0 && isSteady) {
-      const room = gap - ROAD.carLength;
-      a = .7 * (CRUISE * ROAD.calm - c.v) + 1.5 * Math.max(0, 1 - room / 6) * (front.v - c.v);
-      if (room < 3) a = Math.min(a, -4 * (3 - room));
-    }
-    if (c.braking > 0) a = -5;
-    return Math.max(-8, Math.min(a, 3));
-  });
-  cars.forEach((c, i) => {
-    c.a = next[i];
-    c.v = Math.max(0, c.v + next[i] * STEP);
-    const room = (cars[(i + 1) % cars.length].x - c.x + ROAD.length) % ROAD.length - ROAD.carLength;
-    if (c.v * STEP > room - .2) c.v = Math.max(0, (room - .2) / STEP);
-    c.x = (c.x + c.v * STEP) % ROAD.length;
-    c.braking = Math.max(0, c.braking - STEP);
-  });
-  clock += STEP;
-  if (clock - sampled >= SAMPLE) {
-    sampled = clock;
-    history.push(cars.map(c => ({x: c.x, v: c.v})));
-    if (history.length > KEPT) history.shift();
-  }
-}
-
-const angle = x => x / ROAD.length * Math.PI * 2 - Math.PI / 2;
-const fill = (c, i) => (i === 0 ? '#1857e0' : c.v < CRUISE * .4 ? '#e3341c' : c.v < CRUISE * .8 ? '#ff8c1a' : '#fff6df');
 
 function paint() {
   const k = canvas.width / 1000;
@@ -68,9 +34,10 @@ function paint() {
   // where every car has been, newest at the rim: a jam shows as a dark arm turning the other way
   const tracks = {fast: new Path2D(), slow: new Path2D()};
   history.forEach((row, t) => {
-    if (!t) return;
+    const r = 372 - (history.length - 1 - t) * 4.2;
+    if (!t || r - 4.2 < hole) return;
     row.forEach((b, i) => {
-      const a = history[t - 1][i], r = 372 - (history.length - 1 - t) * 4.2;
+      const a = history[t - 1][i];
       const from = angle(a.x), to = angle(b.x < a.x ? b.x + ROAD.length : b.x);
       const path = tracks[b.v < CRUISE * .5 ? 'slow' : 'fast'];
       path.moveTo(500 + Math.cos(from) * (r - 4.2), 500 + Math.sin(from) * (r - 4.2));
@@ -138,6 +105,7 @@ function report() {
   write(state, word);
   state.classList.toggle('jam', word === 'Jam');
   write(speed, stopped ? `${stopped} ${stopped === 1 ? 'car' : 'cars'} stopped` : 'Every car is moving');
+  clearOfWords();
 }
 // Writing the same words again would replace them under a reader's selection.
 function write(element, words) {
@@ -179,7 +147,6 @@ function wake() {
 }
 function setPaused(value) {
   paused = value;
-  pause.setAttribute('aria-pressed', value);
   pause.firstChild.textContent = value ? 'Play ' : 'Pause ';
   wake();
 }
@@ -205,24 +172,32 @@ function toggleSteady() {
   caption.textContent = on ? 'Steady: you hold an even speed and leave room ahead.' : 'You drive like everyone else again.';
 }
 
+const release = () => brake.classList.remove('held');
 brake.addEventListener('pointerdown', () => { tap(); brake.classList.add('held'); });
-for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) brake.addEventListener(type, () => brake.classList.remove('held'));
+for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) brake.addEventListener(type, release);
+// A window that loses focus never hears the key come up.
+addEventListener('blur', release);
 // A keyboard or a screen reader presses without a pointer.
 brake.addEventListener('click', event => { if (!event.detail) tap(); });
 steady.addEventListener('click', toggleSteady);
 pause.addEventListener('click', () => setPaused(!paused));
 addEventListener('keydown', event => {
-  if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+  // A letter typed into a field, a list or editable text belongs to it, not to the game.
+  if (event.target.isContentEditable || event.target.closest?.('input, textarea, select, [role=textbox], [role=combobox], [role=listbox], [role=menu]')) return;
   const key = event.key.toLowerCase();
-  if (key === 'b' || (key === ' ' && event.target === canvas)) {
+  if (key === 'b' || ((key === ' ' || key === 'enter') && event.target === canvas)) {
     event.preventDefault();
     tap();
     brake.classList.add('held');
   } else if (key === 's') toggleSteady();
   else if (key === 'p') setPaused(!paused);
 });
-addEventListener('keyup', event => { if (event.key.toLowerCase() === 'b' || event.key === ' ') brake.classList.remove('held'); });
-canvas.addEventListener('pointerdown', event => {
+addEventListener('keyup', event => { if (['b', ' ', 'enter'].includes(event.key.toLowerCase())) release(); });
+// A click, not a press: a finger that only meant to scroll the page brakes nobody.
+canvas.addEventListener('click', event => {
+  // A screen reader presses the road without saying where.
+  if (!event.detail) return tap();
   const box = canvas.getBoundingClientRect();
   const x = (event.clientX - box.left) / box.width * 1000 - 500, y = (event.clientY - box.top) / box.height * 1000 - 500;
   const gap = (car) => Math.hypot(Math.cos(angle(car.x)) * 430 - x, Math.sin(angle(car.x)) * 430 - y);
@@ -233,26 +208,21 @@ canvas.addEventListener('pointerdown', event => {
 function size() {
   const side = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2));
   if (side && canvas.width !== side) canvas.width = canvas.height = side;
+  clearOfWords();
   paint();
 }
 
 if (ctx && ctx.roundRect) {
-  reset();
+  jam();
   root.classList.add('js');
   hero.classList.add('live');
   controls.hidden = false;
   if (calm.matches) {
-    // Show a jam that has already formed, standing still, and wait to be asked.
-    for (let i = 0; i < 90; i++) advance(false);
-    cars[7].braking = 1.5;
-    for (let i = 0; i < 700; i++) advance(false);
+    // The jam stands still and waits to be asked.
     demo = false;
     caption.textContent = 'A jam, held still. Press Play to set the road moving.';
     setPaused(true);
-  } else {
-    for (let i = 0; i < 500; i++) advance(false);
-    scene(0);
-  }
+  } else scene(0);
   report();
   new ResizeObserver(size).observe(canvas);
   new IntersectionObserver(([e]) => { near = e.isIntersecting; if (near) wake(); }).observe(canvas);
