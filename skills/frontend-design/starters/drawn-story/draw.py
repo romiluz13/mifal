@@ -27,10 +27,15 @@ RIDGE = [(-3000, 900), (-900, 880), (-300, 760), (0, 560), (310, 286), (470, 430
 COAST = [(4920, 905), (4925, 940), (5055, 985), (5095, 1035), (5000, 1085), (4975, 1120), (5005, 1158), (5105, 1178),
          (5070, 1215), (4975, 1235), (5005, 1262), (5085, 1290), (5030, 1322), (4965, 1345), (4975, 1385), (4880, 1420),
          (5000, 1500), (4920, 1640)]
+# Past the delta the coast runs on, down and out of the lowest picture an upright screen shows.
+COAST_ON = [(5030, 1760), (4900, 1900), (4720, 1990), (4770, 2150), (4600, 2330), (4360, 2430), (4400, 2620),
+            (4180, 2820), (3700, 3100), (3000, 4400)]
 # The line where shallow water ends: it swells furthest out in front of each mouth, where the river drops its mud.
 SHALLOWS = [(5075, 905), (5200, 935), (5140, 985), (5205, 1040), (5170, 1085), (5290, 1122), (5180, 1160),
             (5195, 1195), (5215, 1235), (5180, 1270), (5175, 1300), (5250, 1345), (5120, 1390), (5050, 1430),
             (5110, 1500), (5040, 1640)]
+SHALLOWS_ON = [(5170, 1770), (5060, 1930), (4860, 2050), (4900, 2190), (4740, 2400), (4530, 2510), (4550, 2680),
+               (4310, 2920), (3820, 3220), (3100, 4500)]
 
 
 def catmull(points, per):
@@ -81,7 +86,7 @@ ridge = catmull(RIDGE, 8)
 # Under the peak the land follows the mountain's own straight edges, so no green shows round the rock.
 skyline = ([p for p in ridge if p[0] <= -300] + [(-60, 600), (120, 460), (310, 292), (470, 436), (600, 540)]
            + [p for p in ridge if p[0] >= 640])
-coast = catmull(COAST, 8)
+coast = catmull(COAST + COAST_ON, 8)
 # Each mouth: the water's course run on out to sea, its width there, and where it starts to melt into the sea and ends.
 MOUTHS = {
     "river": (catmull(RIVER + [(5120, 1124), (5240, 1126)], 10), 4965, 5215),
@@ -192,20 +197,21 @@ def land():
     field(380, 1010, 520, 240, "#3f8a58")
     # the near hills, low at the bottom of the picture
     hills = catmull([(-3000, 1420), (-600, 1330), (200, 1400), (900, 1370), (1600, 1460), (2500, 1420), (3300, 1500),
-                     (4100, 1440), (4900, 1520)], 8)
-    paper(out, line(hills) + "L4900 9000L-3000 9000Z", "#327a52", 16)
+                     (4100, 1440), (4900, 1520), (5400, 1500)], 8)
+    paper(out, line(hills) + "L5400 9000L-3000 9000Z", "#327a52", 16)
 
     # the sea, its shallows and its waves
     paper(out, line(coast) + "L4920 9000L14000 9000L14000 905Z", "#1f83a8", 4)
-    shallows = catmull(SHALLOWS, 8)
+    shallows = catmull(SHALLOWS + SHALLOWS_ON, 8)
     # two tones of shallow water, the paler one close in, where the mud settles
     out.append('<path d="%sZ" fill="#4ea6bd"/>' % line(coast + shallows[::-1]))
-    inner = [((cx + sx) / 2 - 20, (cy + sy) / 2) for (cx, cy), (sx, sy) in zip(catmull(COAST, 4), catmull(SHALLOWS, 5))]
+    inner = [((cx + sx) / 2 - 20, (cy + sy) / 2) for (cx, cy), (sx, sy) in zip(
+        catmull(COAST, 4) + catmull(COAST_ON, 4), catmull(SHALLOWS, 5)[:69] + catmull(SHALLOWS_ON, 4))]
     out.append('<path d="%sZ" fill="#72c2c6"/>' % line(coast + inner[::-1]))
     waves = []
-    for row, y in enumerate(range(945, 1900, 58)):
-        for x in range(5080 + (row % 2) * 80, 9000, 190):
-            if random.random() < .72:
+    for row, y in enumerate(range(945, 2500, 58)):
+        for x in range((5080 if y < 1900 else 4700) + (row % 2) * 80, 6400, 190):
+            if random.random() < (.72 if y < 1500 else .45):
                 wx, wy = x + random.randint(-30, 30), y + random.randint(-12, 12)
                 if wx > max([sx for sx, sy in shallows if abs(sy - wy) < 60] or [0]) + 20:
                     waves.append("M%d %dq22 -15 44 0t44 0" % (wx, wy))
@@ -225,8 +231,8 @@ def land():
         d = ribbon(MOUTHS[name][0], start, end, power, flare)
         paper(out, d, "url(#%s-water)" % name, lift, "url(#%s-shade)" % name)
     # reeds where the new ground is still wet
-    reeds = [(4985, 1010), (5030, 1040), (4960, 1062), (4955, 1198), (5040, 1190), (4950, 1290), (5025, 1298),
-             (4895, 955), (4900, 1345)]
+    reeds = [(4985, 1010), (5030, 1040), (4960, 1062), (4960, 1214), (5045, 1206), (4950, 1272), (5025, 1290),
+             (4905, 980), (4900, 1345)]
     out.append('<path d="%s" stroke="#2f7a52" stroke-width="5" stroke-linecap="round" fill="none"/>'
                % "".join("M%d %dq-3 -12 -12 -20M%d %dv-26M%d %dq3 -12 12 -20" % (x - 4, y, x, y, x + 4, y)
                          for x, y in reeds))
@@ -289,10 +295,11 @@ def land():
 
     # woods under the hills, so the last wide view has no bare foot
     low = []
-    for _ in range(330):
+    for _ in range(300):
         x = random.uniform(-900, 4700)
         y = random.uniform(1470, 2500)
-        if random.random() < .8 or x < 2600:
+        ashore = x < min(cx for cx, cy in coast if abs(cy - y) < 60) - 70
+        if (random.random() < .8 or x < 2600) and ashore:
             low.append((y, x, "pine" if x < 1900 else "oak", random.uniform(1, 1.6)))
     out.extend(tree(*w) for w in sorted(low))
     # one group, so that whatever is in the sky can be hidden behind it

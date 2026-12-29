@@ -46,8 +46,8 @@ Measured on 29 December 2026: every file a page fetched when scrolled to its end
 
 | Starter | Compressed | Uncompressed | Notes |
 |---|---|---|---|
-| `scene-3d/` | 204 KB + 155 KB | 229 KB + 751 KB | the second figure is Three.js from jsDelivr, sent with Brotli; phones get a smaller still |
-| `drawn-story/` | 79 KB | 169 KB | most of it is the drawing |
+| `scene-3d/` | 207 KB + 155 KB | 235 KB + 751 KB | the second figure is Three.js from jsDelivr, sent with Brotli; phones get a smaller still |
+| `drawn-story/` | 79 KB | 167 KB | most of it is the drawing |
 | `play/` | 51 KB | 79 KB | |
 | `film/` | 1.45 MB | 1.46 MB | 1.34 MB is the film; with less motion asked for it is not fetched |
 

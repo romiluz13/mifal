@@ -558,6 +558,8 @@ function build(renderer) {
       halo.scale.setScalar(mix(4.5, 11, night));
       lampLight.intensity = 14 + night * 55;
       beamMaterial.uniforms.uPower.value = .03 + .42 * smooth(.1, .9, night);
+      // Close to the lamp the beam sweeps behind the words, so it burns lower there.
+      beamMaterial.uniforms.uPower.value *= mix(.4, 1, smooth(16, 40, away));
       gulls.forEach(({bird, l, r, r0, y, a, speed}) => {
         const at = a + t * speed;
         bird.position.set(23 + Math.sin(at) * r0, y + Math.sin(at * 3) * .8, -70 + Math.cos(at) * r0);
