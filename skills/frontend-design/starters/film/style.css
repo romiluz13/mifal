@@ -24,6 +24,7 @@ footer p{max-width:44em}
 .screen{position:relative;width:min(92%,640px);aspect-ratio:1;margin:24px auto 0;border-radius:50%;overflow:hidden;box-shadow:0 30px 80px rgba(3,10,40,.5),0 0 0 1px rgba(255,244,217,.22);isolation:isolate}
 .screen .still,.screen video,.inline{display:block;width:100%;height:auto}
 .screen video{position:absolute;inset:0;height:100%;opacity:0}
+.story{max-width:48rem;margin:0 auto}
 .chapter{padding:48px var(--edge)}
 .inline{width:min(100%,460px);margin-top:28px;border-radius:50%}
 
@@ -31,9 +32,9 @@ footer p{max-width:44em}
 .js .walk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
 .js .stage{grid-area:1/2;position:sticky;top:0;height:100vh;height:100svh;display:flex;align-items:center;justify-content:center}
 .js .screen{width:min(94%,92vh);width:min(94%,92svh);margin:0}
+/* The still stays under the film: a browser may not have painted a frame yet, and then the still shows. */
 .js .screen.playing video{opacity:1}
-.js .screen.playing .still{visibility:hidden}
-.js .story{grid-area:1/1}
+.js .story{grid-area:1/1;max-width:none;margin:0}
 .js .chapter{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;justify-content:center;padding-right:0}
 .js .inline{display:none}
 
@@ -60,11 +61,13 @@ footer p{max-width:44em}
   h1{font-size:clamp(32px,12vh,56px)}
   h2{font-size:clamp(26px,9vh,40px)}
 }
-/* Very little room, as at 400% zoom: nothing sticks. */
+/* Very little room, as at 400% zoom: one column again, each chapter with its still, and nothing sticks. */
 @media (max-height:420px) and (max-width:640px){
-  .js .stage{position:static}
-  .js .screen{width:92%}
-  .js .chapter{min-height:0}
+  .js .walk{display:block}
+  .js .stage{position:static;height:auto}
+  .js .screen{width:min(92%,90vh)}
+  .js .chapter{min-height:0;padding:28px 20px}
+  .js .inline{display:block}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 @media print{.stage,.skip{display:none}.walk{display:block!important}.inline{display:block!important}.chapter{min-height:0!important}body{background:#fff;color:#111}h1,.nudge{color:#111}}
