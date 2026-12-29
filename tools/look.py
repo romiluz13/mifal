@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Look at a page as a reader does: pictures at five sizes, and the faults a program can see.
 
-Exit 0: nothing found. 1: text out of reach, no text at all, page errors or sideways overflow. 2: could not look."""
+Exit 0: nothing found. 1: text out of reach, no text at all, page errors or sideways overflow. 2: could not look.
+It waits for fetch and XHR, not for an import() that is still out."""
 
 import argparse
 import contextlib
@@ -30,6 +31,7 @@ LONG = 20
 # Gone without scripts, but part of a form or a button: only a script could have worked it.
 BY_SCRIPT = "made by a script: does the page still do its job without it?"
 HELD = "hidden until a script runs"
+FILLED = "a word a script fills into a line: is the line right without it?"
 ALL_BY_SCRIPT = "scripts build every word of it: a choice for an app, a fault for a page the public must be able to read"
 QUICK = ("A quick look only: 1440x900 and 390x844, as it is and with scripts blocked; no reduced motion, refused "
          "script files, other sizes, links, print or film. It is for use while building; acceptance needs the full one, "
@@ -95,6 +97,8 @@ const doc = document.documentElement, texts = new Map(), overlaps = new Set();
 const SPOKEN = 'output,[aria-live],[role=status],[role=timer],[role=log]';
 // Below this a word cannot be read; a pale label above it can. Below UNSEEN a thing hides nothing under it.
 const FAINT = .2, UNSEEN = .05;
+// Nothing is this far before the start of a page by chance.
+const FAR_OFF = -900;
 const style = e => getComputedStyle(e);
 const tidy = s => s.replace(/\s+/g, ' ').trim(), clean = s => tidy(s).slice(0, 80);
 const end = () => Math.max(0, doc.scrollHeight - innerHeight);
@@ -109,6 +113,17 @@ const collect = () => { const walk = document.createTreeWalker(document.body, No
   while (walk.nextNode()) { const n = walk.currentNode, e = n.parentElement;
     if (!texts.has(n) && n.data.trim() && !e.closest('svg,script,style,template') && !srOnly(e))
       texts.set(n, {n, e, seen: new Set(), want: 0, why: ''}); } };
+const opaque = c => c !== 'transparent' && !/[,/] 0\)$/.test(c);
+const drawn = s => opaque(s.backgroundColor) || s.backgroundImage !== 'none' || s.boxShadow !== 'none' ||
+  s.backdropFilter !== 'none' || ['Top', 'Right', 'Bottom', 'Left'].some(side =>
+    parseFloat(s[`border${side}Width`]) > 0 && opaque(s[`border${side}Color`]));
+const inked = (n, x, y) => { const r = document.createRange(); r.selectNodeContents(n);
+  return [...r.getClientRects()].some(b => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom); };
+const paints = (h, x, y) => !!h.ownerSVGElement ||
+  h.matches('img,picture,video,canvas,svg,iframe,embed,object,input,textarea,select,progress,meter,hr') ||
+  drawn(style(h)) || ['::before', '::after'].some(part => { const s = getComputedStyle(h, part);
+    return !/^(none|normal)$/.test(s.content) && (s.content !== '""' || drawn(s)); }) ||
+  [...h.childNodes].some(n => n.nodeType === 3 && n.data.trim() && inked(n, x, y));
 const scrollers = e => { const out = []; for (; e && e !== doc && e !== document.body; e = e.parentElement)
   if (e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(style(e).overflowX) ||
       e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(style(e).overflowY)) out.push(e); return out; };
@@ -117,6 +132,9 @@ const reach = t => {
   if (t.want && t.seen.size >= t.want || !t.n.isConnected || !e.checkVisibility()) return;
   const range = document.createRange(); range.selectNodeContents(t.n);
   const rects = () => [...range.getClientRects()].filter(r => r.width > 1 && r.height > 1), points = rects().length * 3;
+  // Words that are laid out at no size, as under scale(0), are as far out of reach as words at opacity 0.
+  if (!points && !t.want && range.getClientRects().length && /[^\s\u200b-\u200d\u2060\ufeff]/.test(t.n.data) &&
+      !srOnly(e)) { t.want = 1; t.why = 'invisible'; return; }
   t.want = Math.max(t.want, points);
   if (rects().some(r => r.bottom > 0 && r.top < innerHeight)) t.viewed = true;
   if (points && (style(e).visibility !== 'visible' || alpha(e) < FAINT)) { t.why = t.why || 'invisible'; return; }
@@ -133,9 +151,9 @@ const reach = t => {
       if (y < c.top || y > c.bottom) box.scrollTop += y - c.top - c.height / 2;
       [x, y] = at(); }
     let hit = document.elementFromPoint(x, y);
-    // A radio at opacity 0 over its own label does not cover it.
-    if (hit && !e.contains(hit) && alpha(hit) < UNSEEN)
-      hit = document.elementsFromPoint(x, y).find(one => alpha(one) >= UNSEEN);
+    // What cannot be seen, or paints nothing here, covers nothing: a radio at opacity 0, a link stretched over a card.
+    const through = one => !e.contains(one) && !one.contains(e) && (alpha(one) < UNSEEN || !paints(one, x, y));
+    if (hit && through(hit)) hit = document.elementsFromPoint(x, y).find(one => !through(one));
     if (hit && e.contains(hit)) t.seen.add(p);
     else if (hit && !hit.contains(e)) t.why = 'covered by ' + hit.tagName.toLowerCase() +
       (hit.classList[0] ? '.' + hit.classList[0] : '');
@@ -200,6 +218,17 @@ const apart = (t, shut) => {
   const chain = up(t.e), words = bare(t.n.data);
   const closed = a => shut.has(a) || a.matches('[inert]') || a.matches('[aria-hidden=true]') && !copy(a, words);
   const opens = 'hidden until something opens it';
+  if (chain.some(a => a.matches('[role=tooltip]'))) return 'a tooltip';
+  if (chain.some(a => a.matches('[role=tabpanel][id]') &&
+      document.querySelector(`[role=tab][aria-selected=false][aria-controls~="${CSS.escape(a.id)}"]`)))
+    return 'in a tab that is not selected';
+  if (chain.some(a => a.matches('[aria-roledescription=slide]')) &&
+      chain.some(a => a.matches('[aria-roledescription=carousel]'))) return 'a slide of a carousel';
+  if (t.why !== 'invisible' && chain.some(a => style(a).textOverflow === 'ellipsis' && a.scrollWidth > a.clientWidth))
+    return 'cut short with an ellipsis';
+  const range = document.createRange(); range.selectNodeContents(t.n);
+  const box = range.getBoundingClientRect();
+  if (box.right + scrollX < FAR_OFF || box.bottom + scrollY < FAR_OFF) return 'moved off the page, for screen readers';
   if (t.why === 'cut off or off the screen' && inRow(t.e)) return 'cut off in a row that an endless animation moves';
   // A folded panel reads as cut off, or as covered by whatever follows it.
   if (chain.some(closed)) return opens;
@@ -363,7 +392,7 @@ def among(words):
                         len(one["text"]) >= LONG and one["text"] in joined)
 
 
-def gone(before, now, held, listed, why):
+def gone(before, now, held, listed, broken, why):
     """The words seen with scripts that are not seen now: those lost, and those only a script could have shown."""
     there, holds = among(now), among(held)
     missing = [one for one in before if not (one["spoken"] or one["text"][:80] in listed or there(one))]
@@ -371,11 +400,16 @@ def gone(before, now, held, listed, why):
     hidden = [one for one in missing if holds(one)]
     made = [one for one in missing if not holds(one)]
     lost = [{"text": one["text"][:80], "why": HELD} for one in hidden]
-    # Words that are there and out of reach are in `listed`: such a page is broken, not built by scripts.
-    if made and not hidden and not listed and len(made) == sum(not one["spoken"] for one in before):
+    # Words that are there and out of reach are `broken`: such a page is not one that scripts build.
+    if made and not hidden and not broken and len(made) == sum(not one["spoken"] for one in before):
         return lost, [{"text": "The whole page", "why": ALL_BY_SCRIPT}]
+    # One word or number missing from a line that is otherwise there: a year, a name that rotates.
+    around = {one["block"] for one in before if there(one)}
+    filled = [one for one in made if len(one["text"].split()) == 1 and one["block"] in around]
+    made = [one for one in made if one not in filled]
     return (lost + [{"text": one["text"][:80], "why": why} for one in made if not one["control"]],
-            [{"text": one["text"][:80], "why": BY_SCRIPT} for one in made if one["control"]])
+            [{"text": one["text"][:80], "why": BY_SCRIPT} for one in made if one["control"]] +
+            [{"text": one["text"][:80], "why": FILLED} for one in filled])
 
 
 class Look:
@@ -384,6 +418,7 @@ class Look:
         self.found = {"unreachable": [], "empty": [], "overlaps": [], "overflow": [], "errors": []}
         self.apart, self.pictures, self.notes, self.seen = [], [], [], {}
         self.learned, self.patience, self.scripts = None, PATIENCE, True
+        self.restless = False
 
     def pulse(self, mark=False):
         ticking = TICKING if self.learned is None else 0
@@ -402,6 +437,7 @@ class Look:
             if not now["busy"] and now["at"] - since >= STILL and now["at"] >= least:
                 break
             if time.monotonic() - start >= self.patience:
+                self.restless = True
                 if self.patience == PATIENCE:
                     self.notes.append(f"The page's words or requests had not settled after {PATIENCE} s: it was looked "
                                       f"at as it was, and later loads were given {IMPATIENCE} s at most.")
@@ -472,8 +508,11 @@ class Look:
             if not got["words"]:
                 self.found["empty"].append(where)
         elif mode in GONE:
+            seen = {one["text"][:80] for one in self.seen.get(size, [])}
+            lost = [dict(one, why=HELD) if one["why"] == "invisible" and one["text"] in seen else one for one in lost]
             listed = {t["text"] for t in lost + got["apart"]}
-            missing, controls = gone(self.seen.get(size, []), got["seen"], got["held"], listed, GONE[mode])
+            missing, controls = gone(self.seen.get(size, []), got["seen"], got["held"], listed,
+                                     {t["text"] for t in lost}, GONE[mode])
             lost = lost + missing
             self.apart += [dict(where, **one) for one in controls]
         self.found["unreachable"] += [dict(where, **one) for one in lost]
@@ -683,6 +722,8 @@ def main():
     print(f"Summary: {out / 'SUMMARY.md'}")
     if args.quick:
         print(QUICK)
+    if run.restless:
+        print("The page never held still, so it was looked at as it was: see SUMMARY.md before trusting this.")
     return 1 if any(run.found[key] for key in ("unreachable", "empty", "overflow", "errors")) else 0
 
 

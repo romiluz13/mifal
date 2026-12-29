@@ -464,6 +464,31 @@ PAGES = {
     # An app: the page itself holds no word, a script makes them all.
     "app": """<div id=root></div><script>document.getElementById('root').innerHTML =
         '<h1>Your lists</h1><p>Nothing is due today.</p><button>Add a list</button>'</script>""",
+    # A card that is one link, by a stretched part of the link and by an empty link laid over it.
+    "stretched": """<style>.card { position: relative; padding: 20px }
+        .stretch::after, .over { content: ""; position: absolute; inset: 0 }</style>
+        <div class=card><h3><a class=stretch href=/x>Read the story</a></h3><p>a teaser under a stretched link</p></div>
+        <div class=card><a class=over href=/x aria-label="Read it"></a><p>a teaser under an empty link</p></div>""",
+    # What an ordinary page keeps out of sight on purpose.
+    "aside": """<style>.off { position: absolute; left: -9999px } .tip { position: absolute; opacity: 0 }
+        .shut { visibility: hidden; height: 0; overflow: hidden } .car { overflow: hidden; width: 300px }
+        .track { display: flex; width: 300px } .track > div { flex: 0 0 300px }
+        .dots { width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }</style>
+        <span class=off>words off to the left</span><span role=tooltip class=tip>words of a tooltip</span>
+        <div role=tablist><button role=tab aria-selected=true aria-controls=one>First</button>
+        <button role=tab aria-selected=false aria-controls=two>Second</button></div>
+        <div id=one role=tabpanel>words of the first panel</div><div id=two role=tabpanel class=shut>words of the second panel</div>
+        <section aria-roledescription=carousel class=car><div class=track>
+        <div aria-roledescription=slide>first slide</div><div aria-roledescription=slide>second slide</div></div></section>
+        <p class=dots>a long title that ends in three dots on purpose</p>""",
+    # An app with a closed dialog written in the page itself.
+    "appmenu": """<div id=root></div><div role=dialog style="visibility:hidden"><p>Are you sure?</p></div>
+        <script>document.getElementById('root').innerHTML = '<h1>Your lists</h1><p>Nothing is due today.</p>'</script>""",
+    # A word and a number that a script fills into lines the page already has.
+    "filled": """<h1>We build <span id=what>websites</span></h1><p>© <span id=year></span> The shop</p>
+        <script>document.getElementById('what').textContent = 'shops'
+        document.getElementById('year').textContent = '2026'</script>""",
+    "shrunk": """<p>fine words</p><p style="transform:scale(0)">never at any size</p><p>\u200b</p>""",
 }
 
 
@@ -609,6 +634,7 @@ class InABrowser(unittest.TestCase):
     def test_a_page_that_never_settles_is_waited_for_once_and_then_said(self):
         self.found("poll", 0)
         self.assertEqual(self.notes("poll").count("had not settled after 8 s"), 1)
+        self.assertIn("never held still", "\n".join(self.runs["poll"].stdout.splitlines()[-3:]))
 
     def test_words_written_while_the_page_is_scrolled_elsewhere_are_gone_to(self):
         self.assertEqual(self.found("readout", 0)["unreachable"], [])
@@ -643,6 +669,32 @@ class InABrowser(unittest.TestCase):
         self.assertEqual({f["text"] for f in apart}, {"The whole page"})
         self.assertIn("a fault for a page the public must be able to read",
                       (self.root / "app/SUMMARY.md").read_text())
+
+    def apart(self, name):
+        return {(f["text"], f["why"]) for f in json.loads((self.root / name / "look.json").read_text())["apart"]}
+
+    def test_what_paints_nothing_covers_nothing(self):
+        self.assertEqual(self.found("stretched", 0)["unreachable"], [])
+
+    def test_what_a_page_keeps_out_of_sight_on_purpose_is_listed_apart(self):
+        self.assertEqual(self.found("aside", 0)["unreachable"], [])
+        listed = {text for text, _ in self.apart("aside")}
+        for text in ("words off to the left", "words of a tooltip", "words of the second panel", "second slide",
+                     "a long title that ends in three dots on purpose"):
+            self.assertIn(text, listed)
+
+    def test_a_closed_dialog_does_not_make_an_app_a_broken_page(self):
+        self.assertEqual(self.found("appmenu", 0)["unreachable"], [])
+        self.assertIn("The whole page", {text for text, _ in self.apart("appmenu")})
+
+    def test_a_word_a_script_fills_into_a_line_of_the_page_is_listed_apart(self):
+        self.assertEqual(self.found("filled", 0)["unreachable"], [])
+        self.assertEqual({text for text, _ in self.apart("filled")}, {"shops", "2026"})
+
+    def test_words_that_stay_at_no_size_are_out_of_reach(self):
+        found = self.found("shrunk", 1)
+        self.assertEqual({f["text"] for f in found["unreachable"]}, {"never at any size"})
+        self.assertIn(("normal", "1440x900"), self.lost(found, "never at any size"))
 
     def test_two_headlines_over_each_other_are_reported_without_failing(self):
         found = self.found("ghost", 0)
