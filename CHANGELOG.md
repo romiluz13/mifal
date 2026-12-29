@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.0
+
+**Mifal designs bolder screens and checks them like a reader: working starters, a round of different directions first, a page checker that photographs and films, and briefs for a judge who saw no code.**
+
+- Before a new page or look is drawn, the agent builds two or three working prototypes in different media: type, a drawn scene, live 3D, film, a game. At most one may be the page anybody would draw for that subject. You pick; with nobody to answer, a fresh judge picks and the report says so.
+- Four starters show how the harder kinds are built: a 3D scene, a drawn story that moves as you scroll, a small game that explains something, and a film. They keep working without scripts, with reduced motion and on a phone. Their technique is there to take, their look is not.
+- `tools/look.py URL --out FOLDER` opens a page as a reader does. It takes pictures at five sizes, with reduced motion and without scripts, films the scroll, and fails on text nobody can reach, sideways overflow, page errors and a page with nothing to read. What only a person can decide is listed apart. `--quick` looks at two sizes in under a minute, for use while building. It needs `agent-browser`, and `ffmpeg` for the film.
+- `references/judges.md` of the team lead holds the briefs for a visual judge and a motion reviewer, who see the pictures and the request and never the code.
+- `flow` knows about screens: a brief marked `--screen "WHAT"` names the page checker and the judge, each screen keeps its own verdict, and "Look here first" shows a screen nobody judged or a fault still open. A missing judge is only ever a reminder; nothing is refused for it.
+- `flow start --check CMD` names the repository's own check once, and the report shows what failed before the work began. `flow` says when the same check has failed three times on three different versions.
+- The design guides are shorter. Advice tied to one framework is gone, and the iPhone video advice is half as long.
+
+Not tested: Safari and a real phone.
+
 ## 0.8.0
 
 **Mifal answers faster, says more plainly what proved each claim, gives a new lead less to read, and starts workers that cannot push by mistake.**

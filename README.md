@@ -149,6 +149,21 @@ Mifal 0.1 was built this way: a Claude lead, a Codex reviewer, a Claude research
 
 **What does not:** nothing starts until you open an agent and ask, and your agent is told to leave a choice that cannot be undone to you. If you set up an issue tracker, Matt's skills do post specs, tickets and comments there. *Mifal* is Hebrew for factory, but it is a factory on your own machine with you at the gate: no schedule or ticket starts it, and it has no step that merges into your default branch or deploys.
 
+## Screens that do not look like everyone else's
+
+Ask for a page that looks great, and your agent is told to draw before it builds:
+
+1. **Two or three working sketches**, each in a different medium: type, a drawn scene, live 3D, film or a game. At most one may be the page anybody would have made. You pick.
+2. **Four small examples to learn from**: a 3D scene, a drawing that moves as you scroll, a game and a film. Agents take the technique, not the look.
+3. **A program that looks at the result.** `look.py` photographs the page at five sizes and films it. It fails a page whose words cannot be read, or stay hidden until a script runs.
+4. **A judge who saw no code** looks at the pictures and says accept or fix. If nobody judged a screen, the report says so and nothing is blocked.
+
+![Three pages for the same invented observatory: a poster with visitors climbing to a dome under a banded sunset, a dusk hill with the words Walk up into the dark, and a telescope view of the Moon beside the words Walk up. Look up.](docs/assets/three-observatories.jpg)
+
+Three Claude agents with Mifal's design skills got the same short request for an invented observatory, with no photographs. Each drew its page in code.
+
+We compared pages like these without telling the judges which was which. Three judges preferred both pages made with the new design skills to both made with 0.8.0's. They scored bolder, just as useful and slightly less polished. That is two pages against two, for one request, judged by agents, so treat it as a hint and not as proof. All of them were a dome on a hill: with nobody there to pick, the familiar idea tends to win.
+
 ## Quickstart
 
 You need macOS or Linux, git, and Python 3.9 or later. The dry run lists every write and changes nothing.
@@ -172,7 +187,7 @@ The installer also installs Herdr if it is missing, with Homebrew or, after aski
 
 ## What is not proven yet
 
-**Alpha**, version 0.8.0. Tests on GitHub's macOS and Linux machines cover the installer and the checks. Real agents also ran four builds on Linux before the 0.7.0 release. Each got a person's request and was told where Mifal's rules are, and each result passed a test the agent never saw:
+**Alpha**, version 0.9.0. Tests on GitHub's macOS and Linux machines cover the installer and the checks. Real agents also ran four builds on Linux before the 0.7.0 release. Each got a person's request and was told where Mifal's rules are, and each result passed a test the agent never saw:
 
 - **A feature, with Claude Code sub-agents.** The agent did not point out a gap between the person's notes and the request.
 - **A bug fix, with Claude Code sub-agents.** The review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.
