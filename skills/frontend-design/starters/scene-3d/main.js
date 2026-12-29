@@ -3,8 +3,9 @@ import * as THREE from 'three';
 // Replace first: STOPS (where the camera stands), then build() (what it looks at), then the two skies.
 const STOPS = {
   // pos and at are world points; night runs 0 (dusk) to 1; shift moves the subject off centre, out of the words' way.
+  // boat is where it lies, [x, z], for the last view.
   wide: {
-    w: 1600, h: 1000, fov: 36,
+    w: 1600, h: 1000, fov: 36, boat: [-.6, 126],
     stops: [
       {pos: [-30, 13, 77], at: [0, 18, 0], shift: [.2, 0], night: 0},
       {pos: [8.5, 33.2, 14.5], at: [0, 31.7, 0], shift: [.2, 0], night: .24},
@@ -13,7 +14,7 @@ const STOPS = {
     ],
   },
   tall: {
-    w: 900, h: 1600, fov: 56,
+    w: 900, h: 1600, fov: 56, boat: [0, 118],
     stops: [
       {pos: [-27, 14, 70], at: [0, 17, 0], shift: [0, .17], night: 0},
       {pos: [9, 33, 17], at: [0, 31.4, 0], shift: [0, .17], night: .24},
@@ -54,14 +55,16 @@ function noise(x, y, z) {
 const rough = (x, y, z) => noise(x, y, z) * .6 + noise(x * 2.3, y * 2.3, z * 2.3) * .28 + noise(x * 5.1, y * 5.1, z * 5.1) * .12;
 
 const SKY = /* glsl */`
-uniform float uNight, uTime;
+uniform float uNight, uTime, uMoonUp;
 uniform vec3 uSun, uMoon;
 uniform vec3 uHigh, uMid, uLow, uGlow, uNightHigh, uNightLow;
+vec3 h23(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));q+=dot(q,q.yxz+33.33);return fract((q.xxy+q.yzz)*q.zyx);}
 float h21(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+7.1;a*=.5;}return s;}
-vec3 sky(vec3 d){
+// the sky without the two discs and the stars: what the far sea fades into
+vec3 air(vec3 d, out float cloud){
   float h=max(d.y,0.);
   vec3 flatd=normalize(vec3(d.x,0.,d.z)+1e-5), flats=normalize(vec3(uSun.x,0.,uSun.z));
   float toward=max(dot(flatd,flats),0.);
@@ -74,17 +77,25 @@ vec3 sky(vec3 d){
   // long, thin clouds, lit from underneath while the sun is still up
   vec2 q=d.xz/(h+.14);
   float c=fbm(vec2(q.x*.55,q.y*2.1)+vec2(uTime*.006,0.));
-  float cloud=smoothstep(.5,.82,c)*smoothstep(.015,.07,h)*(1.-smoothstep(.2,.5,h));
+  cloud=smoothstep(.5,.82,c)*smoothstep(.015,.07,h)*(1.-smoothstep(.2,.5,h));
   vec3 lit=mix(uMid*1.15,uGlow*1.25,pow(toward,2.));
-  col=mix(col,mix(lit,uNightLow*.7,uNight),cloud*.8);
+  return mix(col,mix(lit,uNightLow*.7,uNight),cloud*.8);
+}
+vec3 sky(vec3 d){
+  float cloud;
+  vec3 col=air(d,cloud);
+  float above=smoothstep(-.0015,.0015,d.y);
   float s0=max(dot(d,uSun),0.);
-  col+=(vec3(1.,.72,.42)*smoothstep(.99976,.99988,s0)*3.+vec3(1.,.5,.2)*pow(s0,900.)*.55)*(1.-uNight);
+  col+=(vec3(1.,.72,.42)*smoothstep(.99976,.99988,s0)*3.*above+vec3(1.,.5,.2)*pow(s0,900.)*.55)*(1.-uNight);
   float m=dot(d,uMoon);
-  col+=vec3(.82,.88,1.)*(smoothstep(.99978,.99988,m)*1.5+pow(max(m,0.),900.)*.22)*uNight;
-  vec3 cell=floor(d*230.);
-  float s=h21(cell.xy+cell.z*17.);
-  float spot=1.-smoothstep(.1,.45,length(fract(d*230.)-.5));
-  col+=vec3(.85,.9,1.)*step(.985,s)*spot*(.6+.4*sin(uTime*2.+s*90.))*uNight*smoothstep(.03,.2,h)*(1.-cloud);
+  col+=vec3(.82,.88,1.)*(smoothstep(.99978,.99988,m)*1.5*above+pow(max(m,0.),900.)*.22)*uMoonUp;
+  // a grid wrapped round the sky, one star at most in a cell, thrown anywhere in it so that none line up
+  vec2 g=vec2((atan(d.z,d.x)/6.2831853+.5)*1445.,d.y*230.);
+  vec3 r=h23(floor(g));
+  float wide=sqrt(max(1.-d.y*d.y,.04));
+  float spot=1.-smoothstep(.0004,.0017,length((fract(g)-.3-.4*r.xy)*vec2(.0043482*wide,.0043478/wide)));
+  float s=(r.z-.985)/.015;
+  col+=vec3(.85,.9,1.)*step(0.,s)*(.45+.55*s)*spot*(.7+.3*sin(uTime*2.+r.x*90.))*uNight*smoothstep(.03,.2,d.y)*(1.-cloud);
   return col;
 }`;
 
@@ -103,8 +114,8 @@ vec3 swell(vec2 p, float t){
 
 function skyUniforms() {
   return {
-    uNight: {value: 0}, uTime: {value: FIRST_MOMENT},
-    uSun: {value: new THREE.Vector3()}, uMoon: {value: new THREE.Vector3(.21, .19, -.96).normalize()},
+    uNight: {value: 0}, uTime: {value: FIRST_MOMENT}, uMoonUp: {value: 0},
+    uSun: {value: new THREE.Vector3()}, uMoon: {value: new THREE.Vector3()},
     uHigh: {value: colour('#163f5c')}, uMid: {value: colour('#5f939b')}, uLow: {value: colour('#e99c6c')},
     uGlow: {value: colour('#ffc267')}, uNightHigh: {value: colour('#030b16')}, uNightLow: {value: colour('#163b55')},
   };
@@ -164,8 +175,8 @@ function sea(uniforms) {
         vec3 deep=mix(uDeep,uNightDeep,uNight);
         deep+=vec3(.0,.055,.05)*max(w.z,0.)*(1.-uNight);
         vec3 col=mix(deep,sky(r),f);
-        col+=vec3(1.,.66,.36)*pow(max(dot(r,uSun),0.),260.)*5.*(1.-uNight);
-        col+=vec3(.7,.8,1.)*pow(max(dot(r,uMoon),0.),300.)*2.4*uNight;
+        col+=vec3(1.,.66,.36)*pow(max(dot(r,uSun),0.),260.)*5.*(1.-uNight)*smoothstep(-.02,.02,uSun.y);
+        col+=vec3(.7,.8,1.)*pow(max(dot(r,uMoon),0.),300.)*2.4*uMoonUp;
         vec3 l=normalize(uLamp-vWorld);
         col+=vec3(1.,.68,.32)*pow(max(dot(r,l),0.),120.)*(.5*uNight+2.2*uFlash)*smoothstep(12.,40.,length(p));
         // surf against the rock
@@ -176,7 +187,8 @@ function sea(uniforms) {
         float foam=clamp(ring*smoothstep(.32,.68,n1)*1.5+line*smoothstep(.45,.7,n1)*.55,0.,1.);
         col=mix(col,mix(vec3(.82,.72,.64),vec3(.13,.19,.26),uNight),foam);
         float fog=1.-exp(-pow(dist/520.,1.6));
-        col=mix(col,sky(normalize(vec3(-v.x,.004,-v.z))),fog);
+        float cloud;
+        col=mix(col,air(normalize(vec3(-v.x,.004,-v.z)),cloud),fog);
         gl_FragColor=vec4(col,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -292,9 +304,20 @@ function build(renderer) {
   uniforms.uSun.value.set(.285, .04, -.958).normalize();
   const around = new THREE.Scene();
   around.add(new THREE.Mesh(dome.geometry, skyMaterial));
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(around, .02, 1, 2000).texture;
-  pmrem.dispose();
+  let skylight;
+  // It lives only on the graphics card, so it is made again whenever a lost context comes back.
+  function reflect() {
+    const hour = [uniforms.uNight.value, uniforms.uMoonUp.value, uniforms.uSun.value.y];
+    uniforms.uNight.value = uniforms.uMoonUp.value = 0;
+    uniforms.uSun.value.set(.285, .04, -.958).normalize();
+    skylight?.dispose();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    skylight = pmrem.fromScene(around, .02, 1, 2000);
+    scene.environment = skylight.texture;
+    pmrem.dispose();
+    [uniforms.uNight.value, uniforms.uMoonUp.value, uniforms.uSun.value.y] = hour;
+  }
+  reflect();
 
   const key = new THREE.DirectionalLight('#ffb470', 3.4);
   key.position.set(-70, 24, 26);
@@ -471,7 +494,7 @@ function build(renderer) {
     s.rotation.y = a;
   }
 
-  // gulls
+  // gulls, circling well behind the tower: the camera never gets near enough to show how simple they are
   const feather = std('#4a4a48', {side: THREE.DoubleSide, roughness: .9});
   const wing = side => {
     const g = new THREE.BufferGeometry();
@@ -481,15 +504,13 @@ function build(renderer) {
   };
   const gulls = Array.from({length: 7}, (_, i) => {
     const bird = new THREE.Group(), l = wing(-1), r = wing(1);
-    bird.scale.setScalar(1.25);
     bird.add(l, r);
     scene.add(bird);
-    return {bird, l, r, r0: 9 + hash(i, 1, 8) * 12, y: 17 + hash(i, 2, 8) * 17, a: hash(i, 3, 8) * 6.28, speed: .11 + hash(i, 4, 8) * .09};
+    return {bird, l, r, r0: 10 + hash(i, 1, 8) * 12, y: 22 + hash(i, 2, 8) * 18, a: hash(i, 3, 8) * 6.28, speed: .11 + hash(i, 4, 8) * .09};
   });
 
   // a boat far out: the last view is what its sailor sees
   const boat = new THREE.Group();
-  boat.position.set(-.6, 0, 126);
   const tar = std('#14222b', {roughness: .7});
   const hull = new THREE.Shape().moveTo(-3.2, .9).quadraticCurveTo(-2.4, -.5, 0, -.55).quadraticCurveTo(2.6, -.45, 3.6, 1.15).lineTo(-3.2, .9);
   put(new THREE.ExtrudeGeometry(hull, {depth: 1.6, bevelEnabled: true, bevelSize: .12, bevelThickness: .12, bevelSegments: 2}).translate(0, 0, -.8), tar, 0, .1, 0, boat);
@@ -507,11 +528,16 @@ function build(renderer) {
 
   return {
     scene,
+    reflect,
     // Everything that changes is a function of the hour and of the clock, never of what came before.
-    set(night, t, camera) {
+    set(night, t, camera, [boatX, boatZ]) {
       uniforms.uNight.value = night;
       uniforms.uTime.value = t;
       uniforms.uSun.value.set(.285, mix(.04, -.11, night), -.958).normalize();
+      // the moon comes up from behind the sea, and only once the sun has gone
+      const rise = smooth(.6, 1, night);
+      uniforms.uMoon.value.set(.21, mix(-.04, .19, rise), -.96).normalize();
+      uniforms.uMoonUp.value = smooth(0, .3, rise);
       key.color.copy(sunColour).lerp(moonColour, night);
       key.intensity = mix(3.4, .75, night);
       key.position.copy(from).lerp(to, smooth(.5, 1, night));
@@ -534,14 +560,15 @@ function build(renderer) {
       beamMaterial.uniforms.uPower.value = .03 + .42 * smooth(.1, .9, night);
       gulls.forEach(({bird, l, r, r0, y, a, speed}) => {
         const at = a + t * speed;
-        bird.position.set(Math.sin(at) * r0, y + Math.sin(at * 3) * .8, Math.cos(at) * r0);
+        bird.position.set(23 + Math.sin(at) * r0, y + Math.sin(at * 3) * .8, -70 + Math.cos(at) * r0);
         bird.rotation.y = at + Math.PI / 2;
         const beat = Math.sin(t * 3.1 + a * 9) * .45;
         l.rotation.z = -beat;
         r.rotation.z = beat;
-        bird.scale.setScalar(1.25 * (1 - smooth(.3, .6, night)));
+        bird.scale.setScalar(1.7 * (1 - smooth(.3, .6, night)));
       });
-      boat.position.y = Math.sin(t * 1.1) * .16;
+      // The camera pulls back through the boat's own water, so the boat sails in from the side once it is past.
+      boat.position.set(boatX + (1 - smooth(.9, 1, night)) * 40, Math.sin(t * 1.1) * .16, boatZ);
       boat.rotation.z = Math.sin(t * .8) * .04;
     },
   };
@@ -572,7 +599,7 @@ function open() {
     camera.aspect = ref.w / ref.h;
     camera.setViewOffset(fw, fh, (fw - width) / 2 - mix(from.shift[0], to.shift[0], f) * fw,
       (fh - height) / 2 + mix(from.shift[1], to.shift[1], f) * fh, width, height);
-    world.set(mix(from.night, to.night, f), t, camera);
+    world.set(mix(from.night, to.night, f), t, camera, ref.boat);
     renderer.render(world.scene, camera);
   }
 
@@ -597,6 +624,15 @@ function open() {
     return centres.length - 1;
   }
 
+  const words = document.querySelectorAll('.say > *'), range = document.createRange();
+  function makeWay() {
+    const b = pause.getBoundingClientRect();
+    pause.classList.toggle('under', [...words].some(el => {
+      range.selectNodeContents(el);
+      return [...range.getClientRects()].some(r => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top);
+    }));
+  }
+
   function tick(now) {
     asked = 0;
     if (lost || !near || document.hidden) return;
@@ -609,7 +645,7 @@ function open() {
     if (moving) time += dt;
     draw(shown, time);
     canvas.dataset.frames = ++frames;
-    links.forEach((link, i) => link.toggleAttribute('aria-current', i === Math.round(shown)));
+    links.forEach((link, i) => i === Math.round(shown) ? link.setAttribute('aria-current', 'step') : link.removeAttribute('aria-current'));
     if (moving || shown !== goal) ask();
   }
   function ask() {
@@ -618,6 +654,7 @@ function open() {
   function wake() {
     last = 0;
     pause.hidden = lost || calm.matches;
+    makeWay();
     ask();
   }
   function size() {
@@ -627,17 +664,28 @@ function open() {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.setSize(width, height, false);
     if (shown !== null) draw(shown, time);
+    makeWay();
     ask();
   }
 
-  canvas.addEventListener('webglcontextlost', () => {
+  // Without .live the still stays with the first words, so it is never seen beside the night's.
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault();
     lost = true;
     stage.classList.remove('live');
     pause.hidden = true;
+    links.forEach(link => link.removeAttribute('aria-current'));
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    lost = false;
+    world.reflect();
+    shown = calm.matches ? Math.round(progress()) : progress();
+    size();
+    stage.classList.add('live');
+    wake();
   });
   pause.addEventListener('click', () => {
     paused = !paused;
-    pause.setAttribute('aria-pressed', paused);
     pause.textContent = paused ? 'Move the sea' : 'Pause the sea';
     wake();
   });
@@ -649,7 +697,7 @@ function open() {
 
   new ResizeObserver(size).observe(canvas);
   new IntersectionObserver(([e]) => { near = e.isIntersecting; if (near) wake(); }).observe(stage);
-  addEventListener('scroll', ask, {passive: true});
+  addEventListener('scroll', () => { makeWay(); ask(); }, {passive: true});
   document.addEventListener('visibilitychange', wake);
   calm.addEventListener('change', wake);
 }
@@ -660,5 +708,6 @@ new IntersectionObserver(([e]) => [nav, pause].forEach(el => el.classList.toggle
 try {
   open();
 } catch (error) {
+  document.documentElement.classList.add('no-walk');
   console.warn('The live scene could not start, so the page keeps its still picture.', error.message);
 }

@@ -24,10 +24,15 @@ a{color:inherit;text-underline-offset:4px}
 .still{object-fit:cover}
 .stage canvas{opacity:0}
 .stage.live canvas{opacity:1}
+/* No live scene: the still is of dusk, so it stays with the first words and fades into the page below them. */
+.stage:not(.live){position:relative}
+.stage:not(.live)::before{content:"";position:absolute;z-index:1;inset:auto 0 0;height:24%;background:linear-gradient(transparent,var(--night))}
 /* Darkens the side the words stand on, and nothing else. */
 .stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,rgba(5,18,26,.74) 0,rgba(5,18,26,.46) 30%,rgba(5,18,26,0) 55%)}
 .pause{position:fixed;right:16px;bottom:16px;z-index:3;font:700 14px Figtree,system-ui,sans-serif;color:var(--foam);background:var(--night);border:0;border-radius:99px;padding:11px 18px;cursor:pointer}
 .pause:hover{background:var(--foam);color:var(--night)}
+/* It steps out of the way while words pass under it. */
+.pause.under:not(:focus-visible){opacity:0;pointer-events:none}
 
 .story{position:relative;z-index:1;margin-top:-100vh;margin-top:-100lvh}
 .stop{min-height:100vh;min-height:100svh;display:flex;align-items:center;padding:40px var(--edge);scroll-margin:0}
@@ -53,8 +58,8 @@ footer p{max-width:46em}
   .stop{align-items:flex-end;padding:0 0 0;min-height:135vh;min-height:135svh}
   .stop.first{min-height:100vh;min-height:100svh}
   .stop:last-child{min-height:135vh;min-height:135lvh}
-  .say,.first .say{width:100%;max-width:none;padding:56px var(--edge) 30px;background:linear-gradient(rgba(7,23,32,0),rgba(7,23,32,.9) 56px,rgba(7,23,32,.92))}
-  .stop:not(.first) .say{margin-bottom:6svh}
+  .say,.first .say{--fade:56px;width:100%;max-width:none;padding:var(--fade) var(--edge);background:linear-gradient(rgba(7,23,32,0),rgba(7,23,32,.6) calc(var(--fade)*.55),rgba(7,23,32,.9) var(--fade),rgba(7,23,32,.9) calc(100% - var(--fade)),rgba(7,23,32,.6) calc(100% - var(--fade)*.55),rgba(7,23,32,0))}
+  .stop:not(.first) .say{margin-bottom:2svh}
   h1{font-size:clamp(34px,11vw,62px)}
   h2{font-size:clamp(28px,8.4vw,48px)}
   p{font-size:17px}
@@ -65,7 +70,7 @@ footer p{max-width:46em}
   body,p{font-size:15.5px;line-height:1.45}
   h1{font-size:clamp(30px,6.6vh,44px)}
   h2{font-size:clamp(26px,5.6vh,36px)}
-  .say,.first .say{padding-top:40px;padding-bottom:18px}
+  .say,.first .say{--fade:34px}
 }
 /* A phone on its side: the same split, tighter. */
 @media (max-height:500px) and (min-aspect-ratio:4/5){
@@ -87,5 +92,8 @@ footer p{max-width:46em}
   h1{font-size:34px}
   h2{font-size:28px}
 }
+/* No walk (no script, no Three.js or no WebGL): there is no picture to leave room for. */
+html.no-walk .stop:not(.first){min-height:0}
+@media (scripting:none){.stop:not(.first){min-height:0}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 @media print{.stage{position:relative;height:auto}.stage canvas,.pause,.stops{display:none}.still{position:static;height:auto}.story{margin:0}.stop{min-height:0!important}body{background:#fff;color:#111}.say{text-shadow:none;width:auto!important;background:none!important}}
