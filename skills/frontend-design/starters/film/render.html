@@ -29,6 +29,7 @@ try {
     small.getContext('2d').drawImage(canvas, 0, 0, 720, 720);
     await send(`still-${i}.webp`, 'image/webp', .8, small);
   }
+  window.film = {fps: FPS, duration: DURATION, stills: STILLS};
   window.done = 'ok';
 } catch (error) {
   window.done = String(error);

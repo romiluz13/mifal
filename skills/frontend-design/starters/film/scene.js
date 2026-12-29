@@ -1,8 +1,9 @@
 // The film: a sunflower taken apart and grown again. draw(ctx, t) paints the whole picture for the moment t and
 // keeps nothing between calls, so any frame can be rendered on its own, in any order.
-// Replace first: this file. Then run render.py.
+// Replace first: this file. Then run render.py. Everything about time is here and nowhere else.
 export const SIZE = 960, DURATION = 18, FPS = 30, GROUND = '#0d2262';
-// The stills the page shows without motion, one for each chapter. The last chapter ends as the first begins.
+// The moment each chapter shows, in seconds: one for each chapter of index.html but the last, which ends the film
+// and shows the first still again. render.py makes still-0.webp ... from these.
 export const STILLS = [0, 5.9, 8.9, 11, 13.6];
 
 const GOLDEN = 137.50776, SEEDS = 610, DISC = 300, TAU = Math.PI * 2;

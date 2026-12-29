@@ -1,6 +1,6 @@
 # Starters
 
-Four working pages to copy and turn into something of your own. Take one folder, serve it from any static server (`python3 -m http.server`; opening the file directly does not run them) and change it until it is about your subject.
+Four working pages to copy and turn into something of your own. Take one folder, serve it from any static server (`python3 -m http.server`) and change it until it is about your subject.
 
 **Do not ship the starter's own look.** The palette, type, drawing, words and subject of each are placeholders that happen to be finished. Keep the machinery: how the picture follows the reader, what shows when something fails, and how it behaves with less motion.
 
@@ -20,15 +20,15 @@ One inline SVG drawing with a camera moved by scroll; it rewinds exactly.
 
 - **For:** a journey or a process with an order, told through one object that travels.
 - **Not for:** unconnected points, or a subject nobody can draw in flat shapes.
-- **Replace first:** the drawing and the steps in `index.html`, then the numbers at the top of `story.js`. Keep every frame a function of scroll progress alone.
+- **Replace first:** the steps in `index.html`, the drawing (`draw.py`, then `python3 draw.py`), then the numbers at the top of `story.js`. Keep every frame a function of scroll progress alone. A new drawing keeps the ids `story.js` asks for (`course`, the path the boat rides from spring to sea; `far`, `clouds`, `sun`, `dusk`, `stars`, `lit`, `moon`, `boat-day`, `boat-night`, `rise`, `wheel`, `birds`, `swell`; class `flow`), drawn back to front: sky, far, clouds, land, boat. **Opened from disk:** it runs.
 
 ### `play/`
 
-A small game in the hero: it plays itself until somebody takes over (keys, mouse, touch).
+A small game in the hero: it plays itself until somebody takes over (mouse, touch, or keys once the focus is in the game).
 
 - **For:** a rule whose result surprises, understood by trying it.
 - **Not for:** something with no lever for the reader to pull, or a page read for reference.
-- **Replace first:** `ROAD` (the model), `paint()` (its look) and `DEMO` (what it shows by itself) in `game.js`. Then redraw the SVG and readout in `index.html`, which are what shows without script.
+- **Replace first:** `ROAD` in `road.js` (the model), then `paint()` (its look) and `DEMO` (what it shows by itself) in `game.js`. Run `node still.mjs` to redraw the picture without script, and reword the readout beside it in `index.html`. **Opened from disk:** it does not run; the words and the still drawing show.
 
 ### `film/`
 
@@ -36,9 +36,9 @@ A film made from code, sought back and forth by scroll, with a still for each mo
 
 - **For:** motion too heavy or too exact to draw live, the same for every visitor.
 - **Not for:** anything the reader changes, words that change often (they are drawn into the frames), or a tight data budget.
-- **Replace first:** `draw()` and the timing in `scene.js`, then run `render.py`, then set `MOMENTS` in `scroll.js` and the chapters in `index.html` to match.
+- **Replace first:** `draw()` and the times in `scene.js`, then run `render.py`, then the chapters in `index.html`: one for each time in `STILLS`, and one for the end. **Opened from disk:** the stills follow the chapters; the film does not load.
 
-`poster.py` and `render.py` need `agent-browser` on the PATH; `render.py` also needs `ffmpeg` with libx264.
+`poster.py` and `render.py` need `agent-browser` on the PATH, `render.py` also `ffmpeg` with libx264 and `ffprobe`; `still.mjs` needs Node.
 
 ## Weight on the wire
 
@@ -47,9 +47,9 @@ Measured on 29 December 2026: every file a page fetched when scrolled to its end
 | Starter | Compressed | Uncompressed | Notes |
 |---|---|---|---|
 | `scene-3d/` | 204 KB + 155 KB | 229 KB + 751 KB | the second figure is Three.js from jsDelivr, sent with Brotli; phones get a smaller still |
-| `drawn-story/` | 74 KB | 162 KB | most of it is the drawing |
-| `play/` | 51 KB | 81 KB | |
-| `film/` | 1.44 MB | 1.45 MB | 1.34 MB is the film; with less motion asked for it is not fetched |
+| `drawn-story/` | 79 KB | 169 KB | most of it is the drawing |
+| `play/` | 51 KB | 79 KB | |
+| `film/` | 1.45 MB | 1.46 MB | 1.34 MB is the film; with less motion asked for it is not fetched |
 
 `tests/test_starters.py` in Mifal's repository holds each folder under a stated size.
 
