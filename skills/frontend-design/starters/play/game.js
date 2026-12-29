@@ -135,9 +135,13 @@ function round(x, y, w, h, r) {
 function report() {
   const stopped = cars.filter(c => c.v < CRUISE * .25).length;
   const word = stopped ? 'Jam' : Math.min(...cars.map(c => c.v)) < CRUISE * .7 ? 'Slowing' : 'Flowing';
-  state.textContent = word;
+  write(state, word);
   state.classList.toggle('jam', word === 'Jam');
-  speed.textContent = stopped ? `${stopped} ${stopped === 1 ? 'car' : 'cars'} stopped` : 'Every car is moving';
+  write(speed, stopped ? `${stopped} ${stopped === 1 ? 'car' : 'cars'} stopped` : 'Every car is moving');
+}
+// Writing the same words again would replace them under a reader's selection.
+function write(element, words) {
+  if (element.textContent !== words) element.textContent = words;
 }
 
 let demo = true, beat = 0, left = DEMO[0].for, paused = false, near = true, frame = 0, last = 0, owed = 0, shownReport = 0;
