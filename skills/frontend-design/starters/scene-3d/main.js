@@ -625,6 +625,15 @@ function open() {
     return centres.length - 1;
   }
 
+  const words = document.querySelectorAll('.say > *'), range = document.createRange();
+  function makeWay() {
+    const b = pause.getBoundingClientRect();
+    pause.classList.toggle('under', [...words].some(el => {
+      range.selectNodeContents(el);
+      return [...range.getClientRects()].some(r => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top);
+    }));
+  }
+
   function tick(now) {
     asked = 0;
     if (lost || !near || document.hidden) return;
@@ -646,6 +655,7 @@ function open() {
   function wake() {
     last = 0;
     pause.hidden = lost || calm.matches;
+    makeWay();
     ask();
   }
   function size() {
@@ -655,6 +665,7 @@ function open() {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.setSize(width, height, false);
     if (shown !== null) draw(shown, time);
+    makeWay();
     ask();
   }
 
@@ -687,7 +698,7 @@ function open() {
 
   new ResizeObserver(size).observe(canvas);
   new IntersectionObserver(([e]) => { near = e.isIntersecting; if (near) wake(); }).observe(stage);
-  addEventListener('scroll', ask, {passive: true});
+  addEventListener('scroll', () => { makeWay(); ask(); }, {passive: true});
   document.addEventListener('visibilitychange', wake);
   calm.addEventListener('change', wake);
 }
