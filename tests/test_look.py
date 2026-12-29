@@ -70,7 +70,7 @@ class Stubbed(unittest.TestCase):
     def look(self, *args, out=True, env=None, status=200, lost=(), overlaps=(), overflow=0, errors=(), fail="",
              film_failures=0, moved=False, links=(), grows=0):
         page = {"status": status, "matched": 0, "stops": [0], "ys": [0], "links": list(links), "lost": list(lost), "seen": [],
-                "overlaps": list(overlaps), "overflow": overflow, "words": True, "apart": [], "more": [0] * grows}
+                "overlaps": list(overlaps), "overflow": overflow, "words": True, "held": [], "apart": [], "more": [0] * grows}
         (self.root / "page.json").write_text(json.dumps(page))
         (self.root / "errors.json").write_text(json.dumps(list(errors)))
         env = {"PATH": str(self.bin), "HOME": str(self.root), "STUB": str(self.root), "STUB_FAIL": fail,
@@ -449,10 +449,18 @@ PAGES = {
         <div style="position:absolute;inset:0;opacity:.03;background:#000"></div></div>""",
     # A form that only a script makes, and a line it writes outside the form.
     "booking": """<h1>Said in the page itself</h1><div id=form></div><p id=said></p><script>
-        document.getElementById('form').innerHTML = '<form><fieldset><legend>Which night?</legend>' +
+        document.getElementById('form').innerHTML = '<form><div><h2>Book a night</h2><p>Open on clear Fridays.</p></div>' +
+          '<fieldset><legend>Which night?</legend>' +
           '<label>How many of you? <input type=number></label></fieldset><p>Nothing is sent until you send it.</p>' +
           '</form><button>Copy the note</button>'
         document.getElementById('said').textContent = 'Said outside the form by a script'</script>""",
+    # Every word is in the page, and each is shown only once a script has run.
+    "cloak": """<style>[v-cloak], .wait { display: none } .tiny { transform: scale(0) }</style>
+        <div v-cloak><p>held behind a cloak</p></div><p class=wait>held until a class goes</p>
+        <p class=tiny>held at no size</p><form class=wait><h2>held heading of a form</h2>
+        <label>held label of a form <input></label></form><script>
+        document.querySelectorAll('[v-cloak], .wait, .tiny').forEach(e => { e.removeAttribute('v-cloak')
+          e.classList.remove('wait', 'tiny') })</script>""",
     # An app: the page itself holds no word, a script makes them all.
     "app": """<div id=root></div><script>document.getElementById('root').innerHTML =
         '<h1>Your lists</h1><p>Nothing is due today.</p><button>Add a list</button>'</script>""",
@@ -613,12 +621,21 @@ class InABrowser(unittest.TestCase):
 
     def test_a_form_that_only_a_script_makes_is_listed_apart_and_the_rest_that_is_gone_is_not(self):
         found = self.found("booking", 1)
-        self.assertEqual({f["text"] for f in found["unreachable"]}, {"Said outside the form by a script"}, found)
+        self.assertEqual({f["text"] for f in found["unreachable"]},
+                         {"Said outside the form by a script", "Book a night", "Open on clear Fridays."}, found)
         apart = json.loads((self.root / "booking/look.json").read_text())["apart"]
         self.assertEqual({f["text"] for f in apart},
                          {"Which night?", "How many of you?", "Nothing is sent until you send it.", "Copy the note"})
         self.assertEqual({f["why"] for f in apart},
                          {"made by a script: does the page still do its job without it?"})
+
+    def test_words_the_page_holds_but_shows_only_with_scripts_are_faults(self):
+        found = self.found("cloak", 1)
+        hidden = {f["text"] for f in found["unreachable"]
+                  if f["mode"] == "noscript" and f["why"] == "hidden until a script runs"}
+        self.assertEqual(hidden, {"held behind a cloak", "held until a class goes", "held at no size",
+                                  "held heading of a form", "held label of a form"}, found["unreachable"][:6])
+        self.assertEqual(json.loads((self.root / "cloak/look.json").read_text())["apart"], [])
 
     def test_a_page_that_scripts_build_whole_is_said_once_and_does_not_fail(self):
         self.assertEqual(self.found("app", 0)["unreachable"], [])

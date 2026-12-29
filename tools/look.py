@@ -29,6 +29,7 @@ GONE = {"noscript": "gone without scripts", "noscriptfile": "gone without its sc
 LONG = 20
 # Gone without scripts, but part of a form or a button: only a script could have worked it.
 BY_SCRIPT = "made by a script: does the page still do its job without it?"
+HELD = "hidden until a script runs"
 ALL_BY_SCRIPT = "scripts build every word of it: a choice for an app, a fault for a page the public must be able to read"
 QUICK = ("A quick look only: 1440x900 and 390x844, as it is and with scripts blocked; no reduced motion, refused "
          "script files, other sizes, links, print or film. It is for use while building; acceptance needs the full one, "
@@ -169,7 +170,17 @@ const said = kept => { const whole = new Map();
   kept.sort((a, b) => a.n.compareDocumentPosition(b.n) & 4 ? -1 : 1)
     .forEach(t => whole.set(block(t.e), (whole.get(block(t.e)) || '') + t.n.data));
   return kept.map(t => ({text: tidy(t.n.data), block: bare(whole.get(block(t.e))), spoken: !!t.e.closest(SPOKEN),
-                         control: !!t.e.closest('form,fieldset,label,legend,' + BUTTON)})); };
+                         control: control(t.e)})); };
+// A button, a choice or a label; or a hint inside a fieldset or beside a field. A heading never is, nor a paragraph
+// that a form merely wraps.
+const control = e => !e.closest('h1,h2,h3,h4,h5,h6') &&
+  (!!e.closest('label,legend,fieldset,option,' + BUTTON) || !!block(e).closest('form') &&
+   [...block(e).parentElement.children].some(c => c.matches('input,select,textarea,label,fieldset,' + BUTTON)));
+// Every word the page holds, shown or not.
+const held = () => { const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), all = [];
+  while (walk.nextNode()) { const n = walk.currentNode, e = n.parentElement;
+    if (n.data.trim() && !e.closest('script,style,template,noscript')) all.push({n, e}); }
+  return said(all); };
 const up = e => { const out = []; for (; e; e = e.parentElement) out.push(e); return out; };
 const controlled = () => new Set([...document.querySelectorAll('[aria-expanded=false][aria-controls]')]
   .flatMap(c => c.getAttribute('aria-controls').split(/\s+/)).map(id => document.getElementById(id)));
@@ -224,7 +235,7 @@ const report = () => {
   shown.filter(t => !all(t)).forEach(t => { const on = apart(t, shut);
     (on ? aside : lost).push({text: clean(t.n.data), why: on || t.why}); });
   return {lost, apart: aside, words: lost.length > 0 || anyWords(document.body),
-          seen: said(shown.filter(all)),
+          seen: said(shown.filter(all)), held: held(),
           overlaps: [...overlaps].map(JSON.parse), overflow: clipped ? 0 : doc.scrollWidth - doc.clientWidth};
 };
 // A script may ease its way to where the scroll stopped, changing nothing in the document for a while. So a jump back
@@ -343,19 +354,28 @@ def thin(items):
     return items if len(items) <= CAP else [items[round(i * (len(items) - 1) / (CAP - 1))] for i in range(CAP)]
 
 
-def gone(before, now, listed, why):
-    """The words seen with scripts that are not among the words seen now: those lost, and those of controls."""
+def among(words):
+    """A test for whether a word seen elsewhere is one of these, whole or as its paragraph says it."""
     bare = lambda text: "".join(text.split())
-    there = {bare(one["text"]) for one in now} | {one["block"] for one in now}
-    joined = " ".join(one["text"] for one in now)
-    missing = [one for one in before
-               if not (one["spoken"] or one["text"][:80] in listed or bare(one["text"]) in there or
-                       one["block"] in there or len(one["text"]) >= LONG and one["text"] in joined)]
+    whole = {bare(one["text"]) for one in words} | {one["block"] for one in words}
+    joined = " ".join(one["text"] for one in words)
+    return lambda one: (bare(one["text"]) in whole or one["block"] in whole or
+                        len(one["text"]) >= LONG and one["text"] in joined)
+
+
+def gone(before, now, held, listed, why):
+    """The words seen with scripts that are not seen now: those lost, and those only a script could have shown."""
+    there, holds = among(now), among(held)
+    missing = [one for one in before if not (one["spoken"] or one["text"][:80] in listed or there(one))]
+    # Words the page holds were written to be read: a script that has to uncover them is a fault, whatever they are.
+    hidden = [one for one in missing if holds(one)]
+    made = [one for one in missing if not holds(one)]
+    lost = [{"text": one["text"][:80], "why": HELD} for one in hidden]
     # Words that are there and out of reach are in `listed`: such a page is broken, not built by scripts.
-    if missing and not listed and len(missing) == sum(not one["spoken"] for one in before):
-        return [], [{"text": "The whole page", "why": ALL_BY_SCRIPT}]
-    return ([{"text": one["text"][:80], "why": why} for one in missing if not one["control"]],
-            [{"text": one["text"][:80], "why": BY_SCRIPT} for one in missing if one["control"]])
+    if made and not hidden and not listed and len(made) == sum(not one["spoken"] for one in before):
+        return lost, [{"text": "The whole page", "why": ALL_BY_SCRIPT}]
+    return (lost + [{"text": one["text"][:80], "why": why} for one in made if not one["control"]],
+            [{"text": one["text"][:80], "why": BY_SCRIPT} for one in made if one["control"]])
 
 
 class Look:
@@ -453,7 +473,7 @@ class Look:
                 self.found["empty"].append(where)
         elif mode in GONE:
             listed = {t["text"] for t in lost + got["apart"]}
-            missing, controls = gone(self.seen.get(size, []), got["seen"], listed, GONE[mode])
+            missing, controls = gone(self.seen.get(size, []), got["seen"], got["held"], listed, GONE[mode])
             lost = lost + missing
             self.apart += [dict(where, **one) for one in controls]
         self.found["unreachable"] += [dict(where, **one) for one in lost]
