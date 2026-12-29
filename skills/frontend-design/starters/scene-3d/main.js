@@ -57,6 +57,7 @@ const SKY = /* glsl */`
 uniform float uNight, uTime, uMoonUp;
 uniform vec3 uSun, uMoon;
 uniform vec3 uHigh, uMid, uLow, uGlow, uNightHigh, uNightLow;
+vec3 h23(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));q+=dot(q,q.yxz+33.33);return fract((q.xxy+q.yzz)*q.zyx);}
 float h21(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
@@ -87,10 +88,13 @@ vec3 sky(vec3 d){
   col+=(vec3(1.,.72,.42)*smoothstep(.99976,.99988,s0)*3.*above+vec3(1.,.5,.2)*pow(s0,900.)*.55)*(1.-uNight);
   float m=dot(d,uMoon);
   col+=vec3(.82,.88,1.)*(smoothstep(.99978,.99988,m)*1.5*above+pow(max(m,0.),900.)*.22)*uMoonUp;
-  vec3 cell=floor(d*230.);
-  float s=h21(cell.xy+cell.z*17.);
-  float spot=1.-smoothstep(.1,.45,length(fract(d*230.)-.5));
-  col+=vec3(.85,.9,1.)*step(.985,s)*spot*(.6+.4*sin(uTime*2.+s*90.))*uNight*smoothstep(.03,.2,d.y)*(1.-cloud);
+  // a grid wrapped round the sky, one star at most in a cell, thrown anywhere in it so that none line up
+  vec2 g=vec2((atan(d.z,d.x)/6.2831853+.5)*1445.,d.y*230.);
+  vec3 r=h23(floor(g));
+  float wide=sqrt(max(1.-d.y*d.y,.04));
+  float spot=1.-smoothstep(.0004,.0017,length((fract(g)-.3-.4*r.xy)*vec2(.0043482*wide,.0043478/wide)));
+  float s=(r.z-.985)/.015;
+  col+=vec3(.85,.9,1.)*step(0.,s)*(.45+.55*s)*spot*(.7+.3*sin(uTime*2.+r.x*90.))*uNight*smoothstep(.03,.2,d.y)*(1.-cloud);
   return col;
 }`;
 
