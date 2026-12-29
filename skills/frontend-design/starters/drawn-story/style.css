@@ -38,8 +38,9 @@ footer p{max-width:44em}
 .js .view{display:block;position:absolute;inset:0 0 auto;height:100vh;height:100svh}
 /* paper grain over the whole drawing */
 .js .stage::after{content:"";position:absolute;inset:0;pointer-events:none;mix-blend-mode:multiply;opacity:.32;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .45 0 0 0 0 .35 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E")}
-.js .copy{position:absolute;z-index:1;left:var(--gutter);top:clamp(30px,10vh,120px);width:min(34em,40vw);margin:0;padding:0;opacity:0;visibility:hidden;transform:translateY(14px);transition:opacity .25s,transform .25s,visibility 0s .25s}
-.js .copy.on{opacity:1;visibility:visible;transform:none;transition:opacity .25s,transform .25s}
+.js .copy{position:absolute;z-index:1;left:var(--gutter);top:clamp(30px,10vh,120px);width:min(34em,40vw);margin:0;padding:0;opacity:0;visibility:hidden;transform:translateY(14px);transition:opacity .15s,transform .15s,visibility 0s .15s}
+/* The next step waits for the last to go: the two stand on the same spot and would read as one smudge. */
+.js .copy.on{opacity:1;visibility:visible;transform:none;transition:opacity .2s .15s,transform .2s .15s,visibility 0s .15s}
 .js .hero{width:min(40em,44vw)}
 .js .steps{display:block;padding:0;background:none}
 .js .steps h2{font-size:clamp(32px,min(4.4vw,8.4vh),72px);line-height:.98}
@@ -68,5 +69,5 @@ footer p{max-width:44em}
   .js .steps h2{font-size:clamp(24px,8.4vh,40px)}
   p{font-size:14.5px;line-height:1.38}
 }
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.js .copy,.js .steps .copy,.js .steps .copy.on{transform:none;transition:none}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.js .copy,.js .copy.on,.js .steps .copy,.js .steps .copy.on{transform:none;transition:none}}
 @media print{.stage::after{display:none}}
