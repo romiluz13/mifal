@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One angle, no gaps</title>
+<meta name="description" content="A sunflower taken apart and grown again, one seed at a time, as you scroll.">
+<link rel="stylesheet" href="style.css">
+<script src="scroll.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#story">Skip to the words</a>
+
+<div class="walk">
+  <div class="stage">
+    <div class="screen">
+      <img class="still" src="still-0.webp" width="720" height="720" fetchpriority="high"
+           alt="A sunflower head seen face on: two rings of yellow petals round a dark disc of seeds set in crossing spirals.">
+      <video muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+    </div>
+  </div>
+
+  <main class="story" id="story">
+    <section class="chapter first">
+      <h1>One angle, no gaps</h1>
+      <p>A sunflower does not plan its spirals. Each new seed is set a fixed turn from the last, and the pattern
+        falls out of that.</p>
+      <p class="nudge">Scroll to take this one apart and grow it again.</p>
+    </section>
+
+    <section class="chapter">
+      <h2>One seed at a time</h2>
+      <p>A new seed starts in the middle, turned a little more than a third of a circle from the one before: about
+        137.5 degrees. The older seeds are pushed outward.</p>
+      <img class="inline" src="still-1.webp" width="720" height="720" loading="lazy"
+           alt="Eight large seeds round a centre, with the angle between the last two marked as 137.5 degrees.">
+    </section>
+
+    <section class="chapter">
+      <h2>Now let it run</h2>
+      <p>Nothing else changes. Seed follows seed at the same turn, each finding room the others left, until they fill a
+        disc.</p>
+      <img class="inline" src="still-2.webp" width="720" height="720" loading="lazy"
+           alt="Hundreds of small seeds filling a disc evenly, at 137.5 degrees.">
+    </section>
+
+    <section class="chapter">
+      <h2>Miss the angle and gaps open</h2>
+      <p>Turn by two fifths of a circle instead, 144 degrees, and the seeds stack into five straight arms with bare
+        ground between them. Even half a degree off leaves lanes.</p>
+      <img class="inline" src="still-3.webp" width="720" height="720" loading="lazy"
+           alt="The same seeds at 144 degrees, lined up in five separate straight arms.">
+    </section>
+
+    <section class="chapter">
+      <h2>Count the spirals</h2>
+      <p>Colour every twenty-first seed alike and one family of spirals shows itself. Every thirty-fourth gives another,
+        winding the other way. Those two counts are neighbours in the Fibonacci sequence.</p>
+      <img class="inline" src="still-4.webp" width="720" height="720" loading="lazy"
+           alt="The seeds coloured in three colours so that twenty-one spiral arms stand out.">
+    </section>
+
+    <section class="chapter last">
+      <h2>Then it flowers</h2>
+      <p>The golden angle is the turn that comes closest to never repeating. That is why the pattern stays packed
+        however far it grows.</p>
+    </section>
+  </main>
+</div>
+
+<footer>
+  <p>The film is drawn by a few hundred lines of code and rendered once. Where it cannot play, or where less motion is
+    asked for, each chapter shows its own still.</p>
+</footer>
+</body>
+</html>

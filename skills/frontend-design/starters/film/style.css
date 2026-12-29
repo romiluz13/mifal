@@ -1,0 +1,70 @@
+@font-face{font-family:Gloock;src:url(fonts/gloock.woff2) format("woff2");font-display:swap}
+
+/* The film is shown as a round plate. A browser may colour video a shade off the page, so the film never has to
+   pass for the page: it has its own, deeper blue (GROUND in scene.js). */
+:root{--ground:#13318a;--cream:#fff4d9;--marigold:#ffc01f;--edge:clamp(22px,6vw,112px);color-scheme:dark}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--ground);color:var(--cream);font:400 clamp(17px,1.4vw,22px)/1.55 Charter,"Iowan Old Style","Palatino Linotype",Georgia,serif;-webkit-font-smoothing:antialiased}
+h1,h2,p{margin:0}
+h1,h2{font-family:Gloock,Georgia,serif;font-weight:400;line-height:1;letter-spacing:-.01em;text-wrap:balance}
+h1{font-size:clamp(46px,min(7.4vw,13vh),128px);color:var(--marigold)}
+h2{font-size:clamp(32px,min(4vw,8vh),68px)}
+p{max-width:28em}
+h1+p,h2+p{margin-top:1em}
+p+p{margin-top:.8em}
+.nudge{color:var(--marigold);font-style:italic}
+:focus-visible{outline:2px solid var(--marigold);outline-offset:4px}
+.skip{position:fixed;left:12px;top:-80px;z-index:5;background:var(--cream);color:var(--ground);padding:10px 16px}
+.skip:focus{top:12px}
+footer{padding:48px var(--edge) 64px;font-size:16px;border-top:1px solid rgba(255,244,217,.25)}
+footer p{max-width:44em}
+
+/* As it is served: one column, each chapter with its own still. */
+.screen{position:relative;width:min(92%,640px);aspect-ratio:1;margin:24px auto 0;border-radius:50%;overflow:hidden;box-shadow:0 30px 80px rgba(3,10,40,.5),0 0 0 1px rgba(255,244,217,.22);isolation:isolate}
+.screen .still,.screen video,.inline{display:block;width:100%;height:auto}
+.screen video{position:absolute;inset:0;height:100%;opacity:0}
+.chapter{padding:48px var(--edge)}
+.inline{width:min(100%,460px);margin-top:28px;border-radius:50%}
+
+/* While scroll.js drives it: the film stays beside the words and follows them. */
+.js .walk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
+.js .stage{grid-area:1/2;position:sticky;top:0;height:100vh;height:100svh;display:flex;align-items:center;justify-content:center}
+.js .screen{width:min(94%,92vh);width:min(94%,92svh);margin:0}
+.js .screen.playing video{opacity:1}
+.js .screen.playing .still{visibility:hidden}
+.js .story{grid-area:1/1}
+.js .chapter{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;justify-content:center;padding-right:0}
+.js .inline{display:none}
+
+/* Upright: the film holds the top, the words pass under it. */
+@media (max-aspect-ratio:1/1){
+  .js .walk{display:block}
+  .js{--film:min(94vw,52vh);--film:min(94vw,52svh)}
+  .js .stage{height:auto;z-index:1;background:var(--ground);padding:10px 0}
+  .js .screen{width:var(--film)}
+  /* A chapter is as tall as the room under the film, so the last one rests there at the end of the page. */
+  .js .chapter{min-height:calc(100vh - var(--film) - 20px);min-height:calc(100svh - var(--film) - 20px);justify-content:flex-start;padding:24px 24px 64px}
+  h1{font-size:clamp(40px,11.6vw,96px)}
+  h2{font-size:clamp(30px,8vw,56px)}
+}
+@media (max-aspect-ratio:1/1) and (max-height:640px){
+  body{font-size:16px;line-height:1.45}
+  h1{font-size:clamp(32px,9.6vw,46px)}
+  h2{font-size:clamp(26px,7.4vw,36px)}
+  .js{--film:min(94vw,44svh)}
+  .js .chapter{padding:14px 20px 40px}
+}
+@media (max-height:500px) and (min-aspect-ratio:1/1){
+  body{font-size:15px;line-height:1.45}
+  h1{font-size:clamp(32px,12vh,56px)}
+  h2{font-size:clamp(26px,9vh,40px)}
+}
+/* Very little room, as at 400% zoom: nothing sticks. */
+@media (max-height:420px) and (max-width:640px){
+  .js .stage{position:static}
+  .js .screen{width:92%}
+  .js .chapter{min-height:0}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{.stage,.skip{display:none}.walk{display:block!important}.inline{display:block!important}.chapter{min-height:0!important}body{background:#fff;color:#111}h1,.nudge{color:#111}}
