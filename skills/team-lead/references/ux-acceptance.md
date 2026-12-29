@@ -44,8 +44,9 @@ repair needs a short walkthrough.
 
 ## Look at the page
 
-One command photographs and films a web page, and fails when text cannot be
-reached:
+One command photographs and films a web page. It fails on text out of reach,
+page errors and sideways overflow, and takes about two minutes, so run it in
+the background:
 
 ```sh
 python3 ~/.agents/mifal/tools/look.py URL --out FOLDER [--step SELECTOR] [--no-film]
@@ -102,4 +103,6 @@ Put revision, environment, starting state, viewport and input, steps, results
 and evidence paths in the existing receipt or task note, each claim passed,
 failed or untested with why. Keep secrets and private user data out. A passed
 checklist is not accessibility conformance: check the applicable WCAG criteria
-before claiming it.
+before claiming it. Reduced motion on interaction is
+[animation from interactions](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html),
+Level AAA: a project quality bar, not an AA failure.
