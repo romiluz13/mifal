@@ -54,9 +54,11 @@ python3 ~/.agents/mifal/tools/look.py URL --out FOLDER [--step SELECTOR] [--no-f
 
 It writes `stills/`, `film/film.mp4`, `film/sheet.png`, `look.json` and
 `SUMMARY.md`. `--step` names the steps of a staged or scrolled page, and
-`--no-film` suits a page where nothing moves. Read `SUMMARY.md` and the
-pictures. A failure is a fault to fix; a capture that failed is an untested
-check.
+`--no-film` suits a page where nothing moves. It takes two to three minutes:
+where commands have a time limit, run it in the background. `--quick` takes
+under one, for use while building, never for acceptance. Read `SUMMARY.md` and
+the pictures. A failure is a fault to fix; what is listed apart is a question
+to answer; a capture that failed is an untested check.
 
 ## What a script cannot judge
 
