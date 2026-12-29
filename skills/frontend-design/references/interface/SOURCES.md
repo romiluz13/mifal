@@ -31,7 +31,9 @@ MIT unless a row says otherwise: gsap-skills
 `75d81f74e83692add18cd7a8a8e078b8a887a579`, mengto/skills
 `7663ebfa9e663caf1b5e82952a8ae66fa8ede287`, scrolly-video
 `164a40cd0507ddc83b4294dd831f36524a2f392f`, threejs-skills
-`0e181866f095b5f06d005133876e926515390d95`, WebKit source
+`0e181866f095b5f06d005133876e926515390d95`.
+
+WebKit source, which that does not cover, was read at
 `404b744c3766ac48be04d27c7ccd656892cbca99`.
 
 ## We do not take
