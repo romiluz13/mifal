@@ -64,7 +64,7 @@ class Stubbed(unittest.TestCase):
     def look(self, *args, out=True, env=None, status=200, lost=(), overlaps=(), overflow=0, errors=(), fail="",
              film_failures=0):
         page = {"status": status, "matched": 0, "stops": [0], "ys": [0], "links": [], "lost": list(lost), "seen": [],
-                "overlaps": list(overlaps), "overflow": overflow, "words": True}
+                "overlaps": list(overlaps), "overflow": overflow, "words": True, "apart": []}
         (self.root / "page.json").write_text(json.dumps(page))
         (self.root / "errors.json").write_text(json.dumps(list(errors)))
         env = {"PATH": str(self.bin), "HOME": str(self.root), "STUB": str(self.root), "STUB_FAIL": fail,
@@ -321,6 +321,32 @@ PAGES = {
     # All its words are in a shadow tree, which is not read but is not nothing.
     "shadow": """<div id=root></div><script>document.getElementById('root').attachShadow({mode: 'open'})
         .innerHTML = '<p>words in a shadow tree</p>'</script>""",
+    # What an ordinary page keeps shut, a row of logos that never stops, and a label that is merely pale.
+    "shut": """<style>nav ul, .panel { visibility: hidden } .sheer { opacity: 0 }
+        .drawnav { position: fixed; top: 50px; visibility: hidden } .drawer { position: fixed; top: 0; left: -600px }
+        .fold { height: 0; overflow: hidden } .row { overflow: hidden; white-space: nowrap }
+        .row div { display: inline-block; animation: m 20s linear infinite }
+        @keyframes m { to { transform: translateX(-50%) } }</style>
+        <nav><a href=/x>Products</a><ul><li>entry of a dropdown</li></ul></nav>
+        <nav class=drawnav><a href=/x>entry of a drawer nav</a></nav>
+        <div role=menu class=sheer><p>entry of a menu</p></div><div role=dialog class=panel><p>words of a dialog</p></div>
+        <div popover class=sheer style="display:block"><p>words of a popover</p></div>
+        <div aria-hidden=true class=sheer><p>words hidden from everyone</p></div>
+        <div inert class=panel><p>words of an inert panel</p></div>
+        <button aria-expanded=false aria-controls=side>Open</button><div id=side class=drawer><p>words off to the side</p></div>
+        <button aria-expanded=false aria-controls=fold>More</button><div id=fold class=fold><p>words folded away</p></div>
+        <p style="opacity:.45">Secondary label at 45 percent</p>
+        <div class=row><div>""" + " ".join(f"<span>Logo number {n} of the row</span>" for n in range(12)) + "</div></div>",
+    # None of these is waiting to be opened.
+    "stuck": """<p style="opacity:0">stuck at zero</p><p style="visibility:hidden">stuck unseen</p>
+        <p style="opacity:.1">too faint to read</p>
+        <header><nav style="opacity:0"><a href=/x>a header nav never shown</a></nav></header>
+        <button aria-expanded=true aria-controls=open>Close</button><div id=open style="opacity:0"><p>said to be open</p></div>
+        <nav><div style="width:50px;overflow:hidden;white-space:nowrap">links cut off in a nav bar</div></nav>
+        <div role=dialog><div style="width:50px;overflow:hidden;white-space:nowrap">cut off in an open dialog</div></div>
+        <h2 aria-label="Split headline"><span aria-hidden=true style="opacity:0">Split headline</span></h2>
+        <h2><span style="position:absolute;width:1px;height:1px;overflow:hidden">Copied for readers</span>
+          <span aria-hidden=true style="opacity:0">Copied for readers</span></h2>""",
 }
 
 
@@ -404,6 +430,25 @@ class InABrowser(unittest.TestCase):
 
     def test_a_page_with_words_in_a_shadow_tree_only_is_not_called_empty(self):
         self.assertEqual(self.found("shadow", 0)["empty"], [])
+
+    def test_what_waits_to_be_opened_or_rides_an_endless_row_is_listed_apart(self):
+        self.found("shut", 0)
+        apart = json.loads((self.root / "shut/look.json").read_text())["apart"]
+        opens = {f["text"] for f in apart if f["why"] == "hidden until something opens it"}
+        self.assertEqual(opens, {"entry of a dropdown", "entry of a drawer nav", "entry of a menu", "words of a dialog",
+                                 "words of a popover", "words hidden from everyone", "words of an inert panel",
+                                 "words off to the side", "words folded away"})
+        self.assertIn("Logo number 11 of the row", {f["text"] for f in apart if "endless animation" in f["why"]})
+        summary = (self.root / "shut/SUMMARY.md").read_text()
+        for word in ("Listed apart", "words of a popover", "Logo number 11"):
+            self.assertIn(word, summary)
+
+    def test_words_that_nothing_will_open_stay_a_failure(self):
+        found = self.found("stuck", 1)
+        for text in ("stuck at zero", "stuck unseen", "too faint to read", "a header nav never shown",
+                     "said to be open", "links cut off in a nav bar", "cut off in an open dialog", "Split headline",
+                     "Copied for readers"):
+            self.assertIn(("normal", "1440x900"), self.lost(found, text), text)
 
     def test_two_headlines_over_each_other_are_reported_without_failing(self):
         found = self.found("ghost", 0)

@@ -38,6 +38,8 @@ PAGE = r"""(selector => {
 const doc = document.documentElement, texts = new Map(), overlaps = new Set();
 // Words here are there because a script speaks them, so a page without scripts does not owe them.
 const SPOKEN = 'output,[aria-live],[role=status],[role=timer],[role=log]';
+// Below this a word cannot be read; a pale label above it can.
+const FAINT = .2;
 const style = e => getComputedStyle(e);
 const tidy = s => s.replace(/\s+/g, ' ').trim(), clean = s => tidy(s).slice(0, 80);
 const end = () => Math.max(0, doc.scrollHeight - innerHeight);
@@ -61,7 +63,7 @@ const reach = t => {
   const range = document.createRange(); range.selectNodeContents(t.n);
   const rects = () => [...range.getClientRects()].filter(r => r.width > 1 && r.height > 1), points = rects().length * 3;
   t.want = Math.max(t.want, points);
-  if (points && (style(e).visibility !== 'visible' || alpha(e) < .5)) { t.why = t.why || 'invisible'; return; }
+  if (points && (style(e).visibility !== 'visible' || alpha(e) < FAINT)) { t.why = t.why || 'invisible'; return; }
   const boxes = scrollers(e).map(b => [b, b.scrollLeft, b.scrollTop]), was = e.style.pointerEvents;
   e.style.pointerEvents = 'auto';
   for (let p = 0; p < points; p++) {
@@ -107,6 +109,37 @@ const said = kept => { const whole = new Map();
   kept.sort((a, b) => a.n.compareDocumentPosition(b.n) & 4 ? -1 : 1)
     .forEach(t => whole.set(block(t.e), (whole.get(block(t.e)) || '') + t.n.data));
   return kept.map(t => ({text: tidy(t.n.data), block: bare(whole.get(block(t.e))), spoken: !!t.e.closest(SPOKEN)})); };
+const up = e => { const out = []; for (; e; e = e.parentElement) out.push(e); return out; };
+const controlled = () => new Set([...document.querySelectorAll('[aria-expanded=false][aria-controls]')]
+  .flatMap(c => c.getAttribute('aria-controls').split(/\s+/)).map(id => document.getElementById(id)));
+const moves = e => e.getAnimations().some(a => a.playState === 'running' &&
+  a.effect.getComputedTiming().iterations === Infinity &&
+  a.effect.getKeyframes().some(k => ['transform', 'translate', 'left', 'marginLeft', 'top'].some(p => p in k)));
+// A row is something wider or taller than the box that cuts it: a picture that only bobs in place is not one.
+const inRow = e => up(e).some(m => moves(m) && up(m.parentElement).some(c => c !== document.body && c !== doc &&
+  /hidden|clip/.test(style(c).overflow) && (m.scrollWidth > c.clientWidth + 1 || m.scrollHeight > c.clientHeight + 1)));
+// Hidden from screen readers while the same words are spoken beside it: the copy a reader is meant to see, as an
+// animation that splits a headline leaves it, and no closed panel.
+const copy = (e, words) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement)
+    if (bare(p.getAttribute('aria-label') || '').includes(words)) return true;
+  return [...e.parentElement.children].some(s => s !== e && srOnly(s) && bare(s.textContent).includes(words)); };
+// Words that are out of reach on purpose.
+const apart = (t, shut) => {
+  const chain = up(t.e), words = bare(t.n.data);
+  const closed = a => shut.has(a) || a.matches('[inert]') || a.matches('[aria-hidden=true]') && !copy(a, words);
+  const opens = 'hidden until something opens it';
+  if (t.why === 'cut off or off the screen' && inRow(t.e)) return 'cut off in a row that an endless animation moves';
+  // A folded panel reads as cut off, or as covered by whatever follows it.
+  if (chain.some(closed)) return opens;
+  if (t.why === 'invisible') {
+    if (chain.some(a => a.matches('[popover],[role=menu],[role=dialog],dialog'))) return opens;
+    const by = [...chain].reverse().find(a => style(a).visibility !== 'visible' || +style(a).opacity < FAINT) || t.e;
+    // A nav shelters what is hidden inside it, and itself only when laid over the page: one that is part of a
+    // header and was never revealed is not a menu.
+    if (chain.some(a => a.matches('nav') && a.contains(by) &&
+                        (a !== by || /absolute|fixed/.test(style(a).position)))) return opens;
+  }
+};
 // Shadow trees are not read, but words in them are not nothing.
 const anyWords = root => { const walk = document.createTreeWalker(root);
   while (walk.nextNode()) { const n = walk.currentNode;
@@ -122,8 +155,10 @@ const report = () => {
     if (link && t.seen.size < t.want) { link.focus({preventScroll: true}); finish(); reach(t); link.blur(); } });
   const shown = [...texts.values()].filter(t => t.want && t.n.isConnected), all = t => t.seen.size >= t.want;
   const clipped = [doc, document.body].some(e => /hidden|clip/.test(style(e).overflowX));
-  const lost = shown.filter(t => !all(t)).map(t => ({text: clean(t.n.data), why: t.why}));
-  return {lost, words: lost.length > 0 || anyWords(document.body),
+  const lost = [], aside = [], shut = controlled();
+  shown.filter(t => !all(t)).forEach(t => { const on = apart(t, shut);
+    (on ? aside : lost).push({text: clean(t.n.data), why: on || t.why}); });
+  return {lost, apart: aside, words: lost.length > 0 || anyWords(document.body),
           seen: said(shown.filter(t => all(t) && !t.e.closest('button,[role=button]'))),
           overlaps: [...overlaps].map(JSON.parse), overflow: clipped ? 0 : doc.scrollWidth - doc.clientWidth};
 };
@@ -253,7 +288,7 @@ class Look:
     def __init__(self, browser, url, out, step):
         self.ab, self.url, self.out, self.step = browser, url, out, step
         self.found = {"unreachable": [], "empty": [], "overlaps": [], "overflow": [], "errors": []}
-        self.pictures, self.notes, self.seen = [], [], {}
+        self.apart, self.pictures, self.notes, self.seen = [], [], [], {}
 
     def load(self):
         self.ab.run("errors", "--clear")
@@ -276,12 +311,14 @@ class Look:
                       + [["wait", "400"], ["eval", "__look.check()"]])
         got, where = self.ab.js("__look.report()"), {"mode": mode, "size": size}
         lost = got["lost"]
+        self.apart += [dict(where, **one) for one in got["apart"]]
         if mode == "normal":
             self.seen[size] = got["seen"]
             if not got["words"]:
                 self.found["empty"].append(where)
         elif mode in GONE:
-            lost = lost + gone(self.seen.get(size, []), got["seen"], {t["text"] for t in lost}, GONE[mode])
+            listed = {t["text"] for t in lost + got["apart"]}
+            lost = lost + gone(self.seen.get(size, []), got["seen"], listed, GONE[mode])
         self.found["unreachable"] += [dict(where, **one) for one in lost]
         self.found["overlaps"] += [dict(where, a=a, b=b) for a, b in got["overlaps"]]
         if got["overflow"] > 1:
@@ -420,12 +457,14 @@ def write(run, filmed):
             lines += [f"### {title}", "", *grouped(run.found[key], label), ""]
     if not any(run.found.values()):
         lines += ["Nothing.", ""]
+    if run.apart:
+        lines += ["## Listed apart, no failure", "", *grouped(run.apart, unreached), ""]
     lines += ["## Film", "", filmed, "", "## Pictures", "",
               *[f"- {p['file']}: {p['shows']}" for p in run.pictures], "",
               "## Not looked at", "", *[f"- {line}" for line in (*NOT_LOOKED_AT, *run.notes)]]
     (run.out / "SUMMARY.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    record = {"url": run.url, "date": today, "findings": run.found, "film": filmed, "pictures": run.pictures,
-              "notes": run.notes}
+    record = {"url": run.url, "date": today, "findings": run.found, "apart": run.apart, "film": filmed,
+              "pictures": run.pictures, "notes": run.notes}
     (run.out / "look.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
 
 
@@ -463,7 +502,8 @@ def main():
             shutil.rmtree(work, ignore_errors=True)
         if out and not looked:
             discard(out, made)
-    print(", ".join(f"{len(found)} {name}" for name, found in run.found.items()) + " (counted per mode and size)")
+    print(", ".join(f"{len(found)} {name}" for name, found in run.found.items()) +
+          f", {len(run.apart)} listed apart (counted per mode and size)")
     print(filmed)
     print(f"Summary: {out / 'SUMMARY.md'}")
     return 1 if any(run.found[key] for key in ("unreachable", "empty", "overflow", "errors")) else 0
