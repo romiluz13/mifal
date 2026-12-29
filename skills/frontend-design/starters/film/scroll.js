@@ -1,11 +1,12 @@
 // Scroll chooses the moment of the film. The video is never played, only sought, so it runs backwards as well.
-const MOMENTS = [0, 5.9, 8.9, 11, 13.6, 18]; // seconds, one for each chapter
-const STILLS = [0, 1, 2, 3, 4, 0].map(i => `still-${i}.webp`);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const chapters = [...document.querySelectorAll('.chapter')];
 const stage = document.querySelector('.stage'), screen = stage.querySelector('.screen');
 const still = screen.querySelector('.still'), video = screen.querySelector('video');
+// Each chapter's picture and its words: its own, or the opening one.
+const pictures = chapters.map(c => c.querySelector('.inline') ?? still).map(img => ({src: img.getAttribute('src'), alt: img.alt}));
+let moments; // seconds into the film, one for each chapter, as scene.js has them
 
 // Which chapter is being read, as a number that runs smoothly from one to the next.
 function reading() {
@@ -28,13 +29,15 @@ function tick(now) {
   const p = reading();
   const film = ready && !calm.matches;
   screen.classList.toggle('playing', film);
-  if (!film) {
-    const nearest = Math.round(p);
-    if (nearest !== chapter) still.src = STILLS[chapter = nearest];
-    return;
+  const nearest = Math.round(p);
+  if (nearest !== chapter) {
+    // Whoever cannot see the film reads the words of the picture it stands for.
+    still.alt = pictures[chapter = nearest].alt;
+    if (!film) still.src = pictures[nearest].src;
   }
-  const i = Math.min(MOMENTS.length - 2, Math.floor(p)), f = clamp((p - i - .08) / .84);
-  const goal = MOMENTS[i] + (MOMENTS[i + 1] - MOMENTS[i]) * f;
+  if (!film) return;
+  const i = Math.min(moments.length - 2, Math.floor(p)), f = clamp((p - i - .08) / .84);
+  const goal = moments[i] + (moments[i + 1] - moments[i]) * f;
   shown = shown === null ? goal : shown + (goal - shown) * (1 - Math.exp(-clamp(now - last, 0, 100) / 110));
   last = now;
   if (Math.abs(goal - shown) < .02) shown = goal;
@@ -52,6 +55,9 @@ async function load() {
   if (loading || calm.matches) return;
   loading = true;
   try {
+    // Asked for here, so that a page opened from disk, which may not import, still changes its stills.
+    const {STILLS, DURATION} = await import('./scene.js');
+    moments = [...STILLS, DURATION];
     const answer = await fetch('film.mp4');
     if (!answer.ok) throw new Error(`film.mp4 answered ${answer.status}`);
     video.src = URL.createObjectURL(await answer.blob());
@@ -60,6 +66,9 @@ async function load() {
       video.addEventListener('error', () => failed(new Error('the film could not be decoded')), {once: true});
       video.load();
     });
+    if (Math.abs(video.duration - DURATION) > .2) {
+      throw new Error(`film.mp4 is ${video.duration.toFixed(1)} s and scene.js says ${DURATION} s: run render.py`);
+    }
     // iOS paints nothing for a video that has never played.
     await video.play().then(() => video.pause(), () => {});
     ready = true;
