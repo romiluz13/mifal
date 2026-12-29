@@ -1,0 +1,331 @@
+"""tools/look.py from its command line: what it finds on real pages, and how it behaves around agent-browser."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from functools import partial
+from pathlib import Path
+
+from support import PYTHON, REPO
+
+LOOK = REPO / "tools/look.py"
+SIZES = ("1440x900", "390x844", "375x553", "844x390", "320x256")
+MODES = ("", "reduced-", "noscript-")
+
+# A stand-in for agent-browser that answers in the shapes agent-browser 0.45 prints. It is bash and uses builtins
+# only: a run calls it more than a hundred times, and starting Python each time made these tests take a minute.
+STUB = r"""#!/bin/bash
+echo "${!AGENT_BROWSER_@}|$*" >> "$STUB/log"
+while [[ $1 == --* ]]; do if [[ $1 == --json ]]; then shift; else shift 2; fi; done
+ok() { [[ $1 ]] && data=$1 || data='{}'; printf '{"success": true, "data": %s, "error": null}\n' "$data"; exit 0; }
+fail() { printf '{"success": false, "data": null, "error": "%s"}\n' "$1"; exit 1; }
+[[ $1 == "$STUB_FAIL" ]] && fail "Failed to read: Resource temporarily unavailable"
+case $1 in
+  batch) read -r -d '' commands
+    if [[ $STUB_FAIL == screenshot && $commands == *screenshot* ]]; then
+      echo '[{"success": false, "error": "Failed to read: Resource temporarily unavailable"}]'; exit 1; fi
+    echo '[{"success": true, "error": null}]' ;;
+  eval) read -r -d '' script; ok "{\"result\": $(<"$STUB/page.json")}" ;;
+  errors) [[ $2 == --clear ]] && ok '{"errors": []}'; ok "{\"errors\": $(<"$STUB/errors.json")}" ;;
+  pdf) echo made > "$2"; ok ;;
+  record)
+    [[ $2 == start ]] && { echo made > "$3"; ok; }
+    echo stop >> "$STUB/stops"; stops=0; while read -r _; do ((stops++)); done < "$STUB/stops"
+    ((stops <= STUB_FILM_FAILURES)) && fail "ffmpeg write failed: Broken pipe (os error 32)"
+    ok '{"frames": 100}' ;;
+  *) ok ;;
+esac
+"""
+
+
+class Stubbed(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="mifal-look-")).resolve()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        self.out = self.root / "out"
+        self.log = self.root / "log"
+        self.command("agent-browser", STUB)
+        self.command("ffmpeg", '#!/bin/bash\necho sheet > "${@: -1}"\n')
+
+    def command(self, name, body):
+        path = self.bin / name
+        path.write_text(body)
+        path.chmod(0o755)
+
+    def look(self, *args, out=True, env=None, status=200, lost=(), overlaps=(), overflow=0, errors=(), fail="",
+             film_failures=0):
+        page = {"status": status, "matched": 0, "stops": [0], "ys": [0], "links": [], "lost": list(lost), "seen": [],
+                "overlaps": list(overlaps), "overflow": overflow}
+        (self.root / "page.json").write_text(json.dumps(page))
+        (self.root / "errors.json").write_text(json.dumps(list(errors)))
+        env = {"PATH": str(self.bin), "HOME": str(self.root), "STUB": str(self.root), "STUB_FAIL": fail,
+               "STUB_FILM_FAILURES": str(film_failures), **(env or {})}
+        args = ["http://127.0.0.1:9/page", *(["--out", str(self.out)] if out else []), *args]
+        return subprocess.run([PYTHON, str(LOOK), *args], capture_output=True, text=True, env=env, timeout=120)
+
+    def calls(self):
+        """(AGENT_BROWSER_ variables it was given, its arguments) for each call."""
+        lines = self.log.read_text().splitlines() if self.log.exists() else []
+        return [(line.split("|")[0].split(), line.split("|", 1)[1].split()) for line in lines]
+
+    def commands(self, name):
+        return [argv for _, argv in self.calls() if name in argv]
+
+    def assert_closed(self):
+        self.assertIn("close", self.calls()[-1][1])
+
+    def test_the_options_of_the_contract_are_the_only_ones(self):
+        for args, out in ((("--no-film",), False), (("--width", "800"), True)):
+            with self.subTest(args=args):
+                result = self.look(*args, out=out)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(self.calls(), [])
+
+    def test_a_folder_that_holds_something_is_refused_and_left_alone(self):
+        self.out.mkdir()
+        (self.out / "mine.txt").write_text("mine")
+        result = self.look()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("not empty", result.stderr)
+        self.assertEqual([p.name for p in self.out.iterdir()], ["mine.txt"])
+        self.assertEqual(self.calls(), [])
+
+    def test_a_file_in_the_place_of_the_folder_is_refused(self):
+        self.out.write_text("mine")
+        self.assertEqual(self.look().returncode, 2)
+        self.assertEqual(self.out.read_text(), "mine")
+
+    def test_without_agent_browser_it_says_it_could_not_look(self):
+        (self.bin / "agent-browser").unlink()
+        result = self.look()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("agent-browser", result.stderr)
+
+    def test_a_page_that_does_not_open_exits_2_and_closes_the_session(self):
+        for plan in ({"fail": "open"}, {"status": 404}):
+            with self.subTest(plan=plan):
+                if self.log.exists():
+                    self.log.unlink()
+                shutil.rmtree(self.out, True)
+                result = self.look(**plan)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("could not look", result.stderr)
+                self.assert_closed()
+
+    def test_an_error_in_the_middle_closes_the_session(self):
+        result = self.look(fail="screenshot")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assert_closed()
+
+    def test_one_private_session_and_none_of_the_persons_browser_settings(self):
+        mine = {"AGENT_BROWSER_AUTO_CONNECT": "1", "AGENT_BROWSER_PROFILE": "Default", "AGENT_BROWSER_CDP": "9222",
+                "AGENT_BROWSER_SESSION": "mine"}
+        self.assertEqual(self.look("--no-film", env=mine).returncode, 0)
+        sessions = set()
+        for variables, argv in self.calls():
+            sessions.add(argv[argv.index("--session") + 1])
+            self.assertIn("--config", argv)
+            self.assertEqual(set(variables) & set(mine), set())
+        self.assertEqual(len(sessions), 1, sessions)
+        self.assertRegex(sessions.pop(), r"^mifal-look-")
+        self.assertEqual(self.commands("record"), [])
+
+    def test_exit_codes(self):
+        lost = [{"text": "the words", "why": "covered"}]
+        cases = ((1, {"lost": lost}), (1, {"errors": [{"text": "Error: planted"}]}), (1, {"overflow": 40}),
+                 (0, {"overlaps": [["First", "Second"]]}))
+        for code, plan in cases:
+            with self.subTest(plan=plan):
+                shutil.rmtree(self.out, True)
+                result = self.look("--no-film", **plan)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                summary = (self.out / "SUMMARY.md").read_text()
+                for word in ("http://127.0.0.1:9/page", "Safari", "a real phone", "a screen reader"):
+                    self.assertIn(word, summary)
+
+    def test_a_film_that_fails_once_is_tried_again(self):
+        result = self.look(film_failures=1)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(len([c for c in self.commands("record") if "start" in c]), 2)
+        self.assertTrue((self.out / "film/film.mp4").is_file())
+        self.assertTrue((self.out / "film/sheet.png").is_file())
+
+    def test_a_film_that_fails_twice_is_reported_as_failed(self):
+        result = self.look(film_failures=2)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(len([c for c in self.commands("record") if "start" in c]), 2)
+        self.assertIn("FILM FAILED", result.stdout)
+        self.assertIn("Broken pipe", (self.out / "SUMMARY.md").read_text())
+        self.assertFalse((self.out / "film/film.mp4").exists())
+
+    def test_without_ffmpeg_it_says_there_is_no_film_and_no_sheet(self):
+        (self.bin / "ffmpeg").unlink()
+        result = self.look()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.commands("record"), [])
+        for text in (result.stdout, (self.out / "SUMMARY.md").read_text()):
+            self.assertRegex(text, r"no film and no sheet.*ffmpeg")
+
+
+PARAGRAPH = "Every one of these words has to reach the reader, whatever the size of the screen they hold."
+PAGES = {
+    "clipped": f"""<style>@media (max-width: 400px) {{ .box {{ height: 22px; overflow: hidden }} }}</style>
+        <div><div class=box><p>{PARAGRAPH}</p></div></div>""",
+    "hidden": """<p style="opacity:0">stacked and invisible</p>
+        <div style="position:relative"><p>under the drawing</p>
+        <div style="position:absolute;inset:0;background:#000"></div></div>""",
+    "blank": """<style>.reveal { opacity: 0 }</style><h1 class=reveal>Only a script shows this</h1>
+        <script>document.querySelector('.reveal').style.opacity = 1</script>""",
+    "ghost": """<div style="position:relative;height:200px">
+        <h2 style="position:absolute;top:0;margin:0">First headline</h2>
+        <h2 style="position:absolute;top:20px;margin:0">Second headline</h2></div>""",
+    # Too wide for a phone, and tall. Its script eases towards where the scroll stopped, and words in its last line
+    # end exactly on a pixel boundary: neither may be reported as out of reach.
+    "wide": """<style>body { margin: 0 } h1 { position: fixed; top: 0; margin: 0 } .edge { padding-left: .7px }</style>
+        <h1>Back at the top</h1><p style="margin-top:60px">fine words</p>
+        <div style="width:600px;height:20px;background:#ccc"></div><div style="height:200vh"></div>
+        <p class=edge><a href=#>Herdr</a> and <code>wayfinder</code>, <code>mifal flow</code>, <code>research</code>.</p>
+        <script>
+        let shown = 0, last = performance.now()
+        const step = now => { shown += (scrollY - shown) * (1 - Math.exp(-(now - last) / 90)); last = now
+          document.querySelector('h1').style.opacity = shown < 40 ? 1 : 0
+          requestAnimationFrame(step) }
+        requestAnimationFrame(step)
+        </script>""",
+    "error": "<p>fine words</p><script>throw new Error('planted fault')</script>",
+    "repaired": f"""<style>
+        body {{ margin: 0; font: 16px/1.4 sans-serif }}
+        header {{ position: sticky; top: 0; background: #fff; z-index: 1 }} header h1 {{ margin: 0 }}
+        .skip {{ position: absolute; top: -200px }} .skip:focus {{ top: 0; background: #fff; z-index: 2 }}
+        .sr {{ position: absolute; width: 1px; height: 1px; overflow: hidden }}
+        pre {{ overflow-x: auto }} .step {{ min-height: 70vh; padding: 0 8px }}
+        .js .late {{ opacity: 0; transition: opacity .8s }} .js .late.on {{ opacity: 1 }}
+        </style>
+        <a class=skip href="#main">Skip to the words</a>
+        <header><h1>Title</h1><a href="#main">Words</a> <a href="#more">More</a></header>
+        <main id=main>
+        <section class=step><h2>One</h2><p>{PARAGRAPH}</p>
+          <pre>a-long-command --with-a-flag=and-a-value --and-another=flag-that-runs-far-past-the-edge-of-any-phone</pre></section>
+        <section class=step><h2>Two</h2><p class=late>Comes in on scroll. {PARAGRAPH}</p>
+          <details><summary>Closed</summary><p>Behind a summary</p></details>
+          <span class=sr>Only for a screen reader</span>
+          <span style="pointer-events:none">Clicks pass through these words</span></section>
+        <section class=step id=more><h2>Three</h2><p>{PARAGRAPH}</p></section>
+        </main>
+        <script>
+        document.documentElement.classList.add('js')
+        const seen = new IntersectionObserver(all => all.forEach(e => e.isIntersecting && e.target.classList.add('on')))
+        document.querySelectorAll('.late').forEach(e => seen.observe(e))
+        const copy = document.createElement('button'); copy.textContent = 'Copy'; document.querySelector('pre').after(copy)
+        </script>""",
+}
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+@unittest.skipUnless(shutil.which("agent-browser"),
+                     "agent-browser is not on PATH (as on GitHub's machines), so nothing here looks in a real browser")
+class InABrowser(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.root = Path(tempfile.mkdtemp(prefix="mifal-look-")).resolve()
+        cls.addClassCleanup(shutil.rmtree, cls.root, True)
+        site = cls.root / "site"
+        site.mkdir()
+        for name, body in PAGES.items():
+            (site / f"{name}.html").write_text(
+                f'<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width">'
+                f'<title>{name}</title><body>{body}')
+        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(site)))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        cls.addClassCleanup(server.server_close)
+        cls.addClassCleanup(server.shutdown)
+        extra = {"repaired": ["--step", ".step"]} if shutil.which("ffmpeg") else \
+            {"repaired": ["--step", ".step", "--no-film"]}
+
+        def look(name):
+            return subprocess.run(
+                [PYTHON, str(LOOK), f"http://127.0.0.1:{server.server_port}/{name}.html", "--out", str(cls.root / name),
+                 *extra.get(name, ["--no-film"])], capture_output=True, text=True, timeout=240)
+
+        with ThreadPoolExecutor(len(PAGES)) as pool:
+            cls.runs = dict(zip(PAGES, pool.map(look, PAGES)))
+
+    def found(self, name, code):
+        result = self.runs[name]
+        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        return json.loads((self.root / name / "look.json").read_text())["findings"]
+
+    def lost(self, found, text):
+        return {(f["mode"], f["size"]) for f in found["unreachable"] if text in f["text"]}
+
+    def test_words_cut_off_on_small_screens_are_found_there_only(self):
+        where = {size for _, size in self.lost(self.found("clipped", 1), "Every one of these words")}
+        self.assertEqual(where, {"390x844", "375x553", "320x256"})
+
+    def test_invisible_words_and_words_under_a_layer_are_found(self):
+        found = self.found("hidden", 1)
+        for text in ("stacked and invisible", "under the drawing"):
+            self.assertEqual(len(self.lost(found, text)), 15, found)
+
+    def test_a_page_that_is_blank_without_scripts_is_found(self):
+        found = self.found("blank", 1)
+        self.assertEqual({mode for mode, _ in self.lost(found, "Only a script shows this")}, {"noscript"})
+
+    def test_two_headlines_over_each_other_are_reported_without_failing(self):
+        found = self.found("ghost", 0)
+        self.assertIn("First headline", json.dumps(found["overlaps"]))
+        self.assertIn("Second headline", (self.root / "ghost/SUMMARY.md").read_text())
+
+    def test_sideways_overflow_is_found(self):
+        found = self.found("wide", 1)
+        self.assertIn("320x256", {f["size"] for f in found["overflow"]})
+        self.assertNotIn("1440x900", {f["size"] for f in found["overflow"]})
+
+    def test_a_page_error_is_found(self):
+        self.assertIn("planted fault", json.dumps(self.found("error", 1)["errors"]))
+
+    def test_a_page_that_eases_to_the_scroll_position_is_read_once_it_has_arrived(self):
+        self.assertEqual(self.found("wide", 1)["unreachable"], [])
+
+    def test_the_repaired_page_passes(self):
+        found = self.found("repaired", 0)
+        self.assertEqual(found, {"unreachable": [], "overlaps": [], "overflow": [], "errors": []})
+
+    def test_every_size_and_mode_has_a_picture_per_step_and_the_summary_lists_each(self):
+        out = self.root / "repaired"
+        self.found("repaired", 0)
+        wanted = {f"{mode}{size}-{n:02}.png" for mode in MODES for size in SIZES for n in (1, 2, 3)}
+        self.assertEqual({p.name for p in (out / "stills").iterdir()}, wanted)
+        summary = (out / "SUMMARY.md").read_text()
+        for name in [*wanted, "print.pdf", "jump-main.png", "jump-more.png"]:
+            self.assertIn(name, summary)
+        for name in ("print.pdf", "jump-main.png", "jump-more.png"):
+            self.assertTrue((out / name).stat().st_size, name)
+
+    def test_without_steps_there_is_a_picture_per_screen_height(self):
+        self.found("wide", 1)
+        stills = sorted(p.name for p in (self.root / "wide/stills").glob("1440x900-*.png"))
+        self.assertEqual(stills, ["1440x900-01.png", "1440x900-02.png", "1440x900-03.png"])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is not on PATH, so there is no film to check")
+    def test_the_film_and_its_sheet_are_made(self):
+        self.found("repaired", 0)
+        for name in ("film/film.mp4", "film/sheet.png"):
+            self.assertGreater((self.root / "repaired" / name).stat().st_size, 1000, name)
+
+
+if __name__ == "__main__":
+    unittest.main()
