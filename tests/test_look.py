@@ -139,6 +139,11 @@ class Stubbed(unittest.TestCase):
         self.assertRegex(sessions.pop(), r"^mifal-look-")
         self.assertEqual(self.commands("record"), [])
 
+    def test_the_persons_socket_folder_is_kept(self):
+        self.assertEqual(self.look("--no-film", env={"AGENT_BROWSER_SOCKET_DIR": "/s"}).returncode, 0)
+        for variables, _ in self.calls():
+            self.assertIn("AGENT_BROWSER_SOCKET_DIR", variables)
+
     def test_exit_codes(self):
         lost = [{"text": "a menu", "why": "invisible"}, {"text": "buried", "why": "covered by p"}]
         cases = ((1, {"lost": lost}), (1, {"errors": [{"text": "Error: planted"}]}), (1, {"overflow": 40}),

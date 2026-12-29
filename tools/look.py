@@ -137,6 +137,10 @@ return {status: performance.getEntriesByType('navigation')[0].responseStatus || 
 })(SELECTOR)"""
 
 
+# Where Chrome is, and a socket folder short enough for the person's machine.
+KEPT = ("AGENT_BROWSER_EXECUTABLE_PATH", "AGENT_BROWSER_SOCKET_DIR")
+
+
 class CannotLook(Exception):
     pass
 
@@ -151,7 +155,7 @@ class Browser:
         (work / "noscript/Default/Preferences").write_text(
             '{"profile": {"default_content_setting_values": {"javascript": 2}}}')
         self.env = {k: v for k, v in os.environ.items()
-                    if not k.startswith("AGENT_BROWSER_") or k == "AGENT_BROWSER_EXECUTABLE_PATH"}
+                    if not k.startswith("AGENT_BROWSER_") or k in KEPT}
         # The version check would open a page of Google's.
         self.env.update(AGENT_BROWSER_NO_VERSION_CHECK="1", AGENT_BROWSER_NO_WEBMCP="1",
                         AGENT_BROWSER_IDLE_TIMEOUT_MS="600000")
