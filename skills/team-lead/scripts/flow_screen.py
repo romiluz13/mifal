@@ -13,8 +13,8 @@ NOBODY = "Nobody judged the look of this screen"
 
 
 def judged(record):
-    """Whether an accepted return already says who judged a screen, or why nobody did."""
-    return any("judge" in e for e in record.logged("accept"))
+    """Whether an accepted return already says who judged a screen. Why nobody did counts for that screen alone."""
+    return any("name" in e.get("judge", {}) for e in record.logged("accept"))
 
 
 def inherited(record, number, ticket):
@@ -27,13 +27,21 @@ def inherited(record, number, ticket):
     return next((e["screen"] for e in reversed(earlier) if e.get("screen")), None)
 
 
-def how(record, screen):
-    lines = [f"Your screen: {screen}."]
+def how(record, screen, folder):
+    lines = [f"Your screen: {screen}. Photograph and film it, and look at the pictures yourself: python3 "
+             f"~/.agents/mifal/tools/look.py URL --out {folder}"]
+    before = open_fix(record, screen)
+    if before:
+        lines.append(f"The judge of return {before['id']} said fix: {before['open']}. Get a second look at your correction "
+                     f"and write it on a line under Evidence, `- Judge: {FORMS[0]}` or `- Judge: {FORMS[1]}`.")
+    judge = (f"a fresh session or sub-agent that gets ~/.agents/skills/team-lead/references/judges.md, the folder {folder} "
+             "and the request's words. Never this brief, no code, and nothing you say of your own work")
     if not judged(record):
-        lines.append("It is the first screen of this build, so somebody else judges it before you hand it back: a fresh session "
-                     "or sub-agent that gets this brief, your pictures and the visual judge's rubric in ux-acceptance.md, "
-                     "and no code. Write what it said on the Judge line; pictures are files, a comma between two. When "
+        lines.append(f"Nobody has judged a screen of this build yet, so somebody else judges this one before you hand it "
+                     f"back: {judge}. Write what it said on the Judge line; pictures are files, a comma between two. When "
                      f"nobody can judge it, write `{FORMS[2]}`.")
+    elif not before:
+        lines.append(f"To have it judged too: {judge}.")
     return lines
 
 
@@ -63,11 +71,11 @@ def judge(ctx, record, before, brief, latest, rules):
     import flow_proof
     screen = before.get("screen")
     values = flow_proof.said(latest, "Judge") if screen else []
-    if not screen or (not values and judged(record)):
+    if not screen or (not values and judged(record)):  # a second look after a `fix` is reminded, never refused
         return {}, []
     fix = (f"add one line under Evidence in {records.tilde(brief)}: " + ", or ".join(f"`- Judge: {f}`" for f in FORMS)
            + f", then {ctx.command('accept ' + before['id'])}")
-    if not rules.check("judge-line", len(values) == 1, f"this is the first screen of the build ({screen}) and the return has "
+    if not rules.check("judge-line", len(values) == 1, f"nobody has judged a screen of this build ({screen}) and the return has "
                        f"{'no' if not values else 'more than one'} word of who judged it", fix):
         return {}, []
     said, paths = said_of(ctx, values[0], brief, before["owner"], rules, fix)
@@ -110,21 +118,28 @@ def words(record):
     found = {}
     for event in record.logged("accept"):
         if "judge" in event:
-            found.setdefault(event["judge"]["screen"], []).append(event["judge"])
+            found.setdefault(event["judge"]["screen"], []).append({**event["judge"], "id": event["id"]})
     for _, said in of_findings(record):
         found.setdefault("", []).append(said)
     return found
 
 
-def open_fix(record):
-    """What stays open after a `fix` verdict that no second verdict has followed, or None."""
+def open_fix(record, screen):
+    """The `fix` verdict on `screen` ("" for the findings files) that no second verdict has followed, or None."""
     said = words(record)
-    for screen, all_ in said.items():
-        named = [j for j in all_ if "name" in j]
-        after = [j for j in said.get("", []) if "name" in j] if screen else []
-        if len(named) == 1 and named[0]["verdict"] == "fix" and not after:
-            return named[0]["open"]
-    return None
+    named = [j for j in said.get(screen, []) if "name" in j]
+    if len(named) != 1 or named[0]["verdict"] != "fix" or screen and any("name" in j for j in said.get("", [])):
+        return None
+    return named[0]
+
+
+def second_look(record, number, screen):
+    """What `accept` says of a correction that names no judge after a `fix` verdict, or ""."""
+    before = open_fix(record, screen)
+    if not before or before["id"] == number:
+        return ""
+    return (f"Reminder: the judge of return {before['id']} said fix and nobody has looked again ({before['open']}). Send the "
+            f"correction's pictures to the judge and tell {number}'s owner to write the verdict on its Judge line.")
 
 
 HOW = ("Film it (python3 ~/.agents/mifal/tools/look.py URL --out FOLDER) and give FOLDER and "
@@ -136,11 +151,12 @@ def reminder(ctx, record):
     """The line closing review prints where a screen was not judged, or its correction not looked at again."""
     if not in_play(record):
         return []
-    said, again = words(record), open_fix(record)
+    said = words(record)
     how = HOW + ctx.command("findings FILE")
     if not said:
         return [f"{NOBODY}. {how}"]
-    return [f"The judge of this screen said fix ({again}): get a second look at the correction. {how}"] if again else []
+    return [f"The judge of this screen said fix ({again['open']}): get a second look at the correction. {how}"
+            for again in [next(filter(None, (open_fix(record, screen) for screen in said)), None)] if again]
 
 
 def unjudged(record):
@@ -173,7 +189,9 @@ def report_lines(record):
         said, head = event.get("judge"), f"Screen, {screens[number]}: return {number}" \
             + (f", made after {before[-1]} for the same work," if before else "")
         if said is None:
-            lines.append(f"{head} names no judge; flow asks for one at the first screen")
+            again = before and open_fix(record, screens[number])
+            lines.append(f"{head} names no judge; " + (f"return {again['id']} said fix and nobody has looked again" if again
+                                                       else "flow asks for one at the first screen"))
         elif "none" in said:
             lines.append(f"{head} says nobody judged it: {said['none']}")
         else:

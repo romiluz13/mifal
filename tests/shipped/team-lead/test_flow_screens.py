@@ -44,6 +44,18 @@ class Screens(unittest.TestCase):
         self.assertEqual(re.sub(r"\b7\b", "N", before), re.sub(r"\b9\b", "N", after))
         self.assertNotIn(SCREEN, build.record.read_text())
 
+    def test_a_screen_brief_names_the_command_and_sends_the_judge_to_judges_md_and_the_pictures(self):
+        build = self.build()
+        for number, ticket in ((8, "01"), (9, "02")):
+            text = build.brief(number, ticket, "--screen", "the list of open orders").read_text()
+            folder = build.brief_path(number).with_suffix("") / "look"
+            self.assertIn(f"look.py URL --out {folder}", text)
+            self.assertIn("team-lead/references/judges.md", text)
+        judge = next(line for line in text.splitlines() if "judges.md" in line)
+        for wanted in (str(folder), "Never this brief", "no code"):
+            self.assertIn(wanted, judge)
+        self.assertNotIn("gets this brief", text)
+
     def test_the_first_screen_is_not_accepted_without_a_judge_and_the_printed_lines_work(self):
         for n, take in enumerate((lambda line: line.replace("NAME", "a fresh sub-agent").replace("PICTURES", self.pictures),
                                   lambda line: line.replace("WHY", "no browser here"))):
@@ -95,6 +107,42 @@ class Screens(unittest.TestCase):
                                  r"still open: the empty state has no text \(\S+wide\.png, \S+narrow\.png\)$")
         self.assertRegex(report, r"(?m)^Screen, the order page: return 8 names no judge; flow asks for one at the first screen$")
 
+    def test_a_screen_nobody_could_judge_does_not_count_as_judged_for_the_next(self):
+        build = self.build(count=2)
+        self.screen(build, 7, 1, "none: no browser here")
+        build.ok("accept", "7")
+        build.merge(7)
+        self.assertIn("- Judge: <", build.brief(8, "02", "--screen", "the order page").read_text())
+        build.work(8, 2)
+        build.refused("no word of who judged it", "accept", "8")
+        self.say(build, 8, f"a fresh sub-agent | accept | {self.pictures}")
+        build.ok("accept", "8")
+
+    def test_the_correction_after_a_fix_verdict_is_reminded_of_a_second_look(self):
+        build = self.build(count=1)
+        self.screen(build, 7, 1, f"a fresh sub-agent | fix | {self.pictures} | the empty state has no text")
+        self.assertNotIn("second look", build.ok("accept", "7"))
+        build.merge(7)
+        text = build.brief("7.2").read_text()
+        for wanted in ("return 7 said fix", "the empty state has no text", "second look"):
+            self.assertIn(wanted, text)
+        self.assertNotIn("- Judge: <", text)
+        repo = build.worktree("7.2")
+        build.work("7.2", 1, repo=repo, value=9)
+        out = build.ok("accept", "7.2")
+        self.assertIn("return 7 said fix and nobody has looked again", out)
+
+    def test_a_second_look_written_on_the_correction_ends_the_reminder(self):
+        build = self.build(count=1)
+        self.screen(build, 7, 1, f"a fresh sub-agent | fix | {self.pictures} | the empty state has no text")
+        build.ok("accept", "7")
+        build.merge(7)
+        build.brief("7.2")
+        repo = build.worktree("7.2")
+        build.work("7.2", 1, repo=repo, value=9)
+        self.say(build, "7.2", f"a fresh sub-agent | accept | {self.pictures}")
+        self.assertNotIn("nobody has looked again", build.ok("accept", "7.2"))
+
     def test_a_screen_nobody_judged_is_in_the_report_with_the_reason(self):
         build = self.build(count=1)
         self.screen(build, 7, 1, "none: no browser here")
@@ -132,7 +180,7 @@ class Screens(unittest.TestCase):
         report = build.ok("done", "retro", "--smooth", "ticket 01", "--met", "all: " + build.integration_check())
         self.assertRegex(report, r"(?m)^Screen, the list of open orders: return 8 says a fresh sub-agent judged it: fix, ")
         self.assertRegex(report, r"(?m)^Screen, the list of open orders: return 8\.2, made after 8 for the same work, names no "
-                                 r"judge; flow asks for one at the first screen$")
+                                 r"judge; return 8 said fix and nobody has looked again$")
 
     def test_a_ticket_keeps_its_screen_when_the_tickets_are_agreed_again(self):
         build = self.build(count=2)

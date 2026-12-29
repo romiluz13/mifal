@@ -493,7 +493,7 @@ def run(ctx, args):
                    "each to a file beside this brief and name it under Evidence; if you cannot start sub-agents, "
                    "say so there.")
     if screen:
-        how += flow_screen.how(record, screen)
+        how += flow_screen.how(record, screen, shlex.quote(str(path.with_suffix("") / "look")))
         proof += () if flow_screen.judged(record) else briefs.JUDGED
     template = skill / "roles" / args.role / "brief-template.md"
     ring = channel and briefs.ring((skill / "references" / "ring.md").read_text(encoding="utf-8"),
