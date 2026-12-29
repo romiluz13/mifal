@@ -46,7 +46,10 @@ BINDING = (f"Plan path: {BLANK['plan']}", f"Design digest: sha256:{BLANK['design
            f"Frontier: {BLANK['frontier']}")
 
 
-PROOF = (f"- Red run: {BLANK['red']}", f"- Green run: {BLANK['green']}", f"- Check run: {BLANK['check']}")
+# Not in BLANK: a worker whose check passed before the work leaves this line as it is.
+BEFORE = "<for --failed-before: the check's run, only if it failed before your first edit>"
+PROOF = (f"- Red run: {BLANK['red']}", f"- Green run: {BLANK['green']}", f"- Check run: {BLANK['check']}",
+         f"- Failed before: {BEFORE}")
 REVIEWED = (f"- Findings: {BLANK['findings']}",)
 FILED = (f"- Findings: {BLANK['filed']}",)
 JUDGED = (f"- Judge: {BLANK['judge']}",)

@@ -116,7 +116,7 @@ def is_self(record, reviewer):
 def parse(text, axes=AXES):
     """What a findings file says: reviewed, reviewer, spec, findings, scopes ({axis: what a 'none:' line examined})
     and faults ({axis: why the lines it holds are no review}). A line under no axis of `axes` has the axis ''."""
-    heads, held, axis = {}, {}, ""
+    heads, held, axis, judge = {}, {}, "", []
     for line in (line.strip() for line in text.splitlines()):
         if line.startswith("## "):
             axis = next((a for a in axes if re.match(rf"{a}(\W|$)", line[3:].strip(), re.I)), "")
@@ -125,6 +125,8 @@ def parse(text, axes=AXES):
         key, sep, value = line.partition(":")
         if sep and key in ("Reviewed", "Reviewer", "Spec") and key not in heads:
             heads[key] = value.strip()
+        elif sep and key in ("Judge", "- Judge"):
+            judge.append(value.strip())
         else:
             held.setdefault(axis, []).append(line)
     found, scopes, faults = [], {}, {}
@@ -135,7 +137,7 @@ def parse(text, axes=AXES):
         if examined:
             scopes[axis] = examined
     return {"reviewed": heads.get("Reviewed", ""), "reviewer": heads.get("Reviewer", ""), "spec": heads.get("Spec", ""),
-            "findings": found, "scopes": scopes, "faults": faults}
+            "findings": found, "scopes": scopes, "faults": faults, "judge": judge}
 
 
 def no_spec(spec):
@@ -285,6 +287,9 @@ def receive(ctx, record, path, rules):
     ids = [f["id"] for f in found]
     rules.check("findings-id", len(set(ids)) == len(ids) and not earlier & set(ids),
                 "each finding needs an id no other round used", fix)
+    import flow_screen  # it imports this module
+    judge, pictures = flow_screen.found(ctx, record, said["judge"], target, rules,
+                                        f"write it as the form says, or take the Judge: line out, then {fix}")
     opened = since(record)
     rules.check("findings-fresh", opened is not None and target.stat().st_mtime > opened.timestamp() - 1,
                 "the findings file is older than the review step", "review again, then " + fix)
@@ -300,10 +305,13 @@ def receive(ctx, record, path, rules):
     kept.write_bytes(target.read_bytes())
     named = {os.path.realpath(ctx.cwd / os.path.expanduser(part)) for part in (said["spec"], *said["spec"].split(", "))}
     beside = pinned if pinned and os.path.realpath(pinned) not in named else ""
+    if pictures:
+        import flow_proof
+        judge["pictures"] = [str(flow_proof.keep(record, kept, p)) for p in pictures]
     record.log(event="findings", at=records.log_stamp(records.now()), file=str(kept), sha256=records.sha256_file(kept),
                reviewed=commit, reviewer=reviewer, spec=said["spec"], findings=found, scopes=said["scopes"], content=seen,
                folder=list(record.path.parent.parts),
-               **({"pinned": beside} if beside else {}))
+               **({"pinned": beside} if beside else {}), **({"judge": judge} if judge else {}))
     return f"Received: {moved_on}." if moved_on else ""
 
 
@@ -590,6 +598,7 @@ def collect(ctx, record, args, rules):
         # The caller may stand in another checkout: the same content under another commit.
         run = ctx.vc.complete_run_record(path)
         checked, quotes = run["before"]["head"], implement.quotes(ctx, {"check": (path, run)})
+    import flow_screen  # it imports this module
     pin(ctx, record, repo, head)
     last = rounds(record)[-1]
     skipped, unseen = None, []
@@ -601,7 +610,8 @@ def collect(ctx, record, args, rules):
             "base": record.value("Start"), "named": record.work().get("named", ""),
             "skipped": skipped, "unseen": unseen, "quotes": quotes,
             "rulings": {name: taken(r) for name, r in record.rulings().items()}, "repo": str(repo),
-            "check": str(files[-1][0]) if runs else "", "covers": f"commit {head}"}
+            "check": str(files[-1][0]) if runs else "", "covers": f"commit {head}",
+            "tell": flow_screen.reminder(ctx, record)}
 
 
 def pin(ctx, record, repo, head):

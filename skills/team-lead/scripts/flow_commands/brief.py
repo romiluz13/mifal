@@ -483,6 +483,10 @@ def run(ctx, args):
     proof = briefs.FILED if whole else ()
     if args.role == "implementer":
         how.append(seams_line(ctx, record, args.seams))
+        agreed = record.at_start().get("check")
+        named = f" (`{agreed}`)" if agreed else ""
+        how.append(f"Run the repository's own check{named} before your first edit. If it fails there, name that run " + (
+            "on the Failed before line." if ticket else "under Evidence, for `--failed-before`."))
     if ticket:
         how += corrects_how(ctx, record, earlier, holds, others, start, given) + ticket_how(
             ctx, record, args.number, ticket, start, ctx.ancestor(ctx.worktree(), start, "HEAD"), given)
@@ -493,7 +497,7 @@ def run(ctx, args):
                    "each to a file beside this brief and name it under Evidence; if you cannot start sub-agents, "
                    "say so there.")
     if screen:
-        how += flow_screen.how(record, screen)
+        how += flow_screen.how(record, screen, shlex.quote(str(path.with_suffix("") / "look")))
         proof += () if flow_screen.judged(record) else briefs.JUDGED
     template = skill / "roles" / args.role / "brief-template.md"
     ring = channel and briefs.ring((skill / "references" / "ring.md").read_text(encoding="utf-8"),
@@ -536,6 +540,9 @@ def run(ctx, args):
         print(f"No request is saved, so this griller gets the plan alone. To add it: {ctx.prog} {shlex.join(again)} --request FILE")
     if args.role == "implementer" and not ticket and flow_tickets.tickets(record):
         print("This brief names no --ticket, so accepting it closes none.")
+    if args.role == "implementer" and record.applies("UX") and not screen:
+        print(f"Does this work finish a screen? Then, before you hand the brief over, remove {records.tilde(path)} and run "
+              "the command again with --screen \"WHAT\".")
     if waits_for_human(ctx, record, ticket):
         print(WAITS)
     if latitude and not args.latitude:
