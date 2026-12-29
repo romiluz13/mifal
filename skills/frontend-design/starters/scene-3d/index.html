@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A light you can tell apart</title>
+<meta name="description" content="Walk out to a lighthouse at dusk and stay until dark.">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.min.js"},
+ "integrity":{
+  "https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.min.js":"sha384-QHQk1LzjJlJYNdthXjKCmffpDRZL3EqJ7LfqBzyKyvGgjAYM2ZVuYtFGg42NcAJ/",
+  "https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.core.min.js":"sha384-hVJglfJ3ExjEf/gZlu5Oiq3Zi9zgxOs4Kut5eM2Ts9j5xj0UcGQ6Np1eU3Qpw/5c"}}
+</script>
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<a class="skip" href="#story">Skip to the words</a>
+
+<div class="walk">
+  <div class="stage">
+    <picture>
+      <source media="(max-aspect-ratio: 4/5)" srcset="poster-tall.webp">
+      <img class="still" src="poster.webp" width="1600" height="1000" fetchpriority="high"
+           alt="A red and white lighthouse on a rock in a calm sea at dusk, with a keeper's house beside it.">
+    </picture>
+    <canvas aria-hidden="true"></canvas>
+  </div>
+  <button class="pause" type="button" hidden aria-pressed="false">Pause the sea</button>
+
+  <nav class="stops" aria-label="Stops on the walk">
+    <a href="#island">Island</a><a href="#lens">Lens</a><a href="#rock">Rock</a><a href="#night">Night</a>
+  </nav>
+
+  <main class="story" id="story">
+    <section class="stop first" id="island">
+      <div class="say">
+        <h1>A light you can tell apart</h1>
+        <p>A lighthouse does not only say that land is here. Most flash in a pattern
+          unlike their neighbours', so a sailor who counts the seconds knows which rock they are looking at.</p>
+        <p class="nudge">Scroll to walk out to it, and stay until dark.</p>
+      </div>
+    </section>
+
+    <section class="stop" id="lens">
+      <div class="say">
+        <h2>The lens is mostly missing</h2>
+        <p>A solid magnifying glass big enough for a lighthouse would be far too heavy to turn, and would swallow
+          much of the light.</p>
+        <p>Augustin Fresnel built it from separate rings and prisms of glass, each angled to send the light the way one
+          big lens would. The result is thin, bright and light enough to spin.</p>
+      </div>
+    </section>
+
+    <section class="stop" id="rock">
+      <div class="say">
+        <h2>Built to be hit by the sea</h2>
+        <p>A tower built in the surf is usually widest low down, where the sea hits, and narrows as it rises.</p>
+        <p>The weight sits low, the round wall gives a wave no flat side to strike, and the lamp is held high,
+          though storm spray can still top it.</p>
+      </div>
+    </section>
+
+    <section class="stop" id="night">
+      <div class="say">
+        <h2>Count the flashes</h2>
+        <p>From out here the tower is gone and only the rhythm is left. This one flashes three times, then waits.</p>
+        <p>Charts print each light's pattern beside its mark, so the rhythm is a name a sailor can look up.</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer>
+  <p>The sea, the sky and the tower are drawn live in your browser with Three.js. Where that cannot run, you see a
+    still of the first moment, and every word above stays.</p>
+  <p><a href="#island">Back to the shore</a></p>
+</footer>
+</body>
+</html>

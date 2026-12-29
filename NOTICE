@@ -3,8 +3,9 @@ Copyright (c) 2026 Rom Iluz and the Mifal contributors. Licensed under the MIT
 License (LICENSE).
 
 Mifal vendors skills, guidance and code from the projects below. Each keeps its own
-licence; the full texts are in third_party/licenses/ and in
-skills/frontend-design/references/interface/licenses/. The exact upstream
+licence; the full texts are in third_party/licenses/, in
+skills/frontend-design/references/interface/licenses/ and beside the files in
+skills/frontend-design/starters/. The exact upstream
 commit, folder tree and the files Mifal changed for every vendored skill are
 recorded in third_party/provenance.json.
 
@@ -23,15 +24,21 @@ recorded in third_party/provenance.json.
   no copyright owner is stated upstream. herdr-core and Herdr Desktop are
   installed separately and are not part of this repository.
 - Impeccable 4.13.20 (github.com/pbakaus/impeccable): guidance adapted into
-  frontend-design's interface appendix. Apache-2.0, copyright Paul Bakaus and
+  frontend-design's interface appendix and team-lead's judges.md. Apache-2.0, copyright Paul Bakaus and
   contributors. Its upstream NOTICE.md is kept in third_party/licenses/.
 - LottieFiles motion-design 1.0.0 (github.com/LottieFiles/motion-design-skill):
-  guidance adapted into the same appendix. MIT, Copyright (c) 2025 LottieFiles.
+  guidance adapted into the same two places. MIT, Copyright (c) 2025 LottieFiles.
 - tomli 2.4.1 (github.com/hukkin/tomli): the TOML parser the engine reads a Codex
   Home's config.toml with, unmodified. MIT, Copyright (c) 2021 Taneli Hukkinen.
 - Rubik (github.com/googlefonts/rubik): the website's typeface, in site/fonts/ with
   its licence, as Google Fonts serves it. The installer never copies it. SIL Open
   Font License 1.1, Copyright 2015 The Rubik Project Authors.
+- Three.js 0.185.0 (github.com/mrdoob/three.js): loaded by frontend-design's
+  scene-3d starter from jsDelivr, not vendored. MIT, Copyright © 2010-2026
+  three.js authors.
+- Latin subsets of five fonts in frontend-design's starters, from Fontsource,
+  unmodified: Figtree, Young Serif, Bricolage Grotesque, Overpass and Gloock.
+  SIL Open Font License 1.1; each fonts folder's OFL.txt names the authors.
 
 Changes Mifal made to vendored skills: invocation blockers removed so every
 skill is model-invoked; agents/openai.yaml interface metadata added;

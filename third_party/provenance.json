@@ -14,9 +14,10 @@
         "skills/frontend-design/references/interface/engines.md",
         "skills/frontend-design/references/interface/SOURCES.md",
         "skills/frontend-design/references/interface/scroll-media.md",
-        "skills/frontend-design/references/interface/scroll-video.md"
+        "skills/frontend-design/references/interface/scroll-video.md",
+        "skills/frontend-design/starters/*"
       ],
-      "notes": "Mifal's own: the workflow, the team lead, the Herdr adapter, the review snapshot tool and the local interface branch of frontend-design.",
+      "notes": "Mifal's own: the workflow, the team lead, the Herdr adapter, the review snapshot tool, and frontend-design's local interface branch and starter pages.",
       "licence_file": "LICENSE",
       "copyright": "Copyright (c) 2026 Rom Iluz and the Mifal contributors"
     },
@@ -539,6 +540,76 @@
       "notes": "The TOML parser the engine reads a Codex Home's config.toml with. Copied unmodified from this machine's pip _vendor, which vendors tomli 2.4.1; no network was used.",
       "licence_file": "third_party/licenses/tomli.txt",
       "copyright": "Copyright (c) 2021 Taneli Hukkinen"
+    },
+    {
+      "name": "three",
+      "repo": "mrdoob/three.js",
+      "licence": "MIT",
+      "revision": "0.185.0",
+      "paths": [
+        "skills/frontend-design/starters/scene-3d/THREE-LICENSE.txt"
+      ],
+      "adaptations": "not vendored: scene-3d loads it from jsDelivr, pinned, with integrity hashes",
+      "licence_file": "skills/frontend-design/starters/scene-3d/THREE-LICENSE.txt",
+      "copyright": "Copyright © 2010-2026 three.js authors"
+    },
+    {
+      "name": "figtree",
+      "repo": "erikdkennedy/figtree",
+      "licence": "OFL-1.1",
+      "revision": "@fontsource/figtree 6.0.0, Latin subset, byte for byte",
+      "paths": [
+        "skills/frontend-design/starters/scene-3d/fonts/figtree-400.woff2",
+        "skills/frontend-design/starters/scene-3d/fonts/figtree-700.woff2"
+      ],
+      "licence_file": "skills/frontend-design/starters/scene-3d/fonts/OFL.txt",
+      "copyright": "Copyright 2022 The Figtree Project Authors"
+    },
+    {
+      "name": "young-serif",
+      "repo": "noirblancrouge/YoungSerif",
+      "licence": "OFL-1.1",
+      "revision": "@fontsource/young-serif 6.0.1, Latin subset, byte for byte",
+      "paths": [
+        "skills/frontend-design/starters/scene-3d/fonts/young-serif.woff2"
+      ],
+      "licence_file": "skills/frontend-design/starters/scene-3d/fonts/OFL.txt",
+      "copyright": "Copyright 2023 The Young Serif Project Authors"
+    },
+    {
+      "name": "bricolage-grotesque",
+      "repo": "ateliertriay/bricolage",
+      "licence": "OFL-1.1",
+      "revision": "@fontsource/bricolage-grotesque 6.0.2, Latin subset, byte for byte",
+      "paths": [
+        "skills/frontend-design/starters/drawn-story/fonts/brico-400.woff2",
+        "skills/frontend-design/starters/drawn-story/fonts/brico-800.woff2"
+      ],
+      "licence_file": "skills/frontend-design/starters/drawn-story/fonts/OFL.txt",
+      "copyright": "Copyright 2022 The Bricolage Grotesque Project Authors"
+    },
+    {
+      "name": "overpass",
+      "repo": "RedHatOfficial/Overpass",
+      "licence": "OFL-1.1",
+      "revision": "@fontsource/overpass 6.0.1, Latin subset, byte for byte",
+      "paths": [
+        "skills/frontend-design/starters/play/fonts/overpass-500.woff2",
+        "skills/frontend-design/starters/play/fonts/overpass-900.woff2"
+      ],
+      "licence_file": "skills/frontend-design/starters/play/fonts/OFL.txt",
+      "copyright": "Copyright 2021 The Overpass Project Authors"
+    },
+    {
+      "name": "gloock",
+      "repo": "duartp/gloock",
+      "licence": "OFL-1.1",
+      "revision": "@fontsource/gloock 6.0.0, Latin subset, byte for byte",
+      "paths": [
+        "skills/frontend-design/starters/film/fonts/gloock.woff2"
+      ],
+      "licence_file": "skills/frontend-design/starters/film/fonts/OFL.txt",
+      "copyright": "Copyright 2022 The Gloock Project Authors"
     }
   ]
 }

@@ -1,0 +1,91 @@
+@font-face{font-family:"Young Serif";src:url(fonts/young-serif.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Figtree;src:url(fonts/figtree-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Figtree;src:url(fonts/figtree-700.woff2) format("woff2");font-weight:700;font-display:swap}
+
+:root{--night:#071720;--foam:#f8efe0;--lamp:#ffc870;--edge:clamp(22px,6vw,104px);color-scheme:dark}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--night);color:var(--foam);font:400 clamp(17px,1.3vw,20px)/1.55 Figtree,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,p{margin:0}
+h1,h2{font-family:"Young Serif",Georgia,serif;font-weight:400;text-wrap:balance;line-height:1.02;letter-spacing:-.015em}
+h1{font-size:clamp(40px,min(6.6vw,11.5vh),112px)}
+h2{font-size:clamp(32px,min(4.2vw,8.6vh),70px)}
+p{max-width:31em}
+h1+p,h2+p{margin-top:.95em}
+p+p{margin-top:.7em}
+a{color:inherit;text-underline-offset:4px}
+:focus-visible{outline:2px solid var(--lamp);outline-offset:4px;border-radius:3px}
+.skip{position:fixed;left:12px;top:-80px;z-index:5;background:var(--foam);color:var(--night);padding:10px 16px}
+.skip:focus{top:12px}
+
+.walk{position:relative}
+.stage{position:sticky;top:0;height:100vh;height:100lvh;overflow:hidden;background:#1d4152}
+.still,.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.still{object-fit:cover}
+.stage canvas{opacity:0}
+.stage.live canvas{opacity:1}
+/* Darkens the side the words stand on, and nothing else. */
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,rgba(5,18,26,.74) 0,rgba(5,18,26,.46) 30%,rgba(5,18,26,0) 55%)}
+.pause{position:fixed;right:16px;bottom:16px;z-index:3;font:700 14px Figtree,system-ui,sans-serif;color:var(--foam);background:var(--night);border:0;border-radius:99px;padding:11px 18px;cursor:pointer}
+.pause:hover{background:var(--foam);color:var(--night)}
+
+.story{position:relative;z-index:1;margin-top:-100vh;margin-top:-100lvh}
+.stop{min-height:100vh;min-height:100svh;display:flex;align-items:center;padding:40px var(--edge);scroll-margin:0}
+.stop:last-child{min-height:100vh;min-height:100lvh}
+.say{width:min(36em,42vw);text-shadow:0 1px 18px rgba(4,16,24,.65)}
+.first .say{width:min(40em,48vw)}
+.nudge{color:var(--lamp);font-weight:700}
+
+/* The sky behind the stop names is bright at dusk, so they bring their own dark. */
+.stops{position:fixed;right:14px;top:50%;z-index:3;transform:translateY(-50%);display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:700;text-align:right;padding:8px 14px;border-radius:18px;background:rgba(7,23,32,.78)}
+.stops a{display:flex;justify-content:flex-end;align-items:center;gap:10px;padding:6px 0;text-decoration:none}
+.stops a::after{content:"";width:14px;height:2px;background:currentColor;opacity:.6;transition:width .25s}
+.stops a[aria-current]{color:var(--lamp)}
+.stops a[aria-current]::after{width:34px;opacity:1}
+.stops.gone,.pause.gone{visibility:hidden}
+
+footer{position:relative;z-index:1;padding:64px var(--edge);background:var(--night);font-size:16px}
+footer p{max-width:46em}
+
+/* Upright screens: the lighthouse above, each text on its own dark sheet below. */
+@media (max-aspect-ratio:4/5){
+  .stage::after{background:linear-gradient(0deg,var(--night) 0,rgba(7,23,32,.8) 22%,rgba(7,23,32,0) 48%)}
+  .stop{align-items:flex-end;padding:0 0 0;min-height:135vh;min-height:135svh}
+  .stop.first{min-height:100vh;min-height:100svh}
+  .stop:last-child{min-height:135vh;min-height:135lvh}
+  .say,.first .say{width:100%;max-width:none;padding:56px var(--edge) 30px;background:linear-gradient(rgba(7,23,32,0),rgba(7,23,32,.9) 56px,rgba(7,23,32,.92))}
+  .stop:not(.first) .say{margin-bottom:6svh}
+  h1{font-size:clamp(34px,11vw,62px)}
+  h2{font-size:clamp(28px,8.4vw,48px)}
+  p{font-size:17px}
+  .stops{display:none!important}
+  .pause{top:12px;right:12px;bottom:auto}
+}
+@media (max-aspect-ratio:4/5) and (max-height:660px){
+  body,p{font-size:15.5px;line-height:1.45}
+  h1{font-size:clamp(30px,6.6vh,44px)}
+  h2{font-size:clamp(26px,5.6vh,36px)}
+  .say,.first .say{padding-top:40px;padding-bottom:18px}
+}
+/* A phone on its side: the same split, tighter. */
+@media (max-height:500px) and (min-aspect-ratio:4/5){
+  body{font-size:14.5px}
+  .pause{right:10px;bottom:10px;font-size:12px;padding:8px 13px}
+  h1{font-size:clamp(30px,10vh,48px)}
+  h2{font-size:clamp(26px,8.4vh,40px)}
+  .stop{padding-block:24px}
+  .say,.first .say{width:min(30em,45vw)}
+  .stops{display:none!important}
+}
+/* Very little room, as at 400% zoom: the picture stops following and the words get the whole screen. */
+@media (max-height:420px) and (max-width:640px){
+  .stage{position:relative;height:70vh}
+  .story{margin-top:0}
+  .pause{position:absolute;top:12px;right:12px;bottom:auto}
+  .stop,.stop.first,.stop:last-child{min-height:0;padding:0}
+  .say,.first .say,.stop:not(.first) .say{width:100%;margin:0;padding:26px 20px;background:none;text-shadow:none}
+  h1{font-size:34px}
+  h2{font-size:28px}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{.stage{position:relative;height:auto}.stage canvas,.pause,.stops{display:none}.still{position:static;height:auto}.story{margin:0}.stop{min-height:0!important}body{background:#fff;color:#111}.say{text-shadow:none;width:auto!important;background:none!important}}
