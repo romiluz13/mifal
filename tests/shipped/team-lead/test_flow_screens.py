@@ -14,6 +14,7 @@ SCREEN = "applies: the list of open orders"
 NOBODY = "Nobody judged the look of this screen"
 # With no brief that names a screen, `UX: applies` may be work behind one, so the words ask first.
 IF_ANY = "If a screen changed, nobody judged its look"
+ROUND = "direction round (frontend-design references/interface/interface.md): prototype"
 THREE = ("Judge: NAME | accept | PICTURES", "Judge: NAME | fix | PICTURES | WHAT STAYS OPEN", "Judge: none: WHY")
 
 
@@ -476,16 +477,17 @@ class Offers(Closing):
         env = self.started(*UX)
         view = self.full(env)
         self.assertIn("step: grilling", view)
-        for wanted in ("frontend-design", "direction round: prototype", "Next: "):
+        for wanted in ("frontend-design", ROUND, "Next: "):
             self.assertIn(wanted, view)
-        self.assertEqual(view.count("frontend-design"), 1, view)
+        self.assertEqual(view.count("a screen changes: frontend-design"), 1, view)
 
     def test_implement_offers_the_design_skill_however_full_the_view_is(self):
         env = self.started(*SMALL, *UX)
         view = self.full(env)
         self.assertIn("step: implement", view)
-        self.assertIn("frontend-design", view)
-        self.assertNotIn("direction round", view)
+        # A build with `--single` never passes grilling, so the round is offered here too.
+        self.assertIn("a screen changes: frontend-design", view)
+        self.assertIn(ROUND, view)
 
     def test_where_no_screen_was_declared_no_design_is_offered(self):
         for flags in ((), ("--ux", "n/a: a script's exit code")):
