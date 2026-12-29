@@ -42,7 +42,7 @@ def run(ctx, args):
     if args.answer == "no":
         reason = (args.reason or "").strip()
         rules.check("branch-reason", bool(reason) and not set(";\n") & set(reason)
-                    and args.spec is args.tickets is args.builder is None, "no needs --reason alone, one line", no)
+                    and args.spec is args.tickets is args.builder is None, "no needs --reason alone, on one line and without a semicolon", no)
         rules.check("placeholder", reason != "WHY", "WHY stands for your reason", no)
         rules.stop()
         value = f"multi-session: no; reason: {reason}"

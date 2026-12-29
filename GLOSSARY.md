@@ -45,3 +45,13 @@
 **Running product**: the line of the report that names the passing run of a project's own `verify` skill that closed a claim, says there was none, or says that flow cannot tell. It shows that the run passed, not what the run touched.
 
 **Push lock**: the settings in a worker's environment that make Git refuse to push to the project's remotes. It stops mistakes, not intent.
+
+**Look**: one run of `look.py` on a page: its pictures, film and list of faults, in a new folder. A quick Look serves building; acceptance needs a full one.
+
+**Listed apart**: what a Look noticed and does not count as a fault, because only a reader can say whether it is one.
+
+**Direction round**: two or three working prototypes in different media, made before a new page is drawn, from which the person or a fresh Judge picks.
+
+**Starter**: a small working page an agent begins from. Its technique ships; its look never does.
+
+**Judge**: a fresh reader of a screen's pictures who saw no code and did not build it. A missing Judge is reminded, never refused.
