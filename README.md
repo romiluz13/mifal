@@ -8,7 +8,9 @@ The method is Matt's: interview, spec, tickets, build, review, retro. Mifal inst
 - **Every step of a build or a fix owes evidence.** A small program, `mifal flow`, refuses to close a step until its evidence is there, such as a test that failed first and passes now.
 - **You stay at the gate.** You get the change on a branch, with a report of what was proven and what was not. Your agent is told to leave merging, releasing and anything that cannot be undone to you. That instruction and your repository's own protection hold it; a team lead in Herdr is also told to start its workers with pushing locked, which stops a mistake, not intent.
 
-For developers who use Claude Code, Codex, Droid, Pi or OpenCode on macOS or Linux. **[Install it in four commands](#quickstart)**, or [watch the build replay on the website](https://romiluz13.github.io/mifal/).
+For developers who use Claude Code, Codex, Droid, Pi or OpenCode on macOS or Linux. **[Install it in four commands](#quickstart)**, or [follow one change down the line on the website](https://romiluz13.github.io/mifal/).
+
+**Follow the build:** [X](https://x.com/romiluz01) · [Instagram, in Hebrew](https://www.instagram.com/agentic.eng/)
 
 [![tests](https://github.com/romiluz13/mifal/actions/workflows/test.yml/badge.svg)](https://github.com/romiluz13/mifal/actions/workflows/test.yml) ![status: alpha](https://img.shields.io/badge/status-alpha-C2362B) ![platform: macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-1C1B19) [![license: MIT](https://img.shields.io/badge/license-MIT-2E7A4C)](LICENSE)
 
@@ -141,7 +143,7 @@ The full version of the right-hand column is one list in the `engineering-workfl
 
 <img src="docs/assets/mission-replay.gif" width="480" alt="Mission replay: the lead, a reviewer, a researcher and an outside critic built Mifal over 19 hours; the reviewer said HOLD five times, with 21 blocking findings across those rounds, all closed before the public release">
 
-Mifal 0.1 was built this way: a Claude lead, a Codex reviewer, a Claude researcher, and an outside critic for the final plan. Every mark is an event from the build record and `git log`. The reviewer said HOLD five times, with 21 blocking findings across those rounds (a few were what remained of an earlier finding), and all were closed before the public release. [The website replays it](https://romiluz13.github.io/mifal/#shift).
+Mifal 0.1 was built this way: a Claude lead, a Codex reviewer, a Claude researcher, and an outside critic for the final plan. Every mark is an event from the build record and `git log`. The reviewer said HOLD five times, with 21 blocking findings across those rounds (a few were what remained of an earlier finding), and all were closed before the public release.
 
 **What runs without you:** once you ask, the agent is told to start each step itself. It should interview you if you are there. If you are away, it should take the choice that can be undone and write it down.
 

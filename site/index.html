@@ -4,294 +4,182 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mifal: your agents, run like a factory</title>
-<meta name="description" content="Your coding agent runs Matt Pocock's engineering skills from idea to retro, and each step needs evidence before it closes. For Claude Code, Codex, Droid, Pi and OpenCode. Alpha, macOS and Linux, MIT.">
+<meta name="description" content="Ask for a feature or a fix. When the work needs a team, your agent becomes the lead: it writes the briefs, has the code reviewed, and sends it back when something is wrong. For Claude Code, Codex, Droid, Pi and OpenCode. Alpha, macOS and Linux, MIT.">
 <meta property="og:title" content="Mifal: your agents, run like a factory">
-<meta property="og:description" content="Your coding agent runs Matt Pocock's engineering skills from idea to retro, and each step needs evidence before it closes.">
+<meta property="og:description" content="Your agent becomes the lead: it writes the briefs, has the code reviewed, and sends it back when something is wrong.">
 <meta property="og:image" content="https://romiluz13.github.io/mifal/media/og.jpg">
+<meta property="og:image:alt" content="The whole line, stopped: the lead looks on while a one-eyed robot reviewer holds up a hand beside a part marked 90.009, in front of a closed gate.">
 <meta property="og:url" content="https://romiluz13.github.io/mifal/">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#FFF8E6">
 <link rel="icon" href="media/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/rubik-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
-<script src="shift.js" defer></script>
+<script>
+document.documentElement.className = 'js';
+// If line.js could not run, show the page as it is served.
+addEventListener('load', () => document.querySelector('.scene.ready') || (document.documentElement.className = ''));
+</script>
+<script type="module" src="line.js"></script>
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="mast"><a class="mark" href="#main">Mifal <span lang="he">מפעל</span></a><nav aria-label="Main navigation"><a href="#skills">Matt's skills</a><a href="#shift">The real shift</a><a href="#manual">The lead</a><a class="nav-install" href="#install">Install</a></nav></header>
-<main id="main">
-<section class="hero" aria-labelledby="h1">
-<div class="hero-copy">
-<h1 id="h1">Your agents,<br>run like a factory.</h1>
-<p class="lede">Ask for a feature or a fix. Mifal is built to take your agent through <a href="https://github.com/mattpocock/skills">Matt Pocock's engineering skills</a>, from the interview to the retro, and it refuses to close a step until its evidence is there. You get the change on a branch, with a report of what was proven and what was not. Your agent is told to leave merging and releasing to you.</p>
-<p class="start-line"><a class="install-link" href="#install">Install Mifal</a> <span>For Claude Code, Codex, Droid, Pi and OpenCode, on macOS and Linux.</span></p>
-<form class="goal" id="goal-form">
-<label for="goal">Or try a goal on the factory floor</label>
-<div class="goal-entry"><input id="goal" name="goal" maxlength="64" autocomplete="off" placeholder="Add passkey login to my app" disabled><button id="start-shift" type="submit" disabled>Start a shift</button></div>
-</form>
-<p class="after-goal">The floor plays an illustration of a shift for your goal. Scroll down for a real one: the shift that built Mifal.</p>
-<noscript><p class="no-js">The illustration needs JavaScript. The complete real shift and installation instructions are available below.</p></noscript>
-<a class="text-link" href="#shift">Explore the shift that built Mifal <span aria-hidden="true">↓</span></a>
-</div>
-<figure class="workshop" id="hero-workshop"><div class="cast-stage">
-<img id="workshop-poster" src="media/workshop.jpg" width="1400" height="929" fetchpriority="high" alt="A blue and yellow team lead with a printed brief beside a coral reviewer, a workpiece and a hinged inspection gate on a conveyor.">
-<div class="hero-film" hidden><video id="inspection-film" controls muted playsinline preload="none" poster="media/workshop.jpg" width="1112" height="834" aria-label="Generated illustrative inspection: the reviewer approaches the workpiece with a caliper and lowers the gate."></video><button id="close-film" type="button">Back to the floor</button></div></div><div class="factory-floor" data-floor="hero" data-stage="0" aria-hidden="true">
-<div class="floor-line" aria-hidden="true"><span>Intake</span><span>Review</span><span>Ship</span></div>
-<div class="floor-track"><div class="floor-belt" aria-hidden="true"></div><div class="floor-ticket"><span class="ticket-label">Work order</span><span class="ticket-goal">Add passkey login to my app</span><span class="ticket-check" aria-hidden="true">✓</span></div><div class="floor-gate" aria-hidden="true"><span>HOLD</span></div><div class="floor-part" aria-hidden="true">+</div><span class="floor-lamp" aria-hidden="true"></span></div>
-<div class="floor-readout"><span class="floor-state">Goal</span><span class="floor-message">A goal goes in.</span></div></div><figcaption><span>One lead. A team. A line that can stop.</span><div class="shift-controls"><button id="pause-shift" type="button" disabled>Pause</button><button id="replay-shift" type="button" disabled>Replay</button><button id="watch-hold" type="button" disabled aria-expanded="false">Watch a HOLD <span>4s, silent</span></button></div><p id="film-status" role="status">Illustration. A generated inspection shot, played only when you choose.</p></figcaption>
-</figure>
-</section>
-<section class="gate" id="gate" aria-labelledby="gate-h">
-<div class="in">
-<div class="gate-copy">
-<h2 id="gate-h">The line stops until the proof is in.</h2>
-<p>An agent's "done" is only a claim. <code>mifal flow</code> names the step, the skill to load and the evidence it owes. If the evidence is missing, it says no and prints the command that repairs it.</p>
-<p>Here the request was "Orders over 100 get 10% off." The review found that an order of 100.01 came out at 90.009. The task closed only after the fix, a second review and a new test run.</p>
-<p class="gate-note">This is real output from a throwaway repository, with cuts marked “…”. A script typed the commands, so it shows what the program refuses, not how an agent behaves.</p>
-</div>
-<div class="cmd gate-run" role="region" aria-label="Output of mifal flow" tabindex="0">
-<pre><span class="p">$ </span>mifal flow done implement --red .mifal/red.json --green .mifal/green.json
-<span class="no">refused:</span> implement needs --check, the repository's own check after the commit | fix: mifal flow done implement --red RED --green GREEN --check CHECK
+<a class="skip" href="#install">Skip to install</a>
+<header class="mast"><a class="mark" href="#top">Mifal <span lang="he">מפעל</span></a><nav aria-label="Main"><a href="#lead">The lead</a><a href="#skills">Matt's skills</a><a class="go" href="#install">Install</a></nav></header>
+<main id="top">
 
-<span class="p">$ </span>mifal flow done review
-<span class="no">refused:</span> F1 has no ruling (…) | fix: mifal flow rule F1 VERDICT "WHY"
+<section class="scene" aria-label="One change goes down the line"><div class="stage">
+<svg viewBox="-70 -550 2700 610" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs>
+<g id="roller"><circle r="17" fill="#f9f0df" class="o"/><circle r="4" fill="#182127"/><path d="M0 -15V-7" stroke-width="4" class="o"/></g></defs>
 
-<span class="p">$ </span>mifal flow done retro --smooth "both diffs and the four run records" --met "discount: .mifal/after.json"
-…
-<span class="yes">Report:</span> orders over 100 get 10% off
-…
-Claim discount: passed, `python3 test_cart.py`, run record sha256:856f4227… at e5e979464e51
-Review: self-review of e059f8cfd317..f454ae21d3b6, the whole
-Standards: no findings (cart.py and test_cart.py, 2 lines each)
-Spec (request.md): 1 finding
-- F1 upheld (fix commit e5e979464e51; …): cart.py:2 | total(100.01) | returns 90.009, not a money amount; ruling: a price has two decimals
-…
-No interview: the request stated the behaviour: "Orders over 100 get 10% off." (…)
-Retrospective: smooth, examined: both diffs and the four run records
-Flow proves files, digests and order, not that anyone read or thought, or that a fix mends its finding; a range says what was put before a reviewer, not what they read.</pre>
-</div>
-</div>
-</section>
-<section class="skills" id="skills" aria-labelledby="skills-h">
-<div class="in">
-<div class="skills-heading">
-<h2 id="skills-h">Matt Pocock's skills are the line.</h2>
-<p>Mifal ships 26 of <a href="https://github.com/mattpocock/skills">his skills</a> and follows his own map of them. You ask in plain words, and your agent starts the right one.</p>
-</div>
-<p class="intake"><span>Every job enters through <code>ask-matt</code>, which picks the way in.</span> <span><code>setup-matt-pocock-skills</code> runs once per repository.</span></p>
-<ol class="line">
-<li><div class="ramp"></div>
-<div class="station"><h3>Interview</h3><p><code>grill-with-docs</code> or, without a repository, <code>grill-me</code></p><p class="uses">Uses <code>grilling</code> <code>domain-modeling</code></p></div>
-<ul class="offers"><li>A question needs a running answer <code>prototype</code> <code>handoff</code></li><li>A fact needs reading <code>research</code></li><li>Someone else has the answer <code>to-questionnaire</code></li></ul></li>
-<li><div class="ramp"><p>Too big or too foggy <code>wayfinder</code></p></div>
-<div class="station"><h3>Spec</h3><p><code>to-spec</code></p><p class="uses">Skipped when the build fits one session</p></div>
-<ul class="offers"></ul></li>
-<li><div class="ramp"></div>
-<div class="station"><h3>Tickets</h3><p><code>to-tickets</code></p><p class="uses">Skipped when the build fits one session</p></div>
-<ul class="offers"></ul></li>
-<li><div class="ramp"><p>Issues are piling up <code>triage</code></p></div>
-<div class="station"><h3>Build</h3><p><code>implement</code> or, for a whole spec, <code>implement-spec</code></p><p class="uses">Uses <code>tdd</code> <code>codebase-design</code></p></div>
-<ul class="offers"><li>Only you can take the step, so the agent writes a script for you <code>wizard</code></li></ul></li>
-<li><div class="ramp"><p>Something is broken <code>diagnosing-bugs</code></p></div>
-<div class="station"><h3>Review</h3><p><code>code-review</code></p></div>
-<ul class="offers"><li>It goes up as a pull request <code>pr</code></li></ul></li>
-<li><div class="ramp"></div>
-<div class="station"><h3>Retro</h3><p><code>retro</code></p><p class="uses">Uses <code>writing-for-agents</code></p></div>
-<ul class="offers"><li>A fix has no good place for a test <code>improve-codebase-architecture</code></li></ul></li>
+<g stroke-width="5"><path d="M-3000 0H6000" stroke="#182127"/><rect x="-3000" y="2" width="9000" height="900" fill="#efdfbb"/><path d="M420 -500H2150" stroke="#182127" stroke-width="9"/><path d="M420 -502H2150" stroke="#ffd43b" stroke-width="3"/>
+<g transform="translate(755 -500)"><path d="M-46 0V34M46 0V34" stroke-width="4" class="o"/><rect x="-78" y="32" width="156" height="44" rx="9" fill="#f9f0df" class="o"/><text y="63" text-anchor="middle" font-size="26" font-weight="650" fill="#182127">Build</text></g>
+<g transform="translate(1385 -500)"><path d="M-46 0V34M46 0V34" stroke-width="4" class="o"/><rect x="-78" y="32" width="156" height="44" rx="9" fill="#f9f0df" class="o"/><text y="63" text-anchor="middle" font-size="26" font-weight="650" fill="#182127">Review</text></g>
+<g transform="translate(20 0)"><rect x="-62" y="-222" width="124" height="222" rx="12" fill="#f9f0df" class="o"/><rect x="-48" y="-208" width="96" height="58" rx="8" fill="#f4806a" class="o"/><rect x="-48" y="-142" width="96" height="58" rx="8" fill="#8fd9b4" class="o"/><rect x="-48" y="-76" width="96" height="58" rx="8" fill="#ffd43b" class="o"/><path d="M-14 -190h28M-14 -124h28M-14 -58h28" stroke-width="9" class="o"/></g>
+<g transform="translate(2420 0)"><rect x="-150" y="-430" width="330" height="430" fill="#2055e8" class="o"/><rect x="-116" y="-344" width="262" height="344" fill="#f9f0df" class="o"/><path d="M-116 -290H146" stroke-width="4" class="o"/><path d="M-116 -236H146" stroke-width="4" class="o"/><path d="M-116 -182H146" stroke-width="4" class="o"/><path d="M-116 -128H146" stroke-width="4" class="o"/><path d="M-116 -74H146" stroke-width="4" class="o"/><path d="M-116 -20H146" stroke-width="4" class="o"/><text x="15" y="-372" text-anchor="middle" font-size="46" font-weight="750" fill="#fff">main</text></g>
+<g id="finding" transform="translate(1510 -420)" opacity="0"><path d="M-8 0 a8 8 0 1 1 16 0 V20" fill="none" stroke-width="4" class="o"/><path d="M-46 18 h92 v72 l-14 14 h-78z" fill="#ff8f78" class="o"/><text y="54" text-anchor="middle" font-size="23" font-weight="700" fill="#182127">Hold</text><path d="M-28 70h50" stroke-width="4" class="o"/></g>
+<g transform="translate(960 -26)">
+<g class="builder-robot">
+<g class="far"><path class="ink o" fill="none" stroke-width="32" d="M-82 -262 L-151.8 -227.1 L-140 -150"/><path class="skin" fill="none" stroke="#f9f0df" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M-82 -262 L-151.8 -227.1 L-140 -150"/><circle class="elbow o" r="16" fill="#2055e8" transform="translate(-151.8 -227.1)"/>
+<g class="hand" transform="translate(-140 -150) rotate(81.3)"><path d="M2 -17 h22 a8 8 0 0 1 0 15 h-20 M2 2 h24 a8 8 0 0 1 0 15 h-22" fill="#f9f0df" stroke-width="4" class="o"/><circle r="18" fill="#2055e8" class="o"/></g></g><path d="M-34 -150 L-37 -86 L-44 -34" stroke-width="31" fill="none" class="o"/><path d="M-34 -150 L-37 -86 L-44 -34" stroke="#f9f0df" stroke-width="21" fill="none" stroke-linejoin="round"/><circle cx="-37" cy="-88" r="16" fill="#f4806a" class="o"/><path d="M-78 0 V-22 Q-78 -44 -52 -44 H-30 Q-4 -42 -2 -14 V0Z" fill="#f4806a" class="o"/><path d="M36 -150 L33 -86 L36 -34" stroke-width="31" fill="none" class="o"/><path d="M36 -150 L33 -86 L36 -34" stroke="#f9f0df" stroke-width="21" fill="none" stroke-linejoin="round"/><circle cx="33" cy="-88" r="16" fill="#f4806a" class="o"/><path d="M2 0 V-22 Q2 -44 28 -44 H50 Q76 -42 78 -14 V0Z" fill="#f4806a" class="o"/><rect x="-22" y="-312" width="44" height="34" fill="#3a444b" class="o"/><rect x="-94" y="-290" width="188" height="152" rx="36" fill="#8fd9b4" class="o"/><path d="M-88 -176 C-80 -146 -62 -142 -50 -142 H50 C70 -142 84 -152 88 -176 V-168 C88 -150 76 -141 58 -141 H-58 C-76 -141 -88 -150 -88 -168Z" fill="#0002"/><path d="M-52 -282 V-190 H52 V-282" fill="#ffd43b" class="o"/><rect x="-26" y="-236" width="52" height="30" rx="8" fill="#f9f0df" stroke-width="4" class="o"/>
+<g class="head" transform="translate(0 -372)"><path d="M0 -66 L0 -84" stroke-width="17" class="o"/><rect x="-27" y="-104" width="54" height="24" rx="11" fill="#f4806a" class="o"/><rect x="-98" y="-22" width="28" height="50" rx="12" fill="#2055e8" class="o"/><rect x="70" y="-22" width="28" height="50" rx="12" fill="#2055e8" class="o"/><path d="M-82 62 L-82 -6 C-82 -52 -46 -70 0 -70 C46 -70 82 -52 82 -6 L82 62 Z" fill="#f9f0df" class="o"/><path d="M-78 46 L78 46 L78 58 L-78 58Z" fill="#e2d5bd"/><rect x="-62" y="-34" width="124" height="54" rx="14" fill="#182127"/>
+<g class="blink"><circle cx="-28" cy="-7" r="18" fill="#fff"/>
+<g class="pupil" transform="translate(8.7 2.2)"><circle cx="-28" cy="-7" r="11.2" fill="#2055e8"/><circle cx="-28" cy="-7" r="6.1" fill="#0b1013"/><circle cx="-24.4" cy="-11.3" r="2.7" fill="#fff"/></g></g>
+<g class="blink"><circle cx="28" cy="-7" r="18" fill="#fff"/>
+<g class="pupil" transform="translate(8.7 2.2)"><circle cx="28" cy="-7" r="11.2" fill="#2055e8"/><circle cx="28" cy="-7" r="6.1" fill="#0b1013"/><circle cx="31.6" cy="-11.3" r="2.7" fill="#fff"/></g></g><path d="M-20 38 H20" stroke-width="4" class="o"/></g>
+<g class="near"><path class="ink o" fill="none" stroke-width="32" d="M82 -262 L151.8 -227.1 L140 -150"/><path class="skin" fill="none" stroke="#f9f0df" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M82 -262 L151.8 -227.1 L140 -150"/><circle class="elbow o" r="16" fill="#2055e8" transform="translate(151.8 -227.1)"/>
+<g class="hand" transform="translate(140 -150) rotate(98.7)"><path d="M2 -17 h22 a8 8 0 0 1 0 15 h-20 M2 2 h24 a8 8 0 0 1 0 15 h-22" fill="#f9f0df" stroke-width="4" class="o"/><circle r="18" fill="#2055e8" class="o"/>
+<g><path d="M14 -8H52V8H14Z" fill="#3a444b" stroke-width="4" class="o"/><circle cx="60" r="17" fill="#ffd43b" stroke-width="4" class="o"/></g></g></g></g></g>
+<g transform="translate(1600 -26)">
+<g class="reviewer-robot">
+<g class="far"><path class="ink o" fill="none" stroke-width="32" d="M-82 -262 L-63 -337.6 L-104 -404"/><path class="skin" fill="none" stroke="#f9f0df" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M-82 -262 L-63 -337.6 L-104 -404"/><circle class="elbow o" r="16" fill="#2055e8" transform="translate(-63 -337.6)"/>
+<g class="hand" transform="translate(-104 -404) rotate(-121.7)"><path d="M2 -17 h22 a8 8 0 0 1 0 15 h-20 M2 2 h24 a8 8 0 0 1 0 15 h-22" fill="#f9f0df" stroke-width="4" class="o"/><circle r="18" fill="#2055e8" class="o"/></g></g><path d="M-34 -150 L-37 -86 L-44 -34" stroke-width="31" fill="none" class="o"/><path d="M-34 -150 L-37 -86 L-44 -34" stroke="#f9f0df" stroke-width="21" fill="none" stroke-linejoin="round"/><circle cx="-37" cy="-88" r="16" fill="#2055e8" class="o"/><path d="M-78 0 V-22 Q-78 -44 -52 -44 H-30 Q-4 -42 -2 -14 V0Z" fill="#2055e8" class="o"/><path d="M36 -150 L33 -86 L36 -34" stroke-width="31" fill="none" class="o"/><path d="M36 -150 L33 -86 L36 -34" stroke="#f9f0df" stroke-width="21" fill="none" stroke-linejoin="round"/><circle cx="33" cy="-88" r="16" fill="#2055e8" class="o"/><path d="M2 0 V-22 Q2 -44 28 -44 H50 Q76 -42 78 -14 V0Z" fill="#2055e8" class="o"/><rect x="-22" y="-312" width="44" height="34" fill="#3a444b" class="o"/><rect x="-94" y="-290" width="188" height="152" rx="36" fill="#f4806a" class="o"/><path d="M-88 -176 C-80 -146 -62 -142 -50 -142 H50 C70 -142 84 -152 88 -176 V-168 C88 -150 76 -141 58 -141 H-58 C-76 -141 -88 -150 -88 -168Z" fill="#0002"/><circle cx="34" cy="-250" r="11" fill="#ffd43b" stroke-width="4" class="o"/><path d="M-56 -200h64M-56 -184h44" stroke="#182127" stroke-width="5" stroke-linecap="round"/>
+<g class="head" transform="translate(0 -372) rotate(-9)"><path d="M44 -62 L48 -100" stroke-width="15" class="o"/><path d="M44 -62 L48 -100" stroke="#8fd9b4" stroke-width="6"/><circle cx="49" cy="-108" r="14" fill="#8fd9b4" class="o"/><rect x="-104" y="-28" width="30" height="58" rx="13" fill="#8fd9b4" class="o"/><rect x="74" y="-28" width="30" height="58" rx="13" fill="#8fd9b4" class="o"/><rect x="-86" y="-64" width="172" height="130" rx="24" fill="#f9f0df" class="o"/><path d="M-80 44 H80 V50 C80 58 72 62 62 62 H-62 C-72 62 -80 58 -80 50Z" fill="#e2d5bd"/><rect x="-52" y="-44" width="104" height="84" rx="12" fill="#182127"/>
+<g class="blink"><circle cx="0" cy="-1" r="32" fill="#fff"/>
+<g class="pupil" transform="translate(1.1 8.9)"><circle cx="0" cy="-1" r="19.8" fill="#2055e8"/><circle cx="0" cy="-1" r="10.9" fill="#0b1013"/><circle cx="6.4" cy="-8.7" r="4.8" fill="#fff"/></g></g><path d="M-34 -36 H34" stroke="#f9f0df" stroke-width="6" stroke-linecap="round"/></g>
+<g class="near"><path class="ink o" fill="none" stroke-width="32" d="M82 -262 L159.9 -258.7 L96 -214"/><path class="skin" fill="none" stroke="#f9f0df" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M82 -262 L159.9 -258.7 L96 -214"/><circle class="elbow o" r="16" fill="#2055e8" transform="translate(159.9 -258.7)"/>
+<g class="hand" transform="translate(96 -214) rotate(145.1)"><path d="M2 -17 h22 a8 8 0 0 1 0 15 h-20 M2 2 h24 a8 8 0 0 1 0 15 h-22" fill="#f9f0df" stroke-width="4" class="o"/><circle r="18" fill="#2055e8" class="o"/>
+<g><path d="M16 -26 H58 V-14 H30 V14 H58 V26 H16Z" fill="#3a444b" stroke-width="4" class="o"/></g></g></g></g></g>
+<g transform="translate(1794 0)"><rect x="-16" y="-452" width="32" height="300" fill="#2055e8" class="o"/><circle id="lamp" cy="-474" r="24" fill="#ff4d2e" class="o"/></g><rect x="700" y="-108" width="46" height="96" fill="#3a444b" class="o"/><rect x="686" y="-16" width="74" height="16" rx="5" fill="#182127"/><rect x="1190" y="-108" width="46" height="96" fill="#3a444b" class="o"/><rect x="1176" y="-16" width="74" height="16" rx="5" fill="#182127"/><rect x="1420" y="-108" width="46" height="96" fill="#3a444b" class="o"/><rect x="1406" y="-16" width="74" height="16" rx="5" fill="#182127"/><rect x="1960" y="-108" width="46" height="96" fill="#3a444b" class="o"/><rect x="1946" y="-16" width="74" height="16" rx="5" fill="#182127"/><rect x="600" y="-172" width="1550" height="68" rx="34" fill="#182127"/>
+<g transform="translate(650 -138)"><use class="roll" href="#roller"/></g>
+<g transform="translate(742 -138)"><use class="roll" href="#roller"/></g>
+<g transform="translate(834 -138)"><use class="roll" href="#roller"/></g>
+<g transform="translate(926 -138)"><use class="roll" href="#roller"/></g>
+<g transform="translate(1018 -138)"><use class="roll" href="#roller"/></g>
+<g transform="translate(1110 -138)"><use class="roll" href="#roller"/></g>
+<g transform="translate(1202 -138)"><use class="roll" href="#roller"/></g>
+<g transform="translate(1294 -138)"><use class="roll" href="#roller"/></g>
+<g transform="translate(1386 -138)"><use class="roll" href="#roller"/></g>
+<g transform="translate(1478 -138)"><use class="roll" href="#roller"/></g>
+<g transform="translate(1570 -138)"><use class="roll" href="#roller"/></g>
+<g transform="translate(1662 -138)"><use class="roll" href="#roller"/></g>
+<g transform="translate(1754 -138)"><use class="roll" href="#roller"/></g>
+<g transform="translate(1846 -138)"><use class="roll" href="#roller"/></g>
+<g transform="translate(1938 -138)"><use class="roll" href="#roller"/></g>
+<g transform="translate(2030 -138)"><use class="roll" href="#roller"/></g>
+<g transform="translate(2122 -138)"><use class="roll" href="#roller"/></g>
+<g id="ticks" stroke="#fff" stroke-width="4" stroke-dasharray="26 66" opacity=".55" stroke-dashoffset="-1620"><path d="M640 -166H2116"/></g>
+<g id="work" transform="translate(1620 -172)"><rect x="-74" y="-14" width="148" height="14" rx="6" fill="#8fd9b4" class="o"/>
+<g id="part-one"><path d="M0 -104 H46 Q60 -104 60 -90 V-14 H0Z" fill="#2055e8" class="o"/><path d="M60 -30 V-14 H0 V-30Z" fill="#1741b8"/></g>
+<g id="part-two"><path d="M0 -104 H-46 Q-60 -104 -60 -90 V-14 H0Z" fill="#ffd43b" class="o"/></g>
+<g id="price-tag"><rect x="-54" y="-82" width="108" height="42" rx="8" fill="#ff8f78" stroke-width="4" class="o"/><text id="price" y="-51" text-anchor="middle" font-size="27" font-weight="750">90.009</text></g></g>
+<g transform="translate(1790 0)">
+<g id="gate"><rect x="-32" y="-300" width="64" height="134" rx="10" fill="#dff1f5cc" stroke="#182127" stroke-width="20"/><rect x="-32" y="-300" width="64" height="134" rx="10" fill="none" stroke="#ffd43b" stroke-width="10"/></g><rect x="-48" y="-158" width="96" height="158" rx="10" fill="#f9f0df" class="o"/><rect x="-28" y="-126" width="56" height="96" rx="8" fill="#ffd43b" class="o"/></g>
+<g transform="translate(2205 0)"><rect x="-44" y="-128" width="88" height="128" rx="12" fill="#f9f0df" class="o"/>
+<g transform="translate(0 -122) rotate(-24)"><path d="M0 0V-112" stroke-width="19" class="o"/><path d="M0 0V-112" stroke="#3a444b" stroke-width="9"/><circle cy="-120" r="25" fill="#f4806a" class="o"/></g><rect x="-36" y="-102" width="72" height="34" rx="6" fill="#ffd43b" stroke-width="4" class="o"/><text y="-78" text-anchor="middle" font-size="21" font-weight="750">You</text></g>
+<g transform="translate(250 0)">
+<g class="lead-robot">
+<g class="far"><path class="ink o" fill="none" stroke-width="32" d="M-84 -262 L-146.8 -215.7 L-128 -140"/><path class="skin" fill="none" stroke="#f9f0df" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M-84 -262 L-146.8 -215.7 L-128 -140"/><circle class="elbow o" r="16" fill="#2055e8" transform="translate(-146.8 -215.7)"/>
+<g class="hand" transform="translate(-128 -140) rotate(76.1)"><path d="M2 -17 h22 a8 8 0 0 1 0 15 h-20 M2 2 h24 a8 8 0 0 1 0 15 h-22" fill="#f9f0df" stroke-width="4" class="o"/><circle r="18" fill="#2055e8" class="o"/></g></g><path d="M-34 -150 L-37 -86 L-44 -34" stroke-width="31" fill="none" class="o"/><path d="M-34 -150 L-37 -86 L-44 -34" stroke="#f9f0df" stroke-width="21" fill="none" stroke-linejoin="round"/><circle cx="-37" cy="-88" r="16" fill="#2055e8" class="o"/><path d="M-78 0 V-22 Q-78 -44 -52 -44 H-30 Q-4 -42 -2 -14 V0Z" fill="#2055e8" class="o"/><path d="M36 -150 L33 -86 L36 -34" stroke-width="31" fill="none" class="o"/><path d="M36 -150 L33 -86 L36 -34" stroke="#f9f0df" stroke-width="21" fill="none" stroke-linejoin="round"/><circle cx="33" cy="-88" r="16" fill="#2055e8" class="o"/><path d="M2 0 V-22 Q2 -44 28 -44 H50 Q76 -42 78 -14 V0Z" fill="#2055e8" class="o"/><rect x="-22" y="-312" width="44" height="34" fill="#3a444b" class="o"/><rect x="-94" y="-290" width="188" height="152" rx="36" fill="#2055e8" class="o"/><path d="M-88 -176 C-80 -146 -62 -142 -50 -142 H50 C70 -142 84 -152 88 -176 V-168 C88 -150 76 -141 58 -141 H-58 C-76 -141 -88 -150 -88 -168Z" fill="#0002"/><rect x="-66" y="-268" width="132" height="122" rx="22" fill="#ffd43b" class="o"/><rect x="-44" y="-252" width="88" height="24" rx="9" fill="#182127"/>
+<g class="print" transform="translate(0 -56)" opacity="0"><path d="M-32 -240 h64 v62 l-8 -6 -8 6 -8 -6 -8 6 -8 -6 -8 6 -8 -6 -8 6z" fill="#fff" stroke-width="4" class="o"/><path d="M-20 -222h40M-20 -210h40M-20 -198h26" stroke="#3a444b" stroke-width="4"/></g><rect x="-44" y="-254" width="88" height="14" rx="7" fill="#182127"/>
+<g class="head" transform="translate(0 -372) rotate(5)"><path d="M-62 -60 L-68 -104" stroke-width="15" class="o"/><path d="M-62 -60 L-68 -104" stroke="#ffd43b" stroke-width="6"/><circle cx="-69" cy="-112" r="15" fill="#ffd43b" class="o"/><rect x="-124" y="-32" width="36" height="66" rx="16" fill="#8fd9b4" class="o"/><rect x="90" y="-32" width="36" height="66" rx="16" fill="#8fd9b4" class="o"/><rect x="-108" y="-66" width="216" height="134" rx="58" fill="#f9f0df" class="o"/><path d="M-100 26 C-84 62 -50 62 0 62 C50 62 84 62 100 26 C94 58 70 66 50 66 L-50 66 C-72 66 -94 58 -100 26Z" fill="#e2d5bd"/><rect x="-80" y="-42" width="160" height="86" rx="41" fill="#182127"/>
+<g class="blink"><circle cx="-35" cy="1" r="26" fill="#fff"/>
+<g class="pupil" transform="translate(9 0.9)"><circle cx="-35" cy="1" r="16.1" fill="#2055e8"/><circle cx="-35" cy="1" r="8.8" fill="#0b1013"/><circle cx="-29.8" cy="-5.2" r="3.9" fill="#fff"/></g></g>
+<g class="blink"><circle cx="35" cy="1" r="26" fill="#fff"/>
+<g class="pupil" transform="translate(9 0.9)"><circle cx="35" cy="1" r="16.1" fill="#2055e8"/><circle cx="35" cy="1" r="8.8" fill="#0b1013"/><circle cx="40.2" cy="-5.2" r="3.9" fill="#fff"/></g></g></g>
+<g class="near"><path class="ink o" fill="none" stroke-width="32" d="M84 -262 L160.2 -245.3 L150 -168"/><path class="skin" fill="none" stroke="#f9f0df" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M84 -262 L160.2 -245.3 L150 -168"/><circle class="elbow o" r="16" fill="#2055e8" transform="translate(160.2 -245.3)"/>
+<g class="hand" transform="translate(150 -168) rotate(97.5)"><path d="M2 -17 h22 a8 8 0 0 1 0 15 h-20 M2 2 h24 a8 8 0 0 1 0 15 h-22" fill="#f9f0df" stroke-width="4" class="o"/><circle r="18" fill="#2055e8" class="o"/></g></g></g></g>
+<g id="brief" transform="translate(860 -420)" opacity="0"><path d="M-8 0 a8 8 0 1 1 16 0 V20" fill="none" stroke-width="4" class="o"/><path d="M-46 18 h92 v72 l-14 14 h-78z" fill="#ffd43b" class="o"/><text y="54" text-anchor="middle" font-size="23" font-weight="700" fill="#182127">Brief</text><path d="M-28 70h50" stroke-width="4" class="o"/></g>
+<g id="second-brief" transform="translate(450 -390)" opacity="0"><path d="M-8 0 a8 8 0 1 1 16 0 V20" fill="none" stroke-width="4" class="o"/><path d="M-46 18 h92 v72 l-14 14 h-78z" fill="#ffd43b" class="o"/><text y="54" text-anchor="middle" font-size="23" font-weight="700" fill="#182127">Brief 2</text><path d="M-28 70h50" stroke-width="4" class="o"/></g></g>
+</svg>
+<div class="view">
+<div class="copy hero-copy on"><h1>Your agents, run like a factory.</h1>
+<p class="lede">Ask for a feature or a fix. When the work needs a team, your agent becomes the lead: it writes the briefs, has the code reviewed, and sends it back when something is wrong.</p>
+<a class="cta" href="#install">Install Mifal</a>
+<p class="small works">Built on Matt Pocock's engineering skills. For Claude Code, Codex, Droid, Pi and OpenCode, on macOS and Linux.</p></div>
+<ol class="steps">
+<li class="copy" data-from=".07" data-hold=".21"><h2>The lead writes the brief.</h2><p>You ask for 10% off orders over 100. The brief says why it matters, what done means and when to stop.</p></li>
+<li class="copy" data-from=".22" data-hold=".33"><h2>A builder builds it.</h2><p>Then the work moves on. "Done" is only a claim until someone else has looked.</p></li>
+<li class="copy" data-from=".403" data-hold=".50"><h2>The reviewer stops the line.</h2><p>An order of 100.01 comes out at 90.009. That is not a price, so nothing gets past this gate.</p></li>
+<li class="copy" data-from=".53" data-hold=".655"><h2>The work goes back.</h2><p>The finding returns to the lead. The lead agrees with it, and a new brief goes out.</p></li>
+<li class="copy" data-from=".67" data-hold=".80"><h2>Fixed, then checked again.</h2><p>A price has two decimals. The reviewer measures the new work, and only then does the gate lift.</p></li>
+<li class="copy" data-from=".83" data-hold="1"><h2>The last lever is yours.</h2><p>You get the change on a branch, and a report of what was proven and what was not. Your agent is told to leave merging and releasing to you.</p></li>
 </ol>
-<p class="line-key">In green: Matt's three on-ramps. Under a station: skills the agent is offered when their moment comes. At any point, <code>wait-what</code> repeats a message that did not land.</p>
-<div class="differences">
-<div><h3>What Mifal changes</h3><p>His text ships word for word, apart from one setting and two small fixes, to the credit line in <code>pr</code> and to how <code>wizard</code> saves a value with an apostrophe. Matt marks 15 of the 26 for you to start by hand, and Mifal lets the agent start them. A few of his steps also run differently: for example, the agent settles where the tests go and how the work is split. <a href="https://github.com/romiluz13/mifal#what-mifal-changes-in-matts-flow">The README lists the main differences</a>.</p></div>
-<div><h3>Whose work this is</h3><p>Matt Pocock wrote these skills. He has no part in Mifal and has not endorsed it. If you want to drive each step yourself, use his skills without Mifal.</p></div>
+<p class="small note">An illustration. The fault is real, from a scripted run in a throwaway repository.</p>
 </div>
-</div>
-</section>
-<section class="illustration" aria-labelledby="illustration-h">
-<div class="illustration-heading"><div><p class="section-note">Illustration</p><h2 id="illustration-h">A shift for your goal.</h2></div><p>The sequence below explains a shift. It does not run agents or change your project.</p></div>
-<div class="shift-grid">
-<div class="work-order"><div class="ticket-head"><span>Work order</span><span id="shift-state">Ready</span></div><p id="order-goal">Add passkey login to my app</p><p id="shift-status" role="status">Choose a goal above or explore the six illustrated steps.</p><div class="factory-floor" data-floor="order" data-stage="0" aria-hidden="true">
-<div class="floor-line" aria-hidden="true"><span>Intake</span><span>Review</span><span>Ship</span></div>
-<div class="floor-track"><div class="floor-belt" aria-hidden="true"></div><div class="floor-ticket"><span class="ticket-label">Work order</span><span class="ticket-goal">Add passkey login to my app</span><span class="ticket-check" aria-hidden="true">✓</span></div><div class="floor-gate" aria-hidden="true"><span>HOLD</span></div><div class="floor-part" aria-hidden="true">+</div><span class="floor-lamp" aria-hidden="true"></span></div>
-<div class="floor-readout"><span class="floor-state">Goal</span><span class="floor-message">A goal goes in.</span></div></div><p id="mode-note">The steps describe the work; the historical record follows below.</p></div>
-<ol class="shift-steps" aria-label="Illustrated shift steps"><li><button type="button" data-step="0" disabled aria-pressed="true"><span>1</span>Goal</button><p>The lead takes the goal and asks what only you can settle.</p></li>
-<li><button type="button" data-step="1" disabled aria-pressed="false"><span>2</span>Brief</button><p>The lead staffs the floor and gives each agent a brief.</p></li>
-<li><button type="button" data-step="2" disabled aria-pressed="false"><span>3</span>Hold</button><p>The reviewer finds a problem and stops the line.</p></li>
-<li><button type="button" data-step="3" disabled aria-pressed="false"><span>4</span>Repair</button><p>A correction goes out as a new attempt.</p></li>
-<li><button type="button" data-step="4" disabled aria-pressed="false"><span>5</span>Recheck</button><p>The reviewer checks the correction before clearing the line.</p></li>
-<li><button type="button" data-step="5" disabled aria-pressed="false"><span>6</span>Ship</button><p>Reviewed work comes out the other end. Approvals and publishing stay yours.</p></li></ol>
-</div>
+</div></section>
 
-</section>
-<section id="shift" class="record" aria-labelledby="record-h">
-<div class="record-heading"><p class="section-note">19–20 October 2026</p><h2 id="record-h">The shift that<br>built the factory.</h2><p>One real shift, replayed from its build record.</p></div>
-<div class="record-layout"><aside class="record-rail" aria-label="The real shift"><div class="record-theatre"><img src="media/workshop.jpg" width="1400" height="929" loading="lazy" alt="The illustrated team beside its factory line."><div class="factory-floor" data-floor="record" data-stage="0" aria-hidden="true">
-<div class="floor-line" aria-hidden="true"><span>Intake</span><span>Review</span><span>Ship</span></div>
-<div class="floor-track"><div class="floor-belt" aria-hidden="true"></div><div class="floor-ticket"><span class="ticket-label">Work order</span><span class="ticket-goal">Ship Mifal as a product.</span><span class="ticket-check" aria-hidden="true">✓</span></div><div class="floor-gate" aria-hidden="true"><span>HOLD</span></div><div class="floor-part" aria-hidden="true">+</div><span class="floor-lamp" aria-hidden="true"></span></div>
-<div class="floor-readout"><span class="floor-state">Goal</span><span class="floor-message">A goal goes in.</span></div></div><p id="record-state">The goal</p></div><ol><li><a href="#beat-goal">The goal</a></li><li><a href="#beat-staff">The team</a></li><li><a href="#beat-brief">The brief</a></li><li><a href="#beat-doorbell">The return</a></li><li><a href="#beat-hold">The hold</a></li><li><a href="#beat-fix">The fix</a></li><li><a href="#beat-miss">The miss</a></li><li><a href="#beat-ship">The ship</a></li><li><a href="#beat-retro">The scar</a></li></ol></aside><div class="record-beats">
-    <article class="beat" data-beat="goal" id="beat-goal">
-      <p class="when">19 Oct 2026</p>
-      <h2 class="display">A goal goes in.</h2>
-      <div class="msg"><div class="hdr">the human → opus-cto, the lead</div><div class="body">Ship Mifal as a product. A stranger on macOS installs it with one command and gets the methodology, the team lead, the validator and Herdr wired into Claude Code, Codex, Droid, Pi and OpenCode. Nothing personal ships.</div></div>
-      <p>The lead turns the goal into named claims that pass or fail. This shift had eleven, from "uninstall restores every file byte for byte" to "the reviewer's last review has no open blocking finding".</p>
-    </article>
-    <article class="beat" data-beat="staff" id="beat-staff">
-      <h2 class="display">The lead staffs the floor.</h2>
-      <p>It works with the agents you open in Herdr panes, and gives each one the work it has shown it does well.</p>
-      <table class="roster">
-        <tr><td>opus-cto</td><td>Claude Code. The lead, and the builder.</td></tr>
-        <tr><td>haiku-researcher</td><td>Claude Code. Research, and grilling the plan.</td></tr>
-        <tr><td>sol-reviewer</td><td>Codex. Every review.</td></tr>
-        <tr><td>mifal-reviewer</td><td>Claude Code. An outside critic, later in the shift.</td></tr>
-        <tr><td class="dim">open booths</td><td class="dim">Droid, Pi and OpenCode did not work this shift. Mifal installs into them too, and each has since led one small recorded team task and worked on another, on one Mac and the 0.2.4 code.</td></tr>
-      </table>
-    </article>
-    <article class="beat" data-beat="brief" id="beat-brief">
-      <p class="when">Task 1</p>
-      <h2 class="display">Every agent gets a brief.</h2>
-      <div class="msg lead"><div class="hdr">opus-cto → haiku-researcher</div><div class="body">Now I need you to break my plan before I build it, because a wrong design costs minutes here and days in the code.</div></div>
-      <p>A brief says why the work matters, what done means, what the agent may decide alone and when to stop. Before it goes out, the validator checks it, and refuses one without its why, outcome, done means or stop rule.</p>
-      <ul class="parts" aria-label="Parts of a brief; the validator requires the outlined four"><li class="req">Why</li><li class="req">Outcome</li><li>Latitude</li><li>Pointers</li><li>Least sure of</li><li class="req">Done means</li><li class="req">Stop rule</li><li>Return</li></ul>
-    </article>
-    <article class="beat" data-beat="doorbell" id="beat-doorbell">
-      <h2 class="display">Agents ring the doorbell.</h2>
-      <div class="msg"><div class="hdr">haiku-researcher → opus-cto</div><div class="body">DONE 1 .team/tasks/1.md</div></div>
-      <div class="msg ok"><div class="hdr">opus-cto, in the team record</div><div class="body">Accepted. Three rounds that settled facts from the installed binaries and tarballs, not memory.</div></div>
-      <p>A finished agent writes its return to a file and rings the lead's pane. A "done" alone is not enough: the lead reads the receipt, checks the claim that matters, and records what was good, specifically.</p>
-    </article>
-    <article class="beat" data-beat="hold" id="beat-hold">
-      <p class="when">19 Oct, 12:38 UTC</p>
-      <h2 class="display">Any reviewer can stop the line.</h2>
-      <div class="msg hold"><div class="hdr">sol-reviewer → opus-cto, review of the plan</div><div class="body"><b>HOLD</b>: seven blocking findings.
-F2  no recovery for an interrupted install
-F5  Herdr's script writes outside the Manifest,
-    found by reading install.sh without running it</div></div>
-      <div class="msg lead"><div class="hdr">opus-cto</div><div class="body">All seven accepted. The plan is amended, and the grilling reopens.</div></div>
-      <p>The plan was the cheapest place to be wrong. No code existed yet.</p>
-    </article>
-    <article class="beat" data-beat="fix" id="beat-fix">
-      <p class="when">19 Oct, 19:02 UTC</p>
-      <h2 class="display">Fix it, then prove it.</h2>
-      <div class="msg hold"><div class="hdr">sol-reviewer → opus-cto, review of the build</div><div class="body"><b>HOLD</b>: eight installer defects, among them an edit lost while an update waited for approval.</div></div>
-      <div class="msg lead"><div class="hdr">opus-cto</div><div class="body">Each of your 12 probes is now a test: all red before the fix, all green after.</div></div>
-      <p>A correction goes out as a new attempt with its own id, so a late "done" for the old one cannot close it. The recheck found one more problem; it was fixed, and the third look cleared the line.</p>
-    </article>
-    <article class="beat" data-beat="miss" id="beat-miss">
-      <p class="when">20 Oct, 03:01 Israel time</p>
-      <h2 class="display">Bad news, early.</h2>
-      <div class="msg lead"><div class="hdr">opus-cto → sol-reviewer, task 4.4</div><div class="body">Since your 4.3 acceptance, I built 0.1.1 without a review, and pushed part of it to the private repo. That was my miss.</div></div>
-      <div class="msg hold"><div class="hdr">sol-reviewer → opus-cto</div><div class="body"><b>HOLD</b>: a maintainer command can follow a symlink and overwrite a file outside the repo.</div></div>
-      <p>The lead owns its misses out loud and sends its own work to review. The fix landed fifteen minutes later, and the recheck cleared it.</p>
-    </article>
-    <article class="beat" data-beat="ship" id="beat-ship">
-      <h2 class="display">The line ships.</h2>
-      <p>Five times in this shift the reviewer said HOLD, with 21 blocking findings across those rounds. Every one was closed before the public release.</p>
-      <div class="msg ok"><div class="hdr">sol-reviewer, recheck 4.5</div><div class="body">F1 closed. No new blocking problem.</div></div>
-    </article>
-    <article class="beat" data-beat="retro" id="beat-retro">
-      <h2 class="display">Every rule has a scar.</h2>
-      <p>Retros change the lead itself. A rule that came from a failure carries the failure in a comment, so the next editor knows why it exists. Two from the team lead skill:</p>
-      <div class="msg"><div class="hdr">scar, ticket 7</div><div class="body">A brief that asked for a push was obeyed over the reservation, which was written somewhere the worker did not read.</div></div>
-      <div class="msg"><div class="hdr">scar, ticket 5</div><div class="body">Retros that named no asset changed nothing, and blaming the model hid the brief.</div></div>
-    </article>
+<section class="band lead" id="lead"><div class="in">
+<h2>One agent, or a team with a lead.</h2>
+<p class="big">One agent is the default. When work splits into parts, or deserves a fresh pair of eyes, your agent becomes the lead. The others are its own sub-agents, or agents in <a href="https://herdr.dev">Herdr</a> panes that you can watch.</p>
+<div class="who">
+<div><h3>The lead does</h3><ul><li>Has another agent question its plan before any code exists</li><li>Gives each worker a written brief: what to prove, and when to stop</li><li>Checks each return, and sends the code to a reviewer</li><li>Tells you each decision it took for you, and what it costs if wrong</li></ul></div>
+<div class="you"><h3>You keep</h3><ul><li>The goal and its scope</li><li>Which steps may be skipped</li><li>Pushing, merging, installs, spending and anything destructive</li><li>The last look at the pull request</li></ul></div>
 </div></div></section>
-<section class="wide" id="manual" aria-labelledby="manual-h">
-  <div class="in">
-    <h2 id="manual-h" class="display">One agent, or a team with a lead.</h2>
-    <p class="intro">One agent is the default. When work splits into independent parts, needs a large read or deserves a fresh pair of eyes, your agent becomes the lead. The others are its own sub-agents, or agents in <a href="https://herdr.dev">Herdr</a> panes that you can watch.</p>
-    <div class="split">
-      <div><h3>The lead does</h3><ul><li>Has another agent question its plan before any code exists</li><li>Gives each worker a written brief: the claims to prove, and when to stop</li><li>Checks each return against its brief, and sends the code to a reviewer</li><li>Reports each decision it took for you, with the cost if it was wrong</li></ul></div>
-      <div><h3>You keep</h3><ul><li>The goal and its scope</li><li>Which steps may be skipped</li><li>Pushing, merging, installs, spending and anything destructive</li><li>The last look at the pull request</li></ul></div>
-    </div>
-    <p class="split-note">Nothing starts until you open an agent and ask. No schedule or ticket starts it, and it has no step that merges into your default branch or deploys. If you are away, the lead takes the choice that can be undone and writes it down. It is told to leave what you keep to you, and only that instruction and your repository's own protection hold it. On an issue tracker you set up, Matt's skills do post specs, tickets and comments.</p>
-    <h3 class="manual-title">The lead's shift manual</h3>
-    <ol class="manual">
-      <li><h3>Taking the team</h3><p>Trust the record and the repo over recollection. Reconcile work in flight before dispatching anything.</p></li>
-      <li><h3>Assigning</h3><p>Could a strong engineer holding only this message do it right? Say the part you are least sure of.</p></li>
-      <li><h3>Waiting well</h3><p>Don't message a working teammate. Wait with a named limit.</p></li>
-      <li><h3>Blocked</h3><p>Approvals go to the human with a recommendation. Hold that teammate; keep the rest working.</p></li>
-      <li><h3>A report comes in</h3><p>A completion signal is not enough. Check the decisive claim at the revision named.</p></li>
-      <li><h3>Pushback</h3><p>Thank them first. Settle it on evidence, not rank, and say "I was wrong" when you were.</p></li>
-      <li><h3>Something broke</h3><p>Diagnose your brief, then the context, the tools and the service. The teammate comes last.</p></li>
-      <li><h3>Milestone and team reflection</h3><p>At most two changes, each with an owner and a check on the next task.</p></li>
-      <li><h3>Managing up</h3><p>No surprises: bad news early, with a recommendation.</p></li>
-      <li><h3>Yielding and closing</h3><p>A pause is not a final report. Record what is on disk and the first resume action.</p></li>
-    </ol>
-  </div>
-</section>
 
-<section class="wide" aria-labelledby="agents-h">
-  <div class="in">
-    <h2 id="agents-h" class="display">Five agents. One floor.</h2>
-    <p class="intro">Mifal installs the same 36 skills and one short set of rules into each agent it finds on your machine: Matt's 26, plus the workflow, the team lead, documentation checks, browser and design skills, and Herdr's own two. These are the files that carry the rules.</p>
-    <div class="agents">
-      <div class="agent"><b>Claude Code</b><code>~/.claude/CLAUDE.md</code></div>
-      <div class="agent"><b>Codex</b><code>~/.codex/AGENTS.md</code></div>
-      <div class="agent"><b>Droid</b><code>~/.factory/AGENTS.md</code></div>
-      <div class="agent"><b>Pi</b><code>~/.pi/agent/AGENTS.md</code></div>
-      <div class="agent"><b>OpenCode</b><code>~/.config/opencode/AGENTS.md</code></div>
-    </div>
-    <p class="split-note">Mifal adds one marked block to each file and leaves the rest as you wrote it. An agent whose rules file it cannot safely change is skipped or stops the install, and the installer says why.</p>
-  </div>
-</section>
+<section class="band proof"><div class="in">
+<h2>It happened while building Mifal.</h2>
+<p class="big">The price above is an example. This is the record: on 19 and 20 October 2026 the reviewer stopped the line five times, with 21 blocking findings. Every one was closed before the public release.</p>
+<div class="quotes">
+<blockquote><p>Now I need you to break my plan before I build it, because a wrong design costs minutes here and days in the code.</p><cite>The lead, to the researcher</cite></blockquote>
+<blockquote class="hold"><p>HOLD: eight installer defects, among them an edit lost while an update waited for approval.</p><cite>The reviewer, to the lead</cite></blockquote>
+<blockquote><p>Each of your 12 probes is now a test: all red before the fix, all green after.</p><cite>The lead, to the reviewer</cite></blockquote>
+</div>
+<p class="small source">Adapted from Mifal's own build record. A few of the 21 were what remained of an earlier finding.</p></div></section>
 
-<section class="wide" id="install" aria-labelledby="install-h">
-  <div class="in two">
-    <div>
-      <h2 id="install-h" class="display">Open the factory.</h2>
-      <p>You need macOS or Linux, git, and Python 3.9 or later. The dry run lists every write and changes nothing. If Herdr is missing, the installer adds it with Homebrew, or asks before it runs Herdr's own script.</p>
-      <p>Then open one of your agents in a project and ask for engineering work as you normally would. For a team, start inside Herdr and ask for one.</p>
-      <h3>What is not proven yet</h3>
-      <ul class="facts">
-        <li><b>Mifal is alpha.</b> Tests on GitHub's macOS and Linux machines cover the installer and the checks. Real agents also ran four builds on Linux. Each was told where Mifal's rules are, and each result passed a test the agent never saw.</li>
-        <li><b>A feature, with Claude Code sub-agents.</b> The agent did not point out a gap between the person's notes and the request.</li>
-        <li><b>A bug fix, with Claude Code sub-agents.</b> The review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.</li>
-        <li><b>Three tickets built by a team, with Claude Code sub-agents.</b> Its lead pointed out what the person's notes left out, which the feature run had not. The build took 27 minutes and 11 helpers, and exposed two bugs in Mifal, both fixed in 0.7.0. The hidden test was corrected once, because it asked for something the request never said.</li>
-        <li><b>A typo fix, with Codex.</b> The agent called <code>mifal flow</code> 13 times, where the target was four.</li>
-        <li><b>Much is untried with a real agent.</b> That covers Matt's interview, because the person was away in all four builds. It also covers Macs, Herdr, the routes other than build and debug, and whether an agent loads Mifal's rules by itself. For Droid, Pi and OpenCode, only the installed files and commands were checked.</li>
-        <li><b>Nothing forces an agent to follow it.</b> An agent that never runs the program is not stopped, so look for the report.</li>
-        <li><b>The older live check was mixed.</b> On 0.2.4, on one Mac, all five agents finished a small brief, but Pi and OpenCode started editing before they should, and some sessions never received Mifal's rules.</li>
-        <li><b>There is no sandbox.</b> Agents run with the permissions you give them. The automatic lead loop for Herdr is experimental and tested only with fake agents.</li>
-        <li><b>Uninstall keeps your edits.</b> <code>mifal uninstall</code> removes what Mifal wrote and you did not change. It may leave backups, and it leaves Herdr.</li>
-      </ul>
-      <div class="links">
-        <a href="https://github.com/romiluz13/mifal/blob/main/docs/INSTALL.md">What the install writes</a>
-        <a href="https://github.com/romiluz13/mifal/blob/main/docs/TRUST.md">Every known limit</a>
-        <a href="https://github.com/romiluz13/mifal">Source on GitHub</a>
-      </div>
-    </div>
-    <div>
-      <div class="cmd">
-<pre id="install-cmd"><span class="p">$ </span>git clone https://github.com/romiluz13/mifal.git
-<span class="p">$ </span>cd mifal &amp;&amp; ./install.sh --dry-run
-<span class="p">$ </span>./install.sh &amp;&amp; ~/.local/bin/mifal doctor</pre>
-        <div class="bar"><span>Preview, install, check.</span><button type="button" id="copy" disabled>Copy</button></div>
-      </div>
-      <div class="term">
-        <video controls muted playsinline preload="none" poster="media/install-run-poster.jpg" aria-label="Recorded terminal run of Mifal 0.1.1: dry run, install, doctor and uninstall in a disposable home folder">
-          <source src="media/install-run.mp4" type="video/mp4">
-        </video>
-        <p class="term-note">A recorded run of Mifal 0.1.1 in a disposable home folder. The commands are the same today; the output has changed.</p>
-      </div>
-    </div>
-  </div>
-</section>
+<section class="band skills" id="skills"><div class="in">
+<div class="two"><h2>Matt Pocock's skills are the line.</h2>
+<p>Mifal ships 26 of <a href="https://github.com/mattpocock/skills">his skills</a> and follows his own map of them. You ask in plain words, and your agent starts the right one.</p></div>
+<ol class="stations">
+<li><b>Interview</b><code>grill-with-docs</code></li><li><b>Spec</b><code>to-spec</code></li><li><b>Tickets</b><code>to-tickets</code></li><li><b>Build</b><code>implement</code><code>tdd</code></li><li><b>Review</b><code>code-review</code></li><li><b>Retro</b><code>retro</code></li>
+</ol>
+<div class="two notes"><p>Spec and tickets are skipped when the work fits one session. <code>triage</code>, <code>diagnosing-bugs</code> and <code>wayfinder</code> are other ways in, and <code>prototype</code> or <code>research</code> step in when a question needs them.</p>
+<p>Matt wrote these skills. He has no part in Mifal and has not endorsed it. Mifal lets the agent start skills that he marks for you to start by hand; <a href="https://github.com/romiluz13/mifal#what-mifal-changes-in-matts-flow">the README lists the main differences</a>.</p></div>
+<details class="map"><summary>All 26 of Matt's skills, and when each one starts</summary>
+<dl>
+<div><dt>At the start</dt><dd><code>ask-matt</code> picks the way in. <code>setup-matt-pocock-skills</code> runs once per repository.</dd></div>
+<div><dt>Other ways in</dt><dd><code>triage</code> for a pile of issues, <code>diagnosing-bugs</code> for a hard bug, <code>wayfinder</code> for work too large or too foggy.</dd></div>
+<div><dt>Interview</dt><dd><code>grill-with-docs</code>, or <code>grill-me</code> without a repository. Both run <code>grilling</code>; the first also runs <code>domain-modeling</code>.</dd></div>
+<div><dt>When a question needs it</dt><dd><code>prototype</code>, <code>research</code>, <code>handoff</code>, or <code>to-questionnaire</code> when someone else has the answer.</dd></div>
+<div><dt>Spec and tickets</dt><dd><code>to-spec</code>, then <code>to-tickets</code>, when the build needs more than one session.</dd></div>
+<div><dt>Build</dt><dd><code>implement</code>, or <code>implement-spec</code> for a whole spec. They use <code>tdd</code> and <code>codebase-design</code>.</dd></div>
+<div><dt>Review</dt><dd><code>code-review</code>, and <code>pr</code> when it goes up as a pull request.</dd></div>
+<div><dt>Retro</dt><dd><code>retro</code>, with <code>writing-for-agents</code>. <code>improve-codebase-architecture</code> when a fix has no good place for a test.</dd></div>
+<div><dt>When you are needed</dt><dd><code>wizard</code> writes a script for a step only you can take. <code>wait-what</code> repeats a message that did not land.</dd></div>
+</dl></details>
+<div class="two flow"><div><h3>A step stays open until its evidence is in.</h3><p>An agent's "done" is only a claim. <code>mifal flow</code> names the step and the evidence it owes. If something is missing, it refuses and prints the command that repairs it.</p></div>
+<div><pre tabindex="0" role="region" aria-label="Real output of mifal flow, shortened"><i>$</i> mifal flow done review
+<b>refused:</b> F1 has no ruling (…) | fix: mifal flow rule F1 VERDICT "WHY"</pre><p class="small">Real output, shortened. A script typed the command, so it shows what the program refuses, not how an agent behaves.</p></div></div>
+</div></section>
+
+<section class="band install" id="install"><div class="in">
+<div class="two"><div><h2>Open the factory.</h2>
+<p class="big">macOS or Linux, git and Python 3.9 or later. The dry run lists every write and changes nothing.</p>
+<p>It adds the same 36 skills and one marked block of rules to each agent it finds: Claude Code, Codex, Droid, Pi and OpenCode. It says so when it has to skip one. If Herdr is missing, it installs it with Homebrew, or asks before it runs Herdr's own script.</p></div>
+<div><pre id="commands" tabindex="0" role="region" aria-label="The commands to install Mifal">$ git clone https://github.com/romiluz13/mifal.git
+$ cd mifal &amp;&amp; ./install.sh --dry-run
+$ ./install.sh &amp;&amp; ~/.local/bin/mifal doctor</pre><button id="copy" type="button" hidden>Copy the commands</button><p id="copied" role="status"></p><p>Then open one of your agents in a project and ask for engineering work as you normally would. <code>mifal uninstall</code> takes Mifal out again.</p></div></div>
+<h3>What is not proven yet</h3>
+<ul class="limits">
+<li><b>Mifal is alpha.</b> Real agents ran four builds on Linux. Each was told where Mifal's rules are, and each result passed a test the agent never saw. The person was away, so the interview is untried.</li>
+<li><b>Nothing forces an agent to follow it.</b> An agent that never runs the program is not stopped, so look for the report.</li>
+<li><b>Much is untried with a real agent:</b> Macs, Herdr, the routes other than build and debug, and whether an agent loads Mifal's rules by itself. For Droid, Pi and OpenCode, 0.2.4 was the last live check, and it was mixed.</li>
+<li><b>There is no sandbox.</b> Agents run with the permissions you give them.</li>
+</ul>
+<p class="links"><a href="https://github.com/romiluz13/mifal/blob/main/docs/TRUST.md">Every known limit</a><a href="https://github.com/romiluz13/mifal/blob/main/docs/INSTALL.md">What the install writes</a><a href="https://github.com/romiluz13/mifal">Source on GitHub</a><a href="https://github.com/romiluz13/mifal/releases">Releases</a><a href="https://github.com/romiluz13/mifal/issues">Report a problem</a></p>
+<p class="foot"><span lang="he">מפעל</span> (mifal) is Hebrew for factory. MIT. It ships the work of others under their licences: Matt Pocock's skills, DDD, agent-browser, Anthropic's frontend-design, Herdr's and herdr-core's skills, Impeccable and LottieFiles motion-design. The <a href="https://github.com/romiluz13/mifal/blob/main/NOTICE">NOTICE</a> lists them.</p>
+</div></section>
 </main>
-
-<footer>
-  <div class="in">
-    <div>
-      <p><span class="he" lang="he">מפעל</span> (mifal) is Hebrew for factory.</p>
-      <p>The shift on this page is adapted from Mifal's own build record of 19 and 20 October 2026. The floor's run for your own goal is an illustration.</p>
-      <p>Mifal ships the work of others under their licences: Matt Pocock's skills, DDD, agent-browser, Anthropic's frontend-design, Herdr's and herdr-core's skills, Impeccable and LottieFiles motion-design. The <a href="https://github.com/romiluz13/mifal/blob/main/NOTICE">NOTICE</a> lists them. Mifal itself is MIT.</p>
-    </div>
-    <div>
-      <p><a href="https://github.com/romiluz13/mifal">Source on GitHub</a></p>
-      <p><a href="https://github.com/romiluz13/mifal/releases">Releases</a></p>
-      <p><a href="https://github.com/romiluz13/mifal/blob/main/MAINTAINING.md">Maintaining Mifal</a></p>
-      <p><a href="https://github.com/romiluz13/mifal/issues">Report a problem</a></p>
-    </div>
-  </div>
-</footer>
-
 </body>
 </html>

@@ -29,6 +29,9 @@ recorded in third_party/provenance.json.
   guidance adapted into the same appendix. MIT, Copyright (c) 2025 LottieFiles.
 - tomli 2.4.1 (github.com/hukkin/tomli): the TOML parser the engine reads a Codex
   Home's config.toml with, unmodified. MIT, Copyright (c) 2021 Taneli Hukkinen.
+- Rubik (github.com/googlefonts/rubik): the website's typeface, in site/fonts/ with
+  its licence, as Google Fonts serves it. The installer never copies it. SIL Open
+  Font License 1.1, Copyright 2015 The Rubik Project Authors.
 
 Changes Mifal made to vendored skills: invocation blockers removed so every
 skill is model-invoked; agents/openai.yaml interface metadata added;
