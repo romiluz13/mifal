@@ -40,7 +40,8 @@ Then answer both:
 - What does it look like a copy of? Name the template, product or habit.
 
 In a direction round with nobody to answer, you get one folder per prototype:
-pick one and say why, in place of `accept` or `fix`.
+pick one and say why, in place of `accept` or `fix`. Ask first which of them
+you have seen a hundred times: it wins only when it is clearly better.
 
 ## Motion reviewer
 

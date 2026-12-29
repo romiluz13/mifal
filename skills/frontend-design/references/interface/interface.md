@@ -40,14 +40,19 @@ Before a new page or a new visual direction is drawn, and when the request is
 "make it look great". A small change inside an existing screen skips it, and a
 look the person already chose is built, not drawn again.
 
-1. Build two or three prototypes with Matt's `prototype` skill as it is, its UI
+1. Write down the page anybody would draw for this subject: its picture, its
+   colours, its typeface. At most one prototype may be that page. The others
+   share none of the three with it, nor with each other.
+2. Build two or three prototypes with Matt's `prototype` skill as it is, its UI
    branch, each in a really different medium: typography, a drawn scene, live
-   3D, film, a game. Three colourings of one layout are one prototype.
-2. Start each from a starter or a reference the person gave, then make it the
-   subject's own. A starter's look never ships.
-3. Film each into its own folder and show one sheet each (`film/sheet.png`):
+   3D, film, a game. Three colourings of one layout are one prototype. Bring
+   them to the same finish, so that the choice is between ideas.
+3. Start each from a starter or a reference the person gave, then make it the
+   subject's own. A starter's look never ships. Draw every picture on the page in
+   one style: a realistic Moon over a flat poster hill reads as two pages.
+4. Film each into its own folder and show one sheet each (`film/sheet.png`):
    `python3 ~/.agents/mifal/tools/look.py URL --out FOLDER`
-4. The person picks. With nobody to answer, a fresh judge picks from the
+5. The person picks. With nobody to answer, a fresh judge picks from the
    sheets, and the report says so.
 
 An open interaction question uses the same `prototype` detour: small working
