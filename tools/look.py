@@ -34,6 +34,8 @@ NOT_LOOKED_AT = ("Safari, a real phone, a screen reader.",
 # With scripts blocked a page's timers and frames never fire, so only settle() and film() may wait on them.
 PAGE = r"""(selector => {
 const doc = document.documentElement, texts = new Map(), overlaps = new Set();
+// Words here are there because a script speaks them, so a page without scripts does not owe them.
+const SPOKEN = 'output,[aria-live],[role=status],[role=timer],[role=log]';
 const style = e => getComputedStyle(e);
 const clean = s => s.replace(/\s+/g, ' ').trim().slice(0, 80);
 const end = () => Math.max(0, doc.scrollHeight - innerHeight);
@@ -103,7 +105,7 @@ const report = () => {
   const shown = [...texts.values()].filter(t => t.want && t.n.isConnected), all = t => t.seen.size >= t.want;
   const clipped = [doc, document.body].some(e => /hidden|clip/.test(style(e).overflowX));
   return {lost: shown.filter(t => !all(t)).map(t => ({text: clean(t.n.data), why: t.why})),
-          seen: shown.filter(t => all(t) && !t.e.closest('button,[role=button]')).map(t => clean(t.n.data)),
+          seen: shown.filter(t => all(t) && !t.e.closest('button,[role=button],' + SPOKEN)).map(t => clean(t.n.data)),
           overlaps: [...overlaps].map(JSON.parse), overflow: clipped ? 0 : doc.scrollWidth - doc.clientWidth};
 };
 // A script may ease its way to where the scroll stopped, changing nothing in the document for a while. So a jump back

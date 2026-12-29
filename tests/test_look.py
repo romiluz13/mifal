@@ -302,6 +302,15 @@ PAGES = {
         document.querySelectorAll('.late').forEach(e => seen.observe(e))
         const copy = document.createElement('button'); copy.textContent = 'Copy'; document.querySelector('pre').after(copy)
         </script>""",
+    # Readouts that only a script fills in, marked as such, one unmarked, and a marked one that nobody can see.
+    "live": """<output id=a>Still</output><p aria-live="off" id=b>Still</p><p role=status id=c>Still</p>
+        <p role=timer id=d>Still</p><div role=log id=e>Still</div><p id=f>Still</p>
+        <p role=status style="opacity:0">stuck status words</p>
+        <script>
+        const said = {a: 'Said by output', b: 'Said by live', c: 'Said by status', d: 'Said by timer',
+          e: 'Said by log', f: 'Said by nobody marked'}
+        for (const id in said) document.getElementById(id).textContent = said[id]
+        </script>""",
 }
 
 
@@ -329,7 +338,7 @@ class InABrowser(unittest.TestCase):
         cls.addClassCleanup(server.server_close)
         cls.addClassCleanup(server.shutdown)
         options = {name: ["--no-film"] for name in PAGES}
-        options["repaired"] += ["--step", ".step"]
+        options["repaired"] = ["--no-film", "--step", ".step"]
         if shutil.which("ffmpeg"):
             options["clipped"] = []
 
@@ -367,6 +376,12 @@ class InABrowser(unittest.TestCase):
         found = self.found("nofile", 1)
         self.assertEqual(self.lost(found, "Only the file shows this"),
                          {("noscriptfile", "1440x900"), ("noscriptfile", "390x844")})
+
+    def test_words_only_a_script_speaks_are_not_counted_as_gone_without_it(self):
+        found = self.found("live", 1)
+        gone = {f["text"] for f in found["unreachable"] if f["why"].startswith("gone")}
+        self.assertEqual(gone, {"Said by nobody marked"})
+        self.assertIn(("normal", "1440x900"), self.lost(found, "stuck status words"))
 
     def test_two_headlines_over_each_other_are_reported_without_failing(self):
         found = self.found("ghost", 0)
