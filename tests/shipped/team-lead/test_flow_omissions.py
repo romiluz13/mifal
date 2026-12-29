@@ -198,7 +198,7 @@ class Offers(Routes):
 
     def printed(self, text):
         return {tuple(o.removeprefix("if ").rsplit(": ", 1)) for line in text.splitlines()
-                for m in [re.match(r"Offers(?: of scope)?: (.*)", line)] if m for o in m[1].split("; ")}
+                for m in [re.match(r"Offers(?: of scope| for the screen)?: (.*)", line)] if m for o in m[1].split("; ")}
 
     def test_start_prints_the_offers_of_the_scope_it_closes(self):
         rows = self.rows()
@@ -258,9 +258,12 @@ class Offers(Routes):
                 if row:
                     branch = record.branch() if record.route() == "build" else record.value("Mode") or None
                     seen.add((record.route(), branch, stage.step))
+                    # Design is offered only where the record says a screen changes.
+                    wanted = {(c, s) for c, s in row.offers
+                              if record.applies("UX") or (s != "frontend-design" and "direction round" not in c)}
                     for when, view in (("unread", before), ("read", self.ok(env))):
                         with self.subTest(walk=name, step=stage.step, when=when):
-                            self.assertEqual(set(row.offers), self.printed(view), view)
+                            self.assertEqual(wanted, self.printed(view), view)
                 if stage.good:
                     self.ok(env, *stage.good(env))
         lacking = {key for key, offers in rows.items() if offers} - seen

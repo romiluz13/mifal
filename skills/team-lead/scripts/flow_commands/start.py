@@ -89,7 +89,8 @@ def run(ctx, args):
         for name, sep, check in claims), "--done needs 'CLAIM: CHECK', each part filled", fix)
     rules.check("done-unique", len({c[0] for c in claims}) == len(claims), "--done claim names must be unique", fix)
     agreed = None if args.check is None else args.check.strip()
-    rules.check("agreed-check", agreed is None or ("\n" not in agreed and agreed != "CHECK" and ctx.vc.workflow_value(agreed)),
+    rules.check("agreed-check", agreed is None or (agreed != "CHECK" and "\n" not in agreed
+                                                  and ctx.vc.workflow_value(agreed)),
                 "--check needs the command, one non-empty line", fix)
     rules.check("executor", ctx.vc.workflow_value(args.executor) and not set("|:\n") & set(args.executor),
                 "--executor needs a plain name", fix)
