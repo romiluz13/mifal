@@ -34,8 +34,9 @@ def how(record, screen, folder):
     if before:
         lines.append(f"The judge of return {before['id']} said fix: {before['open']}. Get a second look at your correction "
                      f"and write it on a line under Evidence, `- Judge: {FORMS[0]}` or `- Judge: {FORMS[1]}`.")
-    judge = (f"a fresh session or sub-agent that gets ~/.agents/skills/team-lead/references/judges.md, the folder {folder} "
-             "and the request's words. Never this brief, no code, and nothing you say of your own work")
+    judge = (f"a fresh session or sub-agent that gets ~/.agents/skills/team-lead/references/judges.md and the name of one "
+             f"of its briefs, the folder {folder}, the request's words and any reference they gave. Never this brief, no "
+             "code, and nothing you say of your own work")
     if not judged(record):
         lines.append(f"Nobody has judged a screen of this build yet, so somebody else judges this one before you hand it "
                      f"back: {judge}. Write what it said on the Judge line; pictures are files, a comma between two. When "
@@ -143,7 +144,7 @@ def second_look(record, number, screen):
 
 
 HOW = ("Film it (python3 ~/.agents/mifal/tools/look.py URL --out FOLDER) and give FOLDER and "
-       "~/.agents/skills/team-lead/references/judges.md to a fresh judge; then `Judge: NAME | accept | PICTURES` (or "
+       "~/.agents/skills/team-lead/references/judges.md (name one of its briefs) to a fresh judge; then `Judge: NAME | accept | PICTURES` (or "
        "`fix`) goes in a findings file: ")
 
 
