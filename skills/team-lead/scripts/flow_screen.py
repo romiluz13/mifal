@@ -200,7 +200,7 @@ def verdict_in(ctx, path):
 
 
 def lines_of(event):
-    """What a findings event says of screens; releases before 0.9 logged one verdict, not a list."""
+    """What a findings event says of screens; earlier releases logged one verdict, not a list."""
     said = event.get("judge", [])
     return said if isinstance(said, list) else [said]
 
