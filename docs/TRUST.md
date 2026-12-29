@@ -14,7 +14,7 @@ Which promises a program enforces, which depend on the agent, and what nobody ha
 Checked by a program, every time it runs:
 
 - the installer, `mifal update` and `mifal uninstall`: what they write, what they keep and how they roll back, with the Manifest as the record;
-- `mifal doctor`: the install's files, links and blocks, declared skill-setting keys, the validator's own selfcheck, the Ask Matt pin, Herdr, and the agent-browser CLI (which Mifal does not install);
+- `mifal doctor`: the install's files, links and blocks, declared skill-setting keys, the validator's own selfcheck, the Ask Matt pin, Herdr, and the agent-browser and ffmpeg CLIs (which Mifal does not install);
 - `mifal flow`: a step closes on evidence it can check, or is refused with the command that repairs it, when the agent runs it;
 - the contract validator, `~/.agents/skills/team-lead/scripts/validate_contracts.py`: a brief, a receipt or a phase record passes or is refused, when the agent or the lead runs it. A record that lacks its required fields, or whose checked identities and hashes don't match, is refused with a diagnostic, and a passing record still needs its cited work and evidence reviewed.
 

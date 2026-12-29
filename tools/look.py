@@ -1,0 +1,411 @@
+#!/usr/bin/env python3
+"""Look at a page as a reader does: pictures at five sizes, and the faults a program can see.
+
+Exit 0: nothing found. 1: text out of reach, page errors or sideways overflow. 2: could not look."""
+
+import argparse
+import datetime
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+
+# 320x256 stands for a 1280 wide screen at 400% zoom.
+SIZES = ((1440, 900), (390, 844), (375, 553), (844, 390), (320, 256))
+MODES = (("normal", "", "as it is", SIZES), ("reduced", "reduced-", "reduced motion", SIZES),
+         # A blocked or missing file, while the scripts written into the page still run.
+         ("noscriptfile", "noscriptfile-", "script files refused", SIZES[:2]),
+         ("noscript", "noscript-", "scripts blocked", SIZES))
+GONE = {"noscript": "gone without scripts", "noscriptfile": "gone without its script files"}
+# The recorder falls behind on large screens; a page may drop its motion on small ones.
+FILM_SIZES = ((1280, 800), (1280, 800), (800, 500), (800, 500))
+CAP = 12
+NOT_LOOKED_AT = ("Safari, a real phone, a screen reader.",
+                 "Words inside images, canvas, SVG, frames or shadow trees.",
+                 "What only a hover or a click shows. A layer that lets clicks through is not seen as covering words.")
+
+# With scripts blocked a page's timers and frames never fire, so only settle() and film() may wait on them.
+PAGE = r"""(selector => {
+const doc = document.documentElement, texts = new Map(), overlaps = new Set();
+const style = e => getComputedStyle(e);
+const clean = s => s.replace(/\s+/g, ' ').trim().slice(0, 80);
+const end = () => Math.max(0, doc.scrollHeight - innerHeight);
+let jumped = 0;
+const go = y => { jumped = (y - scrollY) / innerHeight; scrollTo({top: y, behavior: 'instant'}); };
+const alpha = e => { let a = 1; for (; e; e = e.parentElement) a *= +style(e).opacity; return a; };
+const srOnly = e => { for (; e; e = e.parentElement) { const b = e.getBoundingClientRect();
+  if (b.width <= 1 && b.height <= 1 && style(e).overflow !== 'visible') return true; } return false; };
+const finish = () => document.getAnimations().forEach(a => { try {
+  if (a.timeline === document.timeline && isFinite(a.effect.getComputedTiming().endTime)) a.finish(); } catch (e) {} });
+const collect = () => { const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) { const n = walk.currentNode, e = n.parentElement;
+    if (!texts.has(n) && n.data.trim() && !e.closest('svg,script,style,template') && !srOnly(e))
+      texts.set(n, {n, e, seen: new Set(), want: 0, why: ''}); } };
+const scrollers = e => { const out = []; for (; e && e !== doc && e !== document.body; e = e.parentElement)
+  if (e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(style(e).overflowX) ||
+      e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(style(e).overflowY)) out.push(e); return out; };
+const reach = t => {
+  let e = t.e; while (style(e).display === 'contents' && e.parentElement) e = e.parentElement;
+  if (t.want && t.seen.size >= t.want || !t.n.isConnected || !e.checkVisibility()) return;
+  const range = document.createRange(); range.selectNodeContents(t.n);
+  const rects = () => [...range.getClientRects()].filter(r => r.width > 1 && r.height > 1), points = rects().length * 3;
+  t.want = Math.max(t.want, points);
+  if (points && (style(e).visibility !== 'visible' || alpha(e) < .5)) { t.why = t.why || 'invisible'; return; }
+  const boxes = scrollers(e).map(b => [b, b.scrollLeft, b.scrollTop]), was = e.style.pointerEvents;
+  e.style.pointerEvents = 'auto';
+  for (let p = 0; p < points; p++) {
+    if (t.seen.has(p)) continue;
+    // Chrome gives the outermost pixels of a word to its parent.
+    const at = () => { const r = rects()[p / 3 | 0], inset = Math.min(3, r.width / 4);
+      return [[r.left + inset, r.left + r.width / 2, r.right - inset][p % 3], r.top + r.height / 2]; };
+    let [x, y] = at();
+    for (const [box] of boxes) { const c = box.getBoundingClientRect();
+      if (x < c.left || x > c.right) box.scrollLeft += x - c.left - c.width / 2;
+      if (y < c.top || y > c.bottom) box.scrollTop += y - c.top - c.height / 2;
+      [x, y] = at(); }
+    const hit = document.elementFromPoint(x, y);
+    if (hit && e.contains(hit)) t.seen.add(p);
+    else if (hit && !hit.contains(e)) t.why = 'covered by ' + hit.tagName.toLowerCase() +
+      (hit.classList[0] ? '.' + hit.classList[0] : '');
+    else t.why = t.why || 'cut off or off the screen';
+  }
+  e.style.pointerEvents = was; boxes.forEach(([b, left, top]) => b.scrollTo(left, top));
+};
+const solid = (e, a, b) => { for (; e && !(e.contains(a) && e.contains(b)); e = e.parentElement) {
+  const c = style(e).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)' && !/[,/] 0?\.\d+\)$/.test(c)) return true; }
+  return false; };
+const heads = () => {
+  const up = [...document.querySelectorAll('h1,h2')]
+    .filter(h => h.checkVisibility() && style(h).visibility === 'visible' && alpha(h) > .08)
+    .map(h => { const r = document.createRange(); r.selectNodeContents(h); return [h, [...r.getClientRects()]]; });
+  up.forEach(([a, first], i) => up.slice(i + 1).forEach(([b, second]) => {
+    if (!a.contains(b) && !b.contains(a)) first.forEach(r => second.forEach(s => {
+      const left = Math.max(r.left, s.left, 0), right = Math.min(r.right, s.right, innerWidth);
+      const top = Math.max(r.top, s.top, 0), bottom = Math.min(r.bottom, s.bottom, innerHeight);
+      if (right - left > 4 && bottom - top > 4 &&
+          !solid(document.elementFromPoint((left + right) / 2, (top + bottom) / 2), a, b))
+        overlaps.add(JSON.stringify([clean(a.textContent), clean(b.textContent)]));
+    }));
+  }));
+};
+const check = () => { heads(); finish(); collect(); texts.forEach(reach); heads(); return texts.size; };
+const report = () => {
+  go(0); finish();
+  texts.forEach(t => { const link = t.e.closest('a[href^="#"]');
+    if (link && t.seen.size < t.want) { link.focus({preventScroll: true}); finish(); reach(t); link.blur(); } });
+  const shown = [...texts.values()].filter(t => t.want && t.n.isConnected), all = t => t.seen.size >= t.want;
+  const clipped = [doc, document.body].some(e => /hidden|clip/.test(style(e).overflowX));
+  return {lost: shown.filter(t => !all(t)).map(t => ({text: clean(t.n.data), why: t.why})),
+          seen: shown.filter(t => all(t) && !t.e.closest('button,[role=button]')).map(t => clean(t.n.data)),
+          overlaps: [...overlaps].map(JSON.parse), overflow: clipped ? 0 : doc.scrollWidth - doc.clientWidth};
+};
+// A script may ease its way to where the scroll stopped, changing nothing in the document for a while. So a jump back
+// up and a whole screen get a minimum wait; a short step on the way down does not, as the next one sees what was late.
+const settle = () => new Promise(done => {
+  let quiet = 0, frames = 0, changed = false;
+  const least = performance.now() + (jumped < 0 ? 800 : jumped > .6 ? 250 : 0);
+  const watch = new MutationObserver(() => { changed = true; });
+  watch.observe(doc, {subtree: true, childList: true, attributes: true, characterData: true});
+  const tick = () => { quiet = changed ? 0 : quiet + 1; changed = false;
+    if ((quiet < 2 || performance.now() < least) && ++frames < 90) requestAnimationFrame(tick);
+    else { watch.disconnect(); done(); } };
+  requestAnimationFrame(tick);
+});
+const film = async to => {
+  const move = async (y, frames) => { const from = scrollY;
+    for (let i = 1; i <= frames; i++) { go(from + (y - from) * i / frames); await new Promise(requestAnimationFrame); heads(); } };
+  await move(to, Math.max(6, Math.round(Math.abs(to - scrollY) / 24)));
+  for (let k = 0; k < 3; k++) { await move(to - innerHeight / 5, 5); await move(to, 5); }
+};
+const links = () => [...document.querySelectorAll('a[href^="#"]')];
+window.__look = {go, check, report, finish, settle, film,
+  jump: id => links().find(a => a.getAttribute('href') === '#' + id).click()};
+const stops = []; for (let y = 0; y < end(); y += Math.max(100, innerHeight / 2)) stops.push(y);
+const picked = selector ? [...document.querySelectorAll(selector)] : [], ys = [];
+picked.forEach(e => { const r = e.getBoundingClientRect();
+  ys.push(Math.min(end(), Math.max(0, r.top + scrollY - Math.max(0, (innerHeight - r.height) / 2)))); });
+if (!picked.length) { for (let y = 0; y < end() - 8; y += innerHeight) ys.push(y); ys.push(end()); }
+return {status: performance.getEntriesByType('navigation')[0].responseStatus || 0, matched: picked.length,
+        stops: [...stops, end()], ys: ys.map(Math.round),
+        links: [...new Set(links().map(a => a.getAttribute('href').slice(1)))].filter(id => document.getElementById(id))};
+})(SELECTOR)"""
+
+
+class CannotLook(Exception):
+    pass
+
+
+class Browser:
+    """One private agent-browser session that reads none of the person's browser settings."""
+
+    def __init__(self, work):
+        (work / "config.json").write_text("{}")
+        # A throwaway profile that blocks JavaScript: Chrome's scripts-off switch hangs every screenshot.
+        (work / "noscript/Default").mkdir(parents=True)
+        (work / "noscript/Default/Preferences").write_text(
+            '{"profile": {"default_content_setting_values": {"javascript": 2}}}')
+        self.env = {k: v for k, v in os.environ.items()
+                    if not k.startswith("AGENT_BROWSER_") or k == "AGENT_BROWSER_EXECUTABLE_PATH"}
+        # The version check would open a page of Google's.
+        self.env.update(AGENT_BROWSER_NO_VERSION_CHECK="1", AGENT_BROWSER_NO_WEBMCP="1",
+                        AGENT_BROWSER_IDLE_TIMEOUT_MS="600000")
+        self.base = ["agent-browser", "--session", "mifal-look-" + secrets.token_hex(4),
+                     "--config", str(work / "config.json"), "--json"]
+        self.noscript = ["--profile", str(work / "noscript")]
+        self.launch = []
+
+    def run(self, *args, stdin=None):
+        launch, self.launch = self.launch, []
+        try:
+            done = subprocess.run(self.base + launch + list(args), input=stdin, capture_output=True, text=True,
+                                  env=self.env, timeout=180)
+            out = json.loads(done.stdout)
+        except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+            raise CannotLook(f"agent-browser {args[0]}: {e}")
+        for one in out if isinstance(out, list) else [out]:
+            if not one["success"]:
+                raise CannotLook(f"agent-browser {args[0]}: {one['error']}")
+        return None if isinstance(out, list) else out["data"]
+
+    def js(self, script):
+        return self.run("eval", "--stdin", stdin=script)["result"]
+
+    def batch(self, commands):
+        for start in range(0, len(commands), 60):
+            self.run("batch", stdin=json.dumps(commands[start:start + 60]))
+
+    def close(self):
+        try:
+            subprocess.run(self.base + ["close"], capture_output=True, env=self.env, timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            print(f"look.py: the browser session did not close: {e}", file=sys.stderr)
+
+
+def settled(mode):
+    return ["wait", "60"] if mode == "noscript" else ["eval", "__look.settle()"]
+
+
+def thin(items):
+    """At most CAP of them, evenly spread, first and last included."""
+    return items if len(items) <= CAP else [items[round(i * (len(items) - 1) / (CAP - 1))] for i in range(CAP)]
+
+
+class Look:
+    def __init__(self, browser, url, out, step):
+        self.ab, self.url, self.out, self.step = browser, url, out, step
+        self.found = {"unreachable": [], "overlaps": [], "overflow": [], "errors": []}
+        self.pictures, self.notes, self.seen = [], [], {}
+
+    def load(self):
+        self.ab.run("errors", "--clear")
+        self.ab.run("open", self.url)
+        self.ab.run("wait", "200")
+        page = self.ab.js(PAGE.replace("SELECTOR", json.dumps(self.step or "")))
+        if page["status"] >= 400:
+            raise CannotLook(f"the page answered {page['status']}")
+        return page
+
+    def picture(self, name, shows):
+        self.pictures.append({"file": name, "shows": shows})
+        return str(self.out / name)
+
+    def check(self, page, mode, size):
+        pause = settled(mode)
+        self.ab.batch([command for y in page["stops"] for command in
+                       (["eval", f"__look.go({y})"], pause, ["eval", "__look.check()"])]
+                      # Nothing comes after the last stop to see what was late there.
+                      + [["wait", "400"], ["eval", "__look.check()"]])
+        got, where = self.ab.js("__look.report()"), {"mode": mode, "size": size}
+        lost = got["lost"]
+        if mode == "normal":
+            self.seen[size] = got["seen"]
+        elif mode in GONE:
+            there, listed = " ".join(got["seen"]), {t["text"] for t in lost}
+            lost = lost + [{"text": text, "why": GONE[mode]} for text in self.seen.get(size, [])
+                           if text not in there and text not in listed]
+        self.found["unreachable"] += [dict(where, **one) for one in lost]
+        self.found["overlaps"] += [dict(where, a=a, b=b) for a, b in got["overlaps"]]
+        if got["overflow"] > 1:
+            self.found["overflow"].append(dict(where, px=got["overflow"]))
+        if mode != "noscriptfile":  # refusing a page's files is itself what makes errors there
+            self.found["errors"] += [dict(where, text=e["text"]) for e in self.ab.run("errors")["errors"]]
+
+    def stills(self, page, mode, prefix, size, shown):
+        if self.step and not page["matched"]:
+            self.notes.append(f"--step matched nothing at {size}, {shown}: one picture per screen height instead.")
+        if len(page["ys"]) > CAP:
+            self.notes.append(f"Only {CAP} of {len(page['ys'])} moments were photographed at {size}, {shown}.")
+        commands = []
+        for number, y in enumerate(thin(page["ys"]), 1):
+            path = self.picture(f"stills/{prefix}{size}-{number:02}.png", f"{size}, {shown}, scrolled to {y} px")
+            commands += [["eval", f"__look.go({y})"], settled(mode), ["eval", "__look.finish()"], ["screenshot", path]]
+        self.ab.batch(commands)
+
+    def jumps(self, links):
+        if len(links) > CAP:
+            self.notes.append(f"Only {CAP} of {len(links)} links inside the page were followed.")
+        for target in links[:CAP]:
+            self.load()
+            path = self.picture(f"jump-{re.sub(r'[^A-Za-z0-9_-]+', '-', target)[:60]}.png",
+                                f"1440x900, after the link to #{target}")
+            self.ab.batch([["eval", f"__look.jump({json.dumps(target)})"], ["wait", "1000"],
+                           ["eval", "__look.finish()"], ["screenshot", path]])
+
+    def paper(self):
+        self.load()
+        self.ab.run("pdf", self.picture("print.pdf", "the page on paper"))
+
+    def film(self):
+        if not shutil.which("ffmpeg"):
+            return "not filmed: no film and no sheet, because ffmpeg is not on PATH"
+        film, sheet = self.out / "film/film.mp4", self.out / "film/sheet.png"
+        film.parent.mkdir(exist_ok=True)
+        failures = []
+        for width, height in FILM_SIZES:
+            recording = False
+            try:
+                self.ab.run("set", "viewport", str(width), str(height))
+                page = self.load()
+                self.ab.run("record", "start", str(film), "--fps", "60")
+                recording = True
+                for y in thin(page["ys"]):
+                    self.ab.js(f"__look.film({y})")
+                recording = False
+                frames = self.ab.run("record", "stop")["frames"]
+                if not film.is_file() or not film.stat().st_size:
+                    raise CannotLook("the recorder wrote no film")
+                break
+            except CannotLook as e:
+                failures.append(str(e))
+                if recording:
+                    try:
+                        self.ab.run("record", "stop")
+                    except CannotLook as also:
+                        failures.append(str(also))
+                if film.exists():
+                    film.unlink()
+        else:
+            return "FILM FAILED, twice at each of 1280x800 and 800x500: " + "; ".join(failures)
+        size, said = f"{width}x{height}", "filmed"
+        if (width, height) != FILM_SIZES[0]:
+            said = (f"FILMED SMALL, at {size}: the recorder failed twice at 1280x800 ({failures[-1]}). "
+                    "A page that stands still at this size shows none of its motion here.")
+        self.found["overlaps"] += [{"mode": "film", "size": size, "a": a, "b": b}
+                                   for a, b in self.ab.js("__look.report()")["overlaps"]]
+        self.picture("film/film.mp4", f"{size}, down the page at 60 frames a second, with quick reversals")
+        every = max(1, -(-frames // 30))
+        made = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(film), "-vf",
+                               f"select=not(mod(n\\,{every})),scale=320:-1,tile=5x6", "-frames:v", "1", str(sheet)],
+                              capture_output=True, text=True, timeout=180)
+        if made.returncode or not sheet.is_file():
+            return f"{said}, but ffmpeg made no sheet: {made.stderr.strip()}"
+        self.picture("film/sheet.png", "frames of the film, left to right and then down")
+        return said
+
+
+def look(run, film):
+    (run.out / "stills").mkdir()
+    filmed = "not filmed: --no-film"
+    for mode, prefix, shown, sizes in MODES:
+        if mode == "reduced":
+            run.ab.run("set", "media", "reduced-motion")
+        if mode == "noscriptfile":
+            run.ab.close()  # a fresh browser, so that no script comes from its cache
+            run.ab.run("network", "route", "*", "--abort", "--resource-type", "script")
+        if mode == "noscript":
+            run.ab.close()
+            run.ab.launch = run.ab.noscript
+        for width, height in sizes:
+            size = f"{width}x{height}"
+            run.ab.run("set", "viewport", str(width), str(height))
+            page = run.load()
+            # Pictures first: the check scrolls everywhere, and a page that reveals its words once stays revealed.
+            run.stills(page, mode, prefix, size, shown)
+            run.check(page, mode, size)
+            if mode == "normal" and (width, height) == SIZES[0]:
+                run.jumps(page["links"])
+                run.paper()
+        if mode == "normal" and film:
+            filmed = run.film()
+    return filmed
+
+
+def grouped(entries, label):
+    """One line for each fault, with every mode and size it was found at."""
+    places = {}
+    for entry in entries:
+        places.setdefault(label(entry), {})[f"{entry['mode']} {entry['size']}"] = None
+    return [f"- {what}: {', '.join(where)}" for what, where in places.items()]
+
+
+def unreached(fault):
+    hint = "; if it opens on hover or click, check it by hand" if fault["why"] == "invisible" else ""
+    return f'"{fault["text"]}" ({fault["why"]}{hint})'
+
+
+def write(run, filmed):
+    today = datetime.date.today().isoformat()
+    sections = (("Text no reader can reach", "unreachable", unreached),
+                ("Headlines over each other (reported, not a failure)", "overlaps",
+                 lambda f: f'"{f["a"]}" and "{f["b"]}"'),
+                ("Sideways overflow", "overflow", lambda f: f"{f['px']} px"),
+                ("Page errors", "errors", lambda f: " ".join(f["text"].split())))
+    lines = [f"# A look at {run.url}", "", f"Date: {today}. 320x256 stands for 1280 wide at 400% zoom.", "",
+             "## Found", ""]
+    for title, key, label in sections:
+        if run.found[key]:
+            lines += [f"### {title}", "", *grouped(run.found[key], label), ""]
+    if not any(run.found.values()):
+        lines += ["Nothing.", ""]
+    lines += ["## Film", "", filmed, "", "## Pictures", "",
+              *[f"- {p['file']}: {p['shows']}" for p in run.pictures], "",
+              "## Not looked at", "", *[f"- {line}" for line in (*NOT_LOOKED_AT, *run.notes)]]
+    (run.out / "SUMMARY.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    record = {"url": run.url, "date": today, "findings": run.found, "film": filmed, "pictures": run.pictures,
+              "notes": run.notes}
+    (run.out / "look.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="look.py", description=__doc__.splitlines()[0], allow_abbrev=False)
+    parser.add_argument("url")
+    parser.add_argument("--out", required=True, metavar="FOLDER", help="a new or empty folder")
+    parser.add_argument("--step", metavar="SELECTOR", help="the elements whose moments to photograph")
+    parser.add_argument("--no-film", action="store_true")
+    args = parser.parse_args()
+    out = Path(args.out).resolve()
+    if out.exists() and (not out.is_dir() or any(out.iterdir())):
+        parser.error(f"--out must be a new or empty folder; {out} is not empty or not a folder")
+    if not shutil.which("agent-browser"):
+        print("look.py: could not look: agent-browser is not on PATH", file=sys.stderr)
+        return 2
+    out.mkdir(parents=True, exist_ok=True)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(2))
+    work = Path(tempfile.mkdtemp(prefix="mifal-look-"))
+    browser = None
+    try:
+        browser = Browser(work)
+        run = Look(browser, args.url, out, args.step)
+        filmed = look(run, not args.no_film)
+        write(run, filmed)
+    except CannotLook as e:
+        print(f"look.py: could not look: {e}", file=sys.stderr)
+        return 2
+    finally:
+        if browser:
+            browser.close()
+        shutil.rmtree(work, ignore_errors=True)
+    print(", ".join(f"{len(found)} {name}" for name, found in run.found.items()) + " (counted per mode and size)")
+    print(filmed)
+    print(f"Summary: {out / 'SUMMARY.md'}")
+    return 1 if any(run.found[key] for key in ("unreachable", "overflow", "errors")) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
