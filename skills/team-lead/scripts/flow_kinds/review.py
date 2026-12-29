@@ -125,8 +125,8 @@ def parse(text, axes=AXES):
         key, sep, value = line.partition(":")
         if sep and key in ("Reviewed", "Reviewer", "Spec") and key not in heads:
             heads[key] = value.strip()
-        elif sep and key in ("Judge", "- Judge"):
-            judge.append(value.strip())
+        elif re.match(r"(?:- )?Judge\s*(?:\(.*\)\s*)?:", line):
+            judge.append(line)
         else:
             held.setdefault(axis, []).append(line)
     found, scopes, faults = [], {}, {}
@@ -288,8 +288,7 @@ def receive(ctx, record, path, rules):
     rules.check("findings-id", len(set(ids)) == len(ids) and not earlier & set(ids),
                 "each finding needs an id no other round used", fix)
     import flow_screen  # it imports this module
-    judge, pictures = flow_screen.found(ctx, record, said["judge"], target, rules,
-                                        f"write {flow_screen.forms()}, or take the Judge: line out, then {fix}")
+    judged = flow_screen.found(ctx, record, said["judge"], target, rules, fix)
     opened = since(record)
     rules.check("findings-fresh", opened is not None and target.stat().st_mtime > opened.timestamp() - 1,
                 "the findings file is older than the review step", "review again, then " + fix)
@@ -305,9 +304,11 @@ def receive(ctx, record, path, rules):
     kept.write_bytes(target.read_bytes())
     named = {os.path.realpath(ctx.cwd / os.path.expanduser(part)) for part in (said["spec"], *said["spec"].split(", "))}
     beside = pinned if pinned and os.path.realpath(pinned) not in named else ""
-    if pictures:
-        import flow_proof
-        judge["pictures"] = [str(flow_proof.keep(record, kept, p)) for p in pictures]
+    import flow_proof
+    for verdict, pictures in judged:
+        if pictures:
+            verdict["pictures"] = [str(flow_proof.keep(record, kept, p, copy=True)) for p in pictures]
+    judge = [verdict for verdict, _ in judged]
     record.log(event="findings", at=records.log_stamp(records.now()), file=str(kept), sha256=records.sha256_file(kept),
                reviewed=commit, reviewer=reviewer, spec=said["spec"], findings=found, scopes=said["scopes"], content=seen,
                folder=list(record.path.parent.parts),

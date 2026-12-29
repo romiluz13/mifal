@@ -92,8 +92,8 @@ judged it, in one line under Evidence:
 NAME is not the builder; PICTURES are files, a comma between two. With both
 judges it is still one line: both names in NAME and the harsher verdict. Solo,
 with no brief, the line goes in the review's findings file, in the same three
-forms. flow reminds of a missing line and never refuses for one; a line that
-says too little is refused.
+forms. Several screens get one each: `Judge (SCREEN):`. flow reminds of a
+missing line and never refuses for one; a line that says too little is refused.
 
 The lead checks the required loads, the decisive evidence and the final
 revision. A specialist left out is requested when it matters; reading it late

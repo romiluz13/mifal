@@ -102,8 +102,9 @@ def run(ctx, args):
         print(f"note: {note}")
     for quote in proof.get("quotes", []):
         print(f"{quote}. {implement.IF_NOTHING_RAN}")
-    if said.get("screen") and not judge:
-        print(flow_screen.unanswered(ctx, record, args.number, said["screen"], path))
+    heard = judge.get("judge")
+    if said.get("screen") and (not heard or heard.get("owed")):
+        print(flow_screen.unanswered(ctx, record, args.number, said["screen"], path, heard))
     if ticket:
         print_ticket(ctx, record, args.number, ticket)
     return 0
