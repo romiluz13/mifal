@@ -5,6 +5,7 @@ from pathlib import Path
 
 import flow_briefs
 import flow_record as records
+import flow_request
 import flow_tickets
 from flow_kinds import review
 
@@ -34,14 +35,18 @@ def inherited(record, number, ticket):
 
 def how(record, screen, folder):
     lines = [f"Your screen: {screen}. Photograph and film it, and look at the pictures yourself: python3 "
-             f"~/.agents/mifal/tools/look.py URL --out {folder}"]
+             f"~/.agents/mifal/tools/look.py URL --out {folder} (a new folder for each look: `look-2` beside it after a fix)"]
     before = open_fix(record, screen)
     if before:
         lines.append(f"The judge of return {before['id']} said fix: {before['open']}. Get a second look at your correction "
                      f"and write it on a line under Evidence, `- Judge: {FORMS[0]}` or `- Judge: {FORMS[1]}`.")
-    judge = (f"a fresh session or sub-agent that gets ~/.agents/skills/team-lead/references/judges.md and the name of one "
-             f"of its briefs, the folder {folder}, the request's words and any reference they gave. Never this brief, no "
-             "code, and nothing you say of your own work")
+    saved = [f["path"] for f in flow_request.files(record)]
+    asked = f"the request and any reference, saved as {', '.join(saved)}" if saved else \
+        "the request's words and any reference they gave, none of which is saved: ask the lead for them"
+    judge = ("a fresh session or sub-agent that gets ~/.agents/skills/team-lead/references/judges.md, the name of the visual "
+             f"judge's brief, the newest look's folder (the first is {folder}) and {asked}. Never this brief, no code, and "
+             "nothing you say of your own work. Where motion changed, a second one gets the same with the motion reviewer's "
+             "brief: still one Judge line, with both names in NAME and the harsher verdict")
     if not judged(record):
         lines.append(f"Nobody has judged a screen of this build yet, so somebody else judges this one before you hand it "
                      f"back: {judge}. Write what it said on the Judge line; pictures are files, a comma between two. When "

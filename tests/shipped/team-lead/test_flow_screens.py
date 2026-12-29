@@ -33,6 +33,32 @@ class Screens(unittest.TestCase):
         text = re.sub(r"(?m)^- Judge: .*\n", "", path.read_text())
         path.write_text(text.rstrip("\n") + f"\n- Judge: {judge}\n")
 
+    def judge_line(self, build, number=8):
+        text = build.brief(number, "01", "--screen", "the list of open orders").read_text()
+        return next(line for line in text.splitlines() if "judges.md" in line)
+
+    def test_the_judge_gets_the_saved_request_and_without_one_the_worker_asks_the_lead(self):
+        self.assertIn("none of which is saved: ask the lead for them", self.judge_line(self.build()))
+        build = self.build(request=("--request", "request.md"))
+        line = self.judge_line(build)
+        self.assertIn(f"saved as {build.record.parent / 'request' / 'request.md'}.", line)
+        self.assertNotIn("ask the lead", line)
+
+    def test_the_motion_reviewer_is_asked_for_too_where_motion_changed_and_the_line_stays_one(self):
+        line = self.judge_line(self.build())
+        for wanted in ("the visual judge's brief", "Where motion changed", "the motion reviewer's brief",
+                       "one Judge line, with both names in NAME and the harsher verdict"):
+            self.assertIn(wanted, line)
+
+    def test_each_look_gets_a_folder_of_its_own_and_the_judge_the_newest(self):
+        build = self.build()
+        line = self.judge_line(build)
+        self.assertIn("the newest look's folder", line)
+        folder = build.brief_path(8).with_suffix("") / "look"
+        text = build.brief_path(8).read_text()
+        self.assertIn(f"look.py URL --out {folder}", text)
+        self.assertIn("a new folder for each look: `look-2` beside it after a fix", text)
+
     def test_screen_changes_that_brief_only(self):
         build = self.build()
         before = build.brief(7, "02").read_text()
