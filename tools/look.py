@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Look at a page as a reader does: pictures at five sizes, and the faults a program can see.
 
-Exit 0: nothing found. 1: text out of reach, page errors or sideways overflow. 2: could not look."""
+Exit 0: nothing found. 1: text out of reach, no text at all, page errors or sideways overflow. 2: could not look."""
 
 import argparse
 import contextlib
@@ -16,6 +16,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 # 320x256 stands for a 1280 wide screen at 400% zoom.
 SIZES = ((1440, 900), (390, 844), (375, 553), (844, 390), (320, 256))
@@ -32,6 +33,47 @@ CAP = 12
 NOT_LOOKED_AT = ("Safari, a real phone, a screen reader.",
                  "Words inside images, canvas, SVG, frames or shadow trees.",
                  "What only a hover or a click shows. A layer that lets clicks through is not seen as covering words.")
+
+# Milliseconds the page's words and height must hold still. The first look also watches for LEARN at least, to learn
+# how late the page's scripts write; every later one waits at least that long.
+STILL, LEARN = 500, 4000
+# Seconds to wait at most, and after a page has once used all of them.
+PATIENCE, IMPATIENCE = 8, 2
+# How long an element must have gone on rewriting itself to be a ticker while the page is still being learned.
+TICKING = 2000
+# An endless list would be scrolled for ever.
+MAX_STOPS = 150
+
+# A page script, run before the page's own, that counts the requests still out.
+BUSY = r"""(() => { let out = 0; window.__lookBusy = () => out; const back = () => out--;
+const ask = window.fetch; window.fetch = function (...a) { out++; return ask.apply(this, a).finally(back); };
+const send = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.send = function (...a) {
+  out++; this.addEventListener('loadend', back, {once: true}); return send.apply(this, a); }; })()"""
+
+# What the page says now, without the tickers: an element that has rewritten itself three times would be waited for
+# for ever. With `mark` the words are kept, to be told later whether they are still the words that were photographed.
+PULSE = r"""((mark, ticking) => {
+let w = window.__pulse;
+if (!w) {
+  w = window.__pulse = {changes: new Map(), kept: []};
+  const wordy = n => n.nodeType === 3 ? n.data.trim() :
+    n.nodeType === 1 && !n.matches('script,style,template,noscript') && n.textContent.trim();
+  new MutationObserver(all => all.forEach(m => { const e = m.type === 'childList' ? m.target : m.target.parentElement;
+    if (m.type === 'childList' && ![...m.addedNodes, ...m.removedNodes].some(wordy)) return;
+    const c = w.changes.get(e) || {count: 0, first: performance.now()}; c.count++; c.last = performance.now();
+    w.changes.set(e, c); })).observe(document.documentElement, {subtree: true, childList: true, characterData: true});
+}
+const ticker = e => { const c = w.changes.get(e); return c && c.count >= 3 && c.last - c.first >= ticking; };
+const words = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+while (walk.nextNode()) { const e = walk.currentNode.parentElement;
+  if (!e.closest('script,style,template')) words.push([e, walk.currentNode.data]); }
+const still = list => list.filter(([e]) => !ticker(e)).map(one => one[1]).join('').replace(/\s+/g, '');
+const moved = still(words) !== still(w.kept);
+if (mark) w.kept = words;
+const latest = Math.max(0, ...[...w.changes].filter(([e]) => !ticker(e)).map(([, c]) => c.last));
+return {at: performance.now(), busy: window.__lookBusy ? window.__lookBusy() : 0, text: still(words),
+        height: document.documentElement.scrollHeight, latest, moved};
+})(MARK, TICKING)"""
 
 # With scripts blocked a page's timers and frames never fire, so only settle() and film() may wait on them.
 PAGE = r"""(selector => {
@@ -149,11 +191,14 @@ const anyWords = root => { const walk = document.createTreeWalker(root);
     if (!e.closest('script,style,template') && !srOnly(e) &&
         e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) return true; }
   return false; };
-const report = () => {
+const report = limit => {
   go(0); finish();
   texts.forEach(t => { const link = t.e.closest('a[href^="#"]');
     if (link && t.seen.size < t.want) { link.focus({preventScroll: true}); finish(); reach(t); link.blur(); } });
-  const shown = [...texts.values()].filter(t => t.want && t.n.isConnected), all = t => t.seen.size >= t.want;
+  const all = t => t.seen.size >= t.want;
+  // Of a list without an end, what was never scrolled to is not judged.
+  const beyond = t => limit !== null && !all(t) && t.e.getBoundingClientRect().top + scrollY > limit + innerHeight;
+  const shown = [...texts.values()].filter(t => t.want && t.n.isConnected && !beyond(t));
   const clipped = [doc, document.body].some(e => /hidden|clip/.test(style(e).overflowX));
   const lost = [], aside = [], shut = controlled();
   shown.filter(t => !all(t)).forEach(t => { const on = apart(t, shut);
@@ -181,15 +226,18 @@ const film = async to => {
   for (let k = 0; k < 3; k++) { await move(to - innerHeight / 5, 5); await move(to, 5); }
 };
 const links = () => [...document.querySelectorAll('a[href^="#"]')];
+const step = () => Math.max(100, innerHeight / 2);
+const stopsFrom = from => { const out = []; for (let y = from; y < end(); y += step()) out.push(y);
+  out.push(end()); return out; };
 window.__look = {go, check, report, finish, settle, film,
+  more: last => ({more: end() > last + 8 ? stopsFrom(last + step()) : []}),
   jump: id => links().find(a => a.getAttribute('href') === '#' + id).click()};
-const stops = []; for (let y = 0; y < end(); y += Math.max(100, innerHeight / 2)) stops.push(y);
 const picked = selector ? [...document.querySelectorAll(selector)] : [], ys = [];
 picked.forEach(e => { const r = e.getBoundingClientRect();
   ys.push(Math.min(end(), Math.max(0, r.top + scrollY - Math.max(0, (innerHeight - r.height) / 2)))); });
 if (!picked.length) { for (let y = 0; y < end() - 8; y += innerHeight) ys.push(y); ys.push(end()); }
 return {status: performance.getEntriesByType('navigation')[0].responseStatus || 0, matched: picked.length,
-        stops: [...stops, end()], ys: ys.map(Math.round),
+        stops: stopsFrom(0), ys: ys.map(Math.round),
         links: [...new Set(links().map(a => a.getAttribute('href').slice(1)))].filter(id => document.getElementById(id))};
 })(SELECTOR)"""
 
@@ -207,6 +255,7 @@ class Browser:
 
     def __init__(self, work):
         (work / "config.json").write_text("{}")
+        (work / "busy.js").write_text(BUSY)
         # A throwaway profile that blocks JavaScript: Chrome's scripts-off switch hangs every screenshot.
         (work / "noscript/Default").mkdir(parents=True)
         (work / "noscript/Default/Preferences").write_text(
@@ -215,7 +264,7 @@ class Browser:
                     if not k.startswith("AGENT_BROWSER_") or k in KEPT}
         # The version check would open a page of Google's.
         self.env.update(AGENT_BROWSER_NO_VERSION_CHECK="1", AGENT_BROWSER_NO_WEBMCP="1",
-                        AGENT_BROWSER_IDLE_TIMEOUT_MS="600000")
+                        AGENT_BROWSER_IDLE_TIMEOUT_MS="600000", AGENT_BROWSER_INIT_SCRIPTS=str(work / "busy.js"))
         self.base = ["agent-browser", "--session", "mifal-look-" + secrets.token_hex(4),
                      "--config", str(work / "config.json"), "--json"]
         self.noscript = ["--profile", str(work / "noscript")]
@@ -289,11 +338,41 @@ class Look:
         self.ab, self.url, self.out, self.step = browser, url, out, step
         self.found = {"unreachable": [], "empty": [], "overlaps": [], "overflow": [], "errors": []}
         self.apart, self.pictures, self.notes, self.seen = [], [], [], {}
+        self.learned, self.patience, self.scripts = None, PATIENCE, True
+
+    def pulse(self, mark=False):
+        ticking = TICKING if self.learned is None else 0
+        return self.ab.js(PULSE.replace("MARK", json.dumps(mark)).replace("TICKING", str(ticking)))
+
+    def settle(self):
+        """Wait until no request is out and the page's words and height have held still."""
+        learning, start = self.learned is None, time.monotonic()
+        held, since = None, 0
+        # With scripts blocked nothing they would write late is coming.
+        least = LEARN if learning else self.learned if self.scripts else 0
+        while True:
+            now = self.pulse()
+            if (now["text"], now["height"]) != held:
+                held, since = (now["text"], now["height"]), now["at"]
+            if not now["busy"] and now["at"] - since >= STILL and now["at"] >= least:
+                break
+            if time.monotonic() - start >= self.patience:
+                if self.patience == PATIENCE:
+                    self.notes.append(f"The page's words or requests had not settled after {PATIENCE} s: it was looked "
+                                      f"at as it was, and later loads were given {IMPATIENCE} s at most.")
+                    self.patience, now = IMPATIENCE, dict(now, latest=0)
+                break
+            time.sleep(0.1)
+        if learning:
+            self.learned = now["latest"] + STILL if now["latest"] else 0
 
     def load(self):
         self.ab.run("errors", "--clear")
         self.ab.run("open", self.url)
-        self.ab.run("wait", "200")
+        self.settle()
+        return self.read()
+
+    def read(self):
         page = self.ab.js(PAGE.replace("SELECTOR", json.dumps(self.step or "")))
         if page["status"] >= 400:
             raise CannotLook(f"the page answered {page['status']}")
@@ -303,13 +382,43 @@ class Look:
         self.pictures.append({"file": name, "shows": shows})
         return str(self.out / name)
 
-    def check(self, page, mode, size):
-        pause = settled(mode)
-        self.ab.batch([command for y in page["stops"] for command in
-                       (["eval", f"__look.go({y})"], pause, ["eval", "__look.check()"])]
-                      # Nothing comes after the last stop to see what was late there.
-                      + [["wait", "400"], ["eval", "__look.check()"]])
-        got, where = self.ab.js("__look.report()"), {"mode": mode, "size": size}
+    def check(self, page, mode, size, shown):
+        pause, stops, checked, limit = settled(mode), page["stops"], 0, None
+        while stops:
+            self.ab.batch([command for y in stops for command in
+                           (["eval", f"__look.go({y})"], pause, ["eval", "__look.check()"])]
+                          # Nothing comes after the last stop to see what was late there.
+                          + [["wait", "400"], ["eval", "__look.check()"]])
+            checked, last = checked + len(stops), stops[-1]
+            stops = self.ab.js(f"__look.more({last})")["more"]
+            if stops and checked >= MAX_STOPS:
+                self.notes.append(f"The page kept growing at {size}, {shown}: it was checked down to {last} px.")
+                stops, limit = [], last
+        return self.ab.js(f"__look.report({json.dumps(limit)})")
+
+    def size(self, page, mode, prefix, size, shown):
+        """Photograph and check one size, once more when the words changed in the meantime."""
+        for again in (False, True):
+            self.pulse(mark=True)
+            # Pictures first: the check scrolls everywhere, and a page that reveals its words once stays revealed.
+            self.stills(page, mode, prefix, size, shown)
+            got = self.check(page, mode, size, shown)
+            if not self.pulse()["moved"]:
+                break
+            if again:
+                self.notes.append(f"The page's words kept changing at {size}, {shown}: its pictures may not show "
+                                  "what was checked.")
+            else:
+                say(f"again {size}, its words changed")
+                self.pictures = [p for p in self.pictures if not p["file"].startswith(f"stills/{prefix}{size}-")]
+                for old in (self.out / "stills").glob(f"{prefix}{size}-*.png"):
+                    old.unlink()
+                self.settle()
+                page = self.read()
+        self.record(got, mode, size)
+
+    def record(self, got, mode, size):
+        where = {"mode": mode, "size": size}
         lost = got["lost"]
         self.apart += [dict(where, **one) for one in got["apart"]]
         if mode == "normal":
@@ -340,10 +449,16 @@ class Look:
     def jumps(self, links):
         if len(links) > CAP:
             self.notes.append(f"Only {CAP} of {len(links)} links inside the page were followed.")
+        taken = set()
         for target in links[:CAP]:
             self.load()
-            path = self.picture(f"jump-{re.sub(r'[^A-Za-z0-9_-]+', '-', target)[:60]}.png",
-                                f"1440x900, after the link to #{target}")
+            name = base = re.sub(r'[^A-Za-z0-9_-]+', '-', target)[:60]
+            number = 1
+            while name.lower() in taken:  # a Mac's disk takes A and a for one name
+                number += 1
+                name = f"{base}-{number}"
+            taken.add(name.lower())
+            path = self.picture(f"jump-{name}.png", f"1440x900, after the link to #{target}")
             self.ab.batch([["eval", f"__look.jump({json.dumps(target)})"], ["wait", "1000"],
                            ["eval", "__look.finish()"], ["screenshot", path]])
 
@@ -395,11 +510,15 @@ class Look:
                                    f"select=not(mod(n\\,{every})),scale=320:-1,tile=5x6", "-frames:v", "1",
                                    str(sheet)], capture_output=True, text=True, timeout=180)
             if made.returncode or not sheet.is_file():
-                return f"{said}, but ffmpeg made no sheet: {one_line(CannotLook(made.stderr))}"
+                return f"{said}, but ffmpeg made no sheet: {' '.join(made.stderr.split())}"
         except (OSError, subprocess.TimeoutExpired) as e:
             return f"{said}, but ffmpeg made no sheet: {one_line(e)}"
         self.picture("film/sheet.png", "frames of the film, left to right and then down")
         return said
+
+
+def say(stage):
+    print(f"looking: {stage}", flush=True)
 
 
 def look(run, film):
@@ -413,18 +532,20 @@ def look(run, film):
             run.ab.run("network", "route", "*", "--abort", "--resource-type", "script")
         if mode == "noscript":
             run.ab.close()
-            run.ab.launch = run.ab.noscript
+            run.ab.launch, run.scripts = run.ab.noscript, False
         for width, height in sizes:
             size = f"{width}x{height}"
             run.ab.run("set", "viewport", str(width), str(height))
+            say(f"{mode} {size}")
             page = run.load()
-            # Pictures first: the check scrolls everywhere, and a page that reveals its words once stays revealed.
-            run.stills(page, mode, prefix, size, shown)
-            run.check(page, mode, size)
+            run.size(page, mode, prefix, size, shown)
             if mode == "normal" and (width, height) == SIZES[0]:
+                say("links")
                 run.jumps(page["links"])
+                say("print")
                 run.paper()
         if mode == "normal" and film:
+            say("film")
             filmed = run.film()
     return filmed
 
@@ -444,6 +565,7 @@ def unreached(fault):
 
 def write(run, filmed):
     today = datetime.date.today().isoformat()
+    notes = list(dict.fromkeys(run.notes))  # a size that was looked at twice says its note once
     sections = (("Text no reader can reach", "unreachable", unreached),
                 ("Nothing to read", "empty", lambda f: "the page shows no text"),
                 ("Headlines over each other (reported, not a failure)", "overlaps",
@@ -461,10 +583,10 @@ def write(run, filmed):
         lines += ["## Listed apart, no failure", "", *grouped(run.apart, unreached), ""]
     lines += ["## Film", "", filmed, "", "## Pictures", "",
               *[f"- {p['file']}: {p['shows']}" for p in run.pictures], "",
-              "## Not looked at", "", *[f"- {line}" for line in (*NOT_LOOKED_AT, *run.notes)]]
+              "## Not looked at", "", *[f"- {line}" for line in (*NOT_LOOKED_AT, *notes)]]
     (run.out / "SUMMARY.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     record = {"url": run.url, "date": today, "findings": run.found, "apart": run.apart, "film": filmed,
-              "pictures": run.pictures, "notes": run.notes}
+              "pictures": run.pictures, "notes": notes}
     (run.out / "look.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
 
 
@@ -478,14 +600,14 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(2))
     out, made, work, browser, looked = None, [], None, None, False
     try:
-        out = Path(args.out).resolve()
-        if out.exists() and (not out.is_dir() or any(out.iterdir())):
-            out = None
-            parser.error(f"--out must be a new or empty folder; {args.out} is not empty or not a folder")
+        folder = Path(args.out).resolve()
+        if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
+            parser.error(f"--out must be a new or empty folder; {folder} is not empty or not a folder")
         if not shutil.which("agent-browser"):
             raise CannotLook("agent-browser is not on PATH")
-        made = [folder for folder in (out, *out.parents) if not folder.exists()]
-        out.mkdir(parents=True, exist_ok=True)
+        made = [one for one in (folder, *folder.parents) if not one.exists()]
+        folder.mkdir(parents=True, exist_ok=True)
+        out = folder  # seen to be empty, so what is in it from now on is this run's
         work = Path(tempfile.mkdtemp(prefix="mifal-look-"))
         browser = Browser(work)
         run = Look(browser, args.url, out, args.step)

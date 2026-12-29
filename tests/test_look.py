@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -32,7 +33,12 @@ case $1 in
     if [[ $STUB_FAIL == screenshot && $commands == *screenshot* ]]; then
       echo '[{"success": false, "error": "Failed to read: Resource temporarily unavailable"}]'; exit 1; fi
     echo '[{"success": true, "error": null}]' ;;
-  eval) read -r -d '' script; ok "{\"result\": $(<"$STUB/page.json")}" ;;
+  eval) read -r -d '' script
+    if [[ $script == *__pulse* ]]; then  # ten seconds pass between one feel of the page and the next
+      echo >> "$STUB/pulses"; pulses=0; while read -r _; do ((pulses++)); done < "$STUB/pulses"
+      ok "{\"result\": {\"at\": ${pulses}0000, \"busy\": 0, \"text\": \"words\", \"height\": 0, \"latest\": 0, \"moved\": $STUB_MOVED}}"
+    fi
+    ok "{\"result\": $(<"$STUB/page.json")}" ;;
   errors) [[ $2 == --clear ]] && ok '{"errors": []}'; ok "{\"errors\": $(<"$STUB/errors.json")}" ;;
   pdf) echo made > "$2"; ok ;;
   record)
@@ -62,13 +68,13 @@ class Stubbed(unittest.TestCase):
         path.chmod(0o755)
 
     def look(self, *args, out=True, env=None, status=200, lost=(), overlaps=(), overflow=0, errors=(), fail="",
-             film_failures=0):
-        page = {"status": status, "matched": 0, "stops": [0], "ys": [0], "links": [], "lost": list(lost), "seen": [],
-                "overlaps": list(overlaps), "overflow": overflow, "words": True, "apart": []}
+             film_failures=0, moved=False, links=(), grows=0):
+        page = {"status": status, "matched": 0, "stops": [0], "ys": [0], "links": list(links), "lost": list(lost), "seen": [],
+                "overlaps": list(overlaps), "overflow": overflow, "words": True, "apart": [], "more": [0] * grows}
         (self.root / "page.json").write_text(json.dumps(page))
         (self.root / "errors.json").write_text(json.dumps(list(errors)))
         env = {"PATH": str(self.bin), "HOME": str(self.root), "STUB": str(self.root), "STUB_FAIL": fail,
-               "STUB_FILM_FAILURES": str(film_failures), **(env or {})}
+               "STUB_FILM_FAILURES": str(film_failures), "STUB_MOVED": json.dumps(moved), **(env or {})}
         args = ["http://127.0.0.1:9/page", *(["--out", str(self.out)] if out else []), *args]
         return subprocess.run([PYTHON, str(LOOK), *args], capture_output=True, text=True, env=env, timeout=120)
 
@@ -163,6 +169,20 @@ class Stubbed(unittest.TestCase):
                 self.assertEqual(list(self.out.glob("*")), [])
                 self.assertEqual(self.look("--no-film").returncode, 0)
 
+    def test_a_folder_that_cannot_be_listed_keeps_what_it_holds(self):
+        self.out.mkdir()
+        (self.out / "SUMMARY.md").write_text("mine")
+        self.out.chmod(0o333)
+        self.addCleanup(self.out.chmod, 0o755)
+        self.assert_could_not_look(self.look("--no-film"))
+        self.out.chmod(0o755)
+        self.assertEqual((self.out / "SUMMARY.md").read_text(), "mine")
+
+    def test_a_list_without_an_end_is_checked_so_far_and_said(self):
+        result = self.look("--no-film", grows=150)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.out / "SUMMARY.md").read_text().count("kept growing at 1440x900, as it is"), 1)
+
     def test_a_session_that_does_not_close_is_said(self):
         result = self.look("--no-film", fail="close")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -185,6 +205,29 @@ class Stubbed(unittest.TestCase):
         self.assertEqual(self.look("--no-film", env={"AGENT_BROWSER_SOCKET_DIR": "/s"}).returncode, 0)
         for variables, _ in self.calls():
             self.assertIn("AGENT_BROWSER_SOCKET_DIR", variables)
+
+    def test_each_stage_is_said_as_it_starts(self):
+        result = self.look()
+        said = result.stdout.splitlines()
+        for stage in ("normal 1440x900", "links", "print", "film", "reduced 320x256", "noscriptfile 390x844",
+                      "noscript 844x390"):
+            self.assertIn(f"looking: {stage}", said)
+
+    def test_text_that_keeps_changing_is_looked_at_once_more_and_then_said(self):
+        result = self.look("--no-film", moved=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(len(self.commands("screenshot")), 0)
+        summary = (self.out / "SUMMARY.md").read_text()
+        self.assertIn("kept changing", summary)
+        self.assertEqual(summary.count("- stills/1440x900-01.png"), 1)
+
+    def test_links_whose_names_come_out_alike_get_their_own_pictures(self):
+        result = self.look("--no-film", links=["a.b", "a-b", "A-b", "main"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = (self.out / "SUMMARY.md").read_text()
+        pictures = [line.split(":")[0][2:] for line in summary.splitlines() if line.startswith("- jump-")]
+        self.assertEqual(len({name.lower() for name in pictures}), 4, pictures)
+        self.assertIn("jump-main.png", pictures)
 
     def test_exit_codes(self):
         lost = [{"text": "a menu", "why": "invisible"}, {"text": "buried", "why": "covered by p"}]
@@ -347,12 +390,49 @@ PAGES = {
         <h2 aria-label="Split headline"><span aria-hidden=true style="opacity:0">Split headline</span></h2>
         <h2><span style="position:absolute;width:1px;height:1px;overflow:hidden">Copied for readers</span>
           <span aria-hidden=true style="opacity:0">Copied for readers</span></h2>""",
+    # A list that a script holds back behind "Loading" for 0.7 s, and words that arrive stuck at 3.5 s.
+    "late": "<main>" + "".join(f'<p style="height:400px">Row {n} of the late list</p>' for n in range(6)) + """</main>
+        <script>
+        const list = document.querySelector('main'), rows = list.innerHTML
+        list.innerHTML = '<p>Loading</p>'
+        setTimeout(() => list.innerHTML = rows, 700)
+        setTimeout(() => list.insertAdjacentHTML('beforeend', '<p style="opacity:0">never visible words</p>'), 3500)
+        </script>""",
+    # Nothing moves on the page while a slow answer is on its way, for longer than the page is watched.
+    "slow": """<p id=x>Loading</p><script>fetch('/slow').then(r => r.text()).then(words =>
+        x.outerHTML = `<p>${words}</p><p style="opacity:0">stuck in the slow answer</p>`)</script>""",
+    # Three more rows, each once the last has been scrolled to.
+    "growing": """<div id=list><p style="height:900px">Row 0</p></div><script>
+        let rows = 0
+        addEventListener('scroll', () => { if (rows < 3 && scrollY + innerHeight > list.offsetHeight - 40) {
+          rows += 1; list.insertAdjacentHTML('beforeend', `<p style="height:900px">Row ${rows}</p>`) } })
+        </script>""",
+    # A count that never stops and a spinner that never stops, which nobody should wait for.
+    "ticker": """<style>@keyframes spin { to { transform: rotate(360deg) } }
+        .spin { width: 20px; height: 20px; background: #000; animation: spin 1s linear infinite }</style>
+        <p>fine words</p><p>Count <b id=n aria-live=off>0</b></p><div class=spin></div>
+        <script>let i = 0; setInterval(() => n.textContent = ++i, 100)</script>""",
+    # A request that is never answered, as a long poll holds one.
+    "poll": "<p>fine words</p><script>fetch('/never')</script>",
 }
 
 
 class Quiet(SimpleHTTPRequestHandler):
+    asked = []
+
     def log_message(self, *args):
         pass
+
+    def do_GET(self):
+        if self.path not in ("/slow", "/never"):
+            return super().do_GET()
+        first, _ = self.path not in self.asked, self.asked.append(self.path)
+        # Only the first answer is slow: it is the one the wait has not yet learned the page from.
+        time.sleep(60 if self.path == "/never" else 5 if first else 0)
+        self.send_response(200)
+        self.send_header("Content-Length", "22")
+        self.end_headers()
+        self.wfile.write(b"words from far away ok")
 
 
 @unittest.skipUnless(shutil.which("agent-browser"),
@@ -383,7 +463,7 @@ class InABrowser(unittest.TestCase):
                 [PYTHON, str(LOOK), f"http://127.0.0.1:{server.server_port}/{name}.html", "--out", str(cls.root / name),
                  *options[name]], capture_output=True, text=True, timeout=240)
 
-        with ThreadPoolExecutor(len(PAGES)) as pool:
+        with ThreadPoolExecutor(8) as pool:
             cls.runs = dict(zip(PAGES, pool.map(look, PAGES)))
 
     def found(self, name, code):
@@ -449,6 +529,36 @@ class InABrowser(unittest.TestCase):
                      "said to be open", "links cut off in a nav bar", "cut off in an open dialog", "Split headline",
                      "Copied for readers"):
             self.assertIn(("normal", "1440x900"), self.lost(found, text), text)
+
+    def notes(self, name):
+        return " ".join(json.loads((self.root / name / "look.json").read_text())["notes"])
+
+    def test_content_that_arrives_late_is_waited_for(self):
+        found = self.found("late", 1)
+        self.assertEqual({f["text"] for f in found["unreachable"]}, {"never visible words"}, found["unreachable"][:5])
+        self.assertIn(("normal", "1440x900"), self.lost(found, "never visible words"))
+        self.assertTrue((self.root / "late/stills/1440x900-03.png").is_file())
+
+    def test_a_request_that_is_still_out_is_waited_for(self):
+        found = self.found("slow", 1)
+        self.assertIn(("normal", "1440x900"), self.lost(found, "stuck in the slow answer"))
+        self.assertNotIn("looking: again", self.runs["slow"].stdout)
+        self.assertNotIn("kept changing", self.notes("slow"))
+        self.assertNotIn("settled", self.notes("slow"))
+
+    def test_a_page_that_grows_as_it_is_scrolled_is_checked_to_its_end(self):
+        found = self.found("growing", 1)  # without scripts the rows never come, which is the only fault
+        self.assertEqual([f for f in found["unreachable"] if f["mode"] != "noscript"], [])
+        self.assertNotIn("kept changing", self.notes("growing"))
+
+    def test_a_count_and_a_spinner_that_never_stop_are_not_waited_for(self):
+        self.found("ticker", 0)
+        self.assertNotIn("settled", self.notes("ticker"))
+        self.assertNotIn("kept changing", self.notes("ticker"))
+
+    def test_a_page_that_never_settles_is_waited_for_once_and_then_said(self):
+        self.found("poll", 0)
+        self.assertEqual(self.notes("poll").count("had not settled after 8 s"), 1)
 
     def test_two_headlines_over_each_other_are_reported_without_failing(self):
         found = self.found("ghost", 0)
