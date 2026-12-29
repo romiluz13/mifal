@@ -1,4 +1,5 @@
 """A ticket with a screen: its brief alone brings the screen's bodies, and the first one accepted says who judged it."""
+import json
 import re
 import unittest
 
@@ -15,6 +16,9 @@ NOBODY = "Nobody judged the look of this screen"
 # With no brief that names a screen, `UX: applies` may be work behind one, so the words ask first.
 IF_ANY = "If a screen changed, nobody judged its look"
 ROUND = "direction round (frontend-design references/interface/interface.md): prototype"
+ORDERS, PAGE = "the list of open orders", "the order page: empty"
+BLANK = ("<who judged the screen, accept or fix, the pictures and what stays open; "
+         "or none: and why>")
 THREE = ("Judge: NAME | accept | PICTURES", "Judge: NAME | fix | PICTURES | WHAT STAYS OPEN", "Judge: none: WHY")
 
 
@@ -93,6 +97,172 @@ class Screens(unittest.TestCase):
         [said] = [line for line in out.splitlines() if line.startswith(f"Reminder: {NOBODY}")]
         return said
 
+    def test_a_line_that_only_says_nobody_judged_is_reminded_not_refused(self):
+        build = self.build(count=1)
+        self.screen(build, 7, 1)
+        for judge in ("none", "none:", "- none", "`none`", "nobody", "none: WHY", f"`{BLANK}`"):
+            with self.subTest(judge):
+                self.say(build, 7, judge)
+                self.reminded(build, 7)
+                self.assertEqual(build.events("accept")[-1]["judge"]["none"], "no reason given")
+        self.say(build, 7, "none: no `chromium`")
+        build.ok("accept", "7")
+        self.assertEqual(build.events("accept")[-1]["judge"]["none"], "no `chromium`")
+        self.say(build, 7, "none")
+        build.ok("accept", "7")
+        build.merge(7)
+        out = self.reviewed(build)
+        self.assertRegex(out, f"(?m)^{NOBODY}")
+        report = self.report(build)
+        self.assertIn(f"- {NOBODY} (the list of open orders): no reason given\n", report)
+        self.assertRegex(report, r"(?m)^Screen, the list of open orders: return 7 says nobody judged it: no reason given$")
+
+    def test_the_builder_among_several_names_is_refused(self):
+        build = self.build(count=1)
+        self.screen(build, 7, 1)
+        for name in ("implementer-7 and a friend", "a friend, implementer-7", "a friend & Implementer-7",
+                     "a friend + self", "a friend and self-review"):
+            with self.subTest(name):
+                self.say(build, 7, f"{name} | accept | {self.pictures}")
+                build.refused("who built it", "accept", "7")
+        self.say(build, 7, f"a visual judge and a motion reviewer | accept | {self.pictures}")
+        build.ok("accept", "7")
+
+    def test_a_self_review_is_taken_as_no_verdict(self):
+        build = self.build(count=1)
+        self.screen(build, 7, 1)
+        for name in ("self", "self-review"):
+            with self.subTest(name):
+                self.say(build, 7, f"{name} | accept | {self.pictures}")
+                self.reminded(build, 7)
+        build.merge(7)
+        self.assertRegex(self.reviewed(build), f"(?m)^{NOBODY}")
+        report = self.report(build)
+        self.assertIn(f"- {NOBODY} (the list of open orders): self-review only\n", report)
+
+    def test_pictures_from_the_look_folder_stay_when_it_is_cleared(self):
+        build = self.build(count=1)
+        self.screen(build, 7, 1)
+        look = build.brief_path(7).with_suffix("") / "look"
+        look.mkdir(parents=True)
+        (look / "wide.png").write_bytes(b"\x89PNG one")
+        self.say(build, 7, f"a fresh sub-agent | accept | {look / 'wide.png'}")
+        build.ok("accept", "7")
+        (look / "wide.png").unlink()
+        build.merge(7)
+        self.reviewed(build)
+        self.assertNotIn("look/wide.png", self.report(build))
+
+    def reviewed(self, build):
+        """What closing review prints, after implement is closed with no verdict of its own."""
+        build.ok("done", "implement", "--check", build.integration_check())
+        build.have("code-review", "retro", "writing-for-agents")
+        return build.ok("done", "review", "--findings", str(build.whole_review()))
+
+    def report(self, build, tickets="ticket 01"):
+        return build.ok("done", "retro", "--smooth", tickets, "--met", "all: " + build.integration_check())
+
+    def two(self, first, second):
+        """Two accepted screens, each with the verdict given, or none; returns the build and what review printed."""
+        build = self.build(count=2)
+        for number, ticket, screen, verdict in ((7, 1, ORDERS, first), (8, 2, PAGE, second)):
+            build.brief(number, f"{ticket:02d}", "--screen", screen)
+            build.work(number, ticket)
+            if verdict:
+                self.say(build, number, verdict.replace("PICTURES", self.pictures))
+            build.ok("accept", str(number))
+            build.merge(number)
+        return build, self.reviewed(build)
+
+    def findings(self, build, *lines, name="late.md"):
+        path = build.whole_review()
+        late = path.with_name(name)
+        late.write_text(path.read_text() + "".join(f"{line}\n" for line in lines))
+        return str(late)
+
+    def written(self, said, screen):
+        """The line the reminder prints for `screen`, its blanks filled and nothing else."""
+        [line] = re.findall(rf"`(Judge \({re.escape(screen)}\): NAME \| accept \| PICTURES)`", said)
+        return line.replace("NAME", "a fresh sub-agent").replace("PICTURES", self.pictures)
+
+    def line(self, out):
+        [said] = [line for line in out.splitlines() if "tools/look.py URL --out FOLDER" in line]
+        return said
+
+    def test_two_screens_told_fix_are_both_named_and_the_printed_lines_end_both(self):
+        build, out = self.two("a sub-agent | fix | PICTURES | no empty state", "a sub-agent | fix | PICTURES | total cut off")
+        said = self.line(out)
+        for wanted in (ORDERS, PAGE, "no empty state", "total cut off"):
+            self.assertIn(wanted, said)
+        build.ok("findings", self.findings(build, self.written(said, ORDERS), self.written(said, PAGE)))
+        self.assertNotIn("tools/look.py", build.ok("done", "review"))
+        report = self.report(build, "ticket 01, ticket 02")
+        self.assertNotIn("still open:", report.split("Delivered")[0])
+        self.assertRegex(report, rf"(?m)^Screen, {PAGE}, as review-\d\.md says: a fresh sub-agent judged it: accept ")
+
+    def test_a_findings_verdict_on_one_screen_touches_no_other(self):
+        build, out = self.two("a sub-agent | fix | PICTURES | no empty state", None)
+        said = self.line(out)
+        for wanted in (ORDERS, PAGE, "no empty state", "nobody judged"):
+            self.assertIn(wanted, said)
+        build.ok("findings", self.findings(build, self.written(said, ORDERS)))
+        said = self.line(build.ok("done", "review"))
+        self.assertIn(PAGE, said)
+        self.assertNotIn("no empty state", said)
+        first = self.report(build, "ticket 01, ticket 02").split("Delivered")[0]
+        self.assertIn(f"- {NOBODY} ({PAGE})", first)
+        self.assertNotIn("no empty state", first)
+        self.assertNotIn(f"{NOBODY} ({ORDERS})", first)
+
+    def test_with_two_screens_a_findings_line_says_which(self):
+        build, out = self.two(None, None)
+        for line, says in (("Judge: a sub-agent | accept | PICTURES", "names no screen"),
+                           ("Judge (a third page): a sub-agent | accept | PICTURES", "a third page")):
+            with self.subTest(says):
+                refused = build.refused(says, "findings", self.findings(build, line.replace("PICTURES", self.pictures)))
+                for wanted in (ORDERS, PAGE, "Judge (SCREEN): NAME | accept | PICTURES"):
+                    self.assertIn(wanted, refused)
+        twice = self.findings(build, *(f"Judge ({PAGE}): none: no browser",) * 2)
+        build.refused(f"more than one Judge: line for '{PAGE}'", "findings", twice)
+
+    def as_an_earlier_release_logged_it(self, record):
+        """Releases before this one logged one verdict a findings file, with no screen in it."""
+        lines = record.read_text().split("\n")
+        for n, line in enumerate(lines):
+            if line.startswith("- {") and '"event": "findings"' in line and '"judge": [' in line:
+                event = json.loads(line[2:])
+                [said] = event["judge"]
+                del said["screen"]
+                lines[n] = "- " + json.dumps({**event, "judge": said})
+        record.write_text("\n".join(lines))
+
+    def test_an_earlier_release_verdict_with_no_screen_can_still_be_ended(self):
+        build, out = self.two(None, None)
+        fix = f"Judge ({ORDERS}): a sub-agent | fix | {self.pictures} | total cut off"
+        build.ok("findings", self.findings(build, fix))
+        self.as_an_earlier_release_logged_it(build.record)
+        said = self.line(build.ok("done", "review"))
+        for wanted in (ORDERS, PAGE, "total cut off"):
+            self.assertIn(wanted, said)
+        build.ok("findings", self.findings(build, self.written(said, ORDERS), self.written(said, PAGE), name="end.md"))
+        self.assertNotIn("tools/look.py", build.ok("done", "review"))
+
+    def test_an_accepted_return_ends_a_fix_from_a_findings_file(self):
+        build = self.build(count=1)
+        self.screen(build, 7, 1)
+        build.ok("accept", "7")
+        build.merge(7)
+        self.reviewed(build)
+        fix = f"Judge: a sub-agent | fix | {self.pictures} | total cut off"
+        build.ok("findings", self.findings(build, fix))
+        build.ok("brief", "8", "--role", "implementer", *WORK, "--screen", ORDERS)
+        self.assertIn("said fix: total cut off", build.brief_path(8).read_text())
+        build.fill(8, {})
+        self.say(build, 8, f"a fresh sub-agent | accept | {self.pictures}")
+        build.ok("accept", "8")
+        self.assertNotIn("tools/look.py", build.ok("done", "review"))
+        self.assertNotIn("still open:", self.report(build).split("Delivered")[0])
+
     def test_a_screen_return_with_no_judge_line_is_reminded_not_refused_and_the_printed_lines_work(self):
         for n, take in enumerate((lambda line: line.replace("NAME", "a fresh sub-agent").replace("PICTURES", self.pictures),
                                   lambda line: line.replace("WHY", "no browser here"))):
@@ -117,14 +287,12 @@ class Screens(unittest.TestCase):
         self.screen(build, 7, 1)
         for judge, says in ((f"NAME | accept | {self.pictures}", "names nobody"),
                             (f"implementer-7 | accept | {self.pictures}", "who built it"),
-                            (f"self | accept | {self.pictures}", "who built it"),
                             (f"a sub-agent | fine | {self.pictures}", "accept or fix"),
                             ("a sub-agent | accept", "names no picture"),
                             ("a sub-agent | accept | gone.png", "gone.png is no picture"),
                             (f"a sub-agent | accept | {build.env.out}/empty.png", "empty.png is no picture"),
                             (f"a sub-agent | fix | {self.pictures}", "what stays open"),
-                            (f"a sub-agent | fix | {self.pictures} | WHAT STAYS OPEN", "what stays open"),
-                            ("none", "why nobody judged it"), ("none: WHY", "why nobody judged it")):
+                            (f"a sub-agent | fix | {self.pictures} | WHAT STAYS OPEN", "what stays open")):
             with self.subTest(judge):
                 self.say(build, 7, judge)
                 self.assertIn("Judge:", build.refused(says, "accept", "7"))
@@ -414,9 +582,7 @@ class Solo(Closing):
     def test_a_judge_line_that_says_too_little_is_refused_as_in_a_return(self):
         env = self.built()
         for line, says in (("Judge: agent | accept | wide.png", "who built it"),
-                           ("Judge: self | accept | wide.png", "who built it"),
-                           ("Judge: a sub-agent | accept", "names no picture"),
-                           ("Judge: none", "why nobody judged it")):
+                           ("Judge: a sub-agent | accept", "names no picture")):
             with self.subTest(line):
                 refused = env.flow("done", "review", "--findings", self.judged(env, line))
                 self.assertEqual(refused.returncode, 1, refused.stdout)
@@ -424,6 +590,15 @@ class Solo(Closing):
                 self.assertIn("take the Judge: line out", refused.stderr)
                 for form in THREE:
                     self.assertIn(f"`{form}`", refused.stderr)
+
+    def test_a_bare_none_and_a_self_review_are_taken_and_reminded(self):
+        for line, why in (("Judge: none", "no reason given"), ("Judge: `nobody`", "no reason given"),
+                          ("Judge: self | accept | wide.png", "self-review only")):
+            with self.subTest(line):
+                env = self.built()
+                [said] = self.reminders(self.ok(env.flow("done", "review", "--findings", self.judged(env, line))))
+                self.assertTrue(said.startswith((NOBODY, IF_ANY)), said)
+                self.assertIn(why, "\n".join(self.first(self.ok(self.finish(env)))))
 
     def test_a_verdict_got_after_the_review_closed_is_still_taken(self):
         env = self.built()

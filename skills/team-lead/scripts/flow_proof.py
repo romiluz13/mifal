@@ -44,9 +44,10 @@ def named(ctx, value, brief):
     return ctx.vc.workflow_path(value, brief)
 
 
-def keep(record, brief, path):
-    """`path`, or a copy beside the brief when it lies outside the record's folder, where a worktree may go."""
-    if record.path.parent in path.parents:
+def keep(record, brief, path, copy=False):
+    """`path`, or a copy beside the brief when it lies outside the record's folder, where a worktree may go.
+    `copy` copies it from inside too, for a picture in a folder that may be cleared."""
+    if not copy and record.path.parent in path.parents:
         return path
     folder, data, n = brief.with_suffix(""), path.read_bytes(), 1
     folder.mkdir(parents=True, exist_ok=True)
