@@ -11,6 +11,39 @@ SUITE = [sys.executable, "-B", "-m", "unittest", "test_old"]
 SAID = "Failed before the work began: `"
 
 
+ASK = "Run the repository's own check now, before the first edit"
+
+
+class BeforeTheFirstEdit(Routes):
+    def test_start_says_it_for_a_build_and_a_bug_fix(self):
+        for route in ("build", "debug"):
+            with self.subTest(route=route):
+                [line] = [x for x in self.start(self.env(), route).splitlines() if ASK in x]
+                self.assertIn("--failed-before", line)
+
+    def test_start_says_nothing_where_nothing_is_edited(self):
+        for route, extra in (("review", ("--base", "HEAD~1")), ("plan", ()), ("research", ())):
+            with self.subTest(route=route):
+                env = self.env()
+                env.write("calc.py", "def add(a, b):\n    return a - b\n")
+                env.commit("something to review")
+                self.assertNotIn(ASK, self.start(env, route, *extra))
+
+    def test_a_ticket_worker_is_asked_and_may_leave_the_line_as_it_is(self):
+        build = Tickets(self, count=1)
+        brief = build.brief(7, "01").read_text(encoding="utf-8")
+        self.assertIn("before your first edit", brief)
+        self.assertIn("\n- Failed before: <", brief)
+        self.assertIn("--failed-before", brief)
+        proof = build.build(7, 1)
+        proof["Findings"] = build.findings(7, build.env.tmp / "wt-7")
+        build.fill(7, proof)
+        self.assertIn("- Failed before: <", build.brief_path(7).read_text(encoding="utf-8"))
+        build.ok("accept", "7")
+        [event] = build.events("accept")
+        self.assertFalse(any(note.startswith("failed before") for note in event["notes"]), event["notes"])
+
+
 class FailedBefore(Routes):
     def building(self):
         env = self.env()

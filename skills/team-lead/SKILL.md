@@ -67,8 +67,8 @@ Start once you can state the outcome as pass/fail, reach who you need, see who o
 task. Before your first engineering dispatch, load the entry and Ask Matt yourself: a
 worker's read doesn't count as yours.
 
-- **New:** `flow start ROUTE --record TEAM/state.md` makes the record in the project's existing team folder (`.team/`,
-  `.orchestrator/`, whatever exists); only you run flow on it. Learn who is on the team and what the human reserves. Ask
+- **New:** `flow start ROUTE --record TEAM/state.md` makes the record in the project's existing team folder (such as
+  `.team/`); only you run flow on it. Learn who is on the team and what the human reserves. Ask
   what only the human can settle in one round, each with your recommended answer; it proposes the Consult matrix once,
   with a recommended setting that you use, and say so, when the human is away. What they reserve goes
   under `## Reserved` in `state.md`, the other answers in `agreement.md`: read

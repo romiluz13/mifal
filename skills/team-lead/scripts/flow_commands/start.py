@@ -172,6 +172,8 @@ def run(ctx, args):
     flow_request.keep(copy)
     record.write()
     print("\n".join([show.view(ctx, record), *scope_offers(ctx, record)]))
+    if args.route in ("build", "debug"):
+        print("Run the repository's own check now, before the first edit; keep a failing run record for --failed-before.")
     if len(str(path.parent).split()) > 1:
         print("No worker or griller can be briefed from this record: a brief cannot name a path with a space. For a "
               f"team or a grilling, {ctx.command('stop --reason WHY')}, then start again with --record in a folder "

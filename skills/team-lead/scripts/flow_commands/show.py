@@ -167,7 +167,8 @@ def view(ctx, record, moved=""):
     if later:
         rest.append("Then: " + ", ".join(later))
     if row:
-        rest.append(f"Boundary: {row.boundary} (flow never clears your context)")
+        # Only where a clear is due does a reader need to know that nothing does it for them.
+        rest.append(f"Boundary: {row.boundary}" + " (flow never clears your context)" * (row.boundary != "continue"))
     holds = record.gate() + [line.strip()[5:].strip() for line in record.text.splitlines()
                              if re.match(r"^\s*(?:- )?Hold:", line)]
     waiting = [line.strip() for line in record.section("Waiting on you") if line.strip()]

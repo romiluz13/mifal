@@ -8,6 +8,7 @@ import shlex
 from pathlib import Path
 from typing import NamedTuple
 
+import flow_briefs
 import flow_place
 import flow_record as records
 import flow_tickets
@@ -231,7 +232,7 @@ def collect(ctx, record, before, brief, latest, handed, rules):
                     f"{RUNS[key]}", fix)
     rules.stop()
     loaded = {key: implement.load(ctx, named(ctx, values[0], brief), RUNS[key], rules, again) for key, values in lines.items()}
-    old = said(latest, "Failed before")
+    old = [value for value in said(latest, "Failed before") if value != flow_briefs.BEFORE]
     rules.check("ticket-run", len(old) < 2, "the return names more than one 'Failed before'", fix)
     old = implement.load(ctx, named(ctx, old[0], brief), "Failed before", rules, again) if old else None
     rules.stop()
