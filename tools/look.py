@@ -18,8 +18,13 @@ import tempfile
 
 # 320x256 stands for a 1280 wide screen at 400% zoom.
 SIZES = ((1440, 900), (390, 844), (375, 553), (844, 390), (320, 256))
-MODES = (("normal", "", "as it is"), ("reduced", "reduced-", "reduced motion"),
-         ("noscript", "noscript-", "scripts blocked"))
+MODES = (("normal", "", "as it is", SIZES), ("reduced", "reduced-", "reduced motion", SIZES),
+         # A blocked or missing file, while the scripts written into the page still run.
+         ("noscriptfile", "noscriptfile-", "script files refused", SIZES[:2]),
+         ("noscript", "noscript-", "scripts blocked", SIZES))
+GONE = {"noscript": "gone without scripts", "noscriptfile": "gone without its script files"}
+# The recorder falls behind on large screens; a page may drop its motion on small ones.
+FILM_SIZES = ((1280, 800), (1280, 800), (800, 500), (800, 500))
 CAP = 12
 NOT_LOOKED_AT = ("Safari, a real phone, a screen reader.",
                  "Words inside images, canvas, SVG, frames or shadow trees.",
@@ -220,15 +225,16 @@ class Look:
         lost = got["lost"]
         if mode == "normal":
             self.seen[size] = got["seen"]
-        elif mode == "noscript":
+        elif mode in GONE:
             there, listed = " ".join(got["seen"]), {t["text"] for t in lost}
-            lost = lost + [{"text": text, "why": "gone without scripts"} for text in self.seen.get(size, [])
+            lost = lost + [{"text": text, "why": GONE[mode]} for text in self.seen.get(size, [])
                            if text not in there and text not in listed]
         self.found["unreachable"] += [dict(where, **one) for one in lost]
         self.found["overlaps"] += [dict(where, a=a, b=b) for a, b in got["overlaps"]]
         if got["overflow"] > 1:
             self.found["overflow"].append(dict(where, px=got["overflow"]))
-        self.found["errors"] += [dict(where, text=e["text"]) for e in self.ab.run("errors")["errors"]]
+        if mode != "noscriptfile":  # refusing a page's files is itself what makes errors there
+            self.found["errors"] += [dict(where, text=e["text"]) for e in self.ab.run("errors")["errors"]]
 
     def stills(self, page, mode, prefix, size, shown):
         if self.step and not page["matched"]:
@@ -260,10 +266,11 @@ class Look:
             return "not filmed: no film and no sheet, because ffmpeg is not on PATH"
         film, sheet = self.out / "film/film.mp4", self.out / "film/sheet.png"
         film.parent.mkdir(exist_ok=True)
-        for _ in range(2):
+        failures = []
+        for width, height in FILM_SIZES:
             recording = False
             try:
-                self.ab.run("set", "viewport", "800", "500")
+                self.ab.run("set", "viewport", str(width), str(height))
                 page = self.load()
                 self.ab.run("record", "start", str(film), "--fps", "60")
                 recording = True
@@ -275,39 +282,46 @@ class Look:
                     raise CannotLook("the recorder wrote no film")
                 break
             except CannotLook as e:
-                failure = str(e)
+                failures.append(str(e))
                 if recording:
                     try:
                         self.ab.run("record", "stop")
                     except CannotLook as also:
-                        failure += f"; {also}"
+                        failures.append(str(also))
                 if film.exists():
                     film.unlink()
         else:
-            return "FILM FAILED, twice: " + failure
-        self.found["overlaps"] += [{"mode": "film", "size": "800x500", "a": a, "b": b}
+            return "FILM FAILED, twice at each of 1280x800 and 800x500: " + "; ".join(failures)
+        size, said = f"{width}x{height}", "filmed"
+        if (width, height) != FILM_SIZES[0]:
+            said = (f"FILMED SMALL, at {size}: the recorder failed twice at 1280x800 ({failures[-1]}). "
+                    "A page that stands still at this size shows none of its motion here.")
+        self.found["overlaps"] += [{"mode": "film", "size": size, "a": a, "b": b}
                                    for a, b in self.ab.js("__look.report()")["overlaps"]]
-        self.picture("film/film.mp4", "800x500, down the page at 60 frames a second, with quick reversals")
+        self.picture("film/film.mp4", f"{size}, down the page at 60 frames a second, with quick reversals")
         every = max(1, -(-frames // 30))
         made = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(film), "-vf",
                                f"select=not(mod(n\\,{every})),scale=320:-1,tile=5x6", "-frames:v", "1", str(sheet)],
                               capture_output=True, text=True, timeout=180)
         if made.returncode or not sheet.is_file():
-            return "filmed, but ffmpeg made no sheet: " + made.stderr.strip()
+            return f"{said}, but ffmpeg made no sheet: {made.stderr.strip()}"
         self.picture("film/sheet.png", "frames of the film, left to right and then down")
-        return "filmed"
+        return said
 
 
 def look(run, film):
     (run.out / "stills").mkdir()
     filmed = "not filmed: --no-film"
-    for mode, prefix, shown in MODES:
+    for mode, prefix, shown, sizes in MODES:
         if mode == "reduced":
             run.ab.run("set", "media", "reduced-motion")
+        if mode == "noscriptfile":
+            run.ab.close()  # a fresh browser, so that no script comes from its cache
+            run.ab.run("network", "route", "*", "--abort", "--resource-type", "script")
         if mode == "noscript":
             run.ab.close()
             run.ab.launch = run.ab.noscript
-        for width, height in SIZES:
+        for width, height in sizes:
             size = f"{width}x{height}"
             run.ab.run("set", "viewport", str(width), str(height))
             page = run.load()
@@ -330,9 +344,14 @@ def grouped(entries, label):
     return [f"- {what}: {', '.join(where)}" for what, where in places.items()]
 
 
+def unreached(fault):
+    hint = "; if it opens on hover or click, check it by hand" if fault["why"] == "invisible" else ""
+    return f'"{fault["text"]}" ({fault["why"]}{hint})'
+
+
 def write(run, filmed):
     today = datetime.date.today().isoformat()
-    sections = (("Text no reader can reach", "unreachable", lambda f: f'"{f["text"]}" ({f["why"]})'),
+    sections = (("Text no reader can reach", "unreachable", unreached),
                 ("Headlines over each other (reported, not a failure)", "overlaps",
                  lambda f: f'"{f["a"]}" and "{f["b"]}"'),
                 ("Sideways overflow", "overflow", lambda f: f"{f['px']} px"),

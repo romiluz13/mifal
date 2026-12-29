@@ -140,7 +140,7 @@ class Stubbed(unittest.TestCase):
         self.assertEqual(self.commands("record"), [])
 
     def test_exit_codes(self):
-        lost = [{"text": "the words", "why": "covered"}]
+        lost = [{"text": "a menu", "why": "invisible"}, {"text": "buried", "why": "covered by p"}]
         cases = ((1, {"lost": lost}), (1, {"errors": [{"text": "Error: planted"}]}), (1, {"overflow": 40}),
                  (0, {"overlaps": [["First", "Second"]]}))
         for code, plan in cases:
@@ -151,18 +151,43 @@ class Stubbed(unittest.TestCase):
                 summary = (self.out / "SUMMARY.md").read_text()
                 for word in ("http://127.0.0.1:9/page", "Safari", "a real phone", "a screen reader"):
                     self.assertIn(word, summary)
+                if "lost" in plan:  # a menu is not a fault: the line for words that are only invisible says so
+                    menu, buried = (next(line for line in summary.splitlines() if word in line)
+                                    for word in ("a menu", "buried"))
+                    self.assertIn("if it opens on hover or click, check it by hand", menu)
+                    self.assertNotIn("check it by hand", buried)
 
-    def test_a_film_that_fails_once_is_tried_again(self):
+    def test_the_film_is_taken_at_1280x800_and_tried_there_again_when_it_fails(self):
         result = self.look(film_failures=1)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(len([c for c in self.commands("record") if "start" in c]), 2)
+        self.assertEqual(self.sizes_filmed(), ["1280x800", "1280x800"])
+        self.assertIn("film/film.mp4: 1280x800", (self.out / "SUMMARY.md").read_text())
         self.assertTrue((self.out / "film/film.mp4").is_file())
         self.assertTrue((self.out / "film/sheet.png").is_file())
 
-    def test_a_film_that_fails_twice_is_reported_as_failed(self):
+    def sizes_filmed(self):
+        """The viewport in force at each start of the recorder."""
+        size, filmed = None, []
+        for _, argv in self.calls():
+            if "viewport" in argv:
+                size = "x".join(argv[-2:])
+            if "record" in argv and "start" in argv:
+                filmed.append(size)
+        return filmed
+
+    def test_a_recorder_that_fails_twice_films_at_800x500_and_says_so_loudly(self):
         result = self.look(film_failures=2)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(len([c for c in self.commands("record") if "start" in c]), 2)
+        self.assertEqual(self.sizes_filmed(), ["1280x800", "1280x800", "800x500"])
+        summary = (self.out / "SUMMARY.md").read_text()
+        for text in (result.stdout, summary):
+            self.assertIn("FILMED SMALL, at 800x500", text)
+        self.assertIn("film/film.mp4: 800x500", summary)
+
+    def test_a_film_that_fails_at_both_sizes_is_reported_as_failed(self):
+        result = self.look(film_failures=4)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.sizes_filmed(), ["1280x800", "1280x800", "800x500", "800x500"])
         self.assertIn("FILM FAILED", result.stdout)
         self.assertIn("Broken pipe", (self.out / "SUMMARY.md").read_text())
         self.assertFalse((self.out / "film/film.mp4").exists())
@@ -202,6 +227,9 @@ PAGES = {
         requestAnimationFrame(step)
         </script>""",
     "error": "<p>fine words</p><script>throw new Error('planted fault')</script>",
+    # An inline script hides the words and a file was to show them.
+    "nofile": """<script>document.documentElement.className = 'js'</script><style>.js p { opacity: 0 }</style>
+        <p>Only the file shows this</p><script src="show.js"></script>""",
     "repaired": f"""<style>
         body {{ margin: 0; font: 16px/1.4 sans-serif }}
         header {{ position: sticky; top: 0; background: #fff; z-index: 1 }} header h1 {{ margin: 0 }}
@@ -248,17 +276,20 @@ class InABrowser(unittest.TestCase):
             (site / f"{name}.html").write_text(
                 f'<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width">'
                 f'<title>{name}</title><body>{body}')
+        (site / "show.js").write_text("document.documentElement.className = ''")
         server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(site)))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         cls.addClassCleanup(server.server_close)
         cls.addClassCleanup(server.shutdown)
-        extra = {"repaired": ["--step", ".step"]} if shutil.which("ffmpeg") else \
-            {"repaired": ["--step", ".step", "--no-film"]}
+        options = {name: ["--no-film"] for name in PAGES}
+        options["repaired"] += ["--step", ".step"]
+        if shutil.which("ffmpeg"):
+            options["clipped"] = []
 
         def look(name):
             return subprocess.run(
                 [PYTHON, str(LOOK), f"http://127.0.0.1:{server.server_port}/{name}.html", "--out", str(cls.root / name),
-                 *extra.get(name, ["--no-film"])], capture_output=True, text=True, timeout=240)
+                 *options[name]], capture_output=True, text=True, timeout=240)
 
         with ThreadPoolExecutor(len(PAGES)) as pool:
             cls.runs = dict(zip(PAGES, pool.map(look, PAGES)))
@@ -278,11 +309,17 @@ class InABrowser(unittest.TestCase):
     def test_invisible_words_and_words_under_a_layer_are_found(self):
         found = self.found("hidden", 1)
         for text in ("stacked and invisible", "under the drawing"):
-            self.assertEqual(len(self.lost(found, text)), 15, found)
+            # Five sizes three times over, and two more where the script files are refused.
+            self.assertEqual(len(self.lost(found, text)), 17, found)
 
     def test_a_page_that_is_blank_without_scripts_is_found(self):
         found = self.found("blank", 1)
         self.assertEqual({mode for mode, _ in self.lost(found, "Only a script shows this")}, {"noscript"})
+
+    def test_words_that_a_missing_script_file_was_to_show_are_found(self):
+        found = self.found("nofile", 1)
+        self.assertEqual(self.lost(found, "Only the file shows this"),
+                         {("noscriptfile", "1440x900"), ("noscriptfile", "390x844")})
 
     def test_two_headlines_over_each_other_are_reported_without_failing(self):
         found = self.found("ghost", 0)
@@ -308,6 +345,7 @@ class InABrowser(unittest.TestCase):
         out = self.root / "repaired"
         self.found("repaired", 0)
         wanted = {f"{mode}{size}-{n:02}.png" for mode in MODES for size in SIZES for n in (1, 2, 3)}
+        wanted |= {f"noscriptfile-{size}-{n:02}.png" for size in ("1440x900", "390x844") for n in (1, 2, 3)}
         self.assertEqual({p.name for p in (out / "stills").iterdir()}, wanted)
         summary = (out / "SUMMARY.md").read_text()
         for name in [*wanted, "print.pdf", "jump-main.png", "jump-more.png"]:
@@ -322,9 +360,9 @@ class InABrowser(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is not on PATH, so there is no film to check")
     def test_the_film_and_its_sheet_are_made(self):
-        self.found("repaired", 0)
+        self.found("clipped", 1)
         for name in ("film/film.mp4", "film/sheet.png"):
-            self.assertGreater((self.root / "repaired" / name).stat().st_size, 1000, name)
+            self.assertGreater((self.root / "clipped" / name).stat().st_size, 1000, name)
 
 
 if __name__ == "__main__":
