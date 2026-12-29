@@ -53,7 +53,7 @@ look the person already chose is built, not drawn again.
 4. Film each into its own folder and show one sheet each (`film/sheet.png`):
    `python3 ~/.agents/mifal/tools/look.py URL --out FOLDER`
 5. The person picks. With nobody to answer, a fresh judge picks from the
-   sheets, and the report says so.
+   folders, and the report says so.
 
 An open interaction question uses the same `prototype` detour: small working
 alternatives of the real page within a named budget. A dev-only control for a

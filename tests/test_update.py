@@ -316,13 +316,13 @@ class Releases(Update):
         self.assertEqual(self.head(), ahead)
 
     def test_versions_sort_numerically_and_prereleases_are_not_releases(self):
-        self.cut("0.9.1")
-        ten = self.cut("0.10.0", None, "-a", "-m", "release 0.10.0")
-        self.publish("candidate", VERSION="0.11.0-rc1\n")
-        self.tag("v0.11.0-rc1")
+        self.cut("0.99.0")
+        ten = self.cut("0.100.0", None, "-a", "-m", "release 0.100.0")
+        self.publish("candidate", VERSION="0.101.0-rc1\n")
+        self.tag("v0.101.0-rc1")
         result = self.update("--yes")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("release v0.10.0", result.stdout)
+        self.assertIn("release v0.100.0", result.stdout)
         self.assertEqual(self.head(), ten)
 
     def test_a_tag_whose_version_file_disagrees_is_ignored(self):
