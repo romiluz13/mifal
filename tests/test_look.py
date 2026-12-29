@@ -126,6 +126,48 @@ class Stubbed(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assert_closed()
 
+    def assert_could_not_look(self, result):
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        lines = result.stderr.strip().splitlines()
+        self.assertTrue(all(line.startswith("look.py: ") for line in lines), result.stderr)
+        self.assertEqual(len([line for line in lines if "could not look" in line]), 1, result.stderr)
+
+    def test_an_unexpected_answer_from_agent_browser_is_one_line_and_exit_2(self):
+        for answer in ('{"success": true, "data": {}}', "null"):
+            with self.subTest(answer=answer):
+                self.command("agent-browser", f"#!/bin/bash\necho '{answer}'\n")
+                self.assert_could_not_look(self.look("--no-film"))
+
+    def test_a_folder_that_cannot_be_written_is_one_line_and_exit_2(self):
+        self.out.mkdir()
+        self.out.chmod(0o555)
+        self.addCleanup(self.out.chmod, 0o755)
+        self.assert_could_not_look(self.look("--no-film"))
+
+    def test_an_ffmpeg_that_cannot_start_loses_the_sheet_only(self):
+        self.command("ffmpeg", "#!/nonexistent/interpreter\n")
+        result = self.look()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("ffmpeg made no sheet", result.stdout)
+        self.assertIn("ffmpeg made no sheet", (self.out / "SUMMARY.md").read_text())
+        self.assertTrue((self.out / "film/film.mp4").is_file())
+
+    def test_a_run_that_could_not_look_removes_what_it_made_so_the_retry_is_not_refused(self):
+        for existed in (False, True):
+            with self.subTest(existed=existed):
+                shutil.rmtree(self.out, True)
+                if existed:
+                    self.out.mkdir()
+                self.assert_could_not_look(self.look(fail="screenshot"))
+                self.assertEqual(self.out.exists(), existed)
+                self.assertEqual(list(self.out.glob("*")), [])
+                self.assertEqual(self.look("--no-film").returncode, 0)
+
+    def test_a_session_that_does_not_close_is_said(self):
+        result = self.look("--no-film", fail="close")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("the browser session did not close", result.stderr)
+
     def test_one_private_session_and_none_of_the_persons_browser_settings(self):
         mine = {"AGENT_BROWSER_AUTO_CONNECT": "1", "AGENT_BROWSER_PROFILE": "Default", "AGENT_BROWSER_CDP": "9222",
                 "AGENT_BROWSER_SESSION": "mine"}

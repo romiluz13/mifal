@@ -4,6 +4,7 @@
 Exit 0: nothing found. 1: text out of reach, page errors or sideways overflow. 2: could not look."""
 
 import argparse
+import contextlib
 import datetime
 import json
 import os
@@ -186,9 +187,26 @@ class Browser:
 
     def close(self):
         try:
-            subprocess.run(self.base + ["close"], capture_output=True, env=self.env, timeout=60)
-        except (OSError, subprocess.TimeoutExpired) as e:
-            print(f"look.py: the browser session did not close: {e}", file=sys.stderr)
+            self.run("close")
+        except Exception as e:
+            print(f"look.py: the browser session did not close: {one_line(e)}", file=sys.stderr)
+
+
+def one_line(e):
+    said = " ".join(str(e).split())
+    return said if isinstance(e, CannotLook) else f"{type(e).__name__}: {said}"
+
+
+def discard(out, made):
+    """Take back what a run that could not look wrote. --out was empty, so nothing under these names was there."""
+    for path in (out / "stills", out / "film"):
+        shutil.rmtree(path, ignore_errors=True)
+    for path in (out / "SUMMARY.md", out / "look.json", out / "print.pdf", *out.glob("jump-*.png")):
+        with contextlib.suppress(OSError):
+            path.unlink()
+    for folder in made:
+        with contextlib.suppress(OSError):
+            folder.rmdir()
 
 
 def settled(mode):
@@ -285,13 +303,13 @@ class Look:
                 if not film.is_file() or not film.stat().st_size:
                     raise CannotLook("the recorder wrote no film")
                 break
-            except CannotLook as e:
-                failures.append(str(e))
+            except Exception as e:
+                failures.append(one_line(e))
                 if recording:
                     try:
                         self.ab.run("record", "stop")
-                    except CannotLook as also:
-                        failures.append(str(also))
+                    except Exception as also:
+                        failures.append(one_line(also))
                 if film.exists():
                     film.unlink()
         else:
@@ -304,11 +322,14 @@ class Look:
                                    for a, b in self.ab.js("__look.report()")["overlaps"]]
         self.picture("film/film.mp4", f"{size}, down the page at 60 frames a second, with quick reversals")
         every = max(1, -(-frames // 30))
-        made = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(film), "-vf",
-                               f"select=not(mod(n\\,{every})),scale=320:-1,tile=5x6", "-frames:v", "1", str(sheet)],
-                              capture_output=True, text=True, timeout=180)
-        if made.returncode or not sheet.is_file():
-            return f"{said}, but ffmpeg made no sheet: {made.stderr.strip()}"
+        try:
+            made = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(film), "-vf",
+                                   f"select=not(mod(n\\,{every})),scale=320:-1,tile=5x6", "-frames:v", "1",
+                                   str(sheet)], capture_output=True, text=True, timeout=180)
+            if made.returncode or not sheet.is_file():
+                return f"{said}, but ffmpeg made no sheet: {one_line(CannotLook(made.stderr))}"
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return f"{said}, but ffmpeg made no sheet: {one_line(e)}"
         self.picture("film/sheet.png", "frames of the film, left to right and then down")
         return said
 
@@ -383,28 +404,33 @@ def main():
     parser.add_argument("--step", metavar="SELECTOR", help="the elements whose moments to photograph")
     parser.add_argument("--no-film", action="store_true")
     args = parser.parse_args()
-    out = Path(args.out).resolve()
-    if out.exists() and (not out.is_dir() or any(out.iterdir())):
-        parser.error(f"--out must be a new or empty folder; {out} is not empty or not a folder")
-    if not shutil.which("agent-browser"):
-        print("look.py: could not look: agent-browser is not on PATH", file=sys.stderr)
-        return 2
-    out.mkdir(parents=True, exist_ok=True)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(2))
-    work = Path(tempfile.mkdtemp(prefix="mifal-look-"))
-    browser = None
+    out, made, work, browser, looked = None, [], None, None, False
     try:
+        out = Path(args.out).resolve()
+        if out.exists() and (not out.is_dir() or any(out.iterdir())):
+            out = None
+            parser.error(f"--out must be a new or empty folder; {args.out} is not empty or not a folder")
+        if not shutil.which("agent-browser"):
+            raise CannotLook("agent-browser is not on PATH")
+        made = [folder for folder in (out, *out.parents) if not folder.exists()]
+        out.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix="mifal-look-"))
         browser = Browser(work)
         run = Look(browser, args.url, out, args.step)
         filmed = look(run, not args.no_film)
         write(run, filmed)
-    except CannotLook as e:
-        print(f"look.py: could not look: {e}", file=sys.stderr)
+        looked = True
+    except Exception as e:
+        print(f"look.py: could not look: {one_line(e)}", file=sys.stderr)
         return 2
     finally:
         if browser:
             browser.close()
-        shutil.rmtree(work, ignore_errors=True)
+        if work:
+            shutil.rmtree(work, ignore_errors=True)
+        if out and not looked:
+            discard(out, made)
     print(", ".join(f"{len(found)} {name}" for name, found in run.found.items()) + " (counted per mode and size)")
     print(filmed)
     print(f"Summary: {out / 'SUMMARY.md'}")
