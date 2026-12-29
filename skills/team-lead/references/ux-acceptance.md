@@ -82,17 +82,21 @@ reviewer does too, a small component change included. Hand them
 [judges.md](judges.md).
 
 With a team, `flow brief --screen "WHAT"` marks the brief that finishes a
-screen, and adds this page and `frontend-design` to it. The return of the
-first accepted one says who judged it, in one line under Evidence:
+screen, and adds this page and `frontend-design` to it. Its return says who
+judged it, in one line under Evidence:
 `- Judge: NAME | accept | PICTURES`,
 `- Judge: NAME | fix | PICTURES | WHAT STAYS OPEN`, or `- Judge: none: WHY`.
-NAME is not the builder; PICTURES are files, a comma between two. `flow brief`
-alone asks for this line, so without a brief, record the verdict yourself.
+NAME is not the builder; PICTURES are files, a comma between two. With both
+judges it is still one line: both names in NAME and the harsher verdict. Solo,
+with no brief, the line goes in the review's findings file, in the same three
+forms. flow reminds of a missing line and never refuses for one; a line that
+says too little is refused.
 
 The lead checks the required loads, the decisive evidence and the final
 revision. A specialist left out is requested when it matters; reading it late
 does not prove earlier compliance. A solo agent applies the same gate. A
-required check that failed or could not run keeps that gate open.
+required check that failed or could not run keeps that gate open; a screen
+nobody judged holds none, and the report says so.
 
 Put revision, environment, starting state, viewport and input, steps, results
 and evidence paths in the existing receipt or task note, each claim passed,

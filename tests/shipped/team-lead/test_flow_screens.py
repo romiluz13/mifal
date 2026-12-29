@@ -56,17 +56,30 @@ class Screens(unittest.TestCase):
             self.assertIn(wanted, judge)
         self.assertNotIn("gets this brief", text)
 
-    def test_the_first_screen_is_not_accepted_without_a_judge_and_the_printed_lines_work(self):
+    def reminded(self, build, number):
+        """The one line `accept` prints of a screen nobody judged; `accept` exits 0."""
+        out = build.ok("accept", str(number))
+        [said] = [line for line in out.splitlines() if line.startswith(f"Reminder: {NOBODY}")]
+        return said
+
+    def test_a_screen_return_with_no_judge_line_is_reminded_not_refused_and_the_printed_lines_work(self):
         for n, take in enumerate((lambda line: line.replace("NAME", "a fresh sub-agent").replace("PICTURES", self.pictures),
                                   lambda line: line.replace("WHY", "no browser here"))):
             with self.subTest(n):
                 build = self.build(count=1)
                 self.screen(build, 7, 1)
-                said = build.refused("no word of who judged it", "accept", "7")
+                if n:  # the form's blank is left in, as a worker who skipped it leaves it
+                    self.say(build, 7, "<who judged the screen, accept or fix, the pictures and what stays open; "
+                                       "or none: and why>")
+                    checked = build.validator("receipt", build.brief_path(7), "--matt")
+                    self.assertEqual(checked.returncode, 0, checked.stderr)
+                said = self.reminded(build, 7)
+                self.assertNotIn("judge", build.events("accept")[-1])
                 printed = re.findall(r"`(- Judge: [^`]+)`", said)
                 self.assertEqual(len(printed), 3, said)
                 self.say(build, 7, take(printed[2 * n]).removeprefix("- Judge: "))
-                build.ok("accept", "7")
+                self.assertNotIn(NOBODY, build.ok("accept", "7"))
+                self.assertIn("judge", build.events("accept")[-1])
 
     def test_a_judge_line_that_says_too_little_is_refused(self):
         build = self.build(count=1)
@@ -105,7 +118,19 @@ class Screens(unittest.TestCase):
                           "all: " + build.integration_check())
         self.assertRegex(report, r"(?m)^Screen, the list of open orders: return 7 says a fresh sub-agent judged it: fix, "
                                  r"still open: the empty state has no text \(\S+wide\.png, \S+narrow\.png\)$")
-        self.assertRegex(report, r"(?m)^Screen, the order page: return 8 names no judge; flow asks for one at the first screen$")
+        self.assertRegex(report, r"(?m)^Screen, the order page: return 8 names no judge: nobody judged it$")
+        self.assertIn(f"- {NOBODY} (the order page)\n", report)
+
+    def test_a_second_screen_brief_that_0_8_0_wrote_without_a_judge_line_is_still_accepted(self):
+        # 0.8.0 counted `none: WHY` on the first screen as judged, so its next brief asked for no Judge line.
+        build = self.build(count=2)
+        self.screen(build, 7, 1, "none: no browser here")
+        build.ok("accept", "7")
+        build.merge(7)
+        path = build.brief(8, "02", "--screen", "the order page")
+        path.write_text(re.sub(r"(?m)^- Judge: .*\n", "", path.read_text()))
+        build.work(8, 2)
+        self.reminded(build, 8)
 
     def test_a_screen_nobody_could_judge_does_not_count_as_judged_for_the_next(self):
         build = self.build(count=2)
@@ -114,7 +139,7 @@ class Screens(unittest.TestCase):
         build.merge(7)
         self.assertIn("- Judge: <", build.brief(8, "02", "--screen", "the order page").read_text())
         build.work(8, 2)
-        build.refused("no word of who judged it", "accept", "8")
+        self.reminded(build, 8)
         self.say(build, 8, f"a fresh sub-agent | accept | {self.pictures}")
         build.ok("accept", "8")
 
@@ -165,7 +190,7 @@ class Screens(unittest.TestCase):
         self.screen(build, 7, 1)
         self.assertIn(f"UX: {SCREEN}", build.brief(8, "01").read_text())
         build.work(8, 1)
-        build.refused("no word of who judged it", "accept", "8")
+        self.reminded(build, 8)
         self.say(build, 8, f"a fresh sub-agent | fix | {self.pictures} | the empty state has no text")
         build.ok("accept", "8")
         build.merge(8)
@@ -203,7 +228,7 @@ class Screens(unittest.TestCase):
         walk.ok(env, "brief", "7", "--role", "implementer", *WORK, "--screen", "a page")
         worker = Workers(env)
         worker.fill(7, {})
-        walk.no(env, "no word of who judged it", "accept", "7")
+        self.assertIn(f"Reminder: {NOBODY}", walk.ok(env, "accept", "7"))
         worker.brief_path(7).write_text(worker.brief_path(7).read_text() + "- Judge: none: no browser here\n")
         walk.ok(env, "accept", "7")
         walk.ok(env, "done", "diagnose", *flags)

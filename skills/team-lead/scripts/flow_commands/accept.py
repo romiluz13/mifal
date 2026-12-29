@@ -103,9 +103,7 @@ def run(ctx, args):
     for quote in proof.get("quotes", []):
         print(f"{quote}. {implement.IF_NOTHING_RAN}")
     if said.get("screen") and not judge:
-        reminder = flow_screen.second_look(record, args.number, said["screen"])
-        if reminder:
-            print(reminder)
+        print(flow_screen.unanswered(ctx, record, args.number, said["screen"], path))
     if ticket:
         print_ticket(ctx, record, args.number, ticket)
     return 0

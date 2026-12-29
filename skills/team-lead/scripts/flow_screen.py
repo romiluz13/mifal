@@ -1,8 +1,9 @@
-"""A brief with a screen: the bodies it adds to that brief alone, and who judged the first one a build finishes."""
+"""A brief with a screen: the bodies it adds to that brief alone, and who judged the screens a build finishes."""
 from __future__ import annotations
 
 from pathlib import Path
 
+import flow_briefs
 import flow_record as records
 import flow_tickets
 from flow_kinds import review
@@ -10,6 +11,10 @@ from flow_kinds import review
 SKILL = "frontend-design"
 FORMS = ("NAME | accept | PICTURES", "NAME | fix | PICTURES | WHAT STAYS OPEN", "none: WHY")
 NOBODY = "Nobody judged the look of this screen"
+
+
+def forms(dash=""):
+    return ", or ".join(f"`{dash}Judge: {f}`" for f in FORMS)
 
 
 def judged(record):
@@ -71,13 +76,12 @@ def judge(ctx, record, before, brief, latest, rules):
     """{"judge": what the return says of who judged the screen} and the pictures kept, for the brief `before`."""
     import flow_proof
     screen = before.get("screen")
-    values = flow_proof.said(latest, "Judge") if screen else []
-    if not screen or (not values and judged(record)):  # a second look after a `fix` is reminded, never refused
+    values = [v for v in flow_proof.said(latest, "Judge") if v != flow_briefs.JUDGE_BLANK] if screen else []
+    if not values:  # nobody judging is reminded, never refused; a line that is there is held to the forms
         return {}, []
-    fix = (f"add one line under Evidence in {records.tilde(brief)}: " + ", or ".join(f"`- Judge: {f}`" for f in FORMS)
-           + f", then {ctx.command('accept ' + before['id'])}")
-    if not rules.check("judge-line", len(values) == 1, f"nobody has judged a screen of this build ({screen}) and the return has "
-                       f"{'no' if not values else 'more than one'} word of who judged it", fix):
+    fix = (f"make it one line under Evidence in {records.tilde(brief)}: {forms('- ')}, then "
+           + ctx.command("accept " + before["id"]))
+    if not rules.check("judge-line", len(values) == 1, "the return has more than one Judge: line", fix):
         return {}, []
     said, paths = said_of(ctx, values[0], brief, before["owner"], rules, fix)
     if "none" in said:
@@ -143,6 +147,13 @@ def second_look(record, number, screen):
             f"correction's pictures to the judge and tell {number}'s owner to write the verdict on its Judge line.")
 
 
+def unanswered(ctx, record, number, screen, brief):
+    """What `accept` says of a return with a screen and no Judge line."""
+    return second_look(record, number, screen) or (
+        f"Reminder: {NOBODY} ({screen}): return {number} has no Judge: line. To say who did, add one line under Evidence "
+        f"in {records.tilde(brief)}: {forms('- ')}, then {ctx.command('accept ' + number)}")
+
+
 HOW = ("Film it (python3 ~/.agents/mifal/tools/look.py URL --out FOLDER) and give FOLDER and "
        "~/.agents/skills/team-lead/references/judges.md (name one of its briefs) to a fresh judge; then `Judge: NAME | accept | PICTURES` (or "
        "`fix`) goes in a findings file: ")
@@ -167,7 +178,9 @@ def unjudged(record):
     said = words(record)
     if any("name" in j for j in said.get("", [])):
         return []
-    lines = [f"{NOBODY} ({screen}): {all_[-1]['none']}" if screen else f"{NOBODY}: {all_[-1]['none']}"
+    accepted = {e["id"] for e in record.logged("accept")}
+    said = {**{e["screen"]: [] for e in record.logged("brief") if e.get("screen") and e["id"] in accepted}, **said}
+    lines = [NOBODY + f" ({screen})" * bool(screen) + (f": {all_[-1]['none']}" if all_ else "")
              for screen, all_ in said.items() if not any("name" in j for j in all_)]
     return lines or ([] if said else [NOBODY])
 
@@ -191,8 +204,11 @@ def report_lines(record):
             + (f", made after {before[-1]} for the same work," if before else "")
         if said is None:
             again = before and open_fix(record, screens[number])
-            lines.append(f"{head} names no judge; " + (f"return {again['id']} said fix and nobody has looked again" if again
-                                                       else "flow asks for one at the first screen"))
+            heard = words(record)
+            somebody = any("name" in j for j in heard.get(screens[number], []) + heard.get("", []))
+            lines.append(f"{head} names no judge" + (
+                f"; return {again['id']} said fix and nobody has looked again" if again
+                else "" if somebody else ": nobody judged it"))
         elif "none" in said:
             lines.append(f"{head} says nobody judged it: {said['none']}")
         else:
