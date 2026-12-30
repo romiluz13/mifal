@@ -59,8 +59,8 @@ a small window, then work out which it is:
 - **Progressing slowly:** extend the wait once, with a new limit.
 - **Thrashing** (repeating attempts that fail): stop it and re-brief with what's missing.
 - **Lost the thread** (re-asking settled questions, contradicting its own earlier findings, ignoring constraints in
-  the brief): stop it and re-brief from the record. With authority, start a fresh session
-  ([below](#keeping-or-restarting-a-teammates-session)).
+  the brief): stop it and re-brief from the record. With authority, start a fresh session.
+  The pane grant [below](#keeping-or-restarting-a-teammates-session) covers its pane.
 - **A service or tool failure:** that's a problem with the environment, not with the teammate's reasoning. Record it
   that way.
 
