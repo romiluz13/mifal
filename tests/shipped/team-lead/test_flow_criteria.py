@@ -1,6 +1,7 @@
 """A ticket's checkboxes stand in the worker's return, and `accept` refuses one that is left out or not shown."""
 import json
 import re
+import sys
 import unittest
 
 from flow_ticket_env import FORM, Tickets
@@ -95,7 +96,35 @@ class RefusalTests(unittest.TestCase):
                 self.assertIn("criterion C4 'the help names it'", build.refused(why, "accept", "8"))
 
 
+    def test_a_failed_run_is_refused_though_the_commit_holds_it(self):
+        build = Criteria(self)
+        build.brief(8, "01")
+        repo = build.worktree(8)
+        failed = build.run(8, "fails", [sys.executable, "-B", "-c", "raise SystemExit(1)"], repo)
+        (repo / "failed.json").write_text(failed.read_text())
+        build.work(8, 1, repo=repo)
+        answer(build.brief_path(8), {4: "failed.json"})
+        build.refused("a run that failed", "accept", "8")
+
+
 class AnswerTests(unittest.TestCase):
+    def test_the_markdown_round_an_answer_is_not_the_answer(self):
+        build = Criteria(self)
+        build.returned({1: "`not done: no time`", 2: "`stated:` by eye", 3: "**not done:** no `x` yet"})
+        answer(build.brief_path(8), {4: "`not done: WHY`"})
+        build.refused("criterion C4", "accept", "8")
+        answer(build.brief_path(8), {4: "t1.py"})
+        out = build.ok("accept", "8")
+        for line in ("- not done, C1 t1 returns its number: no time\n", "- not done, C3 a wrong type is refused: no `x` yet\n",
+                     "- stated, C2 it is tested: by eye\n"):
+            self.assertIn(line, out)
+
+    def test_a_file_too_deep_to_read_as_a_run_is_still_a_file(self):
+        build = Criteria(self)
+        build.returned({1: "deep.json"})
+        (build.brief_path(8).with_suffix("") / "deep.json").write_text("[" * 100000)
+        build.ok("accept", "8")
+
     def test_a_file_a_passed_run_and_a_reason_are_accepted(self):
         build = Criteria(self)
         repo = build.returned()
@@ -121,7 +150,8 @@ class AnswerTests(unittest.TestCase):
                 (8, "- [ ] a step\n\n## Acceptance criteria\n\n- [x] first, `--of <ID>` |\n  and its second line\n"
                     "1. [ ] second, at `<UTC time>`\n\n```\n- [ ] in a fence\n```\n<!-- - [ ] hidden -->\n### Later\n- [ ] third\n"
                     "## Notes\n- [ ] a note\n", ["first, `--of <ID>` | and its second line", "second, at `UTC time`", "third"]),
-                (9, "- [ ] one\n\n## Steps\n* [ ] two\n\n## Comments\n- [ ] said later\n", ["one", "two"])):
+                (9, "- [ ] one\n\n## Steps\n* [ ] two\n\n## Comments\n- [ ] said later\n", ["one", "two"]),
+                (10, "- [ ] mine\n\n## Comments\n### Acceptance criteria\n- [ ] quoted\n", ["mine"])):
             with self.subTest(listed[0]):
                 path.write_text(whole + body)
                 build.ok("ticket", str(path), "--reason", "criteria", "--source", "the plan")
@@ -163,12 +193,51 @@ class ToldTests(unittest.TestCase):
                       "C2 it is tested => stated: by eye\n", rest)
         self.assertIn("\nCriteria of ticket 02, return 9: C4 the help names it => not done: long", rest)
 
+    def test_a_ticket_dropped_and_added_again_keeps_what_its_new_return_says(self):
+        build = Criteria(self)
+        build.returned({1: "not done: the old one"}, 8, 2)
+        build.ok("accept", "8")
+        build.ok("ticket", "02", "--dropped", "--reason", "rethought", "--source", "the human")
+        build.files[1].write_text(build.files[1].read_text() + "- [ ] and one more\n")
+        build.ok("ticket", str(build.files[1]), "--reason", "back", "--source", "the human")
+        build.env.commit("the ticket again")
+        for number, n, answers in ((9, 1, None), (11, 2, {1: "not done: the new one"}), (10, 3, None)):
+            build.returned(answers, number, n)
+            build.ok("accept", str(number))
+            build.merge(number)
+        first, _ = self.report(build)
+        self.assertEqual(first, ["- Not done: ticket 02 C1 (t2 returns its number): the new one"])
+
+    def test_a_later_plan_does_not_hide_what_an_earlier_one_left_undone(self):
+        build = Criteria(self)
+        build.returned({1: "not done: in the first plan"}, 8, 1)
+        build.ok("accept", "8")
+        build.merge(8)
+        build.ok("route", "research", "--reason", "a question came up")
+        build.ok("route", "build", "--reason", "back to it")
+        build.ok("done", "grilling", "--plan", str(build.plan))
+        build.ok("branch", "yes", "--spec", str(build.spec), "--tickets", str(build.index), "--builder", "implement",
+                 "--request", "none: the plan is reused")
+        build.have("to-spec")
+        build.ok("done", "to-spec")
+        build.have("to-tickets")
+        build.ok(*build.closes_tickets())
+        build.commit_index()
+        build.have("implement", "tdd")
+        for number, n in ((9, 1), (10, 2), (11, 3)):
+            build.brief(number, f"{n:02d}")
+            build.work(number, n, value=5)
+            build.ok("accept", str(number))
+            build.merge(number)
+        first, _ = self.report(build)
+        self.assertEqual(first, ["- Not done: ticket 01 C1 (t1 returns its number): in the first plan"])
+
     def report(self, build):
         """(the criteria lines under 'Look here first', the whole report)."""
         build.ok("done", "implement", "--check", build.integration_check())
         build.have("code-review", "retro", "writing-for-agents")
         build.ok("done", "review", "--findings", str(build.whole_review()))
-        text = build.ok("done", "retro", "--smooth", "tasks/8.md, tasks/9.md and tasks/10.md", "--met",
+        text = build.ok("done", "retro", "--smooth", "ticket 01, ticket 02 and ticket 03", "--met",
                         f"all: {build.integration_check()}")
         rows = text.split("Look here first:\n")[1].splitlines()
         rows = rows[:next(i for i, row in enumerate(rows) if not row.startswith("- "))]
