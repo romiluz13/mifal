@@ -112,7 +112,7 @@ python3 ~/.agents/mifal/tools/herdr_adapter/guard_send.py "$name" "Task $task: r
 EOF
 ```
 
- A ticket's review is part of Implement and keeps `entry` and
+A ticket's review is part of Implement and keeps `entry` and
 `implement`; only the review of the integrated work swaps in `--gate review` and `step='review'`. A record flow keeps
 (`Flow: 1`) stays on `--gate entry` for that review too.
 

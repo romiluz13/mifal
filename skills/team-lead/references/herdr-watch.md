@@ -100,7 +100,7 @@ an approval, a product decision, or bad news. It's a pager, not a feed. Routine 
 Where this section asks for authority, the team's [pane grant](herdr.md#launch) gives it for a pane. Keep the same
 session for follow-on work on the same ticket: its context and the feedback you've already given it are an asset. Start
 a fresh one, with authority, for the next ticket, for unrelated work, or once a teammate has lost the thread. On every
-agent a new process in a shell pane is a fresh context.  An agent's own clear command gives one too, once you have
+agent a new process in a shell pane is a fresh context. An agent's own clear command gives one too, once you have
 looked at the pane and seen an empty session. Record the new session in `state.md`, and close the pane you made for a
 ticket when its work is accepted (`herdr pane close <id>`). The development record belongs to the member, not the
 session, so carry it into the next brief. Close only a pane your team opened, in Desktop too, once no correction is open
