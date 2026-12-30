@@ -209,6 +209,20 @@ def claimed(ctx, record, repo, before):
     return {"id": before["id"], "commit": commit, "changed": changed} if changed else None
 
 
+def claimed_commits(ctx, record, repo, before, start, commit):
+    """The ticket's own commits as `accept` counts them, told from the runs its return names."""
+    brief = record.path.parent / "tasks" / f"{before['id']}.md"
+    try:
+        latest = "\n".join(brief.read_text(encoding="utf-8").splitlines()[before["agreed"][0]:])
+        runs = [ctx.vc.complete_run_record(named(ctx, value, brief)) for key in RUNS.values() for value in said(latest, key)]
+        workers = {Path(run["repo"]).resolve() for run in runs}
+    except (OSError, UnicodeError, ValueError, TypeError, KeyError, IndexError):
+        workers = set()
+    # With no run to say where the worker stood, no checkout can be told to be another's.
+    elsewhere = made_elsewhere(ctx, repo, workers)[0] if workers else set()
+    return own_commits(ctx, record, repo, before["ticket"], start, commit, elsewhere)
+
+
 def collect(ctx, record, before, brief, latest, handed, rules):
     """The accept event's proof for the ticket brief `before`, read from its return; `handed` is the lead's own file."""
     name, number = before["ticket"], before["id"]

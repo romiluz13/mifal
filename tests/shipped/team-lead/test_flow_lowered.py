@@ -1,6 +1,7 @@
 """A lowered bar: what `flow` shows of deleted tests, new skips, silenced warnings and keys, and never refuses."""
 import re
 import sys
+import time
 import unittest
 
 from flow_routes import Routes
@@ -16,6 +17,7 @@ CASES = {
         ("skip", "@unittest.skip('x')"), ("skip", "@unittest.skipIf(sys.platform == 'win32', 'x')"),
         ("skip", "@skipUnless(shutil.which('git'), 'x')"), ("skip", "    self.skipTest('x')"),
         ("skip", "raise unittest.SkipTest('x')"), ("skip", "@unittest.expectedFailure"),
+        ("skip", "    raise unittest.SkipTest"), ("skip", "    raise SkipTest"),
         ("skip", "@pytest.mark.xfail(reason='x')"), ("skip", "pytestmark = pytest.mark.skip"),
         ("skip", "np = pytest.importorskip('numpy')"), ("skip", "    skip('x')"), ("skip", "xfail('x')"),
         ("", "text = '@unittest.skip'"), ("", "# @unittest.skip"),
@@ -28,6 +30,7 @@ CASES = {
         ("skip", "it.skip('x', () => {})"), ("skip", "  test.only(`x`, fn)"),
         ("skip", "describe.skip.each([1])('x', fn)"), ("skip", "xit('x', fn)"), ("skip", "fdescribe('x', fn)"),
         ("skip", "test.skipIf(ci)('x', fn)"), ("skip", "test.fixme('x', fn)"), ("skip", "    this.skip()"),
+        ("", "const q = (s) => /`/.test(s);"), ("skip", "it.skip('after an arrow', fn)"),
         ("", "  return /[`]/.test(s)"), ("skip", "it.each([1, 2]).skip('x', fn)"), ("skip", "describe.each(rows()).only('x', fn)"),
         ("skip", "xit(name, fn)"), ("", "fit(model)"), ("", "fit();"), ("", "const s = 'it.skip(1)'"), ("", "// it.skip('x')"), ("", "const t = `"),
         ("", "it.skip('x')"), ("", "// eslint-disable"), ("", "`"), ("", "/*"), ("", "it.only('x')"), ("", "*/"),
@@ -59,6 +62,9 @@ CASES = {
         ("skip", "fdescribe Thing do"), ("skip", "  xit do"), ("skip", "  xit { is_expected }"),
         ("skip", "  fit { is_expected }"), ("skip", "  it 'x', :focus do"), ("skip", "  it 'x', skip: true do"),
         ("", "  skip = 1"), ("", "  fit(model)"), ("", "text = <<~DOC"), ("", "  skip"), ("", "DOC"),
+        ("", "a = <<~RUBY.strip"), ("", "  xit 'works' do"), ("", "RUBY"), ("", "b = <<-Source"), ("", "  skip"),
+        ("", "Source"), ("", "c = <<~ruby"), ("", "  pending"), ("", "ruby"), ("", "items <<Item.new"),
+        ("skip", "  skip 'after an append'"), ("", "Item"),
         ("silenced", "x = 1 # rubocop:disable Lint/UselessAssignment"), ("", "y = \"# rubocop:disable all\"")],
     "docs/notes.md": [("", "# noqa"), ("", "it.skip('x')")],
 }
@@ -265,7 +271,81 @@ class Elsewhere(Lowered):
                           "- New skip or only mark: tests/test_two.py, line 1", "- Silenced warning: A.java, line 2"])
 
 
+    def test_what_two_merged_branches_each_skipped_in_a_file_the_work_edited_raises_nothing(self):
+        body = "def test_{0}():\n    assert {0!r}\n\n\n"
+        tests = [body.format(name) + "# kept apart\n" * 8 for name in ("one", "two", "three")]
+        env = self.opened({"tests/test_x.py": "".join(tests)})
+        for name in ("first", "second"):
+            env.git("branch", name)
+        env.write("tests/test_x.py", "".join(tests) + "X = 1\n")
+        env.commit("my work")
+        for name, n in (("first", 0), ("second", 1)):
+            env.git("checkout", "-q", name)
+            env.write("tests/test_x.py", "".join("@unittest.skip\n" * (i == n) + one for i, one in enumerate(tests)))
+            env.commit("they skip a test")
+            env.git("checkout", "-q", "master")
+            env.git("merge", "-q", "--no-edit", name)
+        self.assertNotIn("Lowered bar", self.implemented(env))
+
+    def test_a_rename_git_sees_is_no_deletion_and_a_narrower_warning_on_other_code_is_new(self):
+        env = self.opened({"tests/test_old.py": PLAIN, "tests/test_gone.py": PLAIN.replace("plain", "gone"),
+                           "app.py": "import os  # noqa\n\n\ndef f():\n    return os\n"})
+        env.git("mv", "tests/test_old.py", "tests/test_new.py")
+        env.git("mv", "tests/test_gone.py", "tests/test_brief.py")
+        env.commit("rename")
+        env.write("tests/test_new.py", "import os\n\n\ndef test_all_new():\n    assert os.sep != os.pathsep\n")
+        env.git("rm", "-q", "tests/test_brief.py")
+        env.write("app.py", "import os\n\n\ndef f():\n    try:\n        return os\n    except:  # noqa: E722\n        pass\n")
+        env.commit("rewrite")
+        self.assertEqual(self.shown(self.implemented(env)),
+                         ["- Deleted test file: tests/test_gone.py", "- Silenced warning: app.py, line 7"])
+
+
+class Large(Lowered):
+    def test_a_long_test_file_is_compared_in_little_time(self):
+        def java(new):
+            tests = [["    @Test", *["    @Disabled"] * (n % 40 == 0 or new and n == 2997), f"    void t{n}() {{",
+                      f"        assertEquals({n}, f({n + (new and n % 5 == 0)}));", "    }", ""] for n in range(3000)]
+            return ["class ATest {", *[line for one in tests for line in one], "}"]
+
+        env = self.opened({"src/test/java/ATest.java": "\n".join(java(False))})
+        text = java(True)
+        env.write("src/test/java/ATest.java", "\n".join(text))
+        env.commit("one more test off, many edited")
+        started = time.monotonic()
+        said = self.implemented(env)
+        # Under a second for the comparison; comparing without difflib's shortcut takes a minute.
+        self.assertLess(time.monotonic() - started, 30)
+        added = max(number for number, line in enumerate(text, 1) if line == "    @Disabled")
+        self.assertEqual(self.shown(said), [f"- New skip or only mark: src/test/java/ATest.java, line {added}"])
+
+
 class OddNames(Lowered):
+    def test_a_name_that_is_not_utf_8_loses_nothing_after_a_merge(self):
+        env = self.opened()
+        name = "caf\udce9.py"  # the byte E9, as Python holds a path that is not UTF-8
+
+        def index(text):
+            env.write("blob.txt", text)
+            blob = env.git("hash-object", "-w", "blob.txt").strip()
+            env.git("update-index", "--add", "--cacheinfo", f"100644,{blob},{name}")
+
+        # Their side is made first: a checkout after the odd name is indexed names it, and the helper reads UTF-8.
+        env.git("checkout", "-q", "-b", "theirs")
+        env.write("their.py", "X = 1\n")
+        env.commit("theirs")
+        env.git("checkout", "-q", "master")
+        index("import os  # noqa\n")
+        env.git("update-index", "--skip-worktree", name)
+        (env.repo / "blob.txt").unlink()
+        env.write("settings.py", f"KEY = '{TOKEN}'\n")
+        env.git("add", "settings.py")
+        env.git("commit", "-qm", "mine")
+        env.git("merge", "-q", "--no-edit", "--no-stat", "theirs")
+        said = self.shown(self.implemented(env))
+        self.assertRegex(said[0], "^- Key shape: settings.py")
+        self.assertEqual(said[1:], ["- Silenced warning: caf\\udce9.py, line 1"])
+
     def test_a_name_is_shown_as_it_is_and_a_submodule_named_like_a_source_file_stops_nothing(self):
         env = self.opened()
         (env.repo / "vendor" / "chart.js").mkdir(parents=True)
@@ -368,6 +448,19 @@ class ReviewersRange(Lowered):
         t.env.commit("nothing")
         t.ok("brief", "5", "--role", "reviewer", *WORK, "--start", "HEAD~1")
         self.assertNotIn("Lowered bar", t.brief_path(5).read_text(encoding="utf-8"))
+
+    def test_a_reviewers_brief_lists_what_accept_lists_after_a_fast_forward_to_an_unaccepted_ticket(self):
+        t = Older(self, name="older")
+        t.brief(1, "01")
+        t.brief(2, "02")
+        one, two = t.worktree(1), t.worktree(2)
+        lower(one, lambda message: (t.git("add", "-A", repo=one), t.git("commit", "-qm", message, repo=one)))
+        t.work(1, 1, repo=one)
+        t.git("merge", "-q", "--no-edit", t.git("branch", "--show-current", repo=one).strip(), repo=two)
+        t.work(2, 2, repo=two)
+        t.ok("brief", "4", "--role", "reviewer", *WORK, "--of", "2", "--end", t.git("rev-parse", "HEAD", repo=two))
+        self.assertNotIn("Lowered bar", t.brief_path(4).read_text(encoding="utf-8"))
+        self.assertNotIn("Lowered bar", t.ok("accept", "2"))
 
 
 if __name__ == "__main__":

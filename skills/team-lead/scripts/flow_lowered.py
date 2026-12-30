@@ -34,6 +34,7 @@ LANGUAGES = (
         skips=r"@(?:unittest\.)?(?:skip(?:If|Unless)?|expectedFailure)\b|@(?:pytest\.)?mark\.(?:skip|skipif|xfail)\b"
               r"|pytestmark *= *\[?(?:pytest\.)?mark\.(?:skip|skipif|xfail)\b"
               r"|(?:return |raise )?(?:self\.skipTest|pytest\.(?:skip|xfail)|(?:unittest\.)?SkipTest)\("
+              r"|raise (?:unittest\.)?SkipTest\b"
               r"|(?:skip|xfail)\(\s*\"\""
               r"|(?:\w+ *= *)?pytest\.importorskip\(",
         comments=r"(?<![`'\"])#[ \t]*(?:noqa\b(?::[ \t]*[A-Z]+\d+(?:[, \t]+[A-Z]+\d+)*)?|type:[ \t]*ignore(?:\[[^\]]*\])?"
@@ -43,7 +44,7 @@ LANGUAGES = (
         endings=(".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"),
         # A quote or a backtick inside a regular expression opens no string.
         lexer=rf"(?P<comment>{SLASHES})|(?P<string>`[^`\\]*(?:\\[\s\S][^`\\]*)*`?|{QUOTED}"
-              r"|(?:(?<=[=(,:;!&|?\[{])|(?<=return))[ \t]*/(?![/*\s])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/)",
+              r"|(?:(?<=[=(,:;!&|?\[{])|(?<=return)|(?<==>))[ \t]*/(?![/*\s])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/)",
         skips=r"(?:await )?(?:it|test|describe|context|suite|specify|bench)(?:\.\w+(?:\([^\n]*?\))?)*?"
               r"\.(?:skip|only|skipIf|runIf|fixme|failing)\b(?=\s*[.(<\"])"
               r"|x(?:it|test|describe|context|specify)(?:\.each\b|(?=\s*\())"
@@ -71,8 +72,10 @@ LANGUAGES = (
         code=r"@(?:\w+:)?Suppress(?:Warnings|Lint)?\s*\([^)]*\)"),
     Language(
         endings=(".rb", ".rake"),
+        # `<<~` and `<<-` open a heredoc; a bare `<<WORD` may be a shift or an append, so only capitals with nothing called.
         lexer=r"(?P<comment>(?m:^=begin\b[\s\S]*?(?:^=end\b|\Z))|#[^\n]*)|(?P<string>"
-              rf"(?m:<<[~-]?(?P<quote>[\"']?)(?P<end>[A-Z_][A-Z0-9_]*)(?P=quote)(?![\w.:(])[\s\S]*?^[ \t]*(?P=end)\b)|{QUOTED})",
+              r"(?m:<<(?P<dash>[~-])?(?P<quote>[\"']?)(?P<end>(?(dash)[A-Za-z_]\w*|[A-Z_][A-Z0-9_]*))(?P=quote)"
+              rf"(?(dash)|(?![\w.:(]))[\s\S]*?^[ \t]*(?P=end)\b)|{QUOTED})",
         skips=r"[xf](?:it|describe|context|specify|scenario|feature)\b(?=[ (]\"\"| +[A-Z]|[ \t]*(?:\{|do\b))"
               r"|(?:skip|pending)(?=\s*$|\s*\(|\s+\"\"|\s+(?:if|unless)\b)"
               r"|(?:it|describe|context|specify|scenario|feature)\b.*?,\s*(?::(?:focus|skip)\b|(?:focus|skip):)",
@@ -207,9 +210,9 @@ def unquoted(name):
 
 
 def patches(ctx, repo, own):
-    """(the paths the commits `own` touched, those they deleted or renamed away, [(commit, path, line number, line)]
-    they added), in one Git process for any number of them."""
-    touched, removed, added = set(), set(), []
+    """(the paths the commits `own` touched, those they deleted, [(commit, path, line number, line)] they added), in
+    one Git process for any number of them."""
+    touched, removed, moved, added = set(), set(), {}, []
     if not own:
         return touched, removed, added
     out = ctx.tool.git(repo, "-c", "core.quotePath=false", "diff-tree", "--stdin", "-r", "--root", "--raw", "-p", "-U0",
@@ -234,9 +237,17 @@ def patches(ctx, repo, own):
             meta, *names = line.split("\t")
             names = [unquoted(name) for name in names]
             touched.update(names)
-            removed.update(names[:1] if meta.split()[-1][0] in "DR" else [])
+            status = meta.split()[-1][0]
+            removed.update(names[:1] if status == "D" else [])
+            moved.update([names] if status == "R" else [])
         elif re.fullmatch(r"[0-9a-f]{40,64}", line):
             commit = line
+    for first in moved:  # What was renamed and then deleted is gone under its first name too.
+        at, seen = first, set()
+        while at in moved and at not in seen:
+            seen.add(at)
+            at = moved[at]
+        removed.update([first] if at in removed else [])
     return touched, removed, added
 
 
@@ -262,7 +273,7 @@ def texts(ctx, repo, wanted):
     wanted = list(dict.fromkeys(wanted))
     if not wanted:
         return {}
-    answer = ctx.tool.git(repo, "cat-file", "--batch", data="".join(f"{w}\n" for w in wanted).encode())
+    answer = ctx.tool.git(repo, "cat-file", "--batch", data="".join(f"{w}\n" for w in wanted).encode("utf-8", "surrogateescape"))
     found, at = {}, 0
     for item in wanted:
         end = answer.index(b"\n", at)
@@ -293,16 +304,22 @@ def compared(before, after, theirs, texts_of):
     what a merge brought from elsewhere, which were there too, and `texts_of` gives the file then and now."""
     had = Counter((m.kind, m.line) for m in before)
     was_there = Counter((m.kind, m.token) for m in before)
-    for marked in theirs:
-        had |= Counter((m.kind, m.line) for m in marked)
-        was_there |= Counter((m.kind, m.token) for m in marked)
+    began, held = +had, +was_there
+    for marked in theirs:  # Added up: what each merged side brought beyond the start is there beside the others'.
+        had += Counter((m.kind, m.line) for m in marked) - began
+        was_there += Counter((m.kind, m.token) for m in marked) - held
     is_there = Counter((m.kind, m.token) for m in after)
     extra, lost = is_there - was_there, Counter((m.kind, m.token) for m in before) - is_there
-    for new in [key for key in extra if key[0] == "silenced"]:
-        for old in [key for key in lost if key[0] == "silenced" and narrowed(new[1], key[1])]:
-            taken = min(extra[new], lost[old])
-            extra[new] -= taken
-            lost[old] -= taken
+    replaced = []  # A narrower silencing is excused only by the one it replaced, on the same code.
+    for mark in after:
+        if mark.kind == "silenced" and extra[mark.kind, mark.token]:
+            rest = mark.line.replace(mark.token, "").strip()
+            old = next((o for o in before if o.kind == mark.kind and lost[o.kind, o.token]
+                        and narrowed(mark.token, o.token) and o.line.replace(o.token, "").strip() == rest), None)
+            if old:
+                extra[mark.kind, mark.token] -= 1
+                lost[old.kind, old.token] -= 1
+                replaced.append(mark)
     left, stays = Counter(), Counter((m.kind, m.line) for m in after)
     for mark in before:
         if stays[mark.kind, mark.line] > 0:
@@ -314,10 +331,10 @@ def compared(before, after, theirs, texts_of):
     wrote = set()
     if any(extra[m.kind, m.token] and had[m.kind, m.line] for m in after):
         then, now = (text.split("\n") for text in texts_of())
-        changes = difflib.SequenceMatcher(None, then, now, autojunk=False).get_opcodes()
+        changes = difflib.SequenceMatcher(None, then, now).get_opcodes()
         wrote = {n + 1 for tag, _, _, i, j in changes if tag != "equal" for n in range(i, j)}
     unseen, kept = [], []
-    for mark in sorted(after, key=lambda m: m.number in wrote):
+    for mark in sorted((m for m in after if m not in replaced), key=lambda m: m.number in wrote):
         known = had[mark.kind, mark.line] > 0
         had[mark.kind, mark.line] -= known
         (kept if known else unseen).append(mark)

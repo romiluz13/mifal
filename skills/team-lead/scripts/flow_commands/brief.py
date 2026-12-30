@@ -475,7 +475,7 @@ def run(ctx, args):
     if args.role == "reviewer":
         repo, built = ctx.worktree() or ctx.cwd, next((e for e in record.logged("brief") if e["id"] == args.of), {})
         # A ticket's own commits, as `accept` counts them: none of another ticket it merged in.
-        own = flow_proof.own_commits(ctx, record, repo, built["ticket"], start, end, set()) if built.get("ticket") else None
+        own = flow_proof.claimed_commits(ctx, record, repo, built, start, end) if built.get("ticket") else None
         lowered = flow_lowered.lines(ctx, record, repo, start, end, own, squashed=not (args.of or args.start))
         how += ["Lowered bar in this range, for you to judge:", *[f"- {line}" for line in lowered]] if lowered else []
     if args.role == "griller":
