@@ -23,7 +23,7 @@ something excellent, that's theirs, and you say so while it matters.
 - **Gate before every dispatch, review and acceptance.** `flow` runs it, and a refusal holds the step. For a record kept
   by hand, the entry's record card has the commands.
 - **Pane checks before every prompt** when Herdr is the channel: read [herdr](references/herdr.md) before the first
-  launch or prompt, and again after a compaction.
+  brief, launch or prompt, and again after a compaction.
 - **Review only settled work.** Every worker writing to the reviewed tree has returned before the reviewer starts.
 - **A reply you didn't receive doesn't exist.** With no one reachable, connect someone or do the in-scope work
   yourself; never simulate one.

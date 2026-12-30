@@ -337,7 +337,7 @@ class SoloEntry(unittest.TestCase):
 
     NINE = (  # the human's chosen core, D11: each line whole, so that softening one fails as deleting it does
         "- **Pane checks before every prompt** when Herdr is the channel: read [herdr](references/herdr.md) before the "
-        "first launch or prompt, and again after a compaction.",
+        "first brief, launch or prompt, and again after a compaction.",
         "- **Review only settled work.** Every worker writing to the reviewed tree has returned before the reviewer "
         "starts.",
         "- **A reply you didn't receive doesn't exist.** With no one reachable, connect someone or do the in-scope work "
@@ -968,8 +968,7 @@ class TeamRules(unittest.TestCase):
 
 
 class TeamOrganisesItself(unittest.TestCase):
-    """A lead that needs a second worker loads team-lead, gives each builder a named pane and closes it, unprompted
-    (0.10.0 D1 to D5). String contracts: they show the text is present, not that a lead follows it."""
+    """A lead that needs a second worker loads team-lead, gives each builder a named pane and closes it, unprompted. String contracts: they show the text is present, not that a lead follows it."""
 
     def holds(self, text, *rules):
         for rule in rules:
@@ -978,38 +977,41 @@ class TeamOrganisesItself(unittest.TestCase):
 
     def test_the_entry_loads_team_lead_for_a_second_worker_and_says_what_a_worker_is(self):
         self.holds(flat("skills/engineering-workflow/SKILL.md"), "two or more workers, together or in turn",
-                   "before coordinating the first (or a later second)",
+                   "before coordinating the first, or a second found later.",
                    "Workers write files; reads, checks, grillers and reviews never count.")
 
     def test_asking_for_a_team_grants_the_leads_own_panes_and_no_more(self):
         self.holds(flat(SKILL_MD), "a team request grants Herdr panes.")
         self.holds(section(HERDR_MD, "Launch"),
-                   "Asking for a team, team lead or panes, or `agreement.md` (record the ask), grants panes",
-                   "same kind, account and permissions, five live at most, no paid service or machine.",
-                   "\"Sub-agents\" or \"parallel agents\" alone don't: use those, don't ask.")
+                   "Asking for a team, team lead or panes (record it), or such a record in `agreement.md`, grants panes",
+                   "your kind, account and permissions, models the human names, up to five live opened by you, "
+                   "nothing paid or remote.",
+                   "\"Sub-agents\" or \"parallel agents\" alone don't: use sub-agents, unasked.")
         self.holds(section(HERDR_WATCH_MD, "Keeping or restarting"), "[pane grant](herdr.md#launch)")
 
     def test_a_builder_gets_a_pane_and_a_fresh_check_a_sub_agent(self):
         self.holds(section(HERDR_MD, "Launch"),
-                   "Builders get panes, other agents are sub-agents (panes if you have none).")
+                   "Granted, builders get panes, others sub-agents (panes if you have none).")
         self.holds(flat(HERDR_DESKTOP_MD), "--label herdr.space=SPACE",
-                   "SPACE: your `herdr.space` label (`hc get $HC_TERMINAL_ID`), else your space id in `herdr-app ls`.",
-                   "Never `terminal.keep`: it takes the human's view.")
+                   "SPACE: your `herdr.space` label (`hc get $HC_TERMINAL_ID`), else your space id in `herdr-app ls`",
+                   "never `terminal.keep`, which takes the human's view.")
 
     def test_names_have_one_form_and_the_lead_names_its_own_pane_in_both_herdrs(self):
+        self.holds(flat(SKILL_MD), "before the first brief, launch or prompt")
         self.holds(flat(HERDR_MD), "Workers and `--owner` are `PROJECT-ROLE-BRIEF` (`mifal-builder-2`)",
-                   "`[a-z][a-z0-9_-]{0,31}`, shorten only PROJECT.",
+                   "letter first, 32 at most, shorten PROJECT.",
                    "Read live names first; a taken one gets a letter, its holder untouched.", "You are `PROJECT-lead`.")
         self.holds(flat(HERDR_DESKTOP_MD), "--name <name> ",
-                   "herdr-app do tab.rename --id TAB --name PROJECT-lead")
+                   "herdr-app do tab.rename --id YOUR-TAB --name PROJECT-lead")
 
     def test_an_accepted_builders_pane_is_looked_at_closed_and_named_when_left_open(self):
         self.holds(section(HERDR_WATCH_MD, "Keeping or restarting"),
                    "Close only a pane your team opened, in Desktop too, once no correction is open and after a look at "
                    "its screen", "a draft or a running program keeps it open, named in your closing report",
-                   "a question left standing does not")
-        self.holds(section(MOMENTS_MD, "M5."), "(herdr-watch.md#keeping-or-restarting-a-teammates-session)")
-        self.holds(flat(HERDR_DESKTOP_MD), "when its last related work is accepted, looked at first.")
+                   "a question the finished agent left in its last message does not.")
+        self.holds(section(MOMENTS_MD, "M5."), "A Herdr pane you opened for this teammate: close it",
+                   "(herdr-watch.md#keeping-or-restarting-a-teammates-session)")
+        self.holds(flat(HERDR_DESKTOP_MD), "when its last related work is accepted, after a look at its screen.")
 
 
 LEAD_MD = "tools/herdr_adapter/LEAD.md"
@@ -1729,7 +1731,7 @@ RULE_SENTENCES = (
      "you by then."),
     ("a bounded wait starts at dispatch", HERDR_MD,
      "At dispatch, start `herdr agent wait <name> --timeout <ms>` running to the assignment's deadline, "
-     "in the background where your harness allows, so its end wakes you; a ring only wakes you sooner."),
+     "in the background where your harness allows, so its end wakes you."),
     ("no bare polling loop", SKILL_MD, "Never poll in a bare loop."),
     ("age is measured from the recorded dispatch time", HERDR_WATCH_MD,
      "Herdr reports no activity time, so an assignment's age is now minus the dispatch time you recorded."),

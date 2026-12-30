@@ -97,16 +97,17 @@ an approval, a product decision, or bad news. It's a pager, not a feed. Routine 
 
 ## Keeping or restarting a teammate's session
 
-Keep the same session for follow-on work on the same ticket: its context and the feedback you've already given it are an
-asset. Start a fresh one, with authority, for the next ticket, for unrelated work, or once a teammate has lost the
-thread. On every agent a new process in a shell pane is a fresh context. The team's [pane grant](herdr.md#launch) is
-that authority for a pane. An agent's own clear command gives one too, once you have looked at the pane and seen an
-empty session. Record the new session in `state.md`, and close the pane you made for a ticket when its work is accepted
-(`herdr pane close <id>`). The development record belongs to the member, not the session, so carry it into the next
-brief. Close only a pane your team opened, in Desktop too, once no correction is open and after a look at its screen: a
-draft or a running program keeps it open, named in your closing report; a question left standing does not. Under
-`lead.py`, close or reuse a member's pane only once every task that member owns is accepted: until then a gone pane
-stops every lead turn, also when the task left over was stopped or refused.
+Where this section asks for authority, the team's [pane grant](herdr.md#launch) gives it for a pane. Keep the same
+session for follow-on work on the same ticket: its context and the feedback you've already given it are an asset. Start
+a fresh one, with authority, for the next ticket, for unrelated work, or once a teammate has lost the thread. On every
+agent a new process in a shell pane is a fresh context.  An agent's own clear command gives one too, once you have
+looked at the pane and seen an empty session. Record the new session in `state.md`, and close the pane you made for a
+ticket when its work is accepted (`herdr pane close <id>`). The development record belongs to the member, not the
+session, so carry it into the next brief. Close only a pane your team opened, in Desktop too, once no correction is open
+and after a look at its screen: a draft or a running program keeps it open, named in your closing report; a question the
+finished agent left in its last message does not. Under `lead.py`, close or reuse a member's pane only once every task
+that member owns is accepted: until then a gone pane stops every lead turn, also when the task left over was stopped or
+refused.
 
 To end an agent and reuse its pane, look first, as before every prompt: it is `idle` or `done`, its composer is empty
 and nothing is running. When you see anything else, leave it and make a new pane. Then `herdr agent send-keys <name>

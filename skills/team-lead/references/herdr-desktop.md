@@ -6,14 +6,15 @@ change:
 
 - **Roster.** Start each teammate under its name, through your login shell:
   `hc run --bg --outlive-parent --name <name> --label herdr.space=SPACE --cwd <worktree> -- "$SHELL" -lc 'exec sh ~/.agents/mifal/tools/no-push.sh <agent>'`.
-  SPACE: your `herdr.space` label (`hc get $HC_TERMINAL_ID`), else your space id in `herdr-app ls`. Never
-  `terminal.keep`: it takes the human's view. Run directly on macOS it gets only the system PATH, so a bare `claude` or
-  `pi` fails with `spawn_failed`. Start Codex with `codex --no-daemon`, or its commands run outside hc. Start Claude on
-  your account: `env CLAUDE_CONFIG_DIR="<yours>"` before `sh` (`env -u` if you have none). Without `--outlive-parent` a
-  teammate ends when your session ends. `hc ls` shows every live terminal; others' terminals aren't yours to onboard or
-  message. Your tab: `herdr-app do tab.rename --id TAB --name PROJECT-lead`. Record each name and its `t` address in
-  `state.md`: a later lead session reaches the team by those names, and kills and removes each teammate
-  (`hc kill <name>; hc rm <name>`) when its last related work is accepted, looked at first.
+  Run directly on macOS it gets only the system PATH, so a bare `claude` or `pi` fails with `spawn_failed`. Start Codex
+  with `codex --no-daemon`, or its commands run outside hc. Start Claude on your account:
+  `env CLAUDE_CONFIG_DIR="<yours>"` before `sh` (`env -u` if you have none). SPACE: your `herdr.space` label
+  (`hc get $HC_TERMINAL_ID`), else your space id in `herdr-app ls`; never `terminal.keep`, which takes the human's view.
+  Without `--outlive-parent` a teammate ends when your session ends. `hc ls` shows every live terminal; others'
+  terminals aren't yours to onboard or message. Your tab: `herdr-app do tab.rename --id YOUR-TAB --name PROJECT-lead`.
+  Record each name and its `t` address in `state.md`: a later lead session reaches the team by those names, and kills
+  and removes each teammate (`hc kill <name>; hc rm <name>`) when its last related work is accepted, after a look at its
+  screen.
 - **Read before every send.** `hc send` refuses a `blocked` teammate, but only Claude Code reports its status: on the others a trust, update
   or approval prompt takes whatever you send. Before each `hc send`, read the whole visible screen (`hc read --lines 0
   <name>`), and send only into an empty composer, never while a question stands anywhere on it: Claude Code in `auto`

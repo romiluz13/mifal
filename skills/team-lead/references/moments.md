@@ -79,7 +79,7 @@ defect. Then decide:
 
 - **Accept.** If something is worth repeating and the teammate continues on this project, name the behavior, evidence
   and effect, and write it to `people/<member>.md` before your next message. Routine work gets "accepted", nothing more.
-  A builder in a Herdr pane, with no correction open: close it, as
+  A Herdr pane you opened for this teammate: close it, as
   [herdr-watch](herdr-watch.md#keeping-or-restarting-a-teammates-session) says.
 - **Correct.** Evidence first, possible explanations rather than an accusation, your brief checked first, your share
   owned out loud. The correction is a new attempt with its own brief, `flow brief 7.2`, so a late `DONE 7` can't close it.

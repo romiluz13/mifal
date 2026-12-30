@@ -22,17 +22,18 @@ agreement names; anything else isn't yours to onboard or message.
 Record each teammate in `state.md`: name, `pane_id`, `agent` kind (Herdr's detection, not a model version) and
 `agent_session.value` when present. Briefs, rings and the record all use names, so give every team pane a short, stable
 one (`herdr agent rename <pane> <name>`), note it in `agreement.md`, and name your own pane, `$HERDR_PANE_ID`, so
-workers can reach you. Workers and `--owner` are `PROJECT-ROLE-BRIEF` (`mifal-builder-2`): `[a-z][a-z0-9_-]{0,31}`,
-shorten only PROJECT. Read live names first; a taken one gets a letter, its holder untouched. You are `PROJECT-lead`.
+workers can reach you. Workers and `--owner` are `PROJECT-ROLE-BRIEF` (`mifal-builder-2`): letter first, 32 at most,
+shorten PROJECT. Read live names first; a taken one gets a letter, its holder untouched. You are `PROJECT-lead`.
 
 ## Launch
 
 **One ticket, one fresh context,** as Matt's flow says: on any agent a new process is one. A correction goes back to the
 session that did the work; the next ticket gets a new worker. Starting a fresh agent in a pane the human gave the team,
 with the same kind, account and permissions, is inside that grant. A new pane, Herdr session, account or model needs its
-own. Asking for a team, team lead or panes, or `agreement.md` (record the ask), grants panes: same kind, account and
-permissions, five live at most, no paid service or machine. "Sub-agents" or "parallel agents" alone don't: use those,
-don't ask. Builders get panes, other agents are sub-agents (panes if you have none).
+own. Asking for a team, team lead or panes (record it), or such a record in `agreement.md`, grants panes: your kind,
+account and permissions, models the human names, up to five live opened by you, nothing paid or remote. "Sub-agents" or
+"parallel agents" alone don't: use sub-agents, unasked. Granted, builders get panes, others sub-agents (panes if you
+have none).
 
 1. Use a free shell pane of the team. To free one whose ticket was accepted, first open [ending a
    session](herdr-watch.md#keeping-or-restarting-a-teammates-session): a wrong key loses work. A reused pane still
@@ -111,7 +112,7 @@ python3 ~/.agents/mifal/tools/herdr_adapter/guard_send.py "$name" "Task $task: r
 EOF
 ```
 
-`step` is the Required step the prompt opens. A ticket's review is part of Implement and keeps `entry` and
+ A ticket's review is part of Implement and keeps `entry` and
 `implement`; only the review of the integrated work swaps in `--gate review` and `step='review'`. A record flow keeps
 (`Flow: 1`) stays on `--gate entry` for that review too.
 
@@ -124,9 +125,8 @@ A send proves only that the text was submitted. See the work start first, `herdr
 --timeout 30000`, because a wait on a worker that is still idle ends at once.
 
 At dispatch, start `herdr agent wait <name> --timeout <ms>` running to the assignment's deadline, in the background
-where your harness allows, so its end wakes you; a ring only wakes you sooner. In the foreground it shows you as
-`working`, so a ring has to wait: keep it short. With several teammates, send all the prompts without `--wait`, then
-wait on each.
+where your harness allows, so its end wakes you. In the foreground it shows you as `working`, so a ring has to wait:
+keep it short. With several teammates, send all the prompts without `--wait`, then wait on each.
 
 The file is authoritative; the ring is only a hint, so whenever you wake, and between your own steps, check the
 expected return files whether or not a ring came. A return that closes the attempt goes to
