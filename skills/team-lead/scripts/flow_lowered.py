@@ -157,7 +157,8 @@ def marks(path, text, anywhere=False):
         found += [mark("skip", *m.span(1), code) for m in re.finditer(rf"(?m)^[ \t]*((?:{row.skips}))", code)]
     if row.code:
         # What an annotation silences stands in its strings, so its token comes from the text.
-        found += [mark("silenced", *m.span(), text) for m in re.finditer(rf"(?m){row.code}", code)]
+        held = [mark("silenced", *m.span(), text) for m in re.finditer(rf"(?m){row.code}", code)]
+        found += [m._replace(token=" ".join([said(m.token)[0], *sorted(said(m.token)[1])])) for m in held]
     return found
 
 
@@ -290,13 +291,22 @@ def texts(ctx, repo, wanted):
 NAMED = re.compile(r"\W*(?:(?:type|pylint|pyright|mypy|ruff|rubocop|lint|standard)\s*:\s*)?[\w-]+")
 
 
+# Where a silencing of a line stands, so that what is left of the line is the code it stands on.
+SILENCING = re.compile(r"(?:#|//|/\*)\s*(?:noqa|type:|pylint:|pyright:|mypy:|ruff:|eslint|@ts-|biome|tslint|nolint|#nosec|lint:"
+                       r"|noinspection|ktlint|CHECKSTYLE|rubocop|standard:|steep).*|#!?\[(?:allow|expect)\b[^\]]*\]?"
+                       r"|@(?:\w+:)?Suppress\w*(?:\s*\([^)]*\)?)?")
+
+
+def said(token):
+    """(the name of a silencing, its rules): what it says, however it is laid out."""
+    name = NAMED.match(token)
+    return name.group(), set(re.findall(r"[\w/-]+", token[name.end():]))
+
+
 def narrowed(new, old):
     """Whether the silencing `new` names only rules that `old` silenced already."""
-    now, was = NAMED.match(new), NAMED.match(old)
-    if not (now and was and now.group() == was.group()):
-        return False
-    rules, had = (set(re.findall(r"[\w/-]+", text[name.end():])) for text, name in ((new, now), (old, was)))
-    return bool(rules) and (not had or rules <= had)
+    (now, rules), (was, had) = said(new), said(old)
+    return now == was and bool(rules) and (not had or rules <= had)
 
 
 def compared(before, after, theirs, texts_of):
@@ -313,9 +323,9 @@ def compared(before, after, theirs, texts_of):
     replaced = []  # A narrower silencing is excused only by the one it replaced, on the same code.
     for mark in after:
         if mark.kind == "silenced" and extra[mark.kind, mark.token]:
-            rest = mark.line.replace(mark.token, "").strip()
+            rest = SILENCING.sub("", mark.line).strip()
             old = next((o for o in before if o.kind == mark.kind and lost[o.kind, o.token]
-                        and narrowed(mark.token, o.token) and o.line.replace(o.token, "").strip() == rest), None)
+                        and narrowed(mark.token, o.token) and SILENCING.sub("", o.line).strip() == rest), None)
             if old:
                 extra[mark.kind, mark.token] -= 1
                 lost[old.kind, old.token] -= 1
@@ -331,7 +341,7 @@ def compared(before, after, theirs, texts_of):
     wrote = set()
     if any(extra[m.kind, m.token] and had[m.kind, m.line] for m in after):
         then, now = (text.split("\n") for text in texts_of())
-        changes = difflib.SequenceMatcher(None, then, now).get_opcodes()
+        changes = difflib.SequenceMatcher(None, then, now, autojunk=len(now) > 2000).get_opcodes()
         wrote = {n + 1 for tag, _, _, i, j in changes if tag != "equal" for n in range(i, j)}
     unseen, kept = [], []
     for mark in sorted((m for m in after if m not in replaced), key=lambda m: m.number in wrote):

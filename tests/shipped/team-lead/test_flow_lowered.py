@@ -301,7 +301,46 @@ class Elsewhere(Lowered):
                          ["- Deleted test file: tests/test_gone.py", "- Silenced warning: app.py, line 7"])
 
 
+class Narrowed(Lowered):
+    """A silencing that names nothing new raises nothing, however it is laid out."""
+
+    def quiet(self, before, after):
+        env = self.opened(before)
+        for name, text in after.items():
+            env.write(name, text)
+        env.commit("my work")
+        self.assertNotIn("Lowered bar", self.implemented(env))
+
+    def test_a_new_layout_of_an_annotation_raises_nothing(self):
+        line, spread = "#[allow(dead_code, unused_variables)]\n", "#[allow(\n    dead_code,\n    unused_variables,\n)]\n"
+        java = 'class A {{\n  @SuppressWarnings({})\n  void a() {{}}\n}}\n'
+        self.quiet({"a.rs": line + "fn a() {}\n", "b.rs": spread + "fn b() {}\n",
+                    "A.java": java.format('{\n    "unchecked",\n    "rawtypes"\n  }')},
+                   {"a.rs": spread + "fn a() {}\n", "b.rs": "#[allow(dead_code)]\nfn b() {}\n",
+                    "A.java": java.format('"unchecked"')})
+
+    def test_two_directives_on_one_line_made_narrower_raise_nothing(self):
+        self.quiet({"app.py": "x = int()  # type: ignore  # noqa\n"},
+                   {"app.py": "x = int()  # type: ignore[attr-defined]  # noqa: E501\n"})
+
+
 class Large(Lowered):
+    def test_the_added_mark_is_named_not_an_old_one_between_edited_lines(self):
+        def tests(new):
+            lines = []
+            for n in range(200):
+                lines += ["@unittest.skip"] * (n % 10 == 0 or new and n == 25)
+                lines += [f"def test_{n}{'_renamed' * (new and n in (99, 100))}():", "    pass", ""]
+            return lines
+
+        env = self.opened({"tests/test_long.py": "\n".join(tests(False))})
+        text = tests(True)
+        env.write("tests/test_long.py", "\n".join(text))
+        env.commit("one more test off")
+        added = text.index("def test_25():")
+        self.assertEqual(self.shown(self.implemented(env)),
+                         [f"- New skip or only mark: tests/test_long.py, line {added}"])
+
     def test_a_long_test_file_is_compared_in_little_time(self):
         def java(new):
             tests = [["    @Test", *["    @Disabled"] * (n % 40 == 0 or new and n == 2997), f"    void t{n}() {{",
