@@ -67,15 +67,15 @@ Start once you can state the outcome as pass/fail, reach who you need, see who o
 task. Before your first engineering dispatch, load the entry and Ask Matt yourself: a
 worker's read doesn't count as yours.
 
-- **New:** `flow start ROUTE --record TEAM/state.md` makes the record in the project's existing team folder (`.team/`,
-  `.orchestrator/`, whatever exists); only you run flow on it. Learn who is on the team and what the human reserves. Ask
+- **New:** `flow start ROUTE --record TEAM/state.md` makes the record in the project's existing team folder (such as
+  `.team/`); only you run flow on it. Learn who is on the team and what the human reserves. Ask
   what only the human can settle in one round, each with your recommended answer; it proposes the Consult matrix once,
   with a recommended setting that you use, and say so, when the human is away. What they reserve goes
   under `## Reserved` in `state.md`, the other answers in `agreement.md`: read
   [team memory](references/team-memory.md) when you create it. Tell the team the outcome, how to challenge you and what
   you need.
 - **Returning:** trust the record and the repository over recollection. Reconcile in-flight tasks against disk and live
-  teammates before dispatching anything, so finished work is not sent again. A phase label is not a passed gate. Read [team memory](references/team-memory.md) on a return.
+  teammates before dispatching anything. A phase label is not a passed gate. Read [team memory](references/team-memory.md) on a return.
 
 ## Assigning
 
@@ -88,7 +88,7 @@ A question you can state precisely is a task even while blocked; one you can't p
    green with it (a claim only a reader can judge gets a reviewer; when a change reaches a user or caller, one given to `flow start` names the project's nearest `verify`); the stop rule; the latitude (`--latitude`) when it
    isn't the role's default; what you are least sure of; with
    `--how` the workspace, the files to read and when, the specialists that apply and why a relevant one is left
-   out. Could a strong engineer with only this message do it right?
+   out, and `--screen "WHAT"` on the brief that finishes a screen. Could a strong engineer with only this message do it right?
 2. **Reserved.** What the human reserves beyond the entry's list goes under `## Reserved` in `state.md`, and `flow brief`
    adds it to every worker's list. Each brief that uses a grant quotes it,
    `--granted "WHAT" --quote "WORDS" --source FILE`; nothing else in a brief is a grant.
@@ -119,8 +119,7 @@ ambiguous or consequential, or agents run in parallel; [messages](references/mes
 4. **Record** it in `state.md` in the same turn, a human's instruction and your own decision included.
 5. **Wait** with a limit, never on a signal alone: every assignment has a deadline, and a bounded wait wakes you by then. Never poll in a bare loop.
 
-Spend your context on judgment: open the artifact that decides the question, and take returns as claims with pointers,
-not transcripts.
+Open the artifact that decides the question; returns are claims with pointers, not transcripts.
 
 Moments: M3 working, quiet · M4 approval, question, STOP, capability gap · M5 return, review, CI · M6 challenge ·
 M7 failure · M8 milestone, 2/3 merged · M9 human · M10 cap, stop, outcome met, unattended.

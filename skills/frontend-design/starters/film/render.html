@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Renderer for the film</title>
+<style>@font-face{font-family:Gloock;src:url(fonts/gloock.woff2) format("woff2")}body{margin:0;font-family:Gloock,serif}</style>
+<canvas></canvas>
+<script type="module">
+// Opened by render.py. Draws every frame, and the stills, and hands each one back to the server that serves it.
+import {STILLS, DURATION, FPS, SIZE, draw} from './scene.js';
+
+const canvas = document.querySelector('canvas');
+canvas.width = canvas.height = SIZE;
+const ctx = canvas.getContext('2d');
+const small = document.createElement('canvas');
+small.width = small.height = 720;
+const send = async (name, type, quality, from = canvas) => {
+  const blob = await new Promise(done => from.toBlob(done, type, quality));
+  const answer = await fetch(`save/${name}`, {method: 'POST', body: blob});
+  if (!answer.ok) throw new Error(`${name} was not saved`);
+};
+try {
+  await document.fonts.load('64px Gloock');
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await new Promise(requestAnimationFrame);
+  for (let i = 0; i <= DURATION * FPS; i++) {
+    draw(ctx, i / FPS);
+    await send(`frame-${String(i).padStart(4, '0')}.png`, 'image/png');
+  }
+  for (const [i, t] of STILLS.entries()) {
+    draw(ctx, t);
+    small.getContext('2d').drawImage(canvas, 0, 0, 720, 720);
+    await send(`still-${i}.webp`, 'image/webp', .8, small);
+  }
+  window.film = {fps: FPS, duration: DURATION, stills: STILLS};
+  window.done = 'ok';
+} catch (error) {
+  window.done = String(error);
+}
+</script>

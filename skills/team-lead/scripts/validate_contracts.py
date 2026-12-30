@@ -2483,6 +2483,13 @@ def execute_run(args):
         os.replace(temporary, output)
         temporary = None
         print(f"ok: run record {run_display_path(output)}")
+        if record["outcome"] != "passed":
+            try:
+                if flow_module("flow_report").failed_again(sys.modules[__name__], output, record):
+                    print("Same failure after two tries: change the approach or the brief, unless these tests failed "
+                          "before your work.")
+            except Exception:  # advice only: the record is written and the command's exit status must stand
+                pass
         return status if status >= 0 else 128 - status
     except (OSError, RuntimeError, ValueError) as error:
         print(shown(f"error: run wrapper: {run_display_path(error)}"), file=sys.stderr)

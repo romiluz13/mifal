@@ -33,7 +33,7 @@ brief names before its work. After a compaction, load them again. A `Loaded:` li
 read <path>` prints it).
 
 Run the grilling in rounds; the stop rule holds any cap. Write round <k> to `tasks/$task/round-<k>.md` beside this brief:
-numbered questions, each with your recommended answer, worded so "yes" accepts it. Then ring
+numbered questions, each with your recommended answer, worded so "yes" accepts it. A recommended answer proposes a decision; it never states a fact, result or number you have not seen. Then ring
 `HELP $task grilling round <k>` (a sub-agent ends its turn with that line, and the lead continues it). The lead
 answers in `tasks/$task/answers-<k>.md`; recompute the frontier from the answers until it is empty. The files are
 authoritative and a ring only points at one; never ring ROUND, and never type into another member's composer.

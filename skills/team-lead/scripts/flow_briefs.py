@@ -22,7 +22,6 @@ BLANK = {
     "check": "<run record of the repository's check at the final commit>",
     "findings": "<findings file, each finding ruled>",
     "filed": "<your findings file>",
-    "judge": "<who judged the screen, accept or fix, the pictures and what stays open; or none: and why>",
     "plan": "<the plan you grilled>",
     "design": "<what design-digest prints>",
     "frontier": "<empty, when no question is left>",
@@ -46,10 +45,15 @@ BINDING = (f"Plan path: {BLANK['plan']}", f"Design digest: sha256:{BLANK['design
            f"Frontier: {BLANK['frontier']}")
 
 
-PROOF = (f"- Red run: {BLANK['red']}", f"- Green run: {BLANK['green']}", f"- Check run: {BLANK['check']}")
+# Not in BLANK: a worker whose check passed before the work leaves this line as it is.
+BEFORE = "<for --failed-before: the check's run, only if it failed before your first edit>"
+# Not in BLANK: a screen nobody judged is reminded, never refused.
+JUDGE_BLANK = "<who judged the screen, accept or fix, the pictures and what stays open; or none: and why>"
+PROOF = (f"- Red run: {BLANK['red']}", f"- Green run: {BLANK['green']}", f"- Check run: {BLANK['check']}",
+         f"- Failed before: {BEFORE}")
 REVIEWED = (f"- Findings: {BLANK['findings']}",)
 FILED = (f"- Findings: {BLANK['filed']}",)
-JUDGED = (f"- Judge: {BLANK['judge']}",)
+JUDGED = (f"- Judge: {JUDGE_BLANK}",)
 
 
 def unfilled(portion):

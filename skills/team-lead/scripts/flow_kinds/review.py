@@ -116,7 +116,7 @@ def is_self(record, reviewer):
 def parse(text, axes=AXES):
     """What a findings file says: reviewed, reviewer, spec, findings, scopes ({axis: what a 'none:' line examined})
     and faults ({axis: why the lines it holds are no review}). A line under no axis of `axes` has the axis ''."""
-    heads, held, axis = {}, {}, ""
+    heads, held, axis, judge = {}, {}, "", []
     for line in (line.strip() for line in text.splitlines()):
         if line.startswith("## "):
             axis = next((a for a in axes if re.match(rf"{a}(\W|$)", line[3:].strip(), re.I)), "")
@@ -125,6 +125,8 @@ def parse(text, axes=AXES):
         key, sep, value = line.partition(":")
         if sep and key in ("Reviewed", "Reviewer", "Spec") and key not in heads:
             heads[key] = value.strip()
+        elif re.match(r"(?:- )?Judge\s*(?:\(.*\)\s*)?:", line, re.I):
+            judge.append(line)
         else:
             held.setdefault(axis, []).append(line)
     found, scopes, faults = [], {}, {}
@@ -135,7 +137,7 @@ def parse(text, axes=AXES):
         if examined:
             scopes[axis] = examined
     return {"reviewed": heads.get("Reviewed", ""), "reviewer": heads.get("Reviewer", ""), "spec": heads.get("Spec", ""),
-            "findings": found, "scopes": scopes, "faults": faults}
+            "findings": found, "scopes": scopes, "faults": faults, "judge": judge}
 
 
 def no_spec(spec):
@@ -285,6 +287,8 @@ def receive(ctx, record, path, rules):
     ids = [f["id"] for f in found]
     rules.check("findings-id", len(set(ids)) == len(ids) and not earlier & set(ids),
                 "each finding needs an id no other round used", fix)
+    import flow_screen  # it imports this module
+    judged = flow_screen.found(ctx, record, said["judge"], target, rules, fix)
     opened = since(record)
     rules.check("findings-fresh", opened is not None and target.stat().st_mtime > opened.timestamp() - 1,
                 "the findings file is older than the review step", "review again, then " + fix)
@@ -300,10 +304,15 @@ def receive(ctx, record, path, rules):
     kept.write_bytes(target.read_bytes())
     named = {os.path.realpath(ctx.cwd / os.path.expanduser(part)) for part in (said["spec"], *said["spec"].split(", "))}
     beside = pinned if pinned and os.path.realpath(pinned) not in named else ""
+    import flow_proof
+    for verdict, pictures in judged:
+        if pictures:
+            verdict["pictures"] = [str(flow_proof.keep(record, kept, p, copy=True)) for p in pictures]
+    judge = [verdict for verdict, _ in judged]
     record.log(event="findings", at=records.log_stamp(records.now()), file=str(kept), sha256=records.sha256_file(kept),
                reviewed=commit, reviewer=reviewer, spec=said["spec"], findings=found, scopes=said["scopes"], content=seen,
                folder=list(record.path.parent.parts),
-               **({"pinned": beside} if beside else {}))
+               **({"pinned": beside} if beside else {}), **({"judge": judge} if judge else {}))
     return f"Received: {moved_on}." if moved_on else ""
 
 
@@ -455,7 +464,10 @@ def commands(ctx, record):
     """What the review owes now and the commands that move it."""
     if not record.work():
         return flow_document.commands(ctx, record)
-    owed = f"a findings file: {form(ctx, record)}. Findings are ruled one by one; upheld ones are fixed, then looked at again"
+    import flow_screen  # it imports this module
+    screen = flow_screen.owed(record)
+    owed = (f"a findings file: {form(ctx, record)}.{screen} Findings are ruled one by one; upheld ones are fixed, then "
+            "looked at again")
     if record.route() == "review":
         owed = owed.replace("are fixed, then looked at again", "are reported, or fixed with --fix and looked at again")
     seen = rounds(record)
@@ -490,7 +502,7 @@ def commands(ctx, record):
         return (f"the commit that fixes {found}; {why}",
                 ["Next: " + ctx.command(f"rule {found} upheld \"WHY\" --fix COMMIT")])
     if found_content(ctx, record, repo, seen[-1]) == now:
-        return (f"the check at {head[:12]}" if check else "nothing more: close the review"), \
+        return (f"the check at {head[:12]}" if check else "nothing more: close the review") + (screen and "." + screen), \
             implement.in_turn(lacking, ctx.command("done review" + check))
     owed = (f"a look at the fixes (a findings file on the diff since {seen[-1]['reviewed'][:12]}) and the check at "
             "the new commit")
@@ -590,6 +602,7 @@ def collect(ctx, record, args, rules):
         # The caller may stand in another checkout: the same content under another commit.
         run = ctx.vc.complete_run_record(path)
         checked, quotes = run["before"]["head"], implement.quotes(ctx, {"check": (path, run)})
+    import flow_screen  # it imports this module
     pin(ctx, record, repo, head)
     last = rounds(record)[-1]
     skipped, unseen = None, []
@@ -601,7 +614,8 @@ def collect(ctx, record, args, rules):
             "base": record.value("Start"), "named": record.work().get("named", ""),
             "skipped": skipped, "unseen": unseen, "quotes": quotes,
             "rulings": {name: taken(r) for name, r in record.rulings().items()}, "repo": str(repo),
-            "check": str(files[-1][0]) if runs else "", "covers": f"commit {head}"}
+            "check": str(files[-1][0]) if runs else "", "covers": f"commit {head}",
+            "tell": flow_screen.reminder(ctx, record)}
 
 
 def pin(ctx, record, repo, head):

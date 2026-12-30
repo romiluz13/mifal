@@ -8,6 +8,7 @@ import shlex
 from pathlib import Path
 from typing import NamedTuple
 
+import flow_briefs
 import flow_place
 import flow_record as records
 import flow_tickets
@@ -43,9 +44,10 @@ def named(ctx, value, brief):
     return ctx.vc.workflow_path(value, brief)
 
 
-def keep(record, brief, path):
-    """`path`, or a copy beside the brief when it lies outside the record's folder, where a worktree may go."""
-    if record.path.parent in path.parents:
+def keep(record, brief, path, copy=False):
+    """`path`, or a copy beside the brief when it lies outside the record's folder, where a worktree may go.
+    `copy` copies it from inside too, for a picture in a folder that may be cleared."""
+    if not copy and record.path.parent in path.parents:
         return path
     folder, data, n = brief.with_suffix(""), path.read_bytes(), 1
     folder.mkdir(parents=True, exist_ok=True)
@@ -231,7 +233,7 @@ def collect(ctx, record, before, brief, latest, handed, rules):
                     f"{RUNS[key]}", fix)
     rules.stop()
     loaded = {key: implement.load(ctx, named(ctx, values[0], brief), RUNS[key], rules, again) for key, values in lines.items()}
-    old = said(latest, "Failed before")
+    old = [value for value in said(latest, "Failed before") if value != flow_briefs.BEFORE]
     rules.check("ticket-run", len(old) < 2, "the return names more than one 'Failed before'", fix)
     old = implement.load(ctx, named(ctx, old[0], brief), "Failed before", rules, again) if old else None
     rules.stop()

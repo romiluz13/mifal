@@ -210,6 +210,7 @@ class DocsConsumers(unittest.TestCase):
                   ("docs/INSTALL.md", "tests/test_homes.py"): "a docstring",
                   ("README.md", "tests/shipped/team-lead/test_reading_budget.py"): "names READMEs inside team-lead",
                   ("README.md", "tests/shipped/herdr_adapter/test_cli.py"): "reads the adapter's own README",
+                  ("README.md", "tests/test_starters.py"): "reads the starters' own README",
                   ("README.md", "tests/test_upstream.py"): "writes a README into a fixture skill"}
 
     def code(self):

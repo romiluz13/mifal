@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import os
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import flow_document
 import flow_looked
@@ -247,6 +249,18 @@ def rejected(record):
     return list(dict.fromkeys((name, r["id"], r["why"]) for name, r in ruled if r["verdict"] == "rejected"))
 
 
+def off_agreed(ctx, record):
+    """The line, if any, for work that closed on another command than the check agreed at start."""
+    work, agreed = record.work() or {}, record.at_start().get("check")
+    if not agreed or "check" not in work.get("names", []):
+        return []
+    run = held_run(ctx, work["files"], work["runs"][work["names"].index("check")])
+    if run is None or is_agreed_check(agreed, run["argv"]):
+        return []
+    return [f"{record.work_step().capitalize()} closed on `{implement.command_line(run)}`, another command than the "
+            f"agreed check `{agreed}`"]
+
+
 def look_first(ctx, record, closing, product):
     """What a person should check before the rest, from facts the report already holds; `product` is what the running
     product adds to them, or ''."""
@@ -258,6 +272,7 @@ def look_first(ctx, record, closing, product):
             found.append(f"Claim {name} was closed by another command than its agreed check")
     if product:
         found.append(product)
+    found += off_agreed(ctx, record) + flow_screen.still_open(record) + flow_screen.unjudged(record)
     if record.work():
         found += [f"Commits put before no reviewer: {line[len(flow_looked.IN_NO_RANGE):]}"
                   for line in flow_looked.lines(ctx, record, whole=False) if line.startswith(flow_looked.IN_NO_RANGE)]
@@ -311,6 +326,56 @@ def committed(ctx, repo, head, names):
             for name, (mode, kind, item) in held.items()}
 
 
+def seen(ctx, repo, run, names):
+    """{name: (digest, can run) or None without the file} of each of `names` as `run` saw it."""
+    files = run["before"]["files"]
+    held = committed(ctx, repo, run["before"]["head"], names - set(files))
+    return {name: held.get(name) if name not in files else None if files[name]["kind"] == "deleted"
+            else (files[name]["sha256"], files[name].get("executable", False)) for name in names}
+
+
+def same_work(ctx, repo, one, two, own):
+    """Whether two runs saw the same content, committed or not; `own`, the folder of the run records, is not work."""
+    a, b = one["before"], two["before"]
+    names = {*a["files"], *b["files"]}
+    if a["head"] != b["head"]:
+        listed = ctx.tool.git(repo, "diff", "--name-only", "-z", "--no-renames", a["head"], b["head"])
+        names |= {os.fsdecode(n) for n in listed.split(b"\0") if n}
+    names = {n for n in names if not (own and n.startswith(own))}
+    return a.get("explicitFiles") == b.get("explicitFiles") and seen(ctx, repo, one, names) == seen(ctx, repo, two, names)
+
+
+def failed_again(vc, output, latest):
+    """Whether the run just written at `output` is the first to fail on the same tests of that command on a third content
+    in a row: the start and two tries. A passing run, or other names, start the count again."""
+    names = set(flow_red.failed_tests(vc, latest))
+    if not names:
+        return False
+    runs = []
+    for path in output.parent.glob("*.json"):
+        try:
+            run = json.loads(path.read_text(encoding="utf-8"))
+            if (run["argv"], run["cwd"]) == (latest["argv"], latest["cwd"]) and run["startedAt"] <= latest["startedAt"]:
+                runs.append(run)
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+    runs.sort(key=lambda run: run["startedAt"], reverse=True)
+    streak = list(itertools.takewhile(
+        lambda run: run["outcome"] != "passed" and set(flow_red.failed_tests(vc, run)) == names, runs))
+    repo = Path(latest["repo"])
+    inside = output.parent.relative_to(repo).parts[:1] if output.parent.is_relative_to(repo) else ()
+    own = inside[0] + "/" if inside and inside[0].startswith(".") else ""
+    ctx = SimpleNamespace(tool=vc.run_snapshot_tool())
+    contents, new = [], False  # one run of each content, oldest first
+    for run in reversed(streak):
+        new = not any(same_work(ctx, repo, run, known, own) for known in contents)
+        if new:
+            contents.append(run)
+        if len(contents) > 3:
+            return False
+    return new and len(contents) == 3
+
+
 def differing_between(ctx, record, repo, red, green):
     """The files whose content differs between what the `red` and the `green` run saw, or None when `repo` cannot say.
     Git's own comparison of the two commits answers for every file neither run saw uncommitted."""
@@ -320,14 +385,7 @@ def differing_between(ctx, record, repo, red, green):
     changed = set(flow_place.differing(ctx, record, repo, *heads))
     loose = {*red["before"]["files"], *green["before"]["files"]}
 
-    def seen(run):
-        """{name: (digest, can run) or None without the file} of each loose file as `run` saw it."""
-        files = run["before"]["files"]
-        held = committed(ctx, repo, run["before"]["head"], loose - set(files))
-        return {name: held.get(name) if name not in files else None if files[name]["kind"] == "deleted"
-                else (files[name]["sha256"], files[name].get("executable", False)) for name in loose}
-
-    was, now = seen(red), seen(green)
+    was, now = seen(ctx, repo, red, loose), seen(ctx, repo, green, loose)
     folder = flow_place.record_folder(ctx, record, repo)
     return sorted(n for n in changed - loose | {n for n in loose if was[n] != now[n]} if flow_place.outside(n, folder))
 

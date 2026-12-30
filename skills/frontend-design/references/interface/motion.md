@@ -1,82 +1,63 @@
 # Motion craft
 
-Read for changed animation or meaningful interaction timing. Adapted from
-LottieFiles motion-design 1.0.0 and Impeccable 4.9.2 animate; technical runtime
-requirements and accessibility take precedence over stylistic heuristics.
+Read for changed animation or meaningful interaction timing. Runtime
+requirements and accessibility take precedence over style heuristics.
 
 ## Direct the motion
 
-Name the purpose: feedback, state change, spatial continuity, hierarchy, or an
+Name the purpose: feedback, state change, spatial continuity, hierarchy or an
 authored creative moment. Identify the focal element, sequence and settled
-state. Match intensity to the task and brand. Supporting layers are optional;
-add one only when it improves the message. Ordinary controls can stay simple.
+state, and match intensity to the task and brand. Ordinary controls stay
+simple; add a supporting layer only when it improves the message.
 
-Use a small timing/easing vocabulary. Rough starting ranges are 100–150ms for
-immediate feedback, 150–300ms for routine state changes and 300–500ms for larger
-transitions. Authored storytelling can justify a different pace. Test reading
-time and responsiveness rather than treating ranges as universal thresholds.
+Rough starting ranges: 100–150ms for immediate feedback, 150–300ms for routine
+state changes, 300–500ms for larger transitions. Storytelling can justify
+another pace. Entrances often decelerate; keep velocity when an interaction can
+be interrupted. Scroll-scrubbed movement may need linear timing (GSAP
+containerAnimation takes `ease: "none"`). A fade or an instant change can be
+the right state or reduced-motion response.
 
-Natural deceleration often works for entrances; preserve velocity/continuity
-when an interaction can be interrupted. Scroll-scrubbed movement may require
-linear timing, including GSAP containerAnimation with `ease: "none"`. A fade
-or instantaneous change can be the appropriate state/reduced-motion response.
-
-One meaningful coordinated sequence beats decorative movement on every
-section. Set a task-specific stagger budget; keep essential controls usable
-without waiting for secondary motion. An interaction should remain comfortable
-after repeated use, not merely impressive on the first viewing.
-
-On hover, keep the hovered element and its neighbors in place and let a
-child carry the motion, so the pointer's target stays under the pointer.
-An optional hover preview may wait on entry; it responds at once on exit.
+One coordinated sequence beats decoration on every section. Keep essential
+controls usable without waiting for secondary motion, and comfortable after
+repeated use. On hover, keep the hovered element and its neighbors in place and
+let a child move, so the target stays under the pointer. A hover preview may
+wait on entry; it responds at once on exit.
 
 ## Select and implement
 
-Use CSS for simple effects. Choose the project's existing Motion/GSAP/native
-API for dynamic state, gestures or sequences; read official docs matching its
-installed version. Use one owner for each animated property and clock.
+Use CSS for simple effects, and the project's existing Motion, GSAP or native
+API for state, gestures and sequences, with docs matching its installed
+version. One owner per animated property and clock. Keep content visible by
+default, prefer composited properties, bound costly filters, shadows and canvas
+work, pause loops offscreen or hidden, and release observers, listeners, timers
+and animation resources on unmount.
 
-Keep content visible by default. Prefer appropriate composited properties,
-bound costly filters/shadows/canvas work and measure on the target workload.
-Pause nonessential loops offscreen/hidden; release observers, listeners,
-timers and animation resources on unmount. A GPU path is not unlimited capacity.
+Support reduced motion without erasing state feedback. Keep keyboard, focus and
+touch paths usable, give sustained motion a pause control, and keep a way out
+of immersive scroll scenes.
 
-## Preserve usability and prove behavior
+## Prove behavior
 
-Support reduced motion without erasing state feedback. Keep keyboard/focus
-and touch paths usable. Provide appropriate pause/control for sustained motion
-and preserve navigation escape from immersive scroll scenes.
+Run the ones the change can break:
 
-Exercise interruption, rapid reversal/repeated input, hidden-tab return,
-resize and remount where affected. Compare reduced-motion and normal modes.
-Use relevant measurements for performance claims; label simulations and device
-limits. A prototype scrubber or slow-motion control can aid review of a
-complex sequence; it need not become permanent product UI.
+- **Interrupt:** reverse the change at about 30% and again at about 70% of its
+  duration, then toggle it quickly five times. It continues from where it is; a
+  jump to an end state, a flash or a replayed entrance fails.
+- **Slow replay:** watch it at a tenth of the speed. Right after starting it,
+  run `document.getAnimations().forEach(a => a.playbackRate = 0.1)` (CSS and Web
+  Animations), or `gsap.globalTimeline.timeScale(0.1)`.
+- **Page or view transition:** the page moves and the header stays; Back goes
+  back, reversing the direction; each `view-transition-name` is unique.
+- **Lifecycle:** hidden-tab return, resize and remount where affected.
+- **Speed:** a performance claim needs a measurement on the target workload;
+  label simulations and device limits.
 
-Judge changed web animation by captured evidence, never one screenshot.
-Capture the same interaction twice, normally first, then after `agent-browser
-set media reduced-motion`. Each capture keeps the region before and after
-settling (`agent-browser screenshot '<region-selector>' <file>`) and the
-movement between (`agent-browser record start <file> --fps 60
---contact-sheet --contact-sheet-threshold 0.005`, which needs ffmpeg; the
-low threshold keeps a small region's changes). A fresh reviewer with no
-conversation history and no browser reads only that evidence, the request
-and the motion's purpose. It checks continuity (no jump, flash, clipping or
-replayed entrance between frames), craft (duration fits distance, exits
-faster than entrances) and reduced motion (spatial movement removed or
-much reduced, state feedback kept), and returns one disposition:
-
-- **recapture:** evidence is blank, stale, partial or of the wrong region;
-  repair it before any verdict.
-- **fix:** apply its ordered fixes in one batch and recapture both modes.
-- **ship:** report ship for the scope it actually checked.
-
-Rounds follow the fresh-review rule in
-[UX acceptance](../../../team-lead/references/ux-acceptance.md); a partial
-verdict never becomes a claim of smoothness.
-
-Local adjustments replace upstream mandatory three-layer rules, universal
-linear/opacity bans, fixed one-third constraints and contradictory stagger
-limits. These changes preserve the requested runtime and accessible behavior.
+Judge changed motion from captured film, never one screenshot. `look.py` films
+the page (see [UX acceptance](../../../team-lead/references/ux-acceptance.md)).
+For one control, record it yourself into the same folder, normally and again
+after `agent-browser set media reduced-motion`: `agent-browser record start
+<file> --fps 60 --contact-sheet --contact-sheet-threshold 0.005` (needs ffmpeg;
+the low threshold keeps a small region's changes), plus a still before and
+after. Name those files in `SUMMARY.md`, where the motion reviewer starts.
 
 <!-- Modified by Mifal: Mifal adapted selected Impeccable and LottieFiles guidance into this file. Upstream, revision and licence: third_party/provenance.json. -->

@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import unittest
+from pathlib import Path
 
 import test_update
 from support import PYTHON, REPO, Sandbox, snapshot
@@ -26,6 +27,7 @@ class Doctor(Sandbox):
         self.herdr_schema(SCHEMA.read_text())
         self.harness_fakes(*HARNESSES)
         self.fake("agent-browser", "exit 0")
+        self.fake("ffmpeg", "exit 0")
         self.install()
 
     def herdr_schema(self, text):
@@ -206,6 +208,32 @@ class Broken(Doctor):
         self.assertEqual(self.failed(result), [], result.stdout)
         self.assertRegex(result.stdout, r"(?m)^WARN agent-browser: .*not on PATH")
         self.assertIn("npm i -g agent-browser && agent-browser install", result.stdout)
+
+    def test_ffmpeg_on_path_passes_and_is_not_run(self):
+        result = self.doctor()
+        self.assertRegex(result.stdout, r"(?m)^PASS ffmpeg: ")
+        self.assertEqual([c for c in self.called() if c.startswith("ffmpeg")], [])
+
+    def path_without(self, name):
+        """The usual PATH; a system folder that really holds `name`, as Linux's /usr/bin may, is a folder of links."""
+        folders = []
+        for number, folder in enumerate((self.fakebin, Path("/usr/bin"), Path("/bin"))):
+            if (folder / name).exists():
+                links = self.root / f"system-{number}"
+                links.mkdir()
+                for entry in folder.iterdir():
+                    if entry.name != name:
+                        (links / entry.name).symlink_to(entry)
+                folder = links
+            folders.append(str(folder))
+        return os.pathsep.join(folders)
+
+    def test_a_missing_ffmpeg_warns_with_what_it_costs_and_how_to_get_it(self):
+        self.unfake("ffmpeg")
+        result = self.doctor(PATH=self.path_without("ffmpeg"))
+        self.assertEqual(self.failed(result), [], result.stdout)
+        self.assertRegex(result.stdout, r"(?m)^WARN ffmpeg: .*not on PATH.*no film")
+        self.assertRegex(result.stdout, r"(?m)^ +fix: .*ffmpeg")
 
     def test_a_herdr_that_prints_no_schema_warns(self):
         for printed in ("", "[22]", "null"):
@@ -703,6 +731,7 @@ class OtherSkillFilters(Doctor):
         self.herdr_schema(SCHEMA.read_text())
         self.harness_fakes(*HARNESSES)
         self.fake('agent-browser', 'exit 0')
+        self.fake('ffmpeg', 'exit 0')
 
     def five_fixtures(self, name, version, key, hidden, filename='settings.json', variable=None):
         self.install()

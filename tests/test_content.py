@@ -677,10 +677,12 @@ class SoloEntry(unittest.TestCase):
                 (entry, "The brief for a screen takes `--screen \"WHAT\"`."),
                 (entry, "`flow route` changes a route that proved wrong."),
                 (flat("skills/team-lead/references/ux-acceptance.md"),
-                 "The return of the first accepted one says who judged it, in one line under Evidence: `- Judge: NAME | "
+                 "Its return says who judged it, in one line under Evidence: `- Judge: NAME | "
                  "accept | PICTURES`, `- Judge: NAME | fix | PICTURES | WHAT STAYS OPEN`, or `- Judge: none: WHY`."),
                 (flat("skills/team-lead/references/ux-acceptance.md"),
-                 "`flow brief` alone asks for this line, so without a brief, record the verdict yourself."),
+                 "Solo, with no brief, the line goes in the review's findings file, in the same three forms."),
+                (flat("skills/team-lead/references/ux-acceptance.md"),
+                 "flow reminds of a missing line and never refuses for one"),
                 (entry, "stay in two axes, Standards and Spec, never merged; each has its place, trigger, rule or spec line, consequence and evidence; an empty axis says what was examined"),
                 (entry, "recommend, then wait for the human's direction"),
                 (entry, "a request that names the outcome gives it for those states"),
@@ -791,6 +793,10 @@ class InterfaceReferenceRouting(unittest.TestCase):
 
     def test_ux_acceptance_selects_the_scroll_media_reference(self):
         self.assertIn((REPO / self.FOLDER / "scroll-media.md").resolve(),
+                      self.links("skills/team-lead/references/ux-acceptance.md"))
+
+    def test_ux_acceptance_hands_the_judges_their_briefs(self):
+        self.assertIn((REPO / "skills/team-lead/references/judges.md").resolve(),
                       self.links("skills/team-lead/references/ux-acceptance.md"))
 
 
