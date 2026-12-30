@@ -320,6 +320,12 @@ class Narrowed(Lowered):
                    {"a.rs": spread + "fn a() {}\n", "b.rs": "#[allow(dead_code)]\nfn b() {}\n",
                     "A.java": java.format('"unchecked"')})
 
+    def test_the_words_of_a_reason_are_no_rule(self):
+        self.quiet({"a.rs": "#[allow(dead_code)]\nfn a() {}\n",
+                    "b.rs": '#[allow(dead_code, reason = "old words")]\nfn b() {}\n'},
+                   {"a.rs": '#[allow(dead_code, reason = "called from C")]\nfn a() {}\n',
+                    "b.rs": '#[allow(dead_code, reason = "new words")]\nfn b() {}\n'})
+
     def test_two_directives_on_one_line_made_narrower_raise_nothing(self):
         self.quiet({"app.py": "x = int()  # type: ignore  # noqa\n"},
                    {"app.py": "x = int()  # type: ignore[attr-defined]  # noqa: E501\n"})
