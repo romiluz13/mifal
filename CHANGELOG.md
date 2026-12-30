@@ -4,6 +4,13 @@
 
 **A team that organises itself, and a report that shows its weak points.**
 
+- The engineering entry now loads the `team-lead` skill before the first of two or more workers, at once or in turn. A worker is an agent that writes files; reads, checks, grillers and reviews never count. Before, only a request for a team loaded it.
+- Asking for a team, a team lead or builders in panes now also allows the panes: same agent, account and permissions, at most five open at once. Another account, agent kind, paid service or machine still needs your yes. "Sub-agents" or "parallel agents" alone open no pane.
+- In Herdr, a builder gets its own named pane, and a read, a check or a review is a sub-agent. Names are `PROJECT-ROLE-NUMBER`, such as `shop-builder-2`, so two teams no longer clash over `reviewer`. In Herdr Desktop a worker opens in a tab of the lead's own space; before, it could run with no tab at all. The lead closes a pane when its work is accepted, after a look at the screen: a draft or a running program keeps it open.
+- `mifal flow` shows where a build or a fix lowered a bar: a deleted test file, a new skip or only mark, a newly silenced warning, or a key with a known provider's shape. The list has file and line, never the key's text. A reviewer's brief holds it, and "Look here first" in the report shows up to five lines. It refuses nothing for it ([ADR 0011](docs/adr/0011-refuse-only-what-the-refused-agent-can-fix.md)). It reads Python, JavaScript and TypeScript, Go, Rust, Java and Kotlin, and Ruby; `docs/TRUST.md` says what it misses.
+- A worker's return answers every checkbox of its ticket with a file, a passed run, `stated: WHY` or `not done: WHY`. `accept` refuses one that is left out, blank, or names a file or run that is not there or failed. The report shows the last two kinds first. Nothing judges whether a proof is good. Tickets without checkboxes, and briefs written before the update, are accepted as before.
+- The brief of a whole-branch reviewer lists the accepted returns.
+
 ## 0.9.0
 
 **Mifal designs bolder screens and looks at them like a reader: rival sketches first, four working examples, a program that photographs and films a page, and a judge who saw no code.**
