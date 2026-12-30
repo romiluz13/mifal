@@ -1,5 +1,6 @@
 """A lowered bar: what `flow` shows of deleted tests, new skips, silenced warnings and keys, and never refuses."""
 import re
+import signal
 import sys
 import time
 import unittest
@@ -413,6 +414,18 @@ class Patterns(unittest.TestCase):
             with self.subTest(path):
                 self.assertEqual(sorted((mark.number, mark.kind) for mark in flow_lowered.marks(path, text)),
                                  [(number, kind) for number, (kind, _) in enumerate(rows, 1) if kind])
+
+    def test_a_long_line_of_calls_is_read_in_little_time(self):
+        rows = "[new Date(2026, 0).getTime(), 0], " * 60
+        text = f"test.each([{rows}])('x', fn)\ntest.each([{rows}]).skip('x', fn)\n"
+
+        def stop(*_):
+            raise AssertionError("still reading the line after 20 s")
+
+        self.addCleanup(signal.signal, signal.SIGALRM, signal.signal(signal.SIGALRM, stop))
+        self.addCleanup(signal.alarm, 0)
+        signal.alarm(20)
+        self.assertEqual([(mark.number, mark.kind) for mark in flow_lowered.marks("src/a.test.ts", text)], [(2, "skip")])
 
     def test_each_provider_has_a_shape_and_an_example_is_left_out(self):
         values = ["AKIA" + "Q" * 16, "ghp_" + "a" * 36, "github_pat_" + "a" * 22, "glpat-" + "a" * 20,

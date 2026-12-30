@@ -45,8 +45,9 @@ LANGUAGES = (
         # A quote or a backtick inside a regular expression opens no string.
         lexer=rf"(?P<comment>{SLASHES})|(?P<string>`[^`\\]*(?:\\[\s\S][^`\\]*)*`?|{QUOTED}"
               r"|(?:(?<=[=(,:;!&|?\[{])|(?<=return)|(?<==>))[ \t]*/(?![/*\s])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/)",
-        skips=r"(?:await )?(?:it|test|describe|context|suite|specify|bench)(?:\.\w+(?:\([^\n]*?\))?)*?"
-              r"\.(?:skip|only|skipIf|runIf|fixme|failing)\b(?=\s*[.(<\"])"
+        # One stretch from the first `(` to a later `)` holds every call between: a choice per call doubles the time.
+        skips=r"(?:await )?(?:it|test|describe|context|suite|specify|bench)(?:\.\w+)*?"
+              r"(?:\.\w+\([^\n]*?\)(?:\.\w+)*?)??\.(?:skip|only|skipIf|runIf|fixme|failing)\b(?=\s*[.(<\"])"
               r"|x(?:it|test|describe|context|specify)(?:\.each\b|(?=\s*\())"
               r"|f(?:it|test|describe|context|specify)(?:\.each\b|(?=\s*\(\s*\"\"))|(?:this|t|ctx|context)\.skip\(",
         comments=r"^\s*(?://+|/\*+|\*)\s*(?:eslint-disable(?:-next-line|-line)?\b(?:[^*\n-]|-(?!-)|\*(?!/))*"
