@@ -56,8 +56,9 @@ def form(folder, criteria):
     if not criteria:
         return []
     return ["", "### Criteria",
-            f"One line for each checkbox of your ticket. Put after `=>` a file of your commit or of {folder}/ (`::test` "
-            "or `:line` may follow it), a run record that passed, `stated: WHY` or `not done: WHY`.",
+            f"One line for each checkbox of your ticket. Put after `=>` one file of your commit or of {folder}/ (`::test` "
+            "or `:line` may follow it) or one run record that passed, nothing after it; else `stated: WHY` or "
+            "`not done: WHY`.",
             *[line(n, text) + flow_briefs.BLANK["proof"] for n, text in enumerate(criteria, 1)]]
 
 
@@ -134,7 +135,7 @@ def check_shown(ctx, answers, brief, repo, checkout, held, rules, fix):
     for number, (text, said) in enumerate(answers, 1):
         wrong = "" if reason_of(said) else fault(ctx, said, brief, repo, checkout, held)
         rules.check("accept-proof", not wrong, f"criterion C{number} '{text}': '{said[:80]}' {wrong}",
-                    f"name a proof that is there, or write `not done: WHY`; then {fix}")
+                    f"name one file or one passed run, nothing after it, or write `not done: WHY`; then {fix}")
 
 
 def unproven(answers):

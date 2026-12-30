@@ -96,6 +96,15 @@ class RefusalTests(unittest.TestCase):
                 self.assertIn("criterion C4 'the help names it'", build.refused(why, "accept", "8"))
 
 
+    def test_the_form_and_the_refusal_say_one_file_or_run_and_nothing_after_it(self):
+        build = Criteria(self)
+        build.returned()
+        self.assertIn("one file of your commit", build.brief_path(8).read_text())
+        for said in ("t1.py, test_t1.py", "test_t1.py: passes"):
+            with self.subTest(said):
+                answer(build.brief_path(8), {4: said})
+                build.refused("name one file or one passed run, nothing after it", "accept", "8")
+
     def test_a_failed_run_is_refused_though_the_commit_holds_it(self):
         build = Criteria(self)
         build.brief(8, "01")
