@@ -22,7 +22,7 @@ agreement names; anything else isn't yours to onboard or message.
 Record each teammate in `state.md`: name, `pane_id`, `agent` kind (Herdr's detection, not a model version) and
 `agent_session.value` when present. Briefs, rings and the record all use names, so give every team pane a short, stable
 one (`herdr agent rename <pane> <name>`), note it in `agreement.md`, and name your own pane, `$HERDR_PANE_ID`, so
-workers can reach you. Workers and `--owner` are `PROJECT-ROLE-BRIEF` (`mifal-builder-2`): letter first, 32 at most,
+workers can reach you. Workers and `--owner` are `PROJECT-ROLE-BRIEF` (`mifal-builder-2`): `[a-z][a-z0-9_-]{0,31}`,
 shorten PROJECT. Read live names first; a taken one gets a letter, its holder untouched. You are `PROJECT-lead`.
 
 ## Launch

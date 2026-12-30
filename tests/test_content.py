@@ -999,7 +999,7 @@ class TeamOrganisesItself(unittest.TestCase):
     def test_names_have_one_form_and_the_lead_names_its_own_pane_in_both_herdrs(self):
         self.holds(flat(SKILL_MD), "before the first brief, launch or prompt")
         self.holds(flat(HERDR_MD), "Workers and `--owner` are `PROJECT-ROLE-BRIEF` (`mifal-builder-2`)",
-                   "letter first, 32 at most, shorten PROJECT.",
+                   "(`mifal-builder-2`): `[a-z][a-z0-9_-]{0,31}`, shorten PROJECT.",
                    "Read live names first; a taken one gets a letter, its holder untouched.", "You are `PROJECT-lead`.")
         self.holds(flat(HERDR_DESKTOP_MD), "--name <name> ",
                    "herdr-app do tab.rename --id YOUR-TAB --name PROJECT-lead")

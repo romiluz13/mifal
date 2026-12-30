@@ -59,7 +59,8 @@ a small window, then work out which it is:
 - **Progressing slowly:** extend the wait once, with a new limit.
 - **Thrashing** (repeating attempts that fail): stop it and re-brief with what's missing.
 - **Lost the thread** (re-asking settled questions, contradicting its own earlier findings, ignoring constraints in
-  the brief): stop it and re-brief from the record. With authority, start a fresh session.
+  the brief): stop it and re-brief from the record. With authority, start a fresh session
+  ([below](#keeping-or-restarting-a-teammates-session)).
 - **A service or tool failure:** that's a problem with the environment, not with the teammate's reasoning. Record it
   that way.
 
@@ -97,7 +98,7 @@ an approval, a product decision, or bad news. It's a pager, not a feed. Routine 
 
 ## Keeping or restarting a teammate's session
 
-Where this section asks for authority, the team's [pane grant](herdr.md#launch) gives it for a pane. Keep the same
+Where this page asks for authority, the team's [pane grant](herdr.md#launch) gives it for a pane. Keep the same
 session for follow-on work on the same ticket: its context and the feedback you've already given it are an asset. Start
 a fresh one, with authority, for the next ticket, for unrelated work, or once a teammate has lost the thread. On every
 agent a new process in a shell pane is a fresh context. An agent's own clear command gives one too, once you have
