@@ -473,7 +473,10 @@ def run(ctx, args):
     if args.of:
         how.insert(1, f"Return under review: {brief_path(record, args.of)}")
     if args.role == "reviewer":
-        lowered = flow_lowered.lines(ctx, record, ctx.worktree() or ctx.cwd, start, end, everything=not args.of)
+        repo, built = ctx.worktree() or ctx.cwd, next((e for e in record.logged("brief") if e["id"] == args.of), {})
+        # A ticket's own commits, as `accept` counts them: none of another ticket it merged in.
+        own = flow_proof.own_commits(ctx, record, repo, built["ticket"], start, end, set()) if built.get("ticket") else None
+        lowered = flow_lowered.lines(ctx, record, repo, start, end, own, everything=not (args.of or args.start))
         how += ["Lowered bar in this range, for you to judge:", *[f"- {line}" for line in lowered]] if lowered else []
     if args.role == "griller":
         how += flow_request.griller_how(record)

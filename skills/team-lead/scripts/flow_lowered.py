@@ -2,8 +2,10 @@
 as ADR 0011 says."""
 from __future__ import annotations
 
+import difflib
 import os
 import re
+from bisect import bisect_right
 from collections import Counter
 from typing import NamedTuple
 
@@ -30,6 +32,7 @@ LANGUAGES = (
         skips=r"@(?:unittest\.)?(?:skip(?:If|Unless)?|expectedFailure)\b|@(?:pytest\.)?mark\.(?:skip|skipif|xfail)\b"
               r"|pytestmark *= *\[?(?:pytest\.)?mark\.(?:skip|skipif|xfail)\b"
               r"|(?:return |raise )?(?:self\.skipTest|pytest\.(?:skip|xfail)|(?:unittest\.)?SkipTest)\("
+              r"|(?:skip|xfail)\(\s*\"\""
               r"|(?:\w+ *= *)?pytest\.importorskip\(",
         comments=r"(?<![`'\"])#[ \t]*(?:noqa\b(?::[ \t]*[A-Z]+\d+(?:[, \t]+[A-Z]+\d+)*)?|type:[ \t]*ignore(?:\[[^\]]*\])?"
                  r"|pylint:[ \t]*(?:disable(?:-next)?|skip-file)(?:=[\w, -]+)?|pyright:[ \t]*ignore(?:\[[^\]]*\])?"
@@ -39,9 +42,10 @@ LANGUAGES = (
         # A quote or a backtick inside a regular expression opens no string.
         lexer=rf"(?P<comment>{SLASHES})|(?P<string>`[^`\\]*(?:\\[\s\S][^`\\]*)*`?|{QUOTED}"
               r"|(?<=[=(,:;!&|?\[{])[ \t]*/(?![/*\s])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/)",
-        skips=r"(?:await )?(?:it|test|describe|context|suite|specify|bench)(?:\.\w+)*"
+        skips=r"(?:await )?(?:it|test|describe|context|suite|specify|bench)(?:\.\w+(?:\([^\n]*?\))?)*?"
               r"\.(?:skip|only|skipIf|runIf|fixme|failing)\b(?=\s*[.(<\"])"
-              r"|[xf](?:it|test|describe|context|specify)(?:\.each\b|(?=\s*\(\s*\"\"))|(?:this|t|ctx|context)\.skip\(",
+              r"|x(?:it|test|describe|context|specify)(?:\.each\b|(?=\s*\())"
+              r"|f(?:it|test|describe|context|specify)(?:\.each\b|(?=\s*\(\s*\"\"))|(?:this|t|ctx|context)\.skip\(",
         comments=r"^\s*(?://+|/\*+|\*)\s*(?:eslint-disable(?:-next-line|-line)?\b(?:[^*\n-]|-(?!-)|\*(?!/))*"
                  r"|@ts-(?:ignore|nocheck|expect-error)\b|biome-ignore\b[^:\n]*|tslint:disable(?:-next-line|-line)?\b)"),
     Language(
@@ -55,7 +59,7 @@ LANGUAGES = (
         lexer=rf"(?P<comment>{SLASHES})|(?P<string>(?<![A-Za-z0-9_])b?r(?P<hash>#*)\"[\s\S]*?(?:\"(?P=hash)|\Z)"
               r"|\"[^\"\\]*(?:\\[\s\S][^\"\\]*)*\"?|'(?:\\.[^'\n]*|[^'\\\n])')",
         skips=r"#\[ignore\b[^\]]*\]|#\[cfg_attr\([^\]]*\bignore\b[^\]]*\]",
-        code=r"^\s*#!?\[(?:allow|expect)\([^\]]*\)\]"),
+        code=r"#!?\[(?:allow|expect)\([^\]]*\)\]"),
     Language(
         endings=(".java", ".kt", ".kts"),
         lexer=rf"(?P<comment>{SLASHES})|(?P<string>\"\"\"[\s\S]*?(?:\"\"\"|\Z)|{QUOTED})",
@@ -67,7 +71,7 @@ LANGUAGES = (
         endings=(".rb", ".rake"),
         lexer=r"(?P<comment>(?m:^=begin\b[\s\S]*?(?:^=end\b|\Z))|#[^\n]*)|(?P<string>"
               rf"(?m:<<[~-]?(?P<quote>[\"']?)(?P<end>[A-Z_]\w*)(?P=quote)[\s\S]*?^[ \t]*(?P=end)\b)|{QUOTED})",
-        skips=r"[xf](?:it|describe|context|specify|scenario|feature)\b(?=[ (]\"\"| +[A-Z])"
+        skips=r"[xf](?:it|describe|context|specify|scenario|feature)\b(?=[ (]\"\"| +[A-Z]|[ \t]*(?:\{|do\b))"
               r"|(?:skip|pending)(?=\s*$|\s*\(|\s+\"\"|\s+(?:if|unless)\b)"
               r"|(?:it|describe|context|specify|scenario|feature)\b.*?,\s*(?::(?:focus|skip)\b|(?:focus|skip):)",
         comments=r"(?<![`'\"])#\s*(?:rubocop:(?:disable|todo)\b[ \t]*[\w/, ]*|standard:disable\b.*|steep:ignore\b)"),
@@ -111,18 +115,18 @@ def is_test(path):
 
 
 def lexed(row, text):
-    """(the text with every string emptied and every comment taken out, line for line; [(number, comment)])."""
+    """(the text with every string emptied and every comment blanked, as long as before; [(number, comment)])."""
     code, comments, at, number = [], [], 0, 1
     for found in re.finditer(row.lexer, text):
         before, part = text[at:found.start()], found.group()
         number += before.count("\n")
-        breaks = "\n" * part.count("\n")
+        blank = re.sub(r"[^\n]", " ", part)
         if found.lastgroup == "comment":
             comments.append((number, part))
-            code.append(before + (breaks or " "))
-        else:
-            code.append(before + '""' + breaks)
-        number += len(breaks)
+        elif len(part) > 1 and "\n" not in part[:2]:
+            blank = '""' + blank[2:]
+        code.append(before + blank)
+        number += part.count("\n")
         at = found.end()
     return "".join(code) + text[at:], comments
 
@@ -138,12 +142,18 @@ def marks(path, text, anywhere=False):
         for number, part in enumerate(comment.split("\n"), start):
             found += [Mark("silenced", m.group().strip(), number, lines[number - 1].strip())
                       for m in re.finditer(row.comments or "(?!)", part)]
-    for number, line in enumerate(code.split("\n"), 1):
-        skip = (anywhere or is_test(path) or path.endswith(".rs")) and re.match(rf"\s*(?:{row.skips})", line)
-        if skip:
-            found.append(Mark("skip", skip.group().strip(), number, lines[number - 1].strip()))
-        found += [Mark("silenced", m.group().strip(), number, lines[number - 1].strip())
-                  for m in re.finditer(row.code or "(?!)", line)]
+    ends = [at for at, char in enumerate(code) if char == "\n"]
+
+    def mark(kind, start, end, source):
+        number = bisect_right(ends, start - 1) + 1
+        return Mark(kind, " ".join(source[start:end].split()), number, lines[number - 1].strip())
+
+    if row.skips and (anywhere or is_test(path) or path.endswith(".rs")):
+        # A new reason on an old skip is the same mark, so its token comes from the code, where strings are empty.
+        found += [mark("skip", *m.span(1), code) for m in re.finditer(rf"(?m)^[ \t]*((?:{row.skips}))", code)]
+    if row.code:
+        # What an annotation silences stands in its strings, so its token comes from the text.
+        found += [mark("silenced", *m.span(), text) for m in re.finditer(rf"(?m){row.code}", code)]
     return found
 
 
@@ -173,13 +183,16 @@ def commits(ctx, record, repo, base, head, own, everything):
             at = next(iter(parents[at]), None)
         accepted = [c for e in record.logged("accept") for c in e.get("commits", [])]
         beyond = [c for c in accepted if c not in parents] if everything else []
-        asked = "".join(f"{c}\n" for c in beyond).encode()
-        held = ctx.tool.git(repo, "cat-file", "--batch-check", data=asked) if beyond else b""
-        lost = {row.split()[0].decode() for row in held.split(b"\n") if row.endswith(b" missing")}
-        own = list(dict.fromkeys(own + [c for c in accepted if (c in parents or everything) and c not in lost]))
+        if beyond:  # An accepted commit that `head` reaches from before `base` is not of this range.
+            asked = "".join(f"{c}\n" for c in [*beyond, f"^{head}"]).encode()
+            loose = ctx.tool.git(repo, "rev-list", "--ignore-missing", "--stdin", data=asked).decode().split()
+            beyond = [c for c in beyond if c in set(loose)]
+        own = list(dict.fromkeys(own + [c for c in accepted if c in parents] + beyond))
     mine = set(own)
     merged = [(row[0], tip) for row in parents.values() for tip in row[1:] if tip in parents]
-    return own, [tip for first, tip in merged if not (reached(parents, tip) - reached(parents, first)) & mine]
+    tips = {tip for first, tip in merged if not (reached(parents, tip) - reached(parents, first)) & mine}
+    # A later merge of the same line of work holds what that line took out again.
+    return own, sorted(tip for tip in tips if not any(tip in reached(parents, other) for other in tips - {tip}))
 
 
 def unquoted(name):
@@ -193,11 +206,11 @@ def unquoted(name):
 
 
 def patches(ctx, repo, own):
-    """(the paths the commits `own` touched, [(commit, path, line number, line)] they added), in one Git process for
-    any number of them."""
-    touched, added = set(), []
+    """(the paths the commits `own` touched, those they deleted or renamed away, [(commit, path, line number, line)]
+    they added), in one Git process for any number of them."""
+    touched, removed, added = set(), set(), []
     if not own:
-        return touched, added
+        return touched, removed, added
     out = ctx.tool.git(repo, "-c", "core.quotePath=false", "diff-tree", "--stdin", "-r", "--root", "--raw", "-p", "-U0",
                        "-M", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/",
                        data="".join(f"{c}\n" for c in own).encode())
@@ -217,10 +230,13 @@ def patches(ctx, repo, own):
         elif line.startswith("+++ "):
             path = unquoted(line[4:]).partition("/")[2]
         elif line.startswith(":"):
-            touched.update(unquoted(name) for name in line.split("\t")[1:])
+            meta, *names = line.split("\t")
+            names = [unquoted(name) for name in names]
+            touched.update(names)
+            removed.update(names[:1] if meta.split()[-1][0] in "DR" else [])
         elif re.fullmatch(r"[0-9a-f]{40,64}", line):
             commit = line
-    return touched, added
+    return touched, removed, added
 
 
 def pairs(ctx, repo, base, head, touched):
@@ -257,10 +273,24 @@ def texts(ctx, repo, wanted):
     return found
 
 
+# The name of a silencing directive or annotation; what follows it names its rules.
+NAMED = re.compile(r"\W*(?:(?:type|pylint|pyright|mypy|ruff|rubocop|lint|standard)\s*:\s*)?[\w-]+")
+
+
+def narrowed(new, old):
+    """Whether the silencing `new` names only rules that `old` silenced already."""
+    now, was = NAMED.match(new), NAMED.match(old)
+    if not (now and was and now.group() == was.group()):
+        return False
+    rules, had = (set(re.findall(r"[\w/-]+", text[name.end():])) for text, name in ((new, now), (old, was)))
+    return bool(rules) and (not had or rules <= had)
+
+
 def new_marks(ctx, repo, changed, elsewhere):
     """{(kind, path): [line numbers]} of the marks the files of `changed` hold at the end and did not before."""
     changed = [row for row in changed if language(row[1]) or language(row[2])]
-    merged = {new: [f"{tip}:{new}" for tip in elsewhere if "\n" not in new] for _, _, new, _, _ in changed}
+    merged = {new: [f"{tip}:{name}" for tip in elsewhere for name in dict.fromkeys((old, new)) if "\n" not in name]
+              for _, old, new, _, _ in changed}
     read = texts(ctx, repo, [blob for status, _, new, was, now in changed
                              for blob in [was] * (status != "A") + [now] * (status != "D") + merged[new]])
     fresh, gone = [], Counter()
@@ -277,16 +307,25 @@ def new_marks(ctx, repo, changed, elsewhere):
         is_there = Counter((m.kind, m.token) for m in after)
         # A mark that left the file may stand in another file of the work now.
         lost, stays = Counter((m.kind, m.token) for m in before) - is_there, Counter((m.kind, m.line) for m in after)
+        extra = is_there - was_there
+        for new_one in [key for key in extra if key[0] == "silenced"]:
+            for old_one in [key for key in lost if key[0] == "silenced" and narrowed(new_one[1], key[1])]:
+                taken = min(extra[new_one], lost[old_one])
+                extra[new_one] -= taken
+                lost[old_one] -= taken
         for mark in before:
             if stays[mark.kind, mark.line] > 0:
                 stays[mark.kind, mark.line] -= 1
             elif lost[mark.kind, mark.token] > 0:
                 lost[mark.kind, mark.token] -= 1
                 gone[mark.kind, mark.line] += 1
-        extra = is_there - was_there
-        # Of two marks alike, the one on a line the file did not have is the new one.
+        # Of two marks alike, the one on a line the work wrote is the new one.
+        wrote = set()
+        if any(extra[m.kind, m.token] and had[m.kind, m.line] for m in after):
+            compare = difflib.SequenceMatcher(None, read[was].split("\n"), read[now].split("\n"), autojunk=False)
+            wrote = {n + 1 for tag, _, _, i, j in compare.get_opcodes() if tag != "equal" for n in range(i, j)}
         unseen, kept = [], []
-        for mark in after:
+        for mark in sorted(after, key=lambda m: m.number in wrote):
             known = had[mark.kind, mark.line] > 0
             had[mark.kind, mark.line] -= known
             (kept if known else unseen).append(mark)
@@ -304,11 +343,12 @@ def new_marks(ctx, repo, changed, elsewhere):
     return found
 
 
-def deleted(changed):
-    """{("deleted", path): []} of the test files that are gone, one moved under its own name aside."""
+def deleted(changed, removed):
+    """{("deleted", path): []} of the test files the work took away, one moved under its own name aside."""
     added = {new.rpartition("/")[2] for status, _, new, _, _ in changed if status == "A"}
     return {("deleted", old): [] for status, old, _, _, _ in changed
-            if status == "D" and language(old) and is_test(old) and old.rpartition("/")[2] not in added}
+            if status == "D" and old in removed and language(old) and is_test(old)
+            and old.rpartition("/")[2] not in added}
 
 
 def keys(added):
@@ -335,9 +375,9 @@ def numbered(numbers):
 
 def look(ctx, record, repo, base, head, own, everything):
     own, elsewhere = commits(ctx, record, repo, base, head, own, everything)
-    touched, added = patches(ctx, repo, own)
+    touched, removed, added = patches(ctx, repo, own)
     changed = pairs(ctx, repo, base, head, touched)
-    found = {**deleted(changed), **new_marks(ctx, repo, changed, elsewhere)}
+    found = {**deleted(changed, removed), **new_marks(ctx, repo, changed, elsewhere)}
     told = []
     for path, held in sorted(keys(added).items()):
         at = ", ".join(f"line {number} ({name}, commit {commit[:12]})" for (number, name), commit in sorted(held.items()))

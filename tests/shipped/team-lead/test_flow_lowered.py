@@ -17,7 +17,8 @@ CASES = {
         ("skip", "@skipUnless(shutil.which('git'), 'x')"), ("skip", "    self.skipTest('x')"),
         ("skip", "raise unittest.SkipTest('x')"), ("skip", "@unittest.expectedFailure"),
         ("skip", "@pytest.mark.xfail(reason='x')"), ("skip", "pytestmark = pytest.mark.skip"),
-        ("skip", "np = pytest.importorskip('numpy')"), ("", "text = '@unittest.skip'"), ("", "# @unittest.skip"),
+        ("skip", "np = pytest.importorskip('numpy')"), ("skip", "    skip('x')"), ("skip", "xfail('x')"),
+        ("", "text = '@unittest.skip'"), ("", "# @unittest.skip"),
         ("", 'DOC = """'), ("", "@unittest.skip"), ("", "# noqa"), ("", '"""'),
         ("silenced", "import os  # noqa: F401"), ("silenced", "y = 1  # type: ignore[assignment]"),
         ("silenced", "z = 1  # pylint: disable=invalid-name"), ("silenced", "z = 1  # pyright: ignore"),
@@ -27,7 +28,8 @@ CASES = {
         ("skip", "it.skip('x', () => {})"), ("skip", "  test.only(`x`, fn)"),
         ("skip", "describe.skip.each([1])('x', fn)"), ("skip", "xit('x', fn)"), ("skip", "fdescribe('x', fn)"),
         ("skip", "test.skipIf(ci)('x', fn)"), ("skip", "test.fixme('x', fn)"), ("skip", "    this.skip()"),
-        ("", "fit();"), ("", "const s = 'it.skip(1)'"), ("", "// it.skip('x')"), ("", "const t = `"),
+        ("skip", "it.each([1, 2]).skip('x', fn)"), ("skip", "describe.each(rows()).only('x', fn)"),
+        ("skip", "xit(name, fn)"), ("", "fit(model)"), ("", "fit();"), ("", "const s = 'it.skip(1)'"), ("", "// it.skip('x')"), ("", "const t = `"),
         ("", "it.skip('x')"), ("", "// eslint-disable"), ("", "`"), ("", "/*"), ("", "it.only('x')"), ("", "*/"),
         ("", "const re = /[`'\"]/g"), ("silenced", "// eslint-disable-next-line no-console -- why"),
         ("silenced", "/* eslint-disable */"), ("silenced", "const a = b as any // @ts-ignore"),
@@ -41,19 +43,21 @@ CASES = {
     "src/lib.rs": [
         ("skip", "#[ignore]"), ("skip", "    #[ignore = \"slow\"]"), ("skip", "#[cfg_attr(miri, ignore)]"),
         ("", "fn f<'a>(x: &'a str) -> char { '\"' }"), ("silenced", "#[allow(dead_code)]"),
-        ("silenced", "#![allow(clippy::all)]"), ("", "let s = r#\"a \"quoted\" word"), ("", "#[ignore]"),
+        ("silenced", "#![allow(clippy::all)]"), ("silenced", "#[allow("), ("", "    dead_code,"), ("", ")]"), ("", "let s = r#\"a \"quoted\" word"), ("", "#[ignore]"),
         ("", "\"#;")],
     "src/test/java/ATest.java": [
         ("skip", "@Disabled(\"x\")"), ("skip", "  @Ignore"), ("skip", "@Test(enabled = false)"),
         ("skip", "assumeTrue(ci);"), ("silenced", "@SuppressWarnings(\"unchecked\")"),
-        ("silenced", "// noinspection unused"), ("", "String s = \"@Disabled\";")],
+        ("silenced", "// noinspection unused"), ("silenced", "@SuppressWarnings({"), ("", '    "unused",'),
+        ("", "})"), ("", "String s = \"@Disabled\";")],
     "src/test/kotlin/ATest.kt": [
         ("skip", "@Disabled"), ("silenced", "@file:Suppress(\"unused\")"),
         ("silenced", "// ktlint-disable max-line-length"), ("", "val s = \"\"\""), ("", "@Disabled"),
         ("", "\"\"\"")],
     "spec/a_spec.rb": [
         ("skip", "  skip 'x'"), ("skip", "  pending"), ("skip", "  skip if ci?"), ("skip", "xit 'x' do"),
-        ("skip", "fdescribe Thing do"), ("skip", "  it 'x', :focus do"), ("skip", "  it 'x', skip: true do"),
+        ("skip", "fdescribe Thing do"), ("skip", "  xit do"), ("skip", "  xit { is_expected }"),
+        ("skip", "  fit { is_expected }"), ("skip", "  it 'x', :focus do"), ("skip", "  it 'x', skip: true do"),
         ("", "  skip = 1"), ("", "  fit(model)"), ("", "text = <<~DOC"), ("", "  skip"), ("", "DOC"),
         ("silenced", "x = 1 # rubocop:disable Lint/UselessAssignment"), ("", "y = \"# rubocop:disable all\"")],
     "docs/notes.md": [("", "# noqa"), ("", "it.skip('x')")],
@@ -217,6 +221,51 @@ class SoloBuild(Lowered):
         self.assertNotIn("Lowered", "".join(self.look_first(self.report(env))))
 
 
+class Elsewhere(Lowered):
+    """What came in by a merge is none of the work's, and what the work did beside it is still shown."""
+
+    def theirs(self, env, change, message):
+        env.git("checkout", "-q", "theirs")
+        change()
+        env.commit(message)
+        env.git("checkout", "-q", "master")
+        env.git("merge", "-q", "--no-edit", "theirs")
+
+    def test_their_skip_on_a_renamed_test_their_deletion_and_a_narrowed_warning_raise_nothing(self):
+        named = "def test_named():\n    assert 3 > 2\n\n\ndef test_more():\n    assert 4 > 3\n"
+        env = self.opened({"tests/test_named.py": named, "tests/test_away.py": PLAIN,
+                           "app.py": "import os  # noqa: F401, E501\nimport sys  # noqa\n"})
+        env.git("branch", "theirs")
+        env.git("mv", "tests/test_named.py", "tests/test_renamed.py")
+        env.write("tests/test_away.py", PLAIN + "\n")
+        env.write("app.py", "import os  # noqa: F401\nimport sys  # noqa: F401\n")
+        env.commit("my work")
+        env.write("tests/test_away.py", PLAIN)
+        env.commit("my edit taken back")
+
+        def change():
+            env.write("tests/test_named.py", "@unittest.skip('theirs')\n" + named)
+            env.git("rm", "-q", "tests/test_away.py")
+
+        self.theirs(env, change, "their work")
+        self.assertNotIn("Lowered bar", self.implemented(env))
+
+    def test_the_works_own_marks_are_shown_after_merges_and_beside_old_ones(self):
+        old = "@unittest.skip\ndef test_old():\n    pass\n"
+        java = 'class A {{\n    @SuppressWarnings("{}")\n    void f() {{}}\n}}\n'
+        env = self.opened({"tests/test_two.py": old, "tests/test_back.py": PLAIN, "A.java": java.format("unused")})
+        env.git("branch", "theirs")
+        self.theirs(env, lambda: env.write("tests/test_back.py", "@unittest.skip\n" + PLAIN), "they skip it")
+        self.theirs(env, lambda: env.write("tests/test_back.py", PLAIN), "they take the skip out")
+        env.write("tests/test_back.py", "@unittest.skip\n" + PLAIN)
+        env.write("tests/test_two.py", "@unittest.skip\ndef test_new():\n    pass\n\n\n" + old)
+        env.write("A.java", java.format("all"))
+        env.commit("my work")
+        self.assertEqual(self.shown(self.implemented(env)),
+                         ["- New skip or only mark: tests/test_back.py, line 1",
+                          "- New skip or only mark: tests/test_two.py, line 1", "- Silenced warning: A.java, line 2"])
+
+
 class Patterns(unittest.TestCase):
     def test_each_language_reads_its_marks_and_no_string_or_comment_that_only_names_one(self):
         for path, rows in CASES.items():
@@ -279,6 +328,25 @@ class TicketReturn(Lowered):
                       f"all: {t.integration_check('final')}")
         self.all_four(self.look_first(report)[:4])
         self.assertNotIn(TOKEN, said + brief + done + report)
+
+
+class ReviewersRange(Lowered):
+    def test_a_reviewers_brief_lists_nothing_of_another_ticket_or_of_before_its_range(self):
+        t = Older(self, name="older")
+        t.brief(1, "01")
+        t.brief(2, "02")
+        one, two = t.worktree(1), t.worktree(2)
+        lower(one, lambda message: (t.git("add", "-A", repo=one), t.git("commit", "-qm", message, repo=one)))
+        t.work(1, 1, repo=one)
+        t.ok("accept", "1")
+        t.merge(1)
+        t.git("merge", "-q", "--no-edit", "master", repo=two)
+        t.work(2, 2, repo=two)
+        t.ok("brief", "4", "--role", "reviewer", *WORK, "--of", "2", "--end", t.git("rev-parse", "HEAD", repo=two))
+        self.assertNotIn("Lowered bar", t.brief_path(4).read_text(encoding="utf-8"))
+        t.env.commit("nothing")
+        t.ok("brief", "5", "--role", "reviewer", *WORK, "--start", "HEAD~1")
+        self.assertNotIn("Lowered bar", t.brief_path(5).read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
