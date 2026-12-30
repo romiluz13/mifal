@@ -275,7 +275,7 @@ def collect(ctx, record, before, brief, latest, handed, answers, rules):
                 "started" + (f" ({flow_tickets.some(borrowed)} made elsewhere)" if borrowed else ""),
                 ("commit the work" + (", or make the Check run in the checkout that made it" if borrowed else "")
                  + ", then " + again))
-    flow_criteria.check_shown(ctx, answers, brief, repo, str(Path(check["repo"]).resolve()), now, rules, accept)
+    flow_criteria.check_shown(ctx, answers, brief, str(Path(check["repo"]).resolve()), now, rules, accept)
     implement.judge(ctx, record, loaded, Path(check["repo"]).resolve(), rules, [start, commit],
                     since=records.log_time(before["at"]), again=again)
     ran = Path(check["repo"]).resolve()
