@@ -1,6 +1,7 @@
 """The checkboxes of a ticket: its brief carries them into the return form, and the return answers each one."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import tempfile
@@ -87,18 +88,24 @@ def check_answered(ctx, latest, criteria, rules, fix):
 
 
 def ended(ctx, path):
-    """How the run that the file at `path` records ended, or None when it records none."""
+    """What keeps the file at `path` from being a proof as a run record, '' for a passed one; None when it is none."""
     try:
-        return ctx.vc.complete_run_record(Path(path))["outcome"]
+        how = ctx.vc.complete_run_record(Path(path))["outcome"]
+        return "" if how == "passed" else f"names a run that {how}"
     except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        pass
+    # A record changed since it was written does not check out, and may still be of a failed run.
+    try:
+        keys = json.loads(Path(path).read_text(encoding="utf-8-sig")).keys()
+    except (OSError, ValueError, AttributeError, RecursionError):
         return None
+    return "names a run record that no longer reads as recorded" if {"schemaVersion", "outcome"} <= keys else None
 
 
 def fault(ctx, said, brief, repo, checkout, held):
     """What is wrong with `said` as the proof of a criterion, or ''. `held` is what the ticket's commit holds."""
     value = said.replace("`", "")
     folder = os.path.realpath(brief.with_suffix(""))
-    of_run = lambda how: "" if how in (None, "passed") else f"names a run that {how}"
     for name in (value, re.sub(r"::.*$|:\d+(-\d+)?$", "", value)):
         name = os.path.expanduser(name)
         inside = os.path.relpath(os.path.realpath(name), checkout) if os.path.isabs(name) else os.path.normpath(name)
@@ -106,18 +113,20 @@ def fault(ctx, said, brief, repo, checkout, held):
         if inside in held:
             # As committed: the worker's checkout may be gone, or changed since.
             mode, item = held[inside].split()
+            if mode == "120000":
+                return "is a link; name the file it points at"
             with tempfile.NamedTemporaryFile() as copy:
                 if mode != "160000":
                     copy.write(ctx.tool.git(repo, "cat-file", "blob", item))
                     copy.flush()
-                return of_run(ended(ctx, copy.name))
+                return ended(ctx, copy.name) or ""
         for root in (folder, brief.parent, brief.parent.parent, checkout):
             target = os.path.join(root, name)
             if not os.path.isfile(target):
                 continue
-            how = ended(ctx, target)
-            if how or os.path.realpath(target).startswith(folder + os.sep):
-                return of_run(how)
+            wrong = ended(ctx, target)
+            if wrong is not None or os.path.realpath(target).startswith(folder + os.sep):
+                return wrong or ""
     return f"is no file of the ticket's commit or of {records.tilde(Path(folder))}, and no run record"
 
 

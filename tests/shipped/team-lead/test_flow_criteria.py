@@ -107,6 +107,31 @@ class RefusalTests(unittest.TestCase):
         build.refused("a run that failed", "accept", "8")
 
 
+    def test_a_failed_run_record_that_was_edited_is_still_refused(self):
+        build = Criteria(self)
+        repo = build.returned()
+        folder = build.brief_path(8).with_suffix("")
+        record = json.loads((folder / "red.json").read_text())
+        del record["producer"]
+        for name, data in (("edited.json", json.dumps(record).encode()),
+                           ("marked.json", b"\xef\xbb\xbf" + (folder / "red.json").read_bytes())):
+            with self.subTest(name):
+                (folder / name).write_bytes(data)
+                answer(build.brief_path(8), {4: name})
+                build.refused("no longer reads as recorded", "accept", "8")
+
+    def test_a_committed_link_is_not_read_as_the_file_it_points_at(self):
+        build = Criteria(self)
+        build.brief(8, "01")
+        repo = build.worktree(8)
+        failed = build.run(8, "fails", [sys.executable, "-B", "-c", "raise SystemExit(1)"], repo)
+        (repo / "failed.json").write_text(failed.read_text())
+        (repo / "link.json").symlink_to("failed.json")
+        build.work(8, 1, repo=repo)
+        answer(build.brief_path(8), {4: "link.json"})
+        build.refused("is a link", "accept", "8")
+
+
 class AnswerTests(unittest.TestCase):
     def test_the_markdown_round_an_answer_is_not_the_answer(self):
         build = Criteria(self)
