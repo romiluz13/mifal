@@ -267,8 +267,9 @@ def look_first(ctx, record, closing, product, lowered=()):
     """What a person should check before the rest, from facts the report already holds; `product` is what the running
     product adds to them, or ''."""
     agreed, found = retro.claims(record), list(lowered[:5])
-    if len(lowered) > 5:
-        found.append(f"{len(lowered) - 5} more lines of a lowered bar")
+    more = len(lowered) - 5
+    if more > 0:
+        found.append(f"{more} more line{'s' * (more != 1)} of a lowered bar, listed below")
     found += flow_criteria.first_lines(record)
     for name, _, run, _ in closed_claims(ctx, closing):
         if run is None:
@@ -530,6 +531,8 @@ def report(ctx, record):
     lines += claim_lines(ctx, record, closing) + [running] * bool(running) + proof_lines(ctx, record, repo)
     lines += step_lines(record) + review_lines(ctx, record, repo, head)
     lines += flow_looked.lines(ctx, record)
+    if lowered[5:]:
+        lines += ["The rest of the lowered bar:", *[f"- {plain(ctx, line)}" for line in lowered[5:]]]
     lines += ending(record)
     checked = record.work()["covers"].split()[-1]
     if not ctx.ancestor(repo, checked, head):

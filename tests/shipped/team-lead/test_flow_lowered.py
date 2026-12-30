@@ -193,16 +193,28 @@ class SoloBuild(Lowered):
         env.commit("the reviewer had the mark taken out")
         self.assertNotIn("skip or only", self.report(env, "--check", env.check_run("after")))
 
-    def test_the_first_part_of_the_report_shows_five_lines_keys_first_and_counts_the_rest(self):
+    def with_marked_files(self, count):
+        """The report of a build that brought a key and `count` test files with a skip."""
         env = self.opened()
-        for n in range(6):
+        for n in range(count):
             env.write(f"tests/test_{n}.py", SKIPPED)
         env.write("z_last.py", f"KEY = '{TOKEN}'\n")
         self.implemented(env)
-        first = self.look_first(self.report(env))
+        return self.report(env)
+
+    def test_the_first_part_of_the_report_shows_five_lines_keys_first_and_the_rest_stands_below(self):
+        report = self.with_marked_files(6)
+        first = self.look_first(report)
         self.assertRegex(first[0], "^- Key shape: z_last.py")
         self.assertEqual(first[1:6], [*[f"- New skip or only mark: tests/test_{n}.py, line 5" for n in range(4)],
-                                      "- 2 more lines of a lowered bar"])
+                                      "- 2 more lines of a lowered bar, listed below"])
+        self.assertIn("\nThe rest of the lowered bar:\n- New skip or only mark: tests/test_4.py, line 5\n"
+                      "- New skip or only mark: tests/test_5.py, line 5\n", report)
+
+    def test_one_line_beyond_five_is_counted_in_the_singular(self):
+        report = self.with_marked_files(5)
+        self.assertEqual(self.look_first(report)[5], "- 1 more line of a lowered bar, listed below")
+        self.assertIn("\nThe rest of the lowered bar:\n- New skip or only mark: tests/test_4.py, line 5\n", report)
 
     def test_what_the_work_did_not_bring_raises_nothing(self):
         other = "def test_other():\n    assert 2 > 1\n"
