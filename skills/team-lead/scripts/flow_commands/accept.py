@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 import flow_briefs as briefs
+import flow_criteria
 import flow_lowered
 import flow_proof
 import flow_record as records
@@ -88,14 +89,17 @@ def run(ctx, args):
     rules.check("accept-ticket-flags", ticket or args.still is None and (whole or args.findings is None),
                 "--findings and --still belong to a ticket's brief, --findings also to that of a whole-branch review",
                 ctx.command(f"accept {args.number}"))
+    answers = flow_criteria.check_answered(ctx, latest, said.get("criteria", []), rules, fix)
     rules.stop()
     read_notes = list(vc.READ_NOTES)
     judge, pictures = flow_screen.judge(ctx, record, said, path, latest, rules)
     rules.stop()
-    proof = accept_ticket(ctx, record, args, said, path, latest, rules) if ticket else \
+    proof = accept_ticket(ctx, record, args, said, path, latest, answers, rules) if ticket else \
         flow_proof.collect_whole(ctx, record, said, path, latest, args.findings, rules) if whole else {
             "files": [[str(path), records.sha256_file(path)]]}
     proof["files"] += pictures
+    if answers:
+        proof["criteria"] = answers
     record.log(event="accept", id=args.number, **proof, **judge, at=records.log_stamp(records.now()))
     record.write()
     print(f"Accepted {args.number}: the receipt checks out and {len(names)} claim(s) are reported passed.")
@@ -110,11 +114,16 @@ def run(ctx, args):
         lowered = flow_lowered.lines(ctx, record, ctx.worktree(), said["start"], proof["commit"], own=proof["commits"])
         for line in flow_lowered.told(record, lowered):
             print(line)
+        rows = flow_criteria.unproven(answers)
+        if rows:
+            print("Not shown by this return. If that will not do, send the work back now:")
+        for number, text, kind, why in rows:
+            print(ctx.vc.shown(f"- {kind}, C{number} {text}: {why}"))
         print_ticket(ctx, record, args.number, ticket)
     return 0
 
 
-def accept_ticket(ctx, record, args, said, path, latest, rules):
+def accept_ticket(ctx, record, args, said, path, latest, answers, rules):
     """Tie the return to implement: its runs, its commit and its review, for the ticket as the brief named it."""
     name, number = said["ticket"], args.number
     step = record.current()[0]
@@ -132,7 +141,7 @@ def accept_ticket(ctx, record, args, said, path, latest, rules):
                 "--still needs one line of why this return covers the changed ticket",
                 ctx.command(f'accept {number} --still "WHY"'))
     rules.stop()
-    proof = flow_proof.collect(ctx, record, said, path, latest, args.findings, rules)
+    proof = flow_proof.collect(ctx, record, said, path, latest, args.findings, answers, rules)
     now = flow_tickets.tickets(record)[name]["digest"]
     return {"ticket": name, "digest": said["digest"], **({"still": now, "covered": still} if still else {}), **proof}
 

@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
+import flow_criteria
 import flow_document
 import flow_looked
 import flow_lowered
@@ -268,6 +269,7 @@ def look_first(ctx, record, closing, product, lowered=()):
     agreed, found = retro.claims(record), list(lowered[:5])
     if len(lowered) > 5:
         found.append(f"{len(lowered) - 5} more lines of a lowered bar")
+    found += flow_criteria.first_lines(record)
     for name, _, run, _ in closed_claims(ctx, closing):
         if run is None:
             found.append(f"Claim {name} was only stated by the agent")
@@ -456,6 +458,7 @@ def ending(record):
     for note in [n for e in record.evidence().values() for n in e.get("notes", [])]:
         lines.append(note[0].upper() + note[1:])
     lines += flow_tickets.earlier_lines(record)
+    lines += [plain(record.ctx, line) for line in flow_criteria.ticket_lines(record)]
     lines += [quote for step, e in record.evidence().items() if step not in ("retro", "report")
               for quote in e.get("quotes", [])]
     return lines + flow_screen.report_lines(record)

@@ -8,6 +8,7 @@ import shlex
 from pathlib import Path
 
 import flow_briefs as briefs
+import flow_criteria
 import flow_lowered
 import flow_place
 import flow_proof
@@ -472,6 +473,10 @@ def run(ctx, args):
         how.insert(0, f"Review `git diff {start}..{end}`.")
     if args.of:
         how.insert(1, f"Return under review: {brief_path(record, args.of)}")
+    accepted = [flow_tickets.accepts(record, name) for name in flow_tickets.tickets(record)]
+    if args.role == "reviewer" and not args.of and any(accepted):
+        how.append(f"Accepted returns, in {path.parent}/: " + ", ".join(
+            f"{events[-1]['id']}.md (ticket {events[-1]['ticket']})" for events in accepted if events) + ".")
     if args.role == "reviewer":
         repo, built = ctx.worktree() or ctx.cwd, next((e for e in record.logged("brief") if e["id"] == args.of), {})
         # A ticket's own commits, as `accept` counts them: none of another ticket it merged in.
@@ -503,6 +508,7 @@ def run(ctx, args):
         how.append("Run code-review's two fresh sub-agents on your diff, write their findings and your ruling on "
                    "each to a file beside this brief and name it under Evidence; if you cannot start sub-agents, "
                    "say so there.")
+    boxes = flow_criteria.of_ticket(ctx, ticket["path"]) if ticket else []
     if screen:
         how += flow_screen.how(record, screen, shlex.quote(str(path.with_suffix("") / "look")))
         proof += () if flow_screen.judged(record) else briefs.JUDGED
@@ -517,7 +523,7 @@ def run(ctx, args):
         "claims": [(name, check) for name, _, check in claims], "stop": args.stop.strip(),
         "latitude": args.latitude or latitude, "least": args.least_sure, "how": how, "reserved": reserved, "ring": ring,
         "procedures": selected, "worker": args.of,
-        "proof": proof,
+        "proof": proof, "criteria": flow_criteria.form(path.with_suffix(""), boxes),
         "self_check": ctx.validator_command(f"receipt {shlex.quote(str(path))} --matt"),
         "workflow": workflow_lines(ctx, record, args.role, owner, goal, start, screen),
         "check": ctx.validator_command(f"brief {shlex.quote(str(path))} --matt"),
@@ -538,6 +544,7 @@ def run(ctx, args):
     record.log(event="brief", id=args.number, role=args.role, owner=owner, plan=str(plan) if plan else None, of=args.of,
                agreed=[len(agreed.splitlines()), ctx.vc.lines_digest(agreed.splitlines())],
                **({"ticket": ticket["ticket"], "digest": ticket["digest"], "start": start} if ticket else {}),
+               **({"criteria": boxes} if boxes else {}),
                **({"start": start} if whole else {}),
                **({"screen": screen} if screen else {}), at=records.log_stamp(records.now()))
     flow_request.keep(copy)
