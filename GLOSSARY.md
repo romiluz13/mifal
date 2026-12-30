@@ -55,3 +55,11 @@
 **Starter**: a small working page an agent begins from. Its technique ships; its look never does.
 
 **Judge**: a fresh reader of a screen's pictures who saw no code and did not build it. A missing Judge is reminded, never refused.
+
+**Worker**: an agent that writes files for a slice of the task. A reader, a griller and a reviewer are not workers.
+
+**Pane grant**: the person's yes, in the request or in the team's agreement, for a lead to open and close its own team's panes. It holds for that team's record.
+
+**Lowered bar**: a test file deleted, a skip mark added, a warning silenced or a key committed by the work. It is shown and never refused.
+
+**Criterion answer**: what a return says for one checkbox of its ticket: a file, a passed run, `stated: WHY` or `not done: WHY`.

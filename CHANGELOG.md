@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0
+
+**A team that organises itself, and a report that shows its weak points.**
+
 ## 0.9.0
 
 **Mifal designs bolder screens and looks at them like a reader: rival sketches first, four working examples, a program that photographs and films a page, and a judge who saw no code.**
