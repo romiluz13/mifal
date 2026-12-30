@@ -551,7 +551,7 @@
       ],
       "adaptations": "not vendored: scene-3d loads it from jsDelivr, pinned, with integrity hashes",
       "licence_file": "skills/frontend-design/starters/scene-3d/THREE-LICENSE.txt",
-      "copyright": "Copyright © 2010-2026 three.js authors"
+      "copyright": "Copyright \u00a9 2010-2026 three.js authors"
     },
     {
       "name": "figtree",
