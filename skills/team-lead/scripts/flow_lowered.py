@@ -343,7 +343,7 @@ def compared(before, after, theirs, texts_of):
     wrote = set()
     if any(extra[m.kind, m.token] and had[m.kind, m.line] for m in after):
         then, now = (text.split("\n") for text in texts_of())
-        changes = difflib.SequenceMatcher(None, then, now, autojunk=len(now) > 2000).get_opcodes()
+        changes = difflib.SequenceMatcher(None, then, now, autojunk=len(now) > 1000).get_opcodes()
         wrote = {n + 1 for tag, _, _, i, j in changes if tag != "equal" for n in range(i, j)}
     unseen, kept = [], []
     for mark in sorted((m for m in after if m not in replaced), key=lambda m: m.number in wrote):

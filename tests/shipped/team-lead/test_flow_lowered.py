@@ -377,6 +377,26 @@ class Large(Lowered):
         added = max(number for number, line in enumerate(text, 1) if line == "    @Disabled")
         self.assertEqual(self.shown(said), [f"- New skip or only mark: src/test/java/ATest.java, line {added}"])
 
+    def test_a_file_on_either_side_of_1000_lines_is_compared_in_little_time(self):
+        def java(count, new):
+            tests = [["    @Test", *["    @Disabled"] * (n % 5 == 0 or new and n == count - 3), f"    void t{n}() {{",
+                      f"        assertEquals({n}, f({n + new}));", "    }", ""] for n in range(count)]
+            return "\n".join(["class ATest {", *[line for one in tests for line in one], "}"])
+
+        for count, lines, seconds in ((189, 986, 3), (375, 1953, 0.4)):
+            with self.subTest(lines=lines):
+                then, now = java(count, False), java(count, True)
+                self.assertEqual(len(now.split("\n")), lines)
+                before, after = (flow_lowered.marks("src/test/java/ATest.java", text) for text in (then, now))
+                started = time.process_time()
+                fresh, _ = flow_lowered.compared(before, after, [], lambda: (then, now))
+                # 986 lines, compared exactly, take about 0.25 s, and once for each mark 10 s. 1953 lines take 0.07 s
+                # with difflib's shortcut and over 1 s without.
+                self.assertLess(time.process_time() - started, seconds)
+                added = max(n for n, line in enumerate(now.split("\n"), 1) if line == "    @Disabled")
+                self.assertEqual([mark.number for mark in fresh], [added])
+
+
 
 class OddNames(Lowered):
     def test_a_name_that_is_not_utf_8_loses_nothing_after_a_merge(self):
