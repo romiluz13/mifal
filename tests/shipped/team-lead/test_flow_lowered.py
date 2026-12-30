@@ -339,6 +339,13 @@ class Narrowed(Lowered):
                    {"a.rs": '#[allow(dead_code, reason = "called from C")]\nfn a() {}\n',
                     "b.rs": '#[allow(dead_code, reason = "new words")]\nfn b() {}\n'})
 
+    def test_a_reason_in_a_comment_hides_no_rule(self):
+        old = '#[allow(\n    dead_code, // reason = "used by C"\n)]\nfn a() {}\n'
+        env = self.opened({"a.rs": old})
+        env.write("a.rs", old.replace("\n)]", "\n    unused_variables,\n)]"))
+        env.commit("my work")
+        self.assertEqual(self.shown(self.implemented(env)), ["- Silenced warning: a.rs, line 1"])
+
     def test_two_directives_on_one_line_made_narrower_raise_nothing(self):
         self.quiet({"app.py": "x = int()  # type: ignore  # noqa\n"},
                    {"app.py": "x = int()  # type: ignore[attr-defined]  # noqa: E501\n"})

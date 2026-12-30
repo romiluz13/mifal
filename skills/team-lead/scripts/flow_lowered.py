@@ -301,7 +301,8 @@ SILENCING = re.compile(r"(?:#|//|/\*)\s*(?:noqa|type:|pylint:|pyright:|mypy:|ruf
 
 def said(token):
     """(the name of a silencing, its rules): what it says, however it is laid out."""
-    token = re.sub(r"\breason\s*=[\s\S]*", "", token)  # Rust takes a reason only last, and its words are no rules.
+    # The quoted words of a Rust reason are no rules. Only they go: a comment may say `reason =` before a lint.
+    token = re.sub(r'\breason\s*=\s*"[^"\\]*(?:\\.[^"\\]*)*"', "", token)
     name = NAMED.match(token)
     return name.group(), set(re.findall(r"[\w/-]+", token[name.end():]))
 
