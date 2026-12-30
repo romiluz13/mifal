@@ -28,7 +28,7 @@ CASES = {
         ("skip", "it.skip('x', () => {})"), ("skip", "  test.only(`x`, fn)"),
         ("skip", "describe.skip.each([1])('x', fn)"), ("skip", "xit('x', fn)"), ("skip", "fdescribe('x', fn)"),
         ("skip", "test.skipIf(ci)('x', fn)"), ("skip", "test.fixme('x', fn)"), ("skip", "    this.skip()"),
-        ("skip", "it.each([1, 2]).skip('x', fn)"), ("skip", "describe.each(rows()).only('x', fn)"),
+        ("", "  return /[`]/.test(s)"), ("skip", "it.each([1, 2]).skip('x', fn)"), ("skip", "describe.each(rows()).only('x', fn)"),
         ("skip", "xit(name, fn)"), ("", "fit(model)"), ("", "fit();"), ("", "const s = 'it.skip(1)'"), ("", "// it.skip('x')"), ("", "const t = `"),
         ("", "it.skip('x')"), ("", "// eslint-disable"), ("", "`"), ("", "/*"), ("", "it.only('x')"), ("", "*/"),
         ("", "const re = /[`'\"]/g"), ("silenced", "// eslint-disable-next-line no-console -- why"),
@@ -110,8 +110,7 @@ class Lowered(Routes):
 
     def look_first(self, report):
         lines = report.split("Look here first", 1)[1].splitlines()[1:]
-        return [line for line in lines[:next((n for n, line in enumerate(lines) if not line.startswith("- ")),
-                                             len(lines))]]
+        return lines[:next((n for n, line in enumerate(lines) if not line.startswith("- ")), len(lines))]
 
     def shown(self, output):
         """The lines under the heading of a command that printed the list."""
@@ -264,6 +263,28 @@ class Elsewhere(Lowered):
         self.assertEqual(self.shown(self.implemented(env)),
                          ["- New skip or only mark: tests/test_back.py, line 1",
                           "- New skip or only mark: tests/test_two.py, line 1", "- Silenced warning: A.java, line 2"])
+
+
+class OddNames(Lowered):
+    def test_a_name_is_shown_as_it_is_and_a_submodule_named_like_a_source_file_stops_nothing(self):
+        env = self.opened()
+        (env.repo / "vendor" / "chart.js").mkdir(parents=True)
+        env.git("update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},vendor/chart.js")
+        env.git("commit", "-qm", "a submodule")
+        env.git("branch", "theirs")
+        env.git("update-index", "--cacheinfo", f"160000,{'2' * 40},vendor/chart.js")
+        env.git("commit", "-qm", "the submodule moved on")
+        env.write("tests/two  spaces/test_\a.py", SKIPPED)
+        env.git("add", "tests")
+        env.git("commit", "-qm", "my test")
+        env.git("checkout", "-q", "theirs")
+        env.write("their.py", "X = 1\n")
+        env.git("add", "their.py")
+        env.git("commit", "-qm", "theirs")
+        env.git("checkout", "-q", "master")
+        env.git("merge", "-q", "--no-edit", "theirs")
+        self.assertEqual(self.shown(self.implemented(env)),
+                         ["- New skip or only mark: tests/two  spaces/test_\\x07.py, line 5"])
 
 
 class Patterns(unittest.TestCase):

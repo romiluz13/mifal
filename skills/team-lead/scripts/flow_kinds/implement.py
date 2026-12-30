@@ -348,7 +348,8 @@ def prove(ctx, record, loaded, why, rules, again, delivered=None, old=None, bug=
             if read is not None and read > began:
                 notes.append(f"read order unproven: {name}")
     lowered = flow_lowered.lines(ctx, record, repo, flow_lowered.start_commit(record), head)
-    return {"tell": flow_lowered.told(record, lowered), "kind": NAME, "branch": flow_place.branch(ctx, repo), "own": ctx.worktree(record.path.parent) == repo,
+    return {"tell": flow_lowered.told(record, lowered),
+            "kind": NAME, "branch": flow_place.branch(ctx, repo), "own": ctx.worktree(record.path.parent) == repo,
             "checkout": flow_place.checkout(ctx, repo),
             "content": flow_place.content(ctx, record, repo, head),
             "changed": flow_place.changes(ctx, record, repo, trees[0], head), "trees": trees, "notes": notes,

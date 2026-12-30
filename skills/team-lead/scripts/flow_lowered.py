@@ -9,6 +9,8 @@ from bisect import bisect_right
 from collections import Counter
 from typing import NamedTuple
 
+import flow_red
+
 
 class Language(NamedTuple):
     endings: tuple
@@ -41,7 +43,7 @@ LANGUAGES = (
         endings=(".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"),
         # A quote or a backtick inside a regular expression opens no string.
         lexer=rf"(?P<comment>{SLASHES})|(?P<string>`[^`\\]*(?:\\[\s\S][^`\\]*)*`?|{QUOTED}"
-              r"|(?<=[=(,:;!&|?\[{])[ \t]*/(?![/*\s])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/)",
+              r"|(?:(?<=[=(,:;!&|?\[{])|(?<=return))[ \t]*/(?![/*\s])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/)",
         skips=r"(?:await )?(?:it|test|describe|context|suite|specify|bench)(?:\.\w+(?:\([^\n]*?\))?)*?"
               r"\.(?:skip|only|skipIf|runIf|fixme|failing)\b(?=\s*[.(<\"])"
               r"|x(?:it|test|describe|context|specify)(?:\.each\b|(?=\s*\())"
@@ -70,7 +72,7 @@ LANGUAGES = (
     Language(
         endings=(".rb", ".rake"),
         lexer=r"(?P<comment>(?m:^=begin\b[\s\S]*?(?:^=end\b|\Z))|#[^\n]*)|(?P<string>"
-              rf"(?m:<<[~-]?(?P<quote>[\"']?)(?P<end>[A-Z_]\w*)(?P=quote)[\s\S]*?^[ \t]*(?P=end)\b)|{QUOTED})",
+              rf"(?m:<<[~-]?(?P<quote>[\"']?)(?P<end>[A-Z_][A-Z0-9_]*)(?P=quote)(?![\w.:(])[\s\S]*?^[ \t]*(?P=end)\b)|{QUOTED})",
         skips=r"[xf](?:it|describe|context|specify|scenario|feature)\b(?=[ (]\"\"| +[A-Z]|[ \t]*(?:\{|do\b))"
               r"|(?:skip|pending)(?=\s*$|\s*\(|\s+\"\"|\s+(?:if|unless)\b)"
               r"|(?:it|describe|context|specify|scenario|feature)\b.*?,\s*(?::(?:focus|skip)\b|(?:focus|skip):)",
@@ -93,7 +95,6 @@ KEYS = tuple((name, re.compile(rf"(?<![A-Za-z0-9_-])(?:{shape})")) for name, sha
 REVOKE = "if it is real, revoke it: deleting the line leaves it in the history"
 
 TEST_FOLDERS = {"test", "tests", "__tests__", "spec"}
-TEST_NAME = re.compile(r"test_|.*(?:_test|\.test|\.spec)\.[^.]+$")
 # The order of the report: the first of these is the one to read first.
 TITLES = {"deleted": "Deleted test file", "skip": "New skip or only mark", "silenced": "Silenced warning"}
 
@@ -111,7 +112,7 @@ def language(path):
 
 def is_test(path):
     *folders, name = path.split("/")
-    return bool(TEST_FOLDERS.intersection(folders) or TEST_NAME.match(name))
+    return bool(TEST_FOLDERS.intersection(folders) or flow_red.TEST_NAME.fullmatch(name))
 
 
 def lexed(row, text):
@@ -168,11 +169,11 @@ def reached(parents, commit):
     return found
 
 
-def commits(ctx, record, repo, base, head, own, everything):
+def commits(ctx, record, repo, base, head, own, squashed):
     """(the work's own commits, the tips of what was merged in from elsewhere).
 
     Its own are `own` when the caller has them, else those on the first parent from `base` to `head`, no merges, and
-    those of accepted returns; `everything` counts an accepted one that `head` no longer reaches, as after a squash.
+    those of accepted returns; `squashed` counts an accepted one that `head` no longer reaches, as after a squash.
     """
     rows = ctx.tool.git(repo, "rev-list", "--parents", head, *([f"^{base}"] if base else [])).decode().split("\n")
     parents = {row.split()[0]: row.split()[1:] for row in rows if row}
@@ -182,7 +183,7 @@ def commits(ctx, record, repo, base, head, own, everything):
             own += [at] * (len(parents[at]) < 2)
             at = next(iter(parents[at]), None)
         accepted = [c for e in record.logged("accept") for c in e.get("commits", [])]
-        beyond = [c for c in accepted if c not in parents] if everything else []
+        beyond = [c for c in accepted if c not in parents] if squashed else []
         if beyond:  # An accepted commit that `head` reaches from before `base` is not of this range.
             asked = "".join(f"{c}\n" for c in [*beyond, f"^{head}"]).encode()
             loose = ctx.tool.git(repo, "rev-list", "--ignore-missing", "--stdin", data=asked).decode().split()
@@ -200,7 +201,7 @@ def unquoted(name):
     name = name.rstrip("\t")
     if not name.startswith('"'):
         return name
-    plain = {"t": "\t", "n": "\n", "r": "\r"}
+    plain = {"a": "\a", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t", "v": "\v"}
     return re.sub(r"\\([0-7]{3}|.)", lambda m: chr(int(m[1], 8)) if len(m[1]) == 3 else plain.get(m[1], m[1]),
                   name[1:-1])
 
@@ -257,7 +258,7 @@ def pairs(ctx, repo, base, head, touched):
 
 
 def texts(ctx, repo, wanted):
-    """{object id: its text} of `wanted`, in one Git process."""
+    """{what was asked: its text} of the files among `wanted`, in one Git process."""
     wanted = list(dict.fromkeys(wanted))
     if not wanted:
         return {}
@@ -266,9 +267,10 @@ def texts(ctx, repo, wanted):
     for item in wanted:
         end = answer.index(b"\n", at)
         header, at = answer[at:end].split(), end + 1
-        if header[-1] != b"missing":
-            size = int(header[2])
-            found[item] = answer[at:at + size].decode("utf-8", "replace")
+        if header[-1].isdigit():
+            size = int(header[-1])
+            if header[1] == b"blob":
+                found[item] = answer[at:at + size].decode("utf-8", "replace")
             at += size + 1
     return found
 
@@ -286,6 +288,47 @@ def narrowed(new, old):
     return bool(rules) and (not had or rules <= had)
 
 
+def compared(before, after, theirs, texts_of):
+    """(the marks of `after` that the file did not hold, those of `before` that left it); `theirs` are the marks of
+    what a merge brought from elsewhere, which were there too, and `texts_of` gives the file then and now."""
+    had = Counter((m.kind, m.line) for m in before)
+    was_there = Counter((m.kind, m.token) for m in before)
+    for marked in theirs:
+        had |= Counter((m.kind, m.line) for m in marked)
+        was_there |= Counter((m.kind, m.token) for m in marked)
+    is_there = Counter((m.kind, m.token) for m in after)
+    extra, lost = is_there - was_there, Counter((m.kind, m.token) for m in before) - is_there
+    for new in [key for key in extra if key[0] == "silenced"]:
+        for old in [key for key in lost if key[0] == "silenced" and narrowed(new[1], key[1])]:
+            taken = min(extra[new], lost[old])
+            extra[new] -= taken
+            lost[old] -= taken
+    left, stays = Counter(), Counter((m.kind, m.line) for m in after)
+    for mark in before:
+        if stays[mark.kind, mark.line] > 0:
+            stays[mark.kind, mark.line] -= 1
+        elif lost[mark.kind, mark.token] > 0:
+            lost[mark.kind, mark.token] -= 1
+            left[mark.kind, mark.line] += 1
+    # Of two marks alike, the one on a line the work wrote is the new one.
+    wrote = set()
+    if any(extra[m.kind, m.token] and had[m.kind, m.line] for m in after):
+        then, now = (text.split("\n") for text in texts_of())
+        changes = difflib.SequenceMatcher(None, then, now, autojunk=False).get_opcodes()
+        wrote = {n + 1 for tag, _, _, i, j in changes if tag != "equal" for n in range(i, j)}
+    unseen, kept = [], []
+    for mark in sorted(after, key=lambda m: m.number in wrote):
+        known = had[mark.kind, mark.line] > 0
+        had[mark.kind, mark.line] -= known
+        (kept if known else unseen).append(mark)
+    fresh = []
+    for mark in unseen + kept:
+        if extra[mark.kind, mark.token] > 0:
+            extra[mark.kind, mark.token] -= 1
+            fresh.append(mark)
+    return fresh, left
+
+
 def new_marks(ctx, repo, changed, elsewhere):
     """{(kind, path): [line numbers]} of the marks the files of `changed` hold at the end and did not before."""
     changed = [row for row in changed if language(row[1]) or language(row[2])]
@@ -297,50 +340,18 @@ def new_marks(ctx, repo, changed, elsewhere):
     for status, old, new, was, now in changed:
         before = marks(old, read.get(was, ""), anywhere=True) if status != "A" else []
         after = marks(new, read.get(now, "")) if status != "D" else []
-        had = Counter((m.kind, m.line) for m in before)
-        was_there = Counter((m.kind, m.token) for m in before)
-        # What a merge brought from elsewhere was there too, and is none of the work's.
-        for name in merged[new]:
-            theirs = marks(new, read.get(name, ""), anywhere=True)
-            had |= Counter((m.kind, m.line) for m in theirs)
-            was_there |= Counter((m.kind, m.token) for m in theirs)
-        is_there = Counter((m.kind, m.token) for m in after)
-        # A mark that left the file may stand in another file of the work now.
-        lost, stays = Counter((m.kind, m.token) for m in before) - is_there, Counter((m.kind, m.line) for m in after)
-        extra = is_there - was_there
-        for new_one in [key for key in extra if key[0] == "silenced"]:
-            for old_one in [key for key in lost if key[0] == "silenced" and narrowed(new_one[1], key[1])]:
-                taken = min(extra[new_one], lost[old_one])
-                extra[new_one] -= taken
-                lost[old_one] -= taken
-        for mark in before:
-            if stays[mark.kind, mark.line] > 0:
-                stays[mark.kind, mark.line] -= 1
-            elif lost[mark.kind, mark.token] > 0:
-                lost[mark.kind, mark.token] -= 1
-                gone[mark.kind, mark.line] += 1
-        # Of two marks alike, the one on a line the work wrote is the new one.
-        wrote = set()
-        if any(extra[m.kind, m.token] and had[m.kind, m.line] for m in after):
-            compare = difflib.SequenceMatcher(None, read[was].split("\n"), read[now].split("\n"), autojunk=False)
-            wrote = {n + 1 for tag, _, _, i, j in compare.get_opcodes() if tag != "equal" for n in range(i, j)}
-        unseen, kept = [], []
-        for mark in sorted(after, key=lambda m: m.number in wrote):
-            known = had[mark.kind, mark.line] > 0
-            had[mark.kind, mark.line] -= known
-            (kept if known else unseen).append(mark)
-        for mark in unseen + kept:
-            if extra[mark.kind, mark.token] > 0:
-                extra[mark.kind, mark.token] -= 1
-                fresh.append((new, mark))
-    found = {}
+        theirs = [marks(new, read.get(name, ""), anywhere=True) for name in merged[new]]
+        found, left = compared(before, after, theirs, lambda: (read.get(was, ""), read.get(now, "")))
+        fresh += [(new, mark) for mark in found]
+        gone += left
+    held = {}
     for path, mark in fresh:
         # A mark that left another file of the work moved here.
         if gone[mark.kind, mark.line] > 0:
             gone[mark.kind, mark.line] -= 1
             continue
-        found.setdefault((mark.kind, path), []).append(mark.number)
-    return found
+        held.setdefault((mark.kind, path), []).append(mark.number)
+    return held
 
 
 def deleted(changed, removed):
@@ -373,8 +384,8 @@ def numbered(numbers):
     return f"line{'s' * (len(numbers) > 1)} {', '.join(map(str, numbers[:10]))}{more}"
 
 
-def look(ctx, record, repo, base, head, own, everything):
-    own, elsewhere = commits(ctx, record, repo, base, head, own, everything)
+def look(ctx, record, repo, base, head, own, squashed):
+    own, elsewhere = commits(ctx, record, repo, base, head, own, squashed)
     touched, removed, added = patches(ctx, repo, own)
     changed = pairs(ctx, repo, base, head, touched)
     found = {**deleted(changed, removed), **new_marks(ctx, repo, changed, elsewhere)}
@@ -386,14 +397,14 @@ def look(ctx, record, repo, base, head, own, everything):
                    for title in TITLES for (kind, path), numbers in sorted(found.items()) if kind == title]
 
 
-def lines(ctx, record, repo, base, head, own=None, everything=True):
+def lines(ctx, record, repo, base, head, own=None, squashed=True):
     """One line for each file and kind that the work from `base` to `head` lowered the bar in; builds and fixes only."""
     if record.route() not in ("build", "debug"):
         return []
     try:
-        found = look(ctx, record, repo, base, head, own, everything)
-        return [ctx.vc.shown(redacted(" ".join(line.split()))) for line in found]
-    except (OSError, ValueError) as error:
+        found = look(ctx, record, repo, base, head, own, squashed)
+        return [ctx.vc.shown(redacted(line)) for line in found]
+    except Exception as error:  # It only warns (ADR 0011), so no fault of its own may stop the command that asked.
         return [f"flow could not look for a lowered bar: {' '.join(str(error).split())[:200]}"]
 
 
