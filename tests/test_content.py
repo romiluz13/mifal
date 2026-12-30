@@ -293,7 +293,8 @@ class SoloEntry(unittest.TestCase):
         impeccable = next(c for c in json.loads((REPO / "third_party/provenance.json").read_text())["components"] if "impeccable" in c["repo"].lower())
         self.assertIn("Impeccable " + impeccable["version"] + " (", (REPO / "NOTICE").read_text())
         self.assertIn("a sub-agent for a read, a fresh check or a scoped task", entry)
-        self.assertIn("assign by demonstrated fit. A new session, pane, model or paid service needs a grant.", lead)
+        self.assertIn("assign by demonstrated fit. A new session, pane, model or paid service needs a grant; "
+                      "a team request grants Herdr panes.", lead)
         self.assertNotIn("You are the driver", lead)
         for name, text in (("team-lead", lead), ("README", readme)):
             with self.subTest(file=name):
@@ -430,35 +431,35 @@ class SoloEntry(unittest.TestCase):
     DESKTOP_FIRST = (
         "Without `--outlive-parent` a teammate ends when your session ends.",
         "others' terminals aren't yours to onboard or message.",
-        "Before each `hc send`, read the whole visible screen (`hc read --lines 0 <role>`), and send only into an empty "
+        "Before each `hc send`, read the whole visible screen (`hc read --lines 0 <name>`), and send only into an empty "
         "composer, never while a question stands anywhere on it:",
         "treat each as a teammate's claim and read the actual result before accepting it.",
         "never sleep or poll.",
         "Never `hc send --force` past a permission decision. Never stop or restart the user's core: every "
         "terminal runs in it.",
-        "Accept through your own checks of each teammate's result.",
         "Load the `herdr-core` skill; for a command this page lacks, `hc <command> --help`. The "
         "duties in herdr.md and [herdr-watch](herdr-watch.md) still hold; the commands change:",
-        "Start each teammate named for its role, through your login shell: `hc run --bg --outlive-parent --name "
-        "<role> --cwd <worktree> -- \"$SHELL\" -lc 'exec sh ~/.agents/mifal/tools/no-push.sh <agent>'`.",
+        "Start each teammate under its name, through your login shell: `hc run --bg --outlive-parent --name "
+        "<name> --label herdr.space=SPACE --cwd <worktree> -- \"$SHELL\" -lc 'exec sh ~/.agents/mifal/tools/no-push.sh "
+        "<agent>'`.",
         "so a bare `claude` or `pi` fails with `spawn_failed`. Start Codex with `codex --no-daemon`, or its "
         "commands run outside hc.",
         "Start Claude on your account: `env CLAUDE_CONFIG_DIR=\"<yours>\"` before `sh` (`env -u` if you have none).",
         "Record each name and its `t` address in `state.md`: a later lead session reaches the team by those "
-        "names, and kills and removes each teammate (`hc kill <role>; hc rm <role>`) when its last related work "
-        "is accepted.",
+        "names, and kills and removes each teammate (`hc kill <name>; hc rm <name>`) when its last related work "
+        "is accepted",
         "on the others a trust, update or approval prompt takes whatever you send.",
         "After the teammate boots, read its screen, then send the brief. herdr.md's chain still gates and stamps:"
         " end it after the stamp, read the screen, then `hc send` its last line's message. For a teammate that"
-        " reports no status, `hc wait <role>` returns only at its timeout, so bound each wait (`--timeout 10`) "
+        " reports no status, `hc wait <name>` returns only at its timeout, so bound each wait (`--timeout 10`) "
         "and read between them.",
         "Pass `--ring \"hc:$HC_TERMINAL_ID\"` to `flow brief`, so your address, not the teammate's own, stands "
         "in the brief.",
         "`hc wait --children any --timeout <seconds>` returns the next news or a check-in at the timeout, which "
         "is not a failure.",
-        "it waits on each by name, `hc wait <role> --timeout <seconds>`.",
-        "Read its screen; [M4](moments.md#m4-blocked) says whose answer it is. A task question within your authority you answer yourself, `hc keys <role> <key>`.",
-        "`hc read --lines 100 <role>`, `hc send <role> \"<message>\"` after a read, and `hc interrupt <role>` to "
+        "it waits on each by name, `hc wait <name> --timeout <seconds>`.",
+        "Read its screen; [M4](moments.md#m4-blocked) says whose answer it is. A task question within your authority you answer yourself, `hc keys <name> <key>`.",
+        "`hc read --lines 100 <name>`, `hc send <name> \"<message>\"` after a read, and `hc interrupt <name>` to "
         "stop a turn without ending the agent.",
         "speak the TUI's socket; in Desktop they do nothing.",
     )
@@ -966,6 +967,51 @@ class TeamRules(unittest.TestCase):
         self.assertRegex(brief, r"\brings? `HELP` (?:rather than|instead of)\b")
 
 
+class TeamOrganisesItself(unittest.TestCase):
+    """A lead that needs a second worker loads team-lead, gives each builder a named pane and closes it, unprompted
+    (0.10.0 D1 to D5). String contracts: they show the text is present, not that a lead follows it."""
+
+    def holds(self, text, *rules):
+        for rule in rules:
+            with self.subTest(rule=rule):
+                self.assertIn(rule, text)
+
+    def test_the_entry_loads_team_lead_for_a_second_worker_and_says_what_a_worker_is(self):
+        self.holds(flat("skills/engineering-workflow/SKILL.md"), "two or more workers, together or in turn",
+                   "before coordinating the first (or a later second)",
+                   "Workers write files; reads, checks, grillers and reviews never count.")
+
+    def test_asking_for_a_team_grants_the_leads_own_panes_and_no_more(self):
+        self.holds(flat(SKILL_MD), "a team request grants Herdr panes.")
+        self.holds(section(HERDR_MD, "Launch"),
+                   "Asking for a team, team lead or panes, or `agreement.md` (record the ask), grants panes",
+                   "same kind, account and permissions, five live at most, no paid service or machine.",
+                   "\"Sub-agents\" or \"parallel agents\" alone don't: use those, don't ask.")
+        self.holds(section(HERDR_WATCH_MD, "Keeping or restarting"), "[pane grant](herdr.md#launch)")
+
+    def test_a_builder_gets_a_pane_and_a_fresh_check_a_sub_agent(self):
+        self.holds(section(HERDR_MD, "Launch"),
+                   "Builders get panes, other agents are sub-agents (panes if you have none).")
+        self.holds(flat(HERDR_DESKTOP_MD), "--label herdr.space=SPACE",
+                   "SPACE: your `herdr.space` label (`hc get $HC_TERMINAL_ID`), else your space id in `herdr-app ls`.",
+                   "Never `terminal.keep`: it takes the human's view.")
+
+    def test_names_have_one_form_and_the_lead_names_its_own_pane_in_both_herdrs(self):
+        self.holds(flat(HERDR_MD), "Workers and `--owner` are `PROJECT-ROLE-BRIEF` (`mifal-builder-2`)",
+                   "`[a-z][a-z0-9_-]{0,31}`, shorten only PROJECT.",
+                   "Read live names first; a taken one gets a letter, its holder untouched.", "You are `PROJECT-lead`.")
+        self.holds(flat(HERDR_DESKTOP_MD), "--name <name> ",
+                   "herdr-app do tab.rename --id TAB --name PROJECT-lead")
+
+    def test_an_accepted_builders_pane_is_looked_at_closed_and_named_when_left_open(self):
+        self.holds(section(HERDR_WATCH_MD, "Keeping or restarting"),
+                   "Close only a pane your team opened, in Desktop too, once no correction is open and after a look at "
+                   "its screen", "a draft or a running program keeps it open, named in your closing report",
+                   "a question left standing does not")
+        self.holds(section(MOMENTS_MD, "M5."), "(herdr-watch.md#keeping-or-restarting-a-teammates-session)")
+        self.holds(flat(HERDR_DESKTOP_MD), "when its last related work is accepted, looked at first.")
+
+
 LEAD_MD = "tools/herdr_adapter/LEAD.md"
 # A negation or an exception next to a rule's term reverses it (review 311).
 NEG = r"(?:not|never|no longer|need not|needn't|don't|do not|no need to)"
@@ -1015,7 +1061,7 @@ class PushLock(unittest.TestCase):
 
     def test_a_desktop_lead_reads_the_whole_screen_before_a_send(self):
         text = flat(HERDR_DESKTOP_MD)
-        self.assertIn("read the whole visible screen (`hc read --lines 0 <role>`)", text)
+        self.assertIn("read the whole visible screen (`hc read --lines 0 <name>`)", text)
         self.assertIn("never while a question stands anywhere on it", text)
         self.assertRegex(text, r"Claude Code in `auto` mode shows one above an empty composer after its first turn")
 
@@ -1684,8 +1730,7 @@ RULE_SENTENCES = (
     ("a bounded wait starts at dispatch", HERDR_MD,
      "At dispatch, start `herdr agent wait <name> --timeout <ms>` running to the assignment's deadline, "
      "in the background where your harness allows, so its end wakes you; a ring only wakes you sooner."),
-    ("the wait and the deadline replace polling", HERDR_MD,
-     "That wait and the deadline replace polling: don't run a bare polling loop."),
+    ("no bare polling loop", SKILL_MD, "Never poll in a bare loop."),
     ("age is measured from the recorded dispatch time", HERDR_WATCH_MD,
      "Herdr reports no activity time, so an assignment's age is now minus the dispatch time you recorded."),
     ("every assignment records a deadline", HERDR_WATCH_MD,

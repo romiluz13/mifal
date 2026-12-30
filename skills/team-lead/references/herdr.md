@@ -16,21 +16,23 @@ outside it, except through `hc` after the user's yes (`herdr-core`).
 
 ## Know who's on the team
 
-`herdr agent list` returns every agent on the server, other people's teams included. Yours are those whose
-`workspace_id` is `$HERDR_WORKSPACE_ID` or a workspace the agreement names; anything else isn't yours to onboard or
-message.
+`herdr agent list` shows every team. Yours are those whose `workspace_id` is `$HERDR_WORKSPACE_ID` or a workspace the
+agreement names; anything else isn't yours to onboard or message.
 
 Record each teammate in `state.md`: name, `pane_id`, `agent` kind (Herdr's detection, not a model version) and
-`agent_session.value` when present. Briefs, rings and the record all use names, so give every team pane a short,
-stable one (`herdr agent rename <pane> <name>`), note it in `agreement.md`, and name your own pane, `$HERDR_PANE_ID`,
-so workers can reach you.
+`agent_session.value` when present. Briefs, rings and the record all use names, so give every team pane a short, stable
+one (`herdr agent rename <pane> <name>`), note it in `agreement.md`, and name your own pane, `$HERDR_PANE_ID`, so
+workers can reach you. Workers and `--owner` are `PROJECT-ROLE-BRIEF` (`mifal-builder-2`): `[a-z][a-z0-9_-]{0,31}`,
+shorten only PROJECT. Read live names first; a taken one gets a letter, its holder untouched. You are `PROJECT-lead`.
 
 ## Launch
 
-**One ticket, one fresh context,** as Matt's flow says: on any agent a new process is one. A correction goes back to
-the session that did the work; the next ticket gets a new worker. Starting a fresh agent in a pane the human gave the
-team, with the same kind, account and permissions, is inside that grant. A new pane, Herdr session, account or model
-needs its own.
+**One ticket, one fresh context,** as Matt's flow says: on any agent a new process is one. A correction goes back to the
+session that did the work; the next ticket gets a new worker. Starting a fresh agent in a pane the human gave the team,
+with the same kind, account and permissions, is inside that grant. A new pane, Herdr session, account or model needs its
+own. Asking for a team, team lead or panes, or `agreement.md` (record the ask), grants panes: same kind, account and
+permissions, five live at most, no paid service or machine. "Sub-agents" or "parallel agents" alone don't: use those,
+don't ask. Builders get panes, other agents are sub-agents (panes if you have none).
 
 1. Use a free shell pane of the team. To free one whose ticket was accepted, first open [ending a
    session](herdr-watch.md#keeping-or-restarting-a-teammates-session): a wrong key loses work. A reused pane still
@@ -123,8 +125,8 @@ A send proves only that the text was submitted. See the work start first, `herdr
 
 At dispatch, start `herdr agent wait <name> --timeout <ms>` running to the assignment's deadline, in the background
 where your harness allows, so its end wakes you; a ring only wakes you sooner. In the foreground it shows you as
-`working`, so a ring has to wait: keep it short. That wait and the deadline replace polling: don't run a bare polling
-loop. With several teammates, send all the prompts without `--wait`, then wait on each.
+`working`, so a ring has to wait: keep it short. With several teammates, send all the prompts without `--wait`, then
+wait on each.
 
 The file is authoritative; the ring is only a hint, so whenever you wake, and between your own steps, check the
 expected return files whether or not a ring came. A return that closes the attempt goes to
@@ -133,12 +135,11 @@ expected return files whether or not a ring came. A return that closes the attem
 
 ## Blocked
 
-`blocked` means Herdr sees an approval or question UI. Read it: `herdr agent get <name>`, then `herdr agent read
-<name> --source visible`. [M4](moments.md#m4-blocked) says whose answer it is. Never approve a dialog just to keep
-things moving: unless M4's grant covers it, leave that pane held and keep the rest of the team working. A task
-question that is yours you answer in the dialog, `herdr agent send-keys <name> <key>`, because the guarded send
-refuses a blocked pane. The herdr skill says to ask the user before answering any dialog; here you sit in the user's
-seat for task questions, and only for those.
+Read it: `herdr agent get <name>`, then `herdr agent read <name> --source visible`. [M4](moments.md#m4-blocked) says
+whose answer it is. Never approve a dialog just to keep things moving: unless M4's grant covers it, leave that pane held
+and keep the rest of the team working. A task question that is yours you answer in the dialog,
+`herdr agent send-keys <name> <key>`, because the guarded send refuses a blocked pane. The herdr skill says to ask the
+user before answering any dialog; here you sit in the user's seat for task questions, and only for those.
 
 ## House rules
 
