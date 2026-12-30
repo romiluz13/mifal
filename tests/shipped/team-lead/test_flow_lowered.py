@@ -391,7 +391,7 @@ class Large(Lowered):
                 before, after = (flow_lowered.marks("src/test/java/ATest.java", text) for text in (then, now))
                 started = time.process_time()
                 fresh, _ = flow_lowered.compared(before, after, [], lambda: (then, now))
-                # 986 lines, compared exactly, take about 0.25 s, and once for each mark 10 s. 1953 lines take 0.07 s
+                # 986 lines, compared exactly, take 0.1 to 0.3 s, and once for each mark 4 to 10 s. 1953 lines take 0.07 s
                 # with difflib's shortcut and over 1 s without.
                 self.assertLess(time.process_time() - started, seconds)
                 added = max(n for n, line in enumerate(now.split("\n"), 1) if line == "    @Disabled")
