@@ -8,6 +8,7 @@ import shlex
 from pathlib import Path
 
 import flow_briefs as briefs
+import flow_lowered
 import flow_place
 import flow_proof
 import flow_record as records
@@ -471,6 +472,9 @@ def run(ctx, args):
         how.insert(0, f"Review `git diff {start}..{end}`.")
     if args.of:
         how.insert(1, f"Return under review: {brief_path(record, args.of)}")
+    if args.role == "reviewer":
+        lowered = flow_lowered.lines(ctx, record, ctx.worktree() or ctx.cwd, start, end, everything=not args.of)
+        how += ["Lowered bar in this range, for you to judge:", *[f"- {line}" for line in lowered]] if lowered else []
     if args.role == "griller":
         how += flow_request.griller_how(record)
     if args.role == "reviewer" and flow_request.last_review(ctx, record, args.of):

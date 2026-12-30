@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 import flow_briefs as briefs
+import flow_lowered
 import flow_proof
 import flow_record as records
 import flow_screen
@@ -106,6 +107,9 @@ def run(ctx, args):
     if said.get("screen") and (not heard or heard.get("owed")):
         print(flow_screen.unanswered(ctx, record, args.number, said["screen"], path, heard))
     if ticket:
+        lowered = flow_lowered.lines(ctx, record, ctx.worktree(), said["start"], proof["commit"], own=proof["commits"])
+        for line in flow_lowered.told(record, lowered):
+            print(line)
         print_ticket(ctx, record, args.number, ticket)
     return 0
 

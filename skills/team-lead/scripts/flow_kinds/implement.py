@@ -314,6 +314,7 @@ def close(ctx, record, wanted, why, rules, again, delivered=None, before=None):
 
 def prove(ctx, record, loaded, why, rules, again, delivered=None, old=None, bug=False):
     """The evidence of a step that commits code, from its loaded runs; `why` says there is no red and green."""
+    import flow_lowered
     import flow_place
     repo = Path(loaded["check"][1]["repo"]).resolve()
     same_repository(ctx, record, repo, rules, "work in the repository the record started in or a worktree of it, "
@@ -346,7 +347,8 @@ def prove(ctx, record, loaded, why, rules, again, delivered=None, old=None, bug=
             read = record.first_read(name)
             if read is not None and read > began:
                 notes.append(f"read order unproven: {name}")
-    return {"kind": NAME, "branch": flow_place.branch(ctx, repo), "own": ctx.worktree(record.path.parent) == repo,
+    lowered = flow_lowered.lines(ctx, record, repo, flow_lowered.start_commit(record), head)
+    return {"tell": flow_lowered.told(record, lowered), "kind": NAME, "branch": flow_place.branch(ctx, repo), "own": ctx.worktree(record.path.parent) == repo,
             "checkout": flow_place.checkout(ctx, repo),
             "content": flow_place.content(ctx, record, repo, head),
             "changed": flow_place.changes(ctx, record, repo, trees[0], head), "trees": trees, "notes": notes,
