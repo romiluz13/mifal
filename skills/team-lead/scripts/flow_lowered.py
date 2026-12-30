@@ -62,7 +62,7 @@ LANGUAGES = (
         # A quote alone opens a lifetime, so only a whole character is a string.
         lexer=rf"(?P<comment>{SLASHES})|(?P<string>(?<![A-Za-z0-9_])b?r(?P<hash>#*)\"[\s\S]*?(?:\"(?P=hash)|\Z)"
               r"|\"[^\"\\]*(?:\\[\s\S][^\"\\]*)*\"?|'(?:\\.[^'\n]*|[^'\\\n])')",
-        skips=r"#\[ignore\b[^\]]*\]|#\[cfg_attr\([^\]]*\bignore\b[^\]]*\]",
+        skips=r"#\[ignore\b[^\]]*\]|#\[cfg_attr\((?=[^\]]*\])[^\]]*\bignore\b[^\]]*\]",
         code=r"#!?\[(?:allow|expect)\([^\]]*\)\]"),
     Language(
         endings=(".java", ".kt", ".kts"),
