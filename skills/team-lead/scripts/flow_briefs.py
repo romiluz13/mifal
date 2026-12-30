@@ -21,6 +21,7 @@ BLANK = {
     "green": "<run record of the same command passing after it>",
     "check": "<run record of the repository's check at the final commit>",
     "findings": "<findings file, each finding ruled>",
+    "proof": "<the proof of this criterion>",
     "filed": "<your findings file>",
     "plan": "<the plan you grilled>",
     "design": "<what design-digest prints>",
@@ -61,7 +62,7 @@ def unfilled(portion):
     return [blank for blank in BLANK.values() if blank in portion]
 
 
-def receipt_part(closes, claims, procedures, owner, step=None, check=None, result=(), proof=()):
+def receipt_part(closes, claims, procedures, owner, step=None, check=None, result=(), proof=(), criteria=()):
     """The receipt the worker fills: nothing in it says a body was read, a check ran or a claim holds."""
     loaded = [f"- Loaded: {p} | {owner}: sha256:{BLANK['digest']} {BLANK['how']} at:{BLANK['when']}"
               for p in procedures]
@@ -73,7 +74,7 @@ def receipt_part(closes, claims, procedures, owner, step=None, check=None, resul
         "need or a lesson gets its own `###` section." + ask, "",
         f"Closes: <write {closes} here>", "",
         "### Result", BLANK["result"], *result, "",
-        "### Claims", *[f"- {name}: untested" for name in claims], "",
+        "### Claims", *[f"- {name}: untested" for name in claims], *criteria, "",
         "### Evidence", *loaded, *started, *proof, BLANK["seen"]]) + "\n"
 
 
@@ -126,5 +127,6 @@ def render(template, spec):
         out += ["", "## How to ring", spec["ring"]]
     out += ["", "## Return", parts["Return"]]
     out += ["", receipt_part(number, [name for name, _ in spec["claims"]], procedures, spec["owner"], role["step"],
-                             spec["self_check"], BINDING if spec["role"] == "griller" else (), spec["proof"])]
+                             spec["self_check"], BINDING if spec["role"] == "griller" else (), spec["proof"],
+                             spec["criteria"])]
     return "\n".join(out)

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import flow_briefs
+import flow_criteria
 import flow_place
 import flow_record as records
 import flow_tickets
@@ -223,7 +224,7 @@ def claimed_commits(ctx, record, repo, before, start, commit):
     return own_commits(ctx, record, repo, before["ticket"], start, commit, elsewhere)
 
 
-def collect(ctx, record, before, brief, latest, handed, rules):
+def collect(ctx, record, before, brief, latest, handed, answers, rules):
     """The accept event's proof for the ticket brief `before`, read from its return; `handed` is the lead's own file."""
     name, number = before["ticket"], before["id"]
     accept = ctx.command(f"accept {number}")
@@ -274,6 +275,7 @@ def collect(ctx, record, before, brief, latest, handed, rules):
                 "started" + (f" ({flow_tickets.some(borrowed)} made elsewhere)" if borrowed else ""),
                 ("commit the work" + (", or make the Check run in the checkout that made it" if borrowed else "")
                  + ", then " + again))
+    flow_criteria.check_shown(ctx, answers, brief, repo, str(Path(check["repo"]).resolve()), now, rules, accept)
     implement.judge(ctx, record, loaded, Path(check["repo"]).resolve(), rules, [start, commit],
                     since=records.log_time(before["at"]), again=again)
     ran = Path(check["repo"]).resolve()
