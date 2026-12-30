@@ -26,7 +26,8 @@ TRIPLE = (r'"""[^"\\]*(?:(?:\\[\s\S]|"(?!""))[^"\\]*)*(?:"""|\Z)|'
 QUOTED = r'"[^"\\\n]*(?:\\.[^"\\\n]*)*"?|' + r"'[^'\\\n]*(?:\\.[^'\\\n]*)*'?"
 SLASHES = r"//[^\n]*|/\*[\s\S]*?(?:\*/|\Z)"  # the comments of the C family
 
-# One row for each language; a language that needs more than a row here is left out.
+# One row for each language; a language that needs more than a row here is left out. A new silencing directive goes
+# into SILENCING too, and into NAMED when a word and a colon stand before its name.
 LANGUAGES = (
     Language(
         endings=(".py", ".pyi"),

@@ -236,7 +236,8 @@ class SoloBuild(Lowered):
         env.git("merge", "-q", "--no-edit", "theirs")
         said = self.implemented(env)
         self.assertNotIn("Lowered bar", said)
-        self.assertNotIn("Lowered", "".join(self.look_first(self.report(env))))
+        lowered = "Key shape|Deleted test file|skip or only mark|Silenced warning|lowered bar"
+        self.assertEqual([line for line in self.look_first(self.report(env)) if re.search(lowered, line)], [])
 
 
 class Elsewhere(Lowered):
