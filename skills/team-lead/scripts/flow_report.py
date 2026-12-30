@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import flow_document
 import flow_looked
+import flow_lowered
 import flow_place
 import flow_record as records
 import flow_red
@@ -261,10 +262,12 @@ def off_agreed(ctx, record):
             f"agreed check `{agreed}`"]
 
 
-def look_first(ctx, record, closing, product):
+def look_first(ctx, record, closing, product, lowered=()):
     """What a person should check before the rest, from facts the report already holds; `product` is what the running
     product adds to them, or ''."""
-    agreed, found = retro.claims(record), []
+    agreed, found = retro.claims(record), list(lowered[:5])
+    if len(lowered) > 5:
+        found.append(f"{len(lowered) - 5} more lines of a lowered bar")
     for name, _, run, _ in closed_claims(ctx, closing):
         if run is None:
             found.append(f"Claim {name} was only stated by the agent")
@@ -493,7 +496,8 @@ def report(ctx, record):
     made = "Delivered" if record.work_step() else f"Judged against {against}" + \
         ", review cut by the human" * ("review" not in evidence)
     running, product = running_product(ctx, record, closing)
-    lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, product),
+    lowered = flow_lowered.lines(ctx, record, repo, flow_lowered.start_commit(record), head)
+    lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, product, lowered),
              f"{made}: {records.tilde(repo)} at {head[:12]}" + (f" ({name})" if name else "")]
     lines += flow_request.report_lines(record)
     other = flow_place.elsewhere(ctx, record)
