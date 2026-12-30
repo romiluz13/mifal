@@ -7,7 +7,7 @@ set, the program nearest to your shell decides:
 
     p=$$; while [ $p -gt 1 ]; do ps -o comm= -p $p; p=$(($(ps -o ppid= -p $p))); done | grep -m1 -oE 'herdr(-core)?$'
 
-- `herdr-core`: Herdr Desktop. Read [herdr-desktop](herdr-desktop.md) now too: the duties here hold, the commands change.
+- `herdr-core`: Herdr Desktop. Read [herdr-desktop](herdr-desktop.md) now too.
 - `herdr`: a TUI pane.
 - No output: ask the human.
 
@@ -23,7 +23,8 @@ Record each teammate in `state.md`: name, `pane_id`, `agent` kind (Herdr's detec
 `agent_session.value` when present. Briefs, rings and the record all use names, so give every team pane a short, stable
 one (`herdr agent rename <pane> <name>`), note it in `agreement.md`, and name your own pane, `$HERDR_PANE_ID`, so
 workers can reach you. Workers and `--owner` are `PROJECT-ROLE-BRIEF` (`mifal-builder-2`): `[a-z][a-z0-9_-]{0,31}`,
-shorten PROJECT. Read live names first; a taken one gets a letter, its holder untouched. You are `PROJECT-lead`.
+shorten PROJECT. Correction `7.2` ends `-7-2`.
+Read live names first; a taken one gets a letter, its holder untouched. You are `PROJECT-lead`.
 
 ## Launch
 
@@ -31,9 +32,9 @@ shorten PROJECT. Read live names first; a taken one gets a letter, its holder un
 session that did the work; the next ticket gets a new worker. Starting a fresh agent in a pane the human gave the team,
 with the same kind, account and permissions, is inside that grant. A new pane, Herdr session, account or model needs its
 own. Asking for a team, team lead or panes (record it), or such a record in `agreement.md`, grants panes: your kind,
-account and permissions, models the human names, up to five live opened by you, nothing paid or remote. "Sub-agents" or
-"parallel agents" alone don't: use sub-agents, unasked. Granted, builders get panes, others sub-agents (panes if you
-have none).
+account and permissions, models the human names, up to five live opened by your team, nothing paid or remote.
+"Sub-agents" or "parallel agents" alone don't: use sub-agents and don't ask for panes. Granted, builders get panes,
+others sub-agents (panes if you have no sub-agents).
 
 1. Use a free shell pane of the team. To free one whose ticket was accepted, first open [ending a
    session](herdr-watch.md#keeping-or-restarting-a-teammates-session): a wrong key loses work. A reused pane still
@@ -143,7 +144,7 @@ user before answering any dialog; here you sit in the user's seat for task quest
 
 ## House rules
 
-Use `--no-focus`, and leave the user's focus where it is. Don't close panes, tabs or workspaces you didn't create.
+Use `--no-focus`, and leave the user's focus where it is. Don't close panes, tabs or workspaces your team didn't create.
 Never stop the Herdr server.
 
 ## Later

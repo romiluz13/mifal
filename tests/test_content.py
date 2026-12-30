@@ -294,7 +294,8 @@ class SoloEntry(unittest.TestCase):
         self.assertIn("Impeccable " + impeccable["version"] + " (", (REPO / "NOTICE").read_text())
         self.assertIn("a sub-agent for a read, a fresh check or a scoped task", entry)
         self.assertIn("assign by demonstrated fit. A new session, pane, model or paid service needs a grant; "
-                      "a team request grants Herdr panes.", lead)
+                      "in Herdr (`HC_TERMINAL_ID` or `HERDR_ENV` set) a team request grants panes, and builders get them: "
+                      "read herdr.md first.", " ".join(lead.split()))
         self.assertNotIn("You are the driver", lead)
         for name, text in (("team-lead", lead), ("README", readme)):
             with self.subTest(file=name):
@@ -398,8 +399,8 @@ class SoloEntry(unittest.TestCase):
         "`idle` or `done` with no return is not completion: go to [deadlines](herdr-watch.md#deadlines).",
         "[M4](moments.md#m4-blocked) says whose answer it is. Never approve a dialog just to keep things moving: "
         "unless M4's grant covers it, leave that pane held and keep the rest of the team working.",
-        "Use `--no-focus`, and leave the user's focus where it is. Don't close panes, tabs or workspaces you "
-        "didn't create. Never stop the Herdr server.",
+        "Use `--no-focus`, and leave the user's focus where it is. Don't close panes, tabs or workspaces your "
+        "team didn't create. Never stop the Herdr server.",
         "Load the `herdr` skill when you need a command this page doesn't show, and trust the installed CLI's "
         "help over both.",
         "Briefs, rings and the record all use names, so give every team pane a short, stable one (`herdr agent "
@@ -981,17 +982,18 @@ class TeamOrganisesItself(unittest.TestCase):
                    "Workers write files; reads, checks, grillers and reviews never count.")
 
     def test_asking_for_a_team_grants_the_leads_own_panes_and_no_more(self):
-        self.holds(flat(SKILL_MD), "a team request grants Herdr panes.")
+        self.holds(flat(SKILL_MD), "in Herdr (`HC_TERMINAL_ID` or `HERDR_ENV` set) a team request grants panes, "
+                                   "and builders get them: read herdr.md first.")
         self.holds(section(HERDR_MD, "Launch"),
                    "Asking for a team, team lead or panes (record it), or such a record in `agreement.md`, grants panes",
-                   "your kind, account and permissions, models the human names, up to five live opened by you, "
+                   "your kind, account and permissions, models the human names, up to five live opened by your team, "
                    "nothing paid or remote.",
-                   "\"Sub-agents\" or \"parallel agents\" alone don't: use sub-agents, unasked.")
+                   "\"Sub-agents\" or \"parallel agents\" alone don't: use sub-agents and don't ask for panes.")
         self.holds(section(HERDR_WATCH_MD, "Keeping or restarting"), "[pane grant](herdr.md#launch)")
 
     def test_a_builder_gets_a_pane_and_a_fresh_check_a_sub_agent(self):
         self.holds(section(HERDR_MD, "Launch"),
-                   "Granted, builders get panes, others sub-agents (panes if you have none).")
+                   "Granted, builders get panes, others sub-agents (panes if you have no sub-agents).")
         self.holds(flat(HERDR_DESKTOP_MD), "--label herdr.space=SPACE",
                    "SPACE: your `herdr.space` label (`hc get $HC_TERMINAL_ID`), else your space id in `herdr-app ls`",
                    "never `terminal.keep`, which takes the human's view.")
@@ -1009,7 +1011,7 @@ class TeamOrganisesItself(unittest.TestCase):
                    "Close only a pane your team opened, in Desktop too, once no correction is open and after a look at "
                    "its screen", "a draft or a running program keeps it open, named in your closing report",
                    "a question the finished agent left in its last message does not.")
-        self.holds(section(MOMENTS_MD, "M5."), "A Herdr pane you opened for this teammate: close it",
+        self.holds(section(MOMENTS_MD, "M5."), "A Herdr pane your team opened for this teammate: close it",
                    "(herdr-watch.md#keeping-or-restarting-a-teammates-session)")
         self.holds(flat(HERDR_DESKTOP_MD), "when its last related work is accepted, after a look at its screen.")
 

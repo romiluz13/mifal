@@ -1,5 +1,6 @@
 """A lowered bar: what `flow` shows of deleted tests, new skips, silenced warnings and keys, and never refuses."""
 import re
+import signal
 import sys
 import time
 import unittest
@@ -192,16 +193,28 @@ class SoloBuild(Lowered):
         env.commit("the reviewer had the mark taken out")
         self.assertNotIn("skip or only", self.report(env, "--check", env.check_run("after")))
 
-    def test_the_first_part_of_the_report_shows_five_lines_keys_first_and_counts_the_rest(self):
+    def with_marked_files(self, count):
+        """The report of a build that brought a key and `count` test files with a skip."""
         env = self.opened()
-        for n in range(6):
+        for n in range(count):
             env.write(f"tests/test_{n}.py", SKIPPED)
         env.write("z_last.py", f"KEY = '{TOKEN}'\n")
         self.implemented(env)
-        first = self.look_first(self.report(env))
+        return self.report(env)
+
+    def test_the_first_part_of_the_report_shows_five_lines_keys_first_and_the_rest_stands_below(self):
+        report = self.with_marked_files(6)
+        first = self.look_first(report)
         self.assertRegex(first[0], "^- Key shape: z_last.py")
         self.assertEqual(first[1:6], [*[f"- New skip or only mark: tests/test_{n}.py, line 5" for n in range(4)],
-                                      "- 2 more lines of a lowered bar"])
+                                      "- 2 more lines of a lowered bar, listed below"])
+        self.assertIn("\nThe rest of the lowered bar:\n- New skip or only mark: tests/test_4.py, line 5\n"
+                      "- New skip or only mark: tests/test_5.py, line 5\n", report)
+
+    def test_one_line_beyond_five_is_counted_in_the_singular(self):
+        report = self.with_marked_files(5)
+        self.assertEqual(self.look_first(report)[5], "- 1 more line of a lowered bar, listed below")
+        self.assertIn("\nThe rest of the lowered bar:\n- New skip or only mark: tests/test_4.py, line 5\n", report)
 
     def test_what_the_work_did_not_bring_raises_nothing(self):
         other = "def test_other():\n    assert 2 > 1\n"
@@ -223,7 +236,8 @@ class SoloBuild(Lowered):
         env.git("merge", "-q", "--no-edit", "theirs")
         said = self.implemented(env)
         self.assertNotIn("Lowered bar", said)
-        self.assertNotIn("Lowered", "".join(self.look_first(self.report(env))))
+        lowered = "Key shape|Deleted test file|skip or only mark|Silenced warning|lowered bar"
+        self.assertEqual([line for line in self.look_first(self.report(env)) if re.search(lowered, line)], [])
 
 
 class Elsewhere(Lowered):
@@ -319,6 +333,19 @@ class Narrowed(Lowered):
                    {"a.rs": spread + "fn a() {}\n", "b.rs": "#[allow(dead_code)]\nfn b() {}\n",
                     "A.java": java.format('"unchecked"')})
 
+    def test_the_words_of_a_reason_are_no_rule(self):
+        self.quiet({"a.rs": "#[allow(dead_code)]\nfn a() {}\n",
+                    "b.rs": '#[allow(dead_code, reason = "old words")]\nfn b() {}\n'},
+                   {"a.rs": '#[allow(dead_code, reason = "called from C")]\nfn a() {}\n',
+                    "b.rs": '#[allow(dead_code, reason = "new words")]\nfn b() {}\n'})
+
+    def test_a_reason_in_a_comment_hides_no_rule(self):
+        old = '#[allow(\n    dead_code, // reason = "used by C"\n)]\nfn a() {}\n'
+        env = self.opened({"a.rs": old})
+        env.write("a.rs", old.replace("\n)]", "\n    unused_variables,\n)]"))
+        env.commit("my work")
+        self.assertEqual(self.shown(self.implemented(env)), ["- Silenced warning: a.rs, line 1"])
+
     def test_two_directives_on_one_line_made_narrower_raise_nothing(self):
         self.quiet({"app.py": "x = int()  # type: ignore  # noqa\n"},
                    {"app.py": "x = int()  # type: ignore[attr-defined]  # noqa: E501\n"})
@@ -357,6 +384,26 @@ class Large(Lowered):
         self.assertLess(time.monotonic() - started, 30)
         added = max(number for number, line in enumerate(text, 1) if line == "    @Disabled")
         self.assertEqual(self.shown(said), [f"- New skip or only mark: src/test/java/ATest.java, line {added}"])
+
+    def test_a_file_on_either_side_of_1000_lines_is_compared_in_little_time(self):
+        def java(count, new):
+            tests = [["    @Test", *["    @Disabled"] * (n % 5 == 0 or new and n == count - 3), f"    void t{n}() {{",
+                      f"        assertEquals({n}, f({n + new}));", "    }", ""] for n in range(count)]
+            return "\n".join(["class ATest {", *[line for one in tests for line in one], "}"])
+
+        for count, lines, seconds in ((189, 986, 3), (375, 1953, 0.4)):
+            with self.subTest(lines=lines):
+                then, now = java(count, False), java(count, True)
+                self.assertEqual(len(now.split("\n")), lines)
+                before, after = (flow_lowered.marks("src/test/java/ATest.java", text) for text in (then, now))
+                started = time.process_time()
+                fresh, _ = flow_lowered.compared(before, after, [], lambda: (then, now))
+                # 986 lines, compared exactly, take 0.1 to 0.3 s, and once for each mark 4 to 10 s. 1953 lines take 0.07 s
+                # with difflib's shortcut and over 1 s without.
+                self.assertLess(time.process_time() - started, seconds)
+                added = max(n for n, line in enumerate(now.split("\n"), 1) if line == "    @Disabled")
+                self.assertEqual([mark.number for mark in fresh], [added])
+
 
 
 class OddNames(Lowered):
@@ -413,6 +460,23 @@ class Patterns(unittest.TestCase):
             with self.subTest(path):
                 self.assertEqual(sorted((mark.number, mark.kind) for mark in flow_lowered.marks(path, text)),
                                  [(number, kind) for number, (kind, _) in enumerate(rows, 1) if kind])
+
+    def read_in_time(self, path, text):
+        def stop(*_):
+            raise AssertionError(f"still reading {path} after 20 s")
+
+        self.addCleanup(signal.signal, signal.SIGALRM, signal.signal(signal.SIGALRM, stop))
+        self.addCleanup(signal.alarm, 0)
+        signal.alarm(20)
+        return [(mark.number, mark.kind) for mark in flow_lowered.marks(path, text)]
+
+    def test_a_long_line_of_calls_is_read_in_little_time(self):
+        rows = "[new Date(2026, 0).getTime(), 0], " * 60
+        text = f"test.each([{rows}])('x', fn)\ntest.each([{rows}]).skip('x', fn)\n"
+        self.assertEqual(self.read_in_time("src/a.test.ts", text), [(2, "skip")])
+
+    def test_many_unclosed_rust_attributes_are_read_in_little_time(self):
+        self.assertEqual(self.read_in_time("src/lib.rs", "#[cfg_attr(ignore\n" * 3000), [])
 
     def test_each_provider_has_a_shape_and_an_example_is_left_out(self):
         values = ["AKIA" + "Q" * 16, "ghp_" + "a" * 36, "github_pat_" + "a" * 22, "glpat-" + "a" * 20,

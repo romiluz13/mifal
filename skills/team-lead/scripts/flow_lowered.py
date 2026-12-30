@@ -26,7 +26,8 @@ TRIPLE = (r'"""[^"\\]*(?:(?:\\[\s\S]|"(?!""))[^"\\]*)*(?:"""|\Z)|'
 QUOTED = r'"[^"\\\n]*(?:\\.[^"\\\n]*)*"?|' + r"'[^'\\\n]*(?:\\.[^'\\\n]*)*'?"
 SLASHES = r"//[^\n]*|/\*[\s\S]*?(?:\*/|\Z)"  # the comments of the C family
 
-# One row for each language; a language that needs more than a row here is left out.
+# One row for each language; a language that needs more than a row here is left out. A new silencing directive goes
+# into SILENCING too, and into NAMED when a word and a colon stand before its name.
 LANGUAGES = (
     Language(
         endings=(".py", ".pyi"),
@@ -45,8 +46,9 @@ LANGUAGES = (
         # A quote or a backtick inside a regular expression opens no string.
         lexer=rf"(?P<comment>{SLASHES})|(?P<string>`[^`\\]*(?:\\[\s\S][^`\\]*)*`?|{QUOTED}"
               r"|(?:(?<=[=(,:;!&|?\[{])|(?<=return)|(?<==>))[ \t]*/(?![/*\s])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/)",
-        skips=r"(?:await )?(?:it|test|describe|context|suite|specify|bench)(?:\.\w+(?:\([^\n]*?\))?)*?"
-              r"\.(?:skip|only|skipIf|runIf|fixme|failing)\b(?=\s*[.(<\"])"
+        # One stretch from the first `(` to a later `)` holds every call between: a choice per call doubles the time.
+        skips=r"(?:await )?(?:it|test|describe|context|suite|specify|bench)(?:\.\w+)*?"
+              r"(?:\.\w+\([^\n]*?\)(?:\.\w+)*?)??\.(?:skip|only|skipIf|runIf|fixme|failing)\b(?=\s*[.(<\"])"
               r"|x(?:it|test|describe|context|specify)(?:\.each\b|(?=\s*\())"
               r"|f(?:it|test|describe|context|specify)(?:\.each\b|(?=\s*\(\s*\"\"))|(?:this|t|ctx|context)\.skip\(",
         comments=r"^\s*(?://+|/\*+|\*)\s*(?:eslint-disable(?:-next-line|-line)?\b(?:[^*\n-]|-(?!-)|\*(?!/))*"
@@ -61,7 +63,7 @@ LANGUAGES = (
         # A quote alone opens a lifetime, so only a whole character is a string.
         lexer=rf"(?P<comment>{SLASHES})|(?P<string>(?<![A-Za-z0-9_])b?r(?P<hash>#*)\"[\s\S]*?(?:\"(?P=hash)|\Z)"
               r"|\"[^\"\\]*(?:\\[\s\S][^\"\\]*)*\"?|'(?:\\.[^'\n]*|[^'\\\n])')",
-        skips=r"#\[ignore\b[^\]]*\]|#\[cfg_attr\([^\]]*\bignore\b[^\]]*\]",
+        skips=r"#\[ignore\b[^\]]*\]|#\[cfg_attr\((?=[^\]]*\])[^\]]*\bignore\b[^\]]*\]",
         code=r"#!?\[(?:allow|expect)\([^\]]*\)\]"),
     Language(
         endings=(".java", ".kt", ".kts"),
@@ -299,6 +301,8 @@ SILENCING = re.compile(r"(?:#|//|/\*)\s*(?:noqa|type:|pylint:|pyright:|mypy:|ruf
 
 def said(token):
     """(the name of a silencing, its rules): what it says, however it is laid out."""
+    # The quoted words of a Rust reason are no rules. Only they go: a comment may say `reason =` before a lint.
+    token = re.sub(r'\breason\s*=\s*"[^"\\]*(?:\\.[^"\\]*)*"', "", token)
     name = NAMED.match(token)
     return name.group(), set(re.findall(r"[\w/-]+", token[name.end():]))
 
@@ -341,7 +345,7 @@ def compared(before, after, theirs, texts_of):
     wrote = set()
     if any(extra[m.kind, m.token] and had[m.kind, m.line] for m in after):
         then, now = (text.split("\n") for text in texts_of())
-        changes = difflib.SequenceMatcher(None, then, now, autojunk=len(now) > 2000).get_opcodes()
+        changes = difflib.SequenceMatcher(None, then, now, autojunk=len(now) > 1000).get_opcodes()
         wrote = {n + 1 for tag, _, _, i, j in changes if tag != "equal" for n in range(i, j)}
     unseen, kept = [], []
     for mark in sorted((m for m in after if m not in replaced), key=lambda m: m.number in wrote):
