@@ -151,7 +151,8 @@ and tell affected owners rather than leaving the correction in an appendix.
 
 After a session break or compaction:
 
-1. Read `state.md`, then the repo: `git log` since the recorded commit.
+1. Read `state.md`, except its `## Flow log`, which is flow's own and often most of the file; then the repo: `git log`
+   since the recorded commit.
 2. List the team on its channel (Herdr: `agent list`, your workspace only);
    compare session ids. A new session id in a known pane is a new mind — it
    gets a re-brief from the record, not an assumption of memory.

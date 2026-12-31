@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.2
+
+**Earlier lessons arrive at the start of a build, and a team lead can compact its own session between phases.**
+
+- `mifal flow start` now shows up to three lessons from this project's newest finished work: what went wrong and what to change. Before, they came only at the last step. The briefs that `flow brief` writes for builders and reviewers hold the same lines. Nothing checks that anybody follows them.
+- `flow` now also finds the lessons of a finished team record (`.team/state.md`, or `state.md` one folder below), and in a linked worktree those of the main checkout. Before, it looked only in the worktree's own `.mifal/done/`. When the project has a `.team/lessons.md`, the start names it.
+- In Herdr Desktop, a lead that runs in Claude Code can compact its own session between phases: `~/.agents/mifal/tools/refresh-lead.sh "THE NEXT STEP"` waits for the turn to end, sends `/compact`, and then a note to go on. Before, a long session was compacted whenever it was full, often in the middle of a task. Whether this gives better work is not measured. It refuses other agents, because it was tried only with Claude Code.
+- A builder's brief and the engineering entry now tell the two review sub-agents to start no agents. Matt Pocock's page on `code-review` names this as an open bug: a reviewer can find the skill again and start more reviewers.
+- After a compaction, a lead is told to skip the `## Flow log` part of `state.md`, which can be most of a long file.
+
 ## 0.10.1
 
 **Small repairs: `look.py` starts again when the browser is lost and cleans up when it is killed, and agents are told to open pages in Claude in Chrome first.**

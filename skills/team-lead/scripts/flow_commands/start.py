@@ -5,6 +5,7 @@ import hashlib
 import re
 import shlex
 
+import flow_lessons
 import flow_record as records
 import flow_request
 import flow_route
@@ -178,7 +179,7 @@ def run(ctx, args):
         raise records.Refused(record.refusals(errors, "correct it, then " + fix))
     flow_request.keep(copy)
     record.write()
-    print("\n".join([show.view(ctx, record), *scope_offers(ctx, record)]))
+    print("\n".join([show.view(ctx, record), *scope_offers(ctx, record), *flow_lessons.at_start(ctx, record)]))
     if args.route in ("build", "debug"):
         named = f" (`{agreed}`)" if agreed else ""
         print(f"Run the repository's own check now, before the first edit{named}; keep a failing run record for "
