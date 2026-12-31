@@ -71,14 +71,12 @@ class Stubbed(unittest.TestCase):
         path.write_text(body)
         path.chmod(0o755)
 
-    def look(self, *args, out=True, env=None, status=200, lost=(), overlaps=(), overflow=0, errors=(), fail="",
-             film_failures=0, moved=False, links=(), grows=0):
-        return subprocess.run(*self.command_line(args, out, env, status, lost, overlaps, overflow, errors, fail,
-                                                 film_failures, moved, links, grows),
-                              capture_output=True, text=True, env=self.env, timeout=120)
+    def look(self, *args, **page):
+        return subprocess.run(self.command_line(*args, **page), capture_output=True, text=True, env=self.env, timeout=120)
 
-    def command_line(self, args, out=True, env=None, status=200, lost=(), overlaps=(), overflow=0, errors=(), fail="",
+    def command_line(self, *args, out=True, env=None, status=200, lost=(), overlaps=(), overflow=0, errors=(), fail="",
                      film_failures=0, moved=False, links=(), grows=0):
+        """The command, for a stand-in page that is as told; self.env is what it runs in."""
         page = {"status": status, "matched": 0, "stops": [0], "ys": [0], "links": list(links), "lost": list(lost), "seen": [],
                 "overlaps": list(overlaps), "overflow": overflow, "words": True, "held": [], "apart": [], "more": [0] * grows}
         (self.root / "page.json").write_text(json.dumps(page))
@@ -86,7 +84,7 @@ class Stubbed(unittest.TestCase):
         self.env = {"PATH": str(self.bin), "HOME": str(self.root), "STUB": str(self.root), "STUB_FAIL": fail,
                     "STUB_FILM_FAILURES": str(film_failures), "STUB_MOVED": json.dumps(moved), **(env or {})}
         args = ["http://127.0.0.1:9/page", *(["--out", str(self.out)] if out else []), *args]
-        return [[PYTHON, str(LOOK), *args]]
+        return [PYTHON, str(LOOK), *args]
 
     def calls(self):
         """(AGENT_BROWSER_ variables it was given, its arguments) for each call."""
@@ -205,7 +203,7 @@ class Stubbed(unittest.TestCase):
         # agent-browser's helper never reaches its idle limit when its client dies in the middle of a command.
         work = self.root / "tmp"
         work.mkdir()
-        run = subprocess.Popen(*self.command_line(["--no-film"], env={"STUB_HANG": "open", "TMPDIR": str(work)}),
+        run = subprocess.Popen(self.command_line("--no-film", env={"STUB_HANG": "open", "TMPDIR": str(work)}),
                                env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(run.wait)
         self.addCleanup(run.kill)
@@ -232,7 +230,8 @@ class Stubbed(unittest.TestCase):
     LOST = (("eval", "Evaluation error: ReferenceError: __look is not defined at <anonymous>:1:1"),
             ("set", "Failed to read: Resource temporarily unavailable (os error 35) (the command reached the daemon but "
                     "no response came back; it may or may not have run)"),
-            ("open", "Navigation failed: net::ERR_SOCKET_NOT_CONNECTED"), ("eval", "Target crashed"))
+            ("open", "Navigation failed: net::ERR_SOCKET_NOT_CONNECTED"), ("eval", "Target crashed"),
+            ("eval", "Target closed: CDP session detached"), ("eval", "page_wedged: the page stopped responding"))
 
     def test_a_browser_that_is_lost_once_is_started_again_and_said(self):
         for at, how in self.LOST:
@@ -243,11 +242,23 @@ class Stubbed(unittest.TestCase):
                 self.assertIn("The browser was lost once", (self.out / "SUMMARY.md").read_text())
                 self.assertEqual(len({argv[argv.index("--session") + 1] for _, argv in self.calls()}), 2)
 
-    def test_a_browser_that_is_lost_twice_is_not_called_a_fault_of_the_page(self):
+    def test_a_browser_that_is_lost_twice_blames_neither_the_page_nor_the_computer(self):
         result = self.lose("Target crashed", 2)
         self.assert_could_not_look(result)
-        self.assertIn("lost twice, which says nothing about the page", result.stderr)
+        self.assertIn("the browser was lost twice", result.stderr)
+        self.assertIn("the computer may be too busy, or the page may crash, hang or leave by itself", result.stderr)
         self.assertFalse(self.out.exists())
+
+    def test_a_file_that_appears_before_the_second_look_is_left_and_not_blamed_on_the_caller(self):
+        self.command("agent-browser", STUB.replace("case $1 in\n", 'case $1 in\n  close) echo > "$STUB/out/.DS_Store"; ok ;;\n', 1))
+        result = self.lose("Target crashed", 1)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.out / ".DS_Store").is_file())
+
+    def test_a_browser_that_does_not_close_is_closed_by_the_shell_beside_it(self):
+        refused = self.lose("cannot close now", 99, "close").stderr.count("the browser session did not close")
+        self.assertGreater(refused, 0)
+        self.until(lambda: len(self.commands("close")) == refused + 1, "nobody tried again")
 
     def test_a_page_that_does_not_answer_is_not_a_lost_browser(self):
         result = self.lose("Navigation failed: net::ERR_CONNECTION_REFUSED", 1, "open")

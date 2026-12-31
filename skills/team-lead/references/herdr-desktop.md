@@ -6,7 +6,7 @@ change:
 
 - **Roster.** Name your tab (it holds `$HC_TERMINAL_ID` in `herdr-app ls`) and start a teammate through your login
   shell:
-  `herdr-app do tab.rename --id YOUR-TAB --name PROJECT-lead && hc run --bg --outlive-parent --name PROJECT-builder-1 --label herdr.space=SPACE --cwd <worktree> -- "$SHELL" -lc 'exec sh ~/.agents/mifal/tools/no-push.sh <agent>'`.
+  `herdr-app do tab.rename --id YOUR-TAB --name PROJECT-lead; hc run --bg --outlive-parent --name PROJECT-builder-1 --label herdr.space=SPACE --cwd <worktree> -- "$SHELL" -lc 'exec sh ~/.agents/mifal/tools/no-push.sh <agent>'`.
   Run directly on macOS it gets only the system PATH, so a bare `claude` or `pi` fails with `spawn_failed`. Start Codex
   with `codex --no-daemon`, or its commands run outside hc. Start Claude on your account:
   `env CLAUDE_CONFIG_DIR="<yours>"` before `sh` (`env -u` if you have none). SPACE: your `herdr.space` label

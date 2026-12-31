@@ -309,7 +309,8 @@ return {status: performance.getEntriesByType('navigation')[0].responseStatus || 
 KEPT = ("AGENT_BROWSER_EXECUTABLE_PATH", "AGENT_BROWSER_SOCKET_DIR")
 
 
-# What agent-browser says when the browser or its page went away under a command. None of it is about the page.
+# What agent-browser says when the browser or its page went away under a command. A busy computer does that, and so does
+# a page that crashes, hangs or leaves by itself: only a second look can tell them apart.
 LOST = re.compile(r"__look is not defined|Resource temporarily unavailable|ERR_SOCKET_NOT_CONNECTED|Target crashed|"
                   r"Target closed|page_wedged", re.I)
 
@@ -326,6 +327,7 @@ class Browser:
     """One private agent-browser session that reads none of the person's browser settings."""
 
     def __init__(self, work):
+        self.work = work
         (work / "config.json").write_text("{}")
         (work / "busy.js").write_text(BUSY)
         # A throwaway profile that blocks JavaScript: Chrome's scripts-off switch hangs every screenshot.
@@ -341,8 +343,8 @@ class Browser:
                      "--config", str(work / "config.json"), "--json"]
         self.noscript = ["--profile", str(work / "noscript")]
         self.launch = []
-        # A run that is killed in the middle of a command leaves a browser that never reaches its idle limit. This
-        # shell outlives the run: its input ends however the run ends, and without a word on it, it cleans up.
+        # agent-browser closes an idle browser, but not while a command still runs, as when this run is killed in the
+        # middle of one. This shell outlives the run: when its input ends without a word, it cleans up.
         self.watcher = subprocess.Popen(
             ["/bin/sh", "-c", 'read -r word || { "$@" close; /bin/rm -rf "$0"; }', str(work), *self.base],
             env=self.env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -354,13 +356,11 @@ class Browser:
             done = subprocess.run(self.base + launch + list(args), input=stdin, capture_output=True, text=True,
                                   env=self.env, timeout=180)
             out = json.loads(done.stdout)
-        except subprocess.TimeoutExpired as e:
-            raise LostBrowser(f"agent-browser {args[0]}: {e}")
-        except (OSError, ValueError) as e:
+        except (OSError, ValueError, subprocess.TimeoutExpired) as e:
             raise CannotLook(f"agent-browser {args[0]}: {e}")
         for one in out if isinstance(out, list) else [out]:
             if not one["success"]:
-                kind = LostBrowser if LOST.search(f"{one['error']} {one.get('code')}") else CannotLook
+                kind = LostBrowser if LOST.search(one["error"]) or one.get("code") == "page_wedged" else CannotLook
                 raise kind(f"agent-browser {args[0]}: {one['error']}")
         return None if isinstance(out, list) else out["data"]
 
@@ -374,12 +374,18 @@ class Browser:
     def close(self):
         try:
             self.run("close")
+            return True
         except Exception as e:
             print(f"look.py: the browser session did not close: {one_line(e)}", file=sys.stderr)
+            return False
 
     def done(self):
-        self.close()
-        self.watcher.communicate(b"closed\n")
+        """Close for good. A browser that does not close is left to the shell, with the work folder it needs."""
+        if self.close():
+            self.watcher.communicate(b"closed\n")
+            shutil.rmtree(self.work, ignore_errors=True)
+        else:
+            self.watcher.stdin.close()
 
 
 def one_line(e):
@@ -717,19 +723,12 @@ def write(run, filmed, quick):
     (run.out / "look.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
 
 
-def once(parser, args, lost):
-    """One whole look in a browser of its own: (the look, what became of the film, the folder)."""
-    out, made, work, browser, looked = None, [], None, None, False
+def once(args, out, lost):
+    """One whole look in a browser of its own: (the look, what became of the film)."""
+    made = [one for one in (out, *out.parents) if not one.exists()]
+    out.mkdir(parents=True, exist_ok=True)
+    work, browser, looked = Path(tempfile.mkdtemp(prefix="mifal-look-")), None, False
     try:
-        folder = Path(args.out).resolve()
-        if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
-            parser.error(f"--out must be a new or empty folder; {folder} is not empty or not a folder")
-        if not shutil.which("agent-browser"):
-            raise CannotLook("agent-browser is not on PATH")
-        made = [one for one in (folder, *folder.parents) if not one.exists()]
-        folder.mkdir(parents=True, exist_ok=True)
-        out = folder  # seen to be empty, so what is in it from now on is this run's
-        work = Path(tempfile.mkdtemp(prefix="mifal-look-"))
         browser = Browser(work)
         run = Look(browser, args.url, out, args.step)
         if lost:
@@ -737,13 +736,13 @@ def once(parser, args, lost):
         filmed = look(run, not args.no_film, args.quick)
         write(run, filmed, args.quick)
         looked = True
-        return run, filmed, out
+        return run, filmed
     finally:
         if browser:
             browser.done()
-        if work:
+        else:
             shutil.rmtree(work, ignore_errors=True)
-        if out and not looked:
+        if not looked:
             discard(out, made)
 
 
@@ -757,20 +756,23 @@ def main():
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(2))
     lost = None
-    while True:
+    try:
+        out = Path(args.out).resolve()
+        if out.exists() and (not out.is_dir() or any(out.iterdir())):
+            parser.error(f"--out must be a new or empty folder; {out} is not empty or not a folder")
+        if not shutil.which("agent-browser"):
+            raise CannotLook("agent-browser is not on PATH")
         try:
-            run, filmed, out = once(parser, args, lost)
-            break
+            run, filmed = once(args, out, lost)
         except LostBrowser as e:
-            if lost:
-                print("look.py: could not look: the browser was lost twice, which says nothing about the page: "
-                      f"{one_line(e)}", file=sys.stderr)
-                return 2
             lost = one_line(e)
             print(f"look.py: the browser was lost ({lost}); starting again in a fresh one", file=sys.stderr)
-        except Exception as e:
-            print(f"look.py: could not look: {one_line(e)}", file=sys.stderr)
-            return 2
+            run, filmed = once(args, out, lost)
+    except Exception as e:
+        again = ("the browser was lost twice; the computer may be too busy, or the page may crash, hang or leave by "
+                 "itself: ") if lost and isinstance(e, LostBrowser) else ""
+        print(f"look.py: could not look: {again}{one_line(e)}", file=sys.stderr)
+        return 2
     print(", ".join(f"{len(found)} {name}" for name, found in run.found.items()) +
           f", {len(run.apart)} listed apart (counted per mode and size)")
     print(filmed)

@@ -51,8 +51,8 @@ SECONDS = {
     "tests/shipped/team-lead/test_flow_screens.py": 304,
     "tests/shipped/team-lead/test_flow_places.py": 259,
 }
-# These measure time or start eight browsers at once. Beside other files on a busy computer they fail for its sake, not
-# for Mifal's, so they run last, one at a time. Their own limits stay as strict as they are.
+# These measure time or start eight browsers at once, and failed beside other files. They run last, one at a time; their
+# own limits stay as strict as they are.
 ALONE = ("tests/shipped/herdr_adapter/test_event_loop.py", "tests/test_look.py")
 
 

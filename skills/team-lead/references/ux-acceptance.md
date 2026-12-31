@@ -21,11 +21,11 @@ decision. Use DDD for the installed library's animation or platform behavior.
 ## Which browser
 
 To open, walk or check a page, use Claude in Chrome when this session has its
-tools, else `agent-browser`, after loading the CLI's own guide. Claude in Chrome
-runs in the person's own browser, signed in as them: work only in tabs you
-opened, and send, buy, post or delete nothing there that the task did not ask
-for. `look.py` always runs `agent-browser`: it needs exact sizes, reduced motion,
-no scripts and film.
+tools and they answer, else `agent-browser`, after loading the CLI's own guide.
+Claude in Chrome runs in the person's own browser, signed in as them: work only
+in tabs you opened, and send, buy, post or delete nothing there that the task
+did not ask for. `look.py` and recordings always use `agent-browser`: they need
+exact sizes, reduced motion, pages without scripts and film.
 
 ## Check the journey
 
