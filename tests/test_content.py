@@ -440,8 +440,8 @@ class SoloEntry(unittest.TestCase):
         "terminal runs in it.",
         "Load the `herdr-core` skill; for a command this page lacks, `hc <command> --help`. The "
         "duties in herdr.md and [herdr-watch](herdr-watch.md) still hold; the commands change:",
-        "Start each teammate under its name, through your login shell: `hc run --bg --outlive-parent --name "
-        "<name> --label herdr.space=SPACE --cwd <worktree> -- \"$SHELL\" -lc 'exec sh ~/.agents/mifal/tools/no-push.sh "
+        "Then start each teammate through your login shell: `hc run --bg --outlive-parent --name "
+        "PROJECT-builder-1 --label herdr.space=SPACE --cwd <worktree> -- \"$SHELL\" -lc 'exec sh ~/.agents/mifal/tools/no-push.sh "
         "<agent>'`.",
         "so a bare `claude` or `pi` fails with `spawn_failed`. Start Codex with `codex --no-daemon`, or its "
         "commands run outside hc.",
@@ -450,7 +450,7 @@ class SoloEntry(unittest.TestCase):
         "names, and kills and removes each teammate (`hc kill <name>; hc rm <name>`) when its last related work "
         "is accepted",
         "on the others a trust, update or approval prompt takes whatever you send.",
-        "After the teammate boots, read its screen, then send the brief. herdr.md's chain still gates and stamps:"
+        "Once it boots, read its screen, then send the brief. herdr.md's chain still gates and stamps:"
         " end it after the stamp, read the screen, then `hc send` its last line's message. For a teammate that"
         " reports no status, `hc wait <name>` returns only at its timeout, so bound each wait (`--timeout 10`) "
         "and read between them.",
@@ -460,8 +460,7 @@ class SoloEntry(unittest.TestCase):
         "is not a failure.",
         "it waits on each by name, `hc wait <name> --timeout <seconds>`.",
         "Read its screen; [M4](moments.md#m4-blocked) says whose answer it is. A task question within your authority you answer yourself, `hc keys <name> <key>`.",
-        "`hc read --lines 100 <name>`, `hc send <name> \"<message>\"` after a read, and `hc interrupt <name>` to "
-        "stop a turn without ending the agent.",
+        "`hc read --lines 100 <name>`, `hc send <name> \"<message>\"` after a read, and `hc interrupt <name>` to stop only its turn.",
         "speak the TUI's socket; in Desktop they do nothing.",
     )
     HERDR_WATCH = (  # each whole rule of the later moments; explanations are free to change
@@ -1000,11 +999,11 @@ class TeamOrganisesItself(unittest.TestCase):
 
     def test_names_have_one_form_and_the_lead_names_its_own_pane_in_both_herdrs(self):
         self.holds(flat(SKILL_MD), "before the first brief, launch or prompt")
-        self.holds(flat(HERDR_MD), "Workers and `--owner` are `PROJECT-ROLE-BRIEF` (`mifal-builder-2`)",
-                   "(`mifal-builder-2`): `[a-z][a-z0-9_-]{0,31}`, shorten PROJECT.",
+        self.holds(flat(HERDR_MD), "Workers and `--owner` are `PROJECT-ROLE-NUMBER` (`mifal-builder-2` for brief 2)",
+                   "for brief 2): `[a-z][a-z0-9_-]{0,31}`, shorten PROJECT.",
                    "Read live names first; a taken one gets a letter, its holder untouched.", "You are `PROJECT-lead`.")
-        self.holds(flat(HERDR_DESKTOP_MD), "--name <name> ",
-                   "herdr-app do tab.rename --id YOUR-TAB --name PROJECT-lead")
+        self.holds(flat(HERDR_DESKTOP_MD), "First name your tab: `herdr-app do tab.rename --id YOUR-TAB --name PROJECT-lead`. Then",
+                   "--name PROJECT-builder-1 ")
 
     def test_an_accepted_builders_pane_is_looked_at_closed_and_named_when_left_open(self):
         self.holds(section(HERDR_WATCH_MD, "Keeping or restarting"),
