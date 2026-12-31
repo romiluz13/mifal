@@ -54,7 +54,8 @@ Run the ones the change can break:
 
 Judge changed motion from captured film, never one screenshot. `look.py` films
 the page (see [UX acceptance](../../../team-lead/references/ux-acceptance.md)).
-For one control, record it yourself into the same folder, normally and again
+For one control, record it yourself into the same folder, with `agent-browser`
+([why](../../../team-lead/references/ux-acceptance.md#which-browser)), normally and again
 after `agent-browser set media reduced-motion`: `agent-browser record start
 <file> --fps 60 --contact-sheet --contact-sheet-threshold 0.005` (needs ffmpeg;
 the low threshold keeps a small region's changes), plus a still before and

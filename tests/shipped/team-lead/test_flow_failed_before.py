@@ -6,7 +6,7 @@ from pathlib import Path
 
 from flow_env import Env
 from flow_routes import BUG, Routes
-from flow_ticket_env import Tickets
+from flow_ticket_env import WORK, Tickets
 
 OLD = ("import unittest\n\n\nclass Old(unittest.TestCase):\n    def test_old_rounding(self):\n"
        "        self.assertEqual(round(2.5), 3)\n")
@@ -156,6 +156,24 @@ class AgreedCheck(Routes):
         path = build.record
         path.write_text(path.read_text().replace('"event": "start", ', '"event": "start", "check": "make check", ', 1))
         self.assertIn("(`make check`) before your first edit", build.brief(7, "01").read_text(encoding="utf-8"))
+
+    def test_the_lead_may_name_a_smaller_check_for_before_the_first_edit(self):
+        build = Tickets(self, count=2)
+        hint = "--start-check CMD names a smaller one: remove "
+        self.assertNotIn(hint, build.ok("brief", "7", "--role", "implementer", *WORK, "--ticket", "01",
+                                               "--start-check", "make quick"))
+        text = build.brief_path(7).read_text(encoding="utf-8")
+        self.assertIn(hint, build.ok("brief", "9", "--role", "implementer", *WORK, "--ticket", "02"))
+        self.assertIn("Run `make quick` before your first edit", text)
+        self.assertNotIn("Run the repository's own check", text)
+        self.assertIn("the repository's own check at your final commit", text)
+        for role, value, why in (("implementer", " ", "--start-check needs one non-empty line"),
+                                 ("researcher", "make quick", "--start-check is the implementer's")):
+            with self.subTest(role=role):
+                refused = build.flow("brief", "8", "--role", role, "--goal", "g", "--done", "a: b", "--stop", "s",
+                                     "--start-check", value)
+                self.assertEqual(refused.returncode, 1, refused.stdout)
+                self.assertIn(why, refused.stderr)
 
     def test_a_blank_is_no_check(self):
         for check in ("", "CHECK", "a\nb"):

@@ -254,7 +254,7 @@ def doctor(h: mf.Home, env, out) -> int:
         r.line("PASS", "agent-browser", "the agent-browser skill's CLI is on PATH")
     else:
         r.line("WARN", "agent-browser", "the agent-browser skill's CLI is not on PATH, and Mifal does not install it; "
-               "browser checks need it", "npm i -g agent-browser && agent-browser install")
+               "look.py needs it, and so do browser checks without Claude in Chrome", "npm i -g agent-browser && agent-browser install")
     if shutil.which("ffmpeg"):
         r.line("PASS", "ffmpeg", "on PATH; tools/look.py films with it")
     else:

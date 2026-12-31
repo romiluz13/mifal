@@ -4,14 +4,14 @@ Read with [herdr](herdr.md). Load the `herdr-core` skill; for a command this pag
 `hc <command> --help`. The duties in herdr.md and [herdr-watch](herdr-watch.md) still hold; the commands
 change:
 
-- **Roster.** First name your tab: `herdr-app do tab.rename --id YOUR-TAB --name PROJECT-lead`. Then start each teammate
-  through your login shell:
-  `hc run --bg --outlive-parent --name PROJECT-builder-1 --label herdr.space=SPACE --cwd <worktree> -- "$SHELL" -lc 'exec sh ~/.agents/mifal/tools/no-push.sh <agent>'`.
+- **Roster.** Name your tab (it holds `$HC_TERMINAL_ID` in `herdr-app ls`) and start a teammate through your login
+  shell:
+  `herdr-app do tab.rename --id YOUR-TAB --name PROJECT-lead; hc run --bg --outlive-parent --name PROJECT-builder-1 --label herdr.space=SPACE --cwd <worktree> -- "$SHELL" -lc 'exec sh ~/.agents/mifal/tools/no-push.sh <agent>'`.
   Run directly on macOS it gets only the system PATH, so a bare `claude` or `pi` fails with `spawn_failed`. Start Codex
   with `codex --no-daemon`, or its commands run outside hc. Start Claude on your account:
   `env CLAUDE_CONFIG_DIR="<yours>"` before `sh` (`env -u` if you have none). SPACE: your `herdr.space` label
   (`hc get $HC_TERMINAL_ID`), else your space id in `herdr-app ls`; never `terminal.keep`, which takes the human's view.
-  Without `--outlive-parent` a teammate ends when your session ends. `hc ls` shows every live terminal; others'
+  Without `--outlive-parent` a teammate ends when your session ends. `hc ls` shows all; others'
   terminals aren't yours to onboard or message. Record each name and its `t` address in `state.md`: a later lead session
   reaches the team by those names, and kills and removes each teammate (`hc kill <name>; hc rm <name>`) when its last
   related work is accepted, after a look at its screen.
@@ -26,11 +26,11 @@ change:
   in the brief. Reports reach you as your next input; treat each as a teammate's
   claim and read the actual result before accepting it.
 - **Wait.** `hc wait --children any --timeout <seconds>` returns the next news or a check-in at the timeout, which is not
-  a failure. It is the bounded wait to each deadline; never sleep or poll. A later lead session isn't the teammates'
+  a failure. It is the bounded wait to each deadline; never sleep or poll. A later lead session isn't their
   parent: it waits on each by name, `hc wait <name> --timeout <seconds>`.
 - **Blocked.** Read its screen; [M4](moments.md#m4-blocked) says whose answer it is. A task question within your authority you answer yourself, `hc keys <name> <key>`. Never `hc send --force`
   past a permission decision. Never stop or restart the user's core: every terminal runs in it.
-- **Reading and steering.** `hc read --lines 100 <name>`, `hc send <name> "<message>"` after a read, and
+- **Steering.** `hc read --lines 100 <name>`, `hc send <name> "<message>"` after a read, and
   `hc interrupt <name>` to stop only its turn.
 - **TUI-only tooling.** The guarded send, fleet controller and `team-stop.sh` hook speak the TUI's socket; in Desktop
   they do nothing.

@@ -440,7 +440,7 @@ class SoloEntry(unittest.TestCase):
         "terminal runs in it.",
         "Load the `herdr-core` skill; for a command this page lacks, `hc <command> --help`. The "
         "duties in herdr.md and [herdr-watch](herdr-watch.md) still hold; the commands change:",
-        "Then start each teammate through your login shell: `hc run --bg --outlive-parent --name "
+        "through your login shell: `herdr-app do tab.rename --id YOUR-TAB --name PROJECT-lead; hc run --bg --outlive-parent --name "
         "PROJECT-builder-1 --label herdr.space=SPACE --cwd <worktree> -- \"$SHELL\" -lc 'exec sh ~/.agents/mifal/tools/no-push.sh "
         "<agent>'`.",
         "so a bare `claude` or `pi` fails with `spawn_failed`. Start Codex with `codex --no-daemon`, or its "
@@ -1002,8 +1002,18 @@ class TeamOrganisesItself(unittest.TestCase):
         self.holds(flat(HERDR_MD), "Workers and `--owner` are `PROJECT-ROLE-NUMBER` (`mifal-builder-2` for brief 2)",
                    "for brief 2): `[a-z][a-z0-9_-]{0,31}`, shorten PROJECT.",
                    "Read live names first; a taken one gets a letter, its holder untouched.", "You are `PROJECT-lead`.")
-        self.holds(flat(HERDR_DESKTOP_MD), "First name your tab: `herdr-app do tab.rename --id YOUR-TAB --name PROJECT-lead`. Then",
+        self.holds(flat(HERDR_DESKTOP_MD), "`herdr-app do tab.rename --id YOUR-TAB --name PROJECT-lead; hc run --bg ",
+                   "Name your tab (it holds `$HC_TERMINAL_ID` in `herdr-app ls`) and start a teammate",
                    "--name PROJECT-builder-1 ")
+
+    def test_a_page_is_opened_in_claude_in_chrome_first_and_agent_browser_is_the_fallback(self):
+        self.holds(flat("skills/team-lead/references/ux-acceptance.md"),
+                   "use Claude in Chrome when this session has its tools and they answer, else `agent-browser`",
+                   "work only in tabs you opened", "`look.py` and recordings always use `agent-browser`")
+        for page in ("design.md", "motion.md"):
+            self.holds(flat("skills/frontend-design/references/interface/" + page), "(../../../team-lead/references/ux-acceptance.md#which-browser)")
+        self.holds(flat("skills/engineering-workflow/references/workflow-map.md"), "at review; to open a page, Claude in Chrome comes first where the session has it)")
+        self.holds(flat("skills/agent-browser/SKILL.md").split("---")[1], "Claude in Chrome comes first when the session has its tools and they answer")
 
     def test_an_accepted_builders_pane_is_looked_at_closed_and_named_when_left_open(self):
         self.holds(section(HERDR_WATCH_MD, "Keeping or restarting"),

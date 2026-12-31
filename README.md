@@ -199,7 +199,7 @@ The installer also installs Herdr if it is missing, with Homebrew or, after aski
 
 ## What is not proven yet
 
-**Alpha**, version 0.10.0. Tests on GitHub's macOS and Linux machines cover the installer and the checks. Real agents also ran four builds on Linux before the 0.7.0 release. Each got a person's request and was told where Mifal's rules are, and each result passed a test the agent never saw:
+**Alpha**, version 0.10.1. Tests on GitHub's macOS and Linux machines cover the installer and the checks. Real agents also ran four builds on Linux before the 0.7.0 release. Each got a person's request and was told where Mifal's rules are, and each result passed a test the agent never saw:
 
 - **A feature, with Claude Code sub-agents.** The agent did not point out a gap between the person's notes and the request.
 - **A bug fix, with Claude Code sub-agents.** The review asked for one more test. The agent added it, nobody reviewed that last commit, and the report says so.
@@ -211,7 +211,7 @@ What remains open:
 - **Nothing forces an agent to follow it.** Mifal gives the agent its rules and a program that refuses. An agent that never runs the program is not stopped, so look for the report.
 - **Evidence is not understanding.** `mifal flow` checks files, commits and order. It cannot tell whether a review was careful.
 - **Much is untried with a real agent.** That covers Matt's interview, because the person was away in all four builds. It also covers the routes other than build and debug, Herdr on Linux or in its terminal version with this release, and whether an agent loads Mifal's rules by itself. For Droid, Pi and OpenCode, only the installed files and commands were checked.
-- **A team in Herdr has one clean run.** On one Mac, in Herdr Desktop, Claude got a small task for two builders. It gave each builder a named pane, had the code reviewed and closed both panes. The connection broke once, and it went on after the one word "Continue." The run before it got the names wrong, which led to a clearer text. In neither did the lead name its own tab.
+- **A team in Herdr has one clean run.** On one Mac, in Herdr Desktop, Claude got a small task for two builders. It gave each builder a named pane, had the code reviewed and closed both panes. The connection broke once, and it went on after the one word "Continue." The run before it got the names wrong, which led to a clearer text. In neither did the lead name its own tab; in one run with 0.10.1 it did, after the connection had broken once there too.
 - **The older live check was mixed.** On 0.2.4, on one Mac, all five agents finished a small brief, but Pi and OpenCode started editing before they should, and some sessions never received Mifal's rules.
 - **There is no sandbox.** Agents run with the permissions you give them. The automatic lead loop for Herdr is experimental and tested only with fake agents.
 

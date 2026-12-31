@@ -573,7 +573,7 @@ class FlagPairs(unittest.TestCase):
         build.ticket(1, 1)
         said = build.env.write("said.md", "You may install the linter today.\n")
         flags = {"start": before, "ticket": "02", "plan": str(build.plan), "request": str(said), "end": "HEAD", "of": "1",
-                 "seams": "the command", "screen": "the list", "ring": "herdr:lead",
+                 "seams": "the command", "start-check": "make quick", "screen": "the list", "ring": "herdr:lead",
                  "granted": ("install", "--quote", "You may install the linter", "--source", str(said))}
         words = {name: [f"--{name}", *([value] if isinstance(value, str) else value)] for name, value in flags.items()}
         numbers = itertools.count(20)

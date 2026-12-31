@@ -1,6 +1,6 @@
 ---
 name: agent-browser
-description: Browser automation CLI for AI agents. Use when the user needs to interact with websites, including navigating pages, filling forms, clicking buttons, taking screenshots, extracting data, testing web apps, or automating any browser task. Triggers include requests to "open a website", "fill out a form", "click a button", "take a screenshot", "scrape data from a page", "test this web app", "login to a site", "automate browser actions", or any task requiring programmatic web interaction. Also use for exploratory testing, dogfooding and QA. Also use for automating Electron desktop apps (VS Code, Slack, Discord, Figma, Notion, Spotify), running browser automation in Vercel Sandbox microVMs, or using AWS Bedrock AgentCore cloud browsers.
+description: Browser automation CLI for AI agents. Use when the user needs to interact with websites, including navigating pages, filling forms, clicking buttons, taking screenshots, extracting data, testing web apps, or automating any browser task. Triggers include requests to "open a website", "fill out a form", "click a button", "take a screenshot", "scrape data from a page", "test this web app", "login to a site", "automate browser actions", or any task requiring programmatic web interaction. Also use for exploratory testing, dogfooding and QA. To open or check a page, Claude in Chrome comes first when the session has its tools and they answer; this is the fallback. Also use for automating Electron desktop apps (VS Code, Slack, Discord, Figma, Notion, Spotify), running browser automation in Vercel Sandbox microVMs, or using AWS Bedrock AgentCore cloud browsers.
 allowed-tools: Bash(agent-browser:*)
 hidden: true
 ---
@@ -52,4 +52,4 @@ Run `agent-browser skills list` to see everything available on the installed ver
 - Sessions, authentication vault, state persistence, video recording
 - Specialized skills for Electron apps, exploratory testing, and cloud providers
 
-<!-- Modified by Mifal: Mifal narrowed the description so it claims none of Matt's triggers and asks for no preference over other tools. Upstream, revision and licence: third_party/provenance.json. -->
+<!-- Modified by Mifal: Mifal narrowed the description so it claims none of Matt's triggers and asks for no preference over other tools, and puts Claude in Chrome first for pages. Upstream, revision and licence: third_party/provenance.json. -->

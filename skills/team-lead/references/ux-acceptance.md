@@ -14,10 +14,18 @@ load `frontend-design` and follow it. A pinned or scroll-driven story includes
 behavior-only repair is not a visual redesign. The project's design system,
 accepted direction and libraries stay.
 
-Read a selected body before its work; for a discovery stub such as
-`agent-browser`, also load the CLI's own guide. For a missing tool, use a
+Read a selected body before its work. For a missing tool, use a
 permitted equivalent or mark the check untested; installing is a separate
 decision. Use DDD for the installed library's animation or platform behavior.
+
+## Which browser
+
+To open, walk or check a page, use Claude in Chrome when this session has its
+tools and they answer, else `agent-browser`, after loading the CLI's own guide.
+Claude in Chrome runs in the person's own browser, signed in as them: work only
+in tabs you opened, and send, buy, post or delete nothing there that the task
+did not ask for. `look.py` and recordings always use `agent-browser`: they need
+exact sizes, reduced motion, pages without scripts and film.
 
 ## Check the journey
 

@@ -16,7 +16,8 @@ frontend-design skill's grounding step asks. Keep proposed looks out of those
 questions, so the answers judge the product rather than a look you suggested.
 A product or site the brief cites as a reference sets the craft bar, its finish
 and commitment, not the style or composition. Capture references as screenshots
-with agent-browser and work from the pixels; a prose paraphrase of a design
+([which browser](../../../team-lead/references/ux-acceptance.md#which-browser))
+and work from the pixels; a prose paraphrase of a design
 system drifts, a pixel reference does not.
 
 Identify the surface's purpose:

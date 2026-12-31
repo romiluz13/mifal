@@ -24,15 +24,23 @@ MODES = ("", "reduced-", "noscript-")
 # only: a run calls it more than a hundred times, and starting Python each time made these tests take a minute.
 STUB = r"""#!/bin/bash
 echo "${!AGENT_BROWSER_@}|$*" >> "$STUB/log"
+[[ $* == *--profile* ]] && launched=true || launched=false  # another profile starts another Chrome
 while [[ $1 == --* ]]; do if [[ $1 == --json ]]; then shift; else shift 2; fi; done
-ok() { [[ $1 ]] && data=$1 || data='{}'; printf '{"success": true, "data": %s, "error": null}\n' "$data"; exit 0; }
+ok() { [[ $1 ]] && data=", ${1#?}" || data='}'  # with whether this command had to start a Chrome
+  printf '{"success": true, "data": {"lifecycle": {"launched": %s}%s, "error": null}\n' "$launched" "$data"; exit 0; }
 fail() { printf '{"success": false, "data": null, "error": "%s"}\n' "$1"; exit 1; }
 [[ $1 == "$STUB_FAIL" ]] && fail "Failed to read: Resource temporarily unavailable"
+if [[ $1 == "$STUB_LOSE" ]]; then  # the browser goes away under this command, as many times as asked
+  echo >> "$STUB/losses"; losses=0; while read -r _; do ((losses++)); done < "$STUB/losses"
+  if ((losses <= STUB_LOSSES)); then : > "$STUB/chrome"; [[ $STUB_LOST ]] && fail "$STUB_LOST"; fi; fi
+if [[ $1 == close ]]; then : > "$STUB/chrome"; ok; fi
+[[ -s $STUB/chrome ]] || launched=true; echo up > "$STUB/chrome"
+[[ $1 == "$STUB_HANG" ]] && exec /bin/sleep 30
 case $1 in
   batch) read -r -d '' commands
     if [[ $STUB_FAIL == screenshot && $commands == *screenshot* ]]; then
       echo '[{"success": false, "error": "Failed to read: Resource temporarily unavailable"}]'; exit 1; fi
-    echo '[{"success": true, "error": null}]' ;;
+    echo '[{"success": true, "result": {"lifecycle": {"launched": '$launched'}}, "error": null}]' ;;
   eval) read -r -d '' script
     if [[ $script == *__pulse* ]]; then  # ten seconds pass between one feel of the page and the next
       echo >> "$STUB/pulses"; pulses=0; while read -r _; do ((pulses++)); done < "$STUB/pulses"
@@ -67,16 +75,20 @@ class Stubbed(unittest.TestCase):
         path.write_text(body)
         path.chmod(0o755)
 
-    def look(self, *args, out=True, env=None, status=200, lost=(), overlaps=(), overflow=0, errors=(), fail="",
-             film_failures=0, moved=False, links=(), grows=0):
+    def look(self, *args, **page):
+        return subprocess.run(self.command_line(*args, **page), capture_output=True, text=True, env=self.env, timeout=120)
+
+    def command_line(self, *args, out=True, env=None, status=200, lost=(), overlaps=(), overflow=0, errors=(), fail="",
+                     film_failures=0, moved=False, links=(), grows=0):
+        """The command, for a stand-in page that is as told; self.env is what it runs in."""
         page = {"status": status, "matched": 0, "stops": [0], "ys": [0], "links": list(links), "lost": list(lost), "seen": [],
                 "overlaps": list(overlaps), "overflow": overflow, "words": True, "held": [], "apart": [], "more": [0] * grows}
         (self.root / "page.json").write_text(json.dumps(page))
         (self.root / "errors.json").write_text(json.dumps(list(errors)))
-        env = {"PATH": str(self.bin), "HOME": str(self.root), "STUB": str(self.root), "STUB_FAIL": fail,
-               "STUB_FILM_FAILURES": str(film_failures), "STUB_MOVED": json.dumps(moved), **(env or {})}
+        self.env = {"PATH": str(self.bin), "HOME": str(self.root), "STUB": str(self.root), "STUB_FAIL": fail,
+                    "STUB_FILM_FAILURES": str(film_failures), "STUB_MOVED": json.dumps(moved), **(env or {})}
         args = ["http://127.0.0.1:9/page", *(["--out", str(self.out)] if out else []), *args]
-        return subprocess.run([PYTHON, str(LOOK), *args], capture_output=True, text=True, env=env, timeout=120)
+        return [PYTHON, str(LOOK), *args]
 
     def calls(self):
         """(AGENT_BROWSER_ variables it was given, its arguments) for each call."""
@@ -190,6 +202,101 @@ class Stubbed(unittest.TestCase):
         result = self.look("--no-film", fail="close")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("the browser session did not close", result.stderr)
+        self.assertNotIn("the browser was lost", result.stderr)
+
+    def test_a_chrome_that_dies_while_filming_costs_the_film_one_try(self):
+        result = self.look(env={"STUB_LOSE": "record", "STUB_LOST": "CDP response channel closed", "STUB_LOSSES": "1"})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("\nfilmed\n", result.stdout)
+        self.assertEqual(len(self.commands("start")), 2)
+
+    def test_a_run_that_is_killed_leaves_no_browser_and_no_work_folder(self):
+        # agent-browser closes an idle browser, but not while a command still runs, as when a look is killed during one.
+        work = self.root / "tmp"
+        work.mkdir()
+        run = subprocess.Popen(self.command_line("--no-film", env={"STUB_HANG": "open", "TMPDIR": str(work)}),
+                               env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(run.wait)
+        self.addCleanup(run.kill)
+        self.until(lambda: self.commands("open"), "the page was never opened")
+        self.assertEqual(self.commands("close"), [])
+        run.kill()
+        self.until(lambda: self.commands("close"), "nothing closed the browser")
+        self.until(lambda: not list(work.iterdir()), "the work folder stayed")
+        self.assertEqual(self.commands("close")[0][:2], self.commands("open")[0][:2])
+
+    def until(self, true, what):
+        end = time.monotonic() + 20
+        while not true():
+            self.assertLess(time.monotonic(), end, what)
+            time.sleep(0.05)
+
+    def lose(self, how, times, at="eval"):
+        (self.root / "losses").unlink(missing_ok=True)
+        shutil.rmtree(self.out, True)
+        self.log.unlink(missing_ok=True)
+        return self.look("--no-film", env={"STUB_LOSE": at, "STUB_LOST": how, "STUB_LOSSES": str(times)})
+
+    # What agent-browser said when the browser or its page went away under a look, in saved runs, when its Chrome or its
+    # helper was killed in the middle of a command, and, for the last, in its own text.
+    LOST = (("eval", "Evaluation error: ReferenceError: __look is not defined at <anonymous>:1:1"),
+            ("set", "Failed to read: Resource temporarily unavailable (os error 35) (the command reached the daemon but "
+                    "no response came back; it may or may not have run)"),
+            ("set", "Auto-launch failed: CDP WebSocket connect failed: WebSocket protocol error: Handshake not finished"),
+            ("open", "Navigation failed: net::ERR_SOCKET_NOT_CONNECTED"), ("eval", "Target crashed"),
+            ("eval", "Target closed: CDP session detached"), ("eval", "CDP response channel closed"),
+            ("eval", "Invalid response: EOF while parsing a value at line 1 column 0 (the command reached the daemon but "
+                     "no response came back; it may or may not have run, so it was not retried)"),
+            ("eval", "the active tab stopped responding and was replaced by a blank tab; navigate again to continue"))
+
+    def test_a_browser_that_is_lost_once_is_started_again_and_said(self):
+        for at, how in self.LOST:
+            with self.subTest(how=how):
+                result = self.lose(how, 1, at)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("the browser was lost", result.stderr)
+                self.assertIn("The browser was lost once", (self.out / "SUMMARY.md").read_text())
+                self.assertEqual(len({argv[argv.index("--session") + 1] for _, argv in self.calls()}), 2)
+
+    def test_a_chrome_that_is_replaced_without_a_word_is_a_lost_browser(self):
+        # When Chrome dies between two commands, the next one starts a new, empty Chrome and succeeds.
+        for at in ("eval", "open", "errors", "batch"):
+            with self.subTest(at=at):
+                result = self.lose("", 1, at)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("the browser was lost", result.stderr)
+                self.assertIn("The browser was lost once", (self.out / "SUMMARY.md").read_text())
+
+    def test_a_browser_that_is_lost_twice_blames_neither_the_page_nor_the_computer(self):
+        result = self.lose("Target crashed", 2)
+        self.assert_could_not_look(result)
+        self.assertIn("the browser was lost twice", result.stderr)
+        self.assertIn("the computer may be too busy, or the page may crash, hang or leave by itself", result.stderr)
+        self.assertFalse(self.out.exists())
+
+    def test_a_file_that_appears_before_the_second_look_is_left_and_not_blamed_on_the_caller(self):
+        self.command("agent-browser", STUB.replace("if [[ $1 == close ]]; then", 'if [[ $1 == close ]]; then echo > "$STUB/out/.DS_Store";', 1))
+        result = self.lose("Target crashed", 1)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.out / ".DS_Store").is_file())
+
+    def test_a_look_that_cannot_make_its_work_folder_leaves_no_folder(self):
+        (self.root / "sitecustomize.py").write_text(
+            "import tempfile\ndef full(*a, **k): raise OSError(28, 'No space left on device')\ntempfile.mkdtemp = full\n")
+        result = self.look("--no-film", env={"PYTHONPATH": str(self.root)})
+        self.assert_could_not_look(result)
+        self.assertIn("No space left on device", result.stderr)
+        self.assertFalse(self.out.exists())
+
+    def test_a_browser_that_does_not_close_is_closed_by_the_shell_beside_it(self):
+        refused = self.lose("cannot close now", 99, "close").stderr.count("the browser session did not close")
+        self.assertGreater(refused, 0)
+        self.until(lambda: len(self.commands("close")) == refused + 1, "nobody tried again")
+
+    def test_a_page_that_does_not_answer_is_not_a_lost_browser(self):
+        result = self.lose("Navigation failed: net::ERR_CONNECTION_REFUSED", 1, "open")
+        self.assert_could_not_look(result)
+        self.assertNotIn("the browser was lost", result.stderr)
 
     def test_one_private_session_and_none_of_the_persons_browser_settings(self):
         mine = {"AGENT_BROWSER_AUTO_CONNECT": "1", "AGENT_BROWSER_PROFILE": "Default", "AGENT_BROWSER_CDP": "9222",
@@ -499,6 +606,10 @@ PAGES = {
 }
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 128  # with the default of 5, a burst from eight browsers at once is refused
+
+
 class Quiet(SimpleHTTPRequestHandler):
     asked = []
 
@@ -531,7 +642,7 @@ class InABrowser(unittest.TestCase):
                 f'<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width">'
                 f'<title>{name}</title><body>{body}')
         (site / "show.js").write_text("document.documentElement.className = ''")
-        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(site)))
+        server = Server(("127.0.0.1", 0), partial(Quiet, directory=str(site)))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         cls.addClassCleanup(server.server_close)
         cls.addClassCleanup(server.shutdown)
