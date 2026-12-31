@@ -14,6 +14,7 @@ a{color:inherit;text-underline-offset:4px;text-decoration-thickness:1px}
 a:hover{text-decoration-thickness:3px}
 code,pre{font-family:ui-monospace,"SF Mono",Menlo,monospace}
 code{font-size:.86em}
+.whole{white-space:nowrap}
 pre{background:var(--ink);color:var(--cream);border-radius:18px;padding:26px 28px;font-size:15px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
 pre i{font-style:normal;color:#9db4ff}
 pre b{color:#ffb3a3;font-weight:600}
