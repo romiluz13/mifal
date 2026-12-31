@@ -157,7 +157,7 @@ def collect(ctx, record, args, rules):
         entry["notes"].append(f"no regression test holds the fix: {why}; improve-codebase-architecture looks for the "
                               "missing seam")
     return {**entry, "kind": NAME, "cause": found, "covers": entry["covers"],
-            "tell": [f"Say it in the commit or pull request message too. {found}"]}
+            "tell": [f"Say it in the commit or pull request message too. {found}", *entry["tell"]]}
 
 
 def verify(ctx, record, entry, rules):

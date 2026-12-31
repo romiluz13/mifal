@@ -37,7 +37,7 @@ LATER = {
     "engineering-workflow/references/phase-record.md": r"\) when a refusal is unclear",
     "engineering-workflow/references/verify-recipe.md": r"None: see the \[recipe\]",
     "team-lead/references/ux-acceptance.md": r"For changed user journeys, [^.]*, read \[UI/UX acceptance\]",
-    "team-lead/references/herdr.md": r"when Herdr is the channel: read \[herdr\]\([^)]*\) before the first launch or prompt",
+    "team-lead/references/herdr.md": r"when Herdr is the channel: read \[herdr\]\([^)]*\) before the first brief, launch or prompt",
     "team-lead/references/moments.md": r"\[moments\]\([^)]*\) when it comes",
     "team-lead/references/team-memory.md": r"\[team memory\]\([^)]*\) (when you create it|on a return)",
     "team-lead/references/communication.md": r"\[communication\]\([^)]*\) when the channel or an identity is unclear, the "

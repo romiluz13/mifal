@@ -9,8 +9,10 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
+import flow_criteria
 import flow_document
 import flow_looked
+import flow_lowered
 import flow_place
 import flow_record as records
 import flow_red
@@ -261,10 +263,14 @@ def off_agreed(ctx, record):
             f"agreed check `{agreed}`"]
 
 
-def look_first(ctx, record, closing, product):
+def look_first(ctx, record, closing, product, lowered=()):
     """What a person should check before the rest, from facts the report already holds; `product` is what the running
     product adds to them, or ''."""
-    agreed, found = retro.claims(record), []
+    agreed, found = retro.claims(record), list(lowered[:5])
+    more = len(lowered) - 5
+    if more > 0:
+        found.append(f"{more} more line{'s' * (more != 1)} of a lowered bar, listed below")
+    found += flow_criteria.first_lines(record)
     for name, _, run, _ in closed_claims(ctx, closing):
         if run is None:
             found.append(f"Claim {name} was only stated by the agent")
@@ -453,6 +459,7 @@ def ending(record):
     for note in [n for e in record.evidence().values() for n in e.get("notes", [])]:
         lines.append(note[0].upper() + note[1:])
     lines += flow_tickets.earlier_lines(record)
+    lines += [plain(record.ctx, line) for line in flow_criteria.ticket_lines(record)]
     lines += [quote for step, e in record.evidence().items() if step not in ("retro", "report")
               for quote in e.get("quotes", [])]
     return lines + flow_screen.report_lines(record)
@@ -493,7 +500,8 @@ def report(ctx, record):
     made = "Delivered" if record.work_step() else f"Judged against {against}" + \
         ", review cut by the human" * ("review" not in evidence)
     running, product = running_product(ctx, record, closing)
-    lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, product),
+    lowered = flow_lowered.lines(ctx, record, repo, flow_lowered.start_commit(record), head)
+    lines = [f"Report: {record.goal()}", *look_first(ctx, record, closing, product, lowered),
              f"{made}: {records.tilde(repo)} at {head[:12]}" + (f" ({name})" if name else "")]
     lines += flow_request.report_lines(record)
     other = flow_place.elsewhere(ctx, record)
@@ -523,6 +531,8 @@ def report(ctx, record):
     lines += claim_lines(ctx, record, closing) + [running] * bool(running) + proof_lines(ctx, record, repo)
     lines += step_lines(record) + review_lines(ctx, record, repo, head)
     lines += flow_looked.lines(ctx, record)
+    if lowered[5:]:
+        lines += ["The rest of the lowered bar:", *[f"- {plain(ctx, line)}" for line in lowered[5:]]]
     lines += ending(record)
     checked = record.work()["covers"].split()[-1]
     if not ctx.ancestor(repo, checked, head):

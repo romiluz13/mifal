@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import flow_briefs
+import flow_criteria
 import flow_place
 import flow_record as records
 import flow_tickets
@@ -209,7 +210,21 @@ def claimed(ctx, record, repo, before):
     return {"id": before["id"], "commit": commit, "changed": changed} if changed else None
 
 
-def collect(ctx, record, before, brief, latest, handed, rules):
+def claimed_commits(ctx, record, repo, before, start, commit):
+    """The ticket's own commits as `accept` counts them, told from the runs its return names."""
+    brief = record.path.parent / "tasks" / f"{before['id']}.md"
+    try:
+        latest = "\n".join(brief.read_text(encoding="utf-8").splitlines()[before["agreed"][0]:])
+        runs = [ctx.vc.complete_run_record(named(ctx, value, brief)) for key in RUNS.values() for value in said(latest, key)]
+        workers = {Path(run["repo"]).resolve() for run in runs}
+    except (OSError, UnicodeError, ValueError, TypeError, KeyError, IndexError):
+        workers = set()
+    # With no run to say where the worker stood, no checkout can be told to be another's.
+    elsewhere = made_elsewhere(ctx, repo, workers)[0] if workers else set()
+    return own_commits(ctx, record, repo, before["ticket"], start, commit, elsewhere)
+
+
+def collect(ctx, record, before, brief, latest, handed, answers, rules):
     """The accept event's proof for the ticket brief `before`, read from its return; `handed` is the lead's own file."""
     name, number = before["ticket"], before["id"]
     accept = ctx.command(f"accept {number}")
@@ -260,6 +275,7 @@ def collect(ctx, record, before, brief, latest, handed, rules):
                 "started" + (f" ({flow_tickets.some(borrowed)} made elsewhere)" if borrowed else ""),
                 ("commit the work" + (", or make the Check run in the checkout that made it" if borrowed else "")
                  + ", then " + again))
+    flow_criteria.check_shown(ctx, answers, brief, repo, str(Path(check["repo"]).resolve()), now, rules, accept)
     implement.judge(ctx, record, loaded, Path(check["repo"]).resolve(), rules, [start, commit],
                     since=records.log_time(before["at"]), again=again)
     ran = Path(check["repo"]).resolve()
