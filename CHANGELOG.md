@@ -8,7 +8,7 @@
 - A `look.py` that is killed no longer leaves its browser and work folder behind. `agent-browser` closes an idle browser by itself, but not while a command is still running; a small shell beside `look.py` now closes it at once.
 - To open or check a page, agents are told to use Claude in Chrome when the session has its tools and they answer, and `agent-browser` otherwise. Claude in Chrome runs in your own browser, signed in as you, so they are told to work only in tabs they opened and to send, buy, post or delete nothing the task did not ask for. Nothing enforces that. `look.py` and recordings always use `agent-browser`.
 - `flow brief --start-check CMD` names a smaller check for a builder to run before its first edit. Without it, the brief asks for the repository's own check, as before, and says that the option exists.
-- In Herdr Desktop, the line that starts a teammate now also names the lead's own tab. As a separate instruction it was missed in the 0.10.0 trial.
+- In Herdr Desktop, the line that starts a teammate now also names the lead's own tab. As a separate instruction it was missed in the 0.10.0 trial. In one live run with the new line the lead did name its tab, though as a separate step after the launch.
 
 For maintainers: `tests/run_files.py` runs `test_event_loop.py` and `test_look.py`, which failed in the 0.10.0 suites, last and alone. The `verify` skill now fails when the report does not name a skipped test that it planted.
 
