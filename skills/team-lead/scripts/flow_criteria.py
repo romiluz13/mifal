@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 import flow_briefs
+import flow_lowered
 import flow_record as records
 import flow_tickets
 
@@ -41,10 +42,11 @@ def of_ticket(ctx, path):
 
 
 def quoted(text):
-    """A criterion that quotes a blank of the form, without its brackets: the receipt check would refuse it for good."""
+    """A criterion as flow writes it: without the text of a key, and a blank of the form that it quotes without its
+    brackets, since the receipt check would refuse it for good."""
     for blank in flow_briefs.BLANK.values():
         text = text.replace(blank, blank.strip("<>"))
-    return text
+    return flow_lowered.redacted(text)
 
 
 def line(number, text):
@@ -79,9 +81,12 @@ def check_answered(ctx, latest, criteria, rules, fix):
     for number, text in enumerate(criteria, 1):
         start = line(number, text)
         said = next((row[len(start):].strip() for row in rows if row.startswith(start)), "")
+        times = sum(row.startswith(f"- C{number} ") and " => " in row for row in rows)
+        rules.check("accept-criterion", times < 2, f"criterion C{number} '{text}' has {times} answers",
+                    f"keep one; then {fix}")
         reason = reason_of(said)
         rules.check("accept-criterion", said and said != flow_briefs.BLANK["proof"]
-                    and (not reason or records.filled(reason[1])),
+                    and (not reason or records.filled(reason[1].strip("`*_~ "))),
                     f"criterion C{number} '{text}' has no answer: under '### Criteria' the return needs the line "
                     f"'{start}PROOF', `stated: WHY` and `not done: WHY` among the answers", fix)
         found.append([text, said])
@@ -134,8 +139,13 @@ def fault(ctx, said, brief, repo, checkout, held):
 def check_shown(ctx, answers, brief, repo, checkout, held, rules, fix):
     for number, (text, said) in enumerate(answers, 1):
         wrong = "" if reason_of(said) else fault(ctx, said, brief, repo, checkout, held)
-        rules.check("accept-proof", not wrong, f"criterion C{number} '{text}': '{said[:80]}' {wrong}",
+        rules.check("accept-proof", not wrong, f"criterion C{number} '{text}': '{flow_lowered.redacted(said)[:80]}' {wrong}",
                     f"name one file or one passed run, nothing after it, or write `not done: WHY`; then {fix}")
+
+
+def recorded(answers):
+    """The answers as the record keeps them and the report shows them: without the text of a key."""
+    return [[text, flow_lowered.redacted(said)] for text, said in answers]
 
 
 def unproven(answers):

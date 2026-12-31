@@ -33,7 +33,7 @@ LANGUAGES = (
         endings=(".py", ".pyi"),
         lexer=rf"(?P<comment>#[^\n]*)|(?P<string>{TRIPLE}|{QUOTED})",
         skips=r"@(?:unittest\.)?(?:skip(?:If|Unless)?|expectedFailure)\b|@(?:pytest\.)?mark\.(?:skip|skipif|xfail)\b"
-              r"|pytestmark *= *\[?(?:pytest\.)?mark\.(?:skip|skipif|xfail)\b"
+              r"|pytestmark *= *(?:\[\s*)?(?:pytest\.)?mark\.(?:skip|skipif|xfail)\b"
               r"|(?:return |raise )?(?:self\.skipTest|pytest\.(?:skip|xfail)|(?:unittest\.)?SkipTest)\("
               r"|raise (?:unittest\.)?SkipTest\b"
               r"|(?:skip|xfail)\(\s*\"\""
@@ -152,7 +152,8 @@ def marks(path, text, anywhere=False):
 
     def mark(kind, start, end, source):
         number = bisect_right(ends, start - 1) + 1
-        return Mark(kind, " ".join(source[start:end].split()), number, lines[number - 1].strip())
+        token = " ".join(source[start:end].split()).replace("[ ", "[")  # A list split over lines is the same list.
+        return Mark(kind, token, number, lines[number - 1].strip())
 
     if row.skips and (anywhere or is_test(path) or path.endswith(".rs")):
         # A new reason on an old skip is the same mark, so its token comes from the code, where strings are empty.
@@ -394,13 +395,17 @@ def deleted(changed, removed):
 
 
 def keys(added):
-    """{path: [(line number, the provider, commit)]} of the key shapes the added lines hold."""
+    """{path: {(line number, the provider, commit)}} of the key shapes the added lines hold; the same key again on the
+    same line is told once, another one there is another key to revoke."""
     found = {}
     for commit, path, number, line in added:
         for name, shape in KEYS:
-            if any("EXAMPLE" not in m.group() for m in shape.finditer(line)):
-                found.setdefault(path, {})[number, name] = commit
-    return found
+            for m in shape.finditer(line):
+                if "EXAMPLE" not in m.group():
+                    # A private key's first line is the same for every key, so each commit that adds one counts.
+                    value = commit if name == "private key block" else m.group()
+                    found.setdefault(path, {})[number, name, value] = commit
+    return {path: {(number, name, commit) for (number, name, _), commit in held.items()} for path, held in found.items()}
 
 
 def redacted(text):
@@ -422,7 +427,7 @@ def look(ctx, record, repo, base, head, own, squashed):
     found = {**deleted(changed, removed), **new_marks(ctx, repo, changed, elsewhere)}
     told = []
     for path, held in sorted(keys(added).items()):
-        at = ", ".join(f"line {number} ({name}, commit {commit[:12]})" for (number, name), commit in sorted(held.items()))
+        at = ", ".join(f"line {number} ({name}, commit {commit[:12]})" for number, name, commit in sorted(held))
         told.append(f"Key shape: {path}, {at}; {REVOKE}")
     return told + [f"{TITLES[kind]}: {path}" + (f", {numbered(numbers)}" if numbers else "")
                    for title in TITLES for (kind, path), numbers in sorted(found.items()) if kind == title]
@@ -436,7 +441,7 @@ def lines(ctx, record, repo, base, head, own=None, squashed=True):
         found = look(ctx, record, repo, base, head, own, squashed)
         return [ctx.vc.shown(redacted(line)) for line in found]
     except Exception as error:  # It only warns (ADR 0011), so no fault of its own may stop the command that asked.
-        return [f"flow could not look for a lowered bar: {' '.join(str(error).split())[:200]}"]
+        return [f"flow could not look for a lowered bar: {redacted(' '.join(str(error).split()))[:200]}"]
 
 
 def start_commit(record):

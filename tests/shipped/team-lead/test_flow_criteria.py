@@ -90,11 +90,18 @@ class RefusalTests(unittest.TestCase):
         (repo / ".gitignore").write_text("__pycache__/\n*.log\n")
         for said, why in (("tests/test_none.py::test_it", "is no file"), ("it works on my machine", "is no file"),
                           ("x" * 400, "is no file"), ("loose.log", "is no file"), ("red.json", "a run that failed"),
-                          ("stated:", "has no answer"), ("not done: WHY", "has no answer")):
+                          ("stated:", "has no answer"), ("not done: WHY", "has no answer"),
+                          ("stated: ` `", "has no answer"), ("not done: **WHY**", "has no answer"),
+                          ("stated: _WHY_", "has no answer")):
             with self.subTest(said[:40]):
                 answer(build.brief_path(8), {4: said})
                 self.assertIn("criterion C4 'the help names it'", build.refused(why, "accept", "8"))
 
+
+    def test_two_answers_to_one_criterion_are_refused(self):
+        build = Criteria(self)
+        build.returned({2: "t1.py\n- C2 it is tested => not done: no time"})
+        self.assertIn("criterion C2 'it is tested'", build.refused("has 2 answers", "accept", "8"))
 
     def test_the_form_and_the_refusal_say_one_file_or_run_and_nothing_after_it(self):
         build = Criteria(self)
@@ -196,6 +203,26 @@ class AnswerTests(unittest.TestCase):
                 self.assertEqual(build.validator("brief", brief, "--matt").returncode, 0)
                 build.work(number, 1)
                 build.ok("accept", str(number))
+
+    def test_a_file_named_like_a_key_is_a_proof_and_a_note_is_no_second_answer(self):
+        build = Criteria(self)
+        build.brief(8, "01")
+        repo = build.worktree(8)
+        (repo / "xoxb-token-parser.py").write_text("")
+        build.work(8, 1, repo=repo)
+        answer(build.brief_path(8), {n: "t1.py" for n in range(1, 6)})
+        answer(build.brief_path(8), {1: "xoxb-token-parser.py", 2: "t1.py\n- C2 also covers the empty case"})
+        build.ok("accept", "8")
+
+    def test_a_key_in_a_checkbox_or_a_reason_is_written_nowhere(self):
+        key = "ghp_" + "a" * 36
+        build = Criteria(self, boxes=(f"revoke {key}", "it is tested"), name="key")
+        build.returned({1: "t1.py"})
+        brief = build.brief_path(8)
+        self.assertIn("- C1 revoke [key] => ", brief.read_text())
+        answer(brief, {1: f"not done: {key} still works", 2: f"stated: {key}"})
+        self.assertIn("- not done, C1 revoke [key]: [key] still works", said := build.ok("accept", "8"))
+        self.assertNotIn(key, said + build.record.read_text())
 
     def test_a_correction_gets_the_whole_list_again(self):
         build = Criteria(self)

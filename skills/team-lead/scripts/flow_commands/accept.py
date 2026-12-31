@@ -99,7 +99,7 @@ def run(ctx, args):
             "files": [[str(path), records.sha256_file(path)]]}
     proof["files"] += pictures
     if answers:
-        proof["criteria"] = answers
+        proof["criteria"] = answers = flow_criteria.recorded(answers)
     record.log(event="accept", id=args.number, **proof, **judge, at=records.log_stamp(records.now()))
     record.write()
     print(f"Accepted {args.number}: the receipt checks out and {len(names)} claim(s) are reported passed.")

@@ -4,6 +4,7 @@ import signal
 import sys
 import time
 import unittest
+from types import SimpleNamespace
 
 from flow_routes import Routes
 from flow_ticket_env import WORK, Tickets
@@ -174,6 +175,23 @@ class SoloBuild(Lowered):
         self.assertNotIn("AWS", report)
         written = [path.read_text(encoding="utf-8") for path in (env.repo / ".mifal").rglob("*") if path.is_file()]
         self.assertEqual([text for text in (said, report, *written) if TOKEN in text], [])
+
+    def test_a_key_that_replaced_another_on_the_same_line_is_named_beside_it(self):
+        env = self.opened()
+        commits = []
+        for letter in "ab":
+            env.write("config.txt", f"ghp_{letter * 36}\n")
+            env.commit(f"key {letter}")
+            commits.append(env.git("rev-parse", "HEAD").strip()[:12])
+        shown = next(line for line in self.implemented(env).splitlines() if "Key shape" in line)
+        self.assertEqual([commit for commit in commits if commit in shown], commits)
+
+    def test_a_fault_of_its_own_is_told_without_a_key(self):
+        def fails(*_, **__):
+            raise ValueError(f"cannot read {TOKEN}")
+        said = flow_lowered.lines(SimpleNamespace(tool=SimpleNamespace(git=fails)),
+                                  SimpleNamespace(route=lambda: "build"), ".", "a", "b")
+        self.assertEqual(said, ["flow could not look for a lowered bar: cannot read [key]"])
 
     def test_each_kind_is_shown_to_the_builder_the_reviewer_and_the_reader_of_the_report(self):
         env = self.opened(BEFORE)
@@ -478,14 +496,26 @@ class Patterns(unittest.TestCase):
     def test_many_unclosed_rust_attributes_are_read_in_little_time(self):
         self.assertEqual(self.read_in_time("src/lib.rs", "#[cfg_attr(ignore\n" * 3000), [])
 
+    def test_a_skip_on_the_line_after_the_bracket_is_seen(self):
+        text = "pytestmark = [\n    pytest.mark.skip(reason='slow'),\n]\n"
+        self.assertEqual(self.read_in_time("tests/test_a.py", text), [(1, "skip")])
+        one_line = "pytestmark = [pytest.mark.skip(reason='slow')]\n"
+        for old, new in ((one_line, text), (text, one_line)):
+            marks = [flow_lowered.marks("tests/test_a.py", each) for each in (old, new)]
+            self.assertEqual(flow_lowered.compared(*marks, [], lambda: (old, new))[0], [])
+
     def test_each_provider_has_a_shape_and_an_example_is_left_out(self):
         values = ["AKIA" + "Q" * 16, "ghp_" + "a" * 36, "github_pat_" + "a" * 22, "glpat-" + "a" * 20,
                   "sk-ant-" + "a" * 24, "sk-proj-" + "a" * 24, "xoxb-" + "1" * 12, "AIza" + "a" * 35,
                   "sk_live_" + "a" * 24, "npm_" + "a" * 36, "-----BEGIN " + "RSA PRIVATE KEY-----"]
         quiet = ["AKIA" + "IOSFODNN7EXAMPLE", "password = 'hunter2hunter2'", "task-ant-" + "a" * 24]
         found = flow_lowered.keys([("c", "f", number, line) for number, line in enumerate(values + quiet, 1)])
-        self.assertEqual(sorted(number for number, _ in found["f"]), list(range(1, len(values) + 1)))
+        self.assertEqual(sorted(number for number, *_ in found["f"]), list(range(1, len(values) + 1)))
         self.assertNotIn("a" * 20, flow_lowered.redacted(" ".join(values)))
+
+    def test_a_private_key_that_replaced_another_is_named_beside_it(self):
+        found = flow_lowered.keys([(commit, "id_rsa", 1, "-----BEGIN " + "RSA PRIVATE KEY-----") for commit in "ab"])
+        self.assertEqual(sorted(commit for *_, commit in found["id_rsa"]), ["a", "b"])
 
 
 class Fix(Lowered):
