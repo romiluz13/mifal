@@ -9,7 +9,7 @@ import flow_place
 import flow_record as records
 import flow_request
 from flow_kinds import grilling, review
-from flow_lessons import UNREADABLE, clip
+from flow_record import UNREADABLE, clip
 
 NAME = "show"
 ORDER = 0

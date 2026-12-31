@@ -46,6 +46,23 @@ class Lessons(test_flow_close.Closing):
         env.git("worktree", "add", "-q", "-b", "other", str(other))
         self.assertIn("kept in the main checkout", self.start(env, cwd=other))
 
+    def test_a_record_that_both_checkouts_hold_is_shown_once(self):
+        env = self.team_closed(self.env(), "lesson one", "lesson two")
+        env.git("add", "-f", ".team/state.md")
+        env.commit("keep the record")
+        other = env.tmp / "linked"
+        env.git("worktree", "add", "-q", "-b", "other", str(other))
+        view = self.start(env, "--record", str(other / ".team" / "next" / "state.md"), cwd=other)
+        self.assertEqual((view.count("lesson one"), view.count("lesson two")), (1, 1), view)
+
+    def test_a_folder_that_cannot_be_read_never_stops_a_start(self):
+        env = self.env()
+        env.write(".team/lessons.md", "x\n")
+        env.commit("lessons")
+        (env.repo / ".team").chmod(0)
+        self.addCleanup((env.repo / ".team").chmod, 0o755)
+        self.start(env)
+
     def test_the_start_names_the_projects_own_lessons_file(self):
         env = self.env()
         env.write(".team/lessons.md", "When a wait has no limit, set one.\n")
@@ -54,7 +71,7 @@ class Lessons(test_flow_close.Closing):
         self.assertIn(SAID, view)
         self.assertIn(".team/lessons.md", view)
 
-    def test_a_worker_and_a_reviewer_get_them_and_a_griller_does_not(self):
+    def test_a_worker_and_a_reviewer_get_them_and_a_researcher_does_not(self):
         env = self.closed_with(self.env(), "a wait had no limit")
         self.undo(env)
         self.start(env)
@@ -67,6 +84,7 @@ class Lessons(test_flow_close.Closing):
         for number in ("7", "8"):
             text = (env.repo / ".mifal" / "tasks" / f"{number}.md").read_text(encoding="utf-8")
             self.assertEqual(text.count("- Lesson (process): a wait had no limit"), 1, text)
+            self.assertIn("told to start no agent", text)
         self.ok(env.flow("brief", "9", "--role", "researcher", *BRIEF))
         self.assertNotIn(SAID, (env.repo / ".mifal" / "tasks" / "9.md").read_text(encoding="utf-8"))
 

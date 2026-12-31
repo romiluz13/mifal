@@ -170,6 +170,11 @@ def expanded(text, path):
     return _swap(text, Path(os.path.abspath(path)).parent, False)
 
 
+def clip(text, size):
+    data = text.encode("utf-8")
+    return text if len(data) <= size else data[:size - 3].decode("utf-8", "ignore") + "..."
+
+
 def placeless(value, path, folder):
     """`value` as JSON with no trace of where the record lies: `path` is the record's, `folder` the one `value` names."""
     folder = folder.parent if folder.name == "done" else folder
@@ -234,6 +239,10 @@ def _asked_once(ask):
         return answer
 
     return git
+
+
+# What a record nobody checked can raise: another program, or a person, may have written it.
+UNREADABLE = (Refused, OSError, UnicodeError, ValueError, TypeError, KeyError, AttributeError, RecursionError)
 
 
 class Context:

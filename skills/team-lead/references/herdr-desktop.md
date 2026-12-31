@@ -25,12 +25,13 @@ change:
 - **Doorbell.** Pass `--ring "hc:$HC_TERMINAL_ID"` to `flow brief`, so your address, not the teammate's own, stands
   in the brief. Reports reach you as your next input; treat each as a teammate's
   claim and read the actual result before accepting it.
-- **Refresh between phases.** Left alone, your window is compacted at whatever moment it fills, often mid-task. In Claude
-  Code, choose the moment: once the tickets are cut, or a batch of returns is accepted, and the session is long. First
+- **Refresh between phases.** Left alone, your window is compacted when it is nearly full, which can be mid-task. In
+  Claude Code, choose the moment: once the tickets are cut, or a batch of returns is accepted, and the session is long. First
   `state.md` holds every decision, grant, teammate and open question, and nobody waits for your answer. Then run
-  `sh ~/.agents/mifal/tools/refresh-lead.sh "THE NEXT STEP"` as the last act of the turn. It compacts this session when
-  the turn ends and sends you a note to go on; teammates keep working. If you still see the whole history when the note
-  comes, the compaction did not run: go on all the same, and do not claim it did.
+  `sh ~/.agents/mifal/tools/refresh-lead.sh "THE NEXT STEP"` as the last act of the turn. It waits until
+  the turn has ended and no sub-agent or background command of yours runs, compacts this session and sends you a note to
+  go on; teammates in their own terminals keep working. When it says `not refreshed`, or you still see the whole history
+  when the note comes, the compaction did not run: go on all the same, and do not claim it did.
 - **Wait.** `hc wait --children any --timeout <seconds>` returns the next news or a check-in at the timeout, which is not
   a failure. It is the bounded wait to each deadline; never sleep or poll. A later lead session isn't their
   parent: it waits on each by name, `hc wait <name> --timeout <seconds>`.

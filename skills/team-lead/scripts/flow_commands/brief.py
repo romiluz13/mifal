@@ -234,7 +234,7 @@ def corrects_how(ctx, record, earlier, holds, others, start, given):
     return [said]
 
 
-# Matt's own page on code-review: a reviewer can find the skill again and start reviewers of its own, without end.
+# Matt's own page on code-review: a reviewer can find the skill again and start more; one report reached over 50.
 ALONE = "each told to start no agent or review skill"
 
 
@@ -492,6 +492,7 @@ def run(ctx, args):
         own = flow_proof.claimed_commits(ctx, record, repo, built, start, end) if built.get("ticket") else None
         lowered = flow_lowered.lines(ctx, record, repo, start, end, own, squashed=not (args.of or args.start))
         how += ["Lowered bar in this range, for you to judge:", *[f"- {line}" for line in lowered]] if lowered else []
+        how.append(f"If your procedures call for sub-agents, start those yourself, {ALONE}.")
     if args.role in ("implementer", "reviewer"):
         how += flow_lessons.in_brief(ctx, record)
     if args.role == "griller":

@@ -36,7 +36,7 @@ One agent is the default; parallel writers on independent slices when the reques
 - **Brakes, in order:** the repository's deterministic checks (types, lint, tests) pass before anyone reviews built work; then the review, once every worker writing to the reviewed tree has returned; then your own read. A review-only request reports failing checks as findings, and runs outside code only as `triage` does. Where checks are missing, propose the repository's own check command, installing nothing unasked.
 - Check each finding against the code before applying it, one at a time; settle an unclear one from sources, else ask the lead or the human.
 - Run the retro on every build and fix, from the session's record, not memory.
-- You cannot clear your own window: use a sub-agent or an allowed new session, else ask the human, and never claim you cleared. A lead in Herdr Desktop: [refresh](../team-lead/references/herdr-desktop.md).
+- You cannot clear your own window: use a sub-agent or an allowed new session, else ask the human, and never claim you cleared. A lead may [compact its own](../team-lead/references/herdr-desktop.md).
 - Material decisions and multi-session state go in the repository's existing task or document location.
 - **After a compaction,** run `flow` and show the lines of step 3 again. Reload this skill, the bodies of the open step and every skill still in use (a lead also `team-lead`; Ask Matt when a routing decision is still ahead), then resume at the first open step.
 
