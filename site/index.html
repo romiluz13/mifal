@@ -122,7 +122,7 @@ addEventListener('load', () => document.querySelector('.scene.ready') || (docume
 
 <section class="band lead" id="lead"><div class="in">
 <h2>One agent, or a team with a lead.</h2>
-<p class="big">One agent is the default. When work splits into parts, or deserves a fresh pair of eyes, your agent becomes the lead. The others are its own sub-agents, or agents in <a href="https://herdr.dev">Herdr</a> panes that you can watch.</p>
+<p class="big">One agent is the default. When work splits into parts, or deserves a fresh pair of eyes, your agent becomes the lead. The others are its own sub-agents, or builders in <a href="https://herdr.dev">Herdr</a> panes that you can watch. Each pane is named for its job, such as <code>shop-builder-1</code>, and closes once the lead has accepted the work.</p>
 <div class="who">
 <div><h3>The lead does</h3><ul><li>Has another agent question its plan before any code exists</li><li>Gives each worker a written brief: what to prove, and when to stop</li><li>Checks each return, and sends the code to a reviewer</li><li>Tells you each decision it took for you, and what it costs if wrong</li></ul></div>
 <div class="you"><h3>You keep</h3><ul><li>The goal and its scope</li><li>Which steps may be skipped</li><li>Pushing, merging, installs, spending and anything destructive</li><li>The last look at the pull request</li></ul></div>
@@ -176,6 +176,10 @@ addEventListener('load', () => document.querySelector('.scene.ready') || (docume
 <div class="two flow"><div><h3>A step stays open until its evidence is in.</h3><p>An agent's "done" is only a claim. <code>mifal flow</code> names the step and the evidence it owes. If something is missing, it refuses and prints the command that repairs it.</p></div>
 <div><pre tabindex="0" role="region" aria-label="Real output of mifal flow, shortened"><i>$</i> mifal flow done review
 <b>refused:</b> F1 has no ruling (…) | fix: mifal flow rule F1 VERDICT "WHY"</pre><p class="small">Real output, shortened. A script typed the command, so it shows what the program refuses, not how an agent behaves.</p></div></div>
+<div class="two flow"><div><h3>The report shows its weak points first.</h3><p>An agent that cannot pass a test can skip it. So the report opens with the skipped tests, deleted tests, silenced warnings and leaked keys it finds, each with file and line. When the work has tickets, every checkbox needs a file, a passed run, a stated reason or an honest "not done".</p></div>
+<div><pre tabindex="0" role="region" aria-label="Real start of a report, shortened"><b>Look here first:</b>
+- Key shape: config.py, line 1 (GitHub token, commit d04bc136…); if it is real, revoke it: …
+- New skip or only mark: tests/test_refunds.py, line 5</pre><p class="small">Real output from a scripted run, shortened. It searches for known patterns, so it misses some, and it warns without stopping the work.</p></div></div>
 </div></section>
 
 <section class="band install" id="install"><div class="in">
@@ -189,7 +193,7 @@ $ ./install.sh &amp;&amp; ~/.local/bin/mifal doctor</pre><button id="copy" type=
 <ul class="limits">
 <li><b>Mifal is alpha.</b> Real agents ran four builds on Linux. Each was told where Mifal's rules are, and each result passed a test the agent never saw. The person was away, so the interview is untried.</li>
 <li><b>Nothing forces an agent to follow it.</b> An agent that never runs the program is not stopped, so look for the report.</li>
-<li><b>Much is untried with a real agent:</b> Macs, Herdr, the routes other than build and debug, and whether an agent loads Mifal's rules by itself. For Droid, Pi and OpenCode, 0.2.4 was the last live check, and it was mixed.</li>
+<li><b>Much is untried with a real agent:</b> the routes other than build and debug, Herdr on Linux, and whether an agent loads Mifal's rules by itself. In Herdr Desktop on a Mac, Claude ran one small task with two builders as intended; the run before it got the pane names wrong. For Droid, Pi and OpenCode, 0.2.4 was the last live check, and it was mixed.</li>
 <li><b>There is no sandbox.</b> Agents run with the permissions you give them.</li>
 </ul>
 <p class="links"><a href="https://github.com/romiluz13/mifal/blob/main/docs/TRUST.md">Every known limit</a><a href="https://github.com/romiluz13/mifal/blob/main/docs/INSTALL.md">What the install writes</a><a href="https://github.com/romiluz13/mifal">Source on GitHub</a><a href="https://github.com/romiluz13/mifal/releases">Releases</a><a href="https://github.com/romiluz13/mifal/issues">Report a problem</a></p>

@@ -49,6 +49,16 @@ Flow proves files, digests and order, not that anyone read or thought, or that a
 
 This is real output from a throwaway repository, shortened where you see `…`. A script typed the commands, so it shows what the program refuses, not how an agent behaves.
 
+**The report shows its weak points first.** An agent that cannot pass a test can skip it. So "Look here first" lists the skipped and deleted tests, silenced warnings and keys that the work brought in:
+
+```text
+Look here first:
+- Key shape: config.py, line 1 (GitHub token, commit d04bc13697b2); if it is real, revoke it: deleting the line leaves it in the history
+- New skip or only mark: tests/test_refunds.py, line 5
+```
+
+It warns and does not stop the work. It searches for known patterns, so it misses some. When the work has tickets, `mifal flow` also refuses a return that leaves a checkbox unanswered: each needs a file, a passed run, a stated reason or an honest "not done", and the last two stand in the same list.
+
 ## Matt's skills are the line
 
 Mifal ships 26 of Matt Pocock's skills and follows his own map of them, `ask-matt`. Solid arrows are the path your agent follows. Dotted lines are skills it is offered at a step when their condition comes up.
@@ -130,7 +140,7 @@ His text ships word for word, except for one setting in 15 of the skills and two
 
 ## One agent, or a team with a lead
 
-**A team when it pays.** One agent is the default. When work splits into independent parts, needs a large read or deserves a fresh pair of eyes, your agent becomes the lead of a team. The others are its own sub-agents, or agents in [Herdr](https://herdr.dev) panes that you can watch.
+**A team when it pays.** One agent is the default. When work splits into independent parts, needs a large read or deserves a fresh pair of eyes, your agent becomes the lead of a team. The others are its own sub-agents, or builders in [Herdr](https://herdr.dev) panes that you can watch. Ask for a team inside Herdr, and each builder gets a pane named for its job, such as `shop-builder-1`, which closes once the lead has accepted the work.
 
 | The lead does | You keep |
 |---|---|
@@ -200,7 +210,8 @@ What remains open:
 
 - **Nothing forces an agent to follow it.** Mifal gives the agent its rules and a program that refuses. An agent that never runs the program is not stopped, so look for the report.
 - **Evidence is not understanding.** `mifal flow` checks files, commits and order. It cannot tell whether a review was careful.
-- **Much is untried with a real agent.** That covers Matt's interview, because the person was away in all four builds. It also covers Macs, Herdr, the routes other than build and debug, and whether an agent loads Mifal's rules by itself. For Droid, Pi and OpenCode, only the installed files and commands were checked.
+- **Much is untried with a real agent.** That covers Matt's interview, because the person was away in all four builds. It also covers the routes other than build and debug, Herdr on Linux or in its terminal version, and whether an agent loads Mifal's rules by itself. For Droid, Pi and OpenCode, only the installed files and commands were checked.
+- **A team in Herdr has one clean run.** On one Mac, in Herdr Desktop, Claude got a small task for two builders and nobody helped it. It gave each builder a named pane, had the code reviewed and closed both panes. The run before it got the names wrong, which led to a clearer text. In neither did the lead name its own tab.
 - **The older live check was mixed.** On 0.2.4, on one Mac, all five agents finished a small brief, but Pi and OpenCode started editing before they should, and some sessions never received Mifal's rules.
 - **There is no sandbox.** Agents run with the permissions you give them. The automatic lead loop for Herdr is experimental and tested only with fake agents.
 
