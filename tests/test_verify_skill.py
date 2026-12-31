@@ -41,6 +41,18 @@ class Verify(Sandbox):
         self.assertIn("Claim sum: passed", result.stdout)
         self.assertEqual(snapshot(self.scratch), {})
 
+    def test_a_list_of_lowered_bars_that_broke_is_named_as_the_failure(self):
+        # It turns its own fault into a line and refuses nothing, so every step still exits 0.
+        lowered = self.clone / "skills/team-lead/scripts/flow_lowered.py"
+        source = lowered.read_text()
+        self.assertIn("def look(", source)
+        lowered.write_text(source + "\n\ndef look(*_):\n    raise ValueError('planted')\n")
+
+        result = self.verify()
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("verify: FAIL at flow", result.stdout)
+
     def test_a_run_that_is_told_to_stop_leaves_nothing_behind(self):
         scratch = self.root / "tmp"
         scratch.mkdir()

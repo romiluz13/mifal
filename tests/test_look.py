@@ -28,6 +28,10 @@ while [[ $1 == --* ]]; do if [[ $1 == --json ]]; then shift; else shift 2; fi; d
 ok() { [[ $1 ]] && data=$1 || data='{}'; printf '{"success": true, "data": %s, "error": null}\n' "$data"; exit 0; }
 fail() { printf '{"success": false, "data": null, "error": "%s"}\n' "$1"; exit 1; }
 [[ $1 == "$STUB_FAIL" ]] && fail "Failed to read: Resource temporarily unavailable"
+if [[ $1 == "$STUB_LOSE" ]]; then  # the browser goes away under this command, as many times as asked
+  echo >> "$STUB/losses"; losses=0; while read -r _; do ((losses++)); done < "$STUB/losses"
+  ((losses <= STUB_LOSSES)) && fail "$STUB_LOST"; fi
+[[ $1 == "$STUB_HANG" ]] && exec /bin/sleep 30
 case $1 in
   batch) read -r -d '' commands
     if [[ $STUB_FAIL == screenshot && $commands == *screenshot* ]]; then
@@ -69,14 +73,20 @@ class Stubbed(unittest.TestCase):
 
     def look(self, *args, out=True, env=None, status=200, lost=(), overlaps=(), overflow=0, errors=(), fail="",
              film_failures=0, moved=False, links=(), grows=0):
+        return subprocess.run(*self.command_line(args, out, env, status, lost, overlaps, overflow, errors, fail,
+                                                 film_failures, moved, links, grows),
+                              capture_output=True, text=True, env=self.env, timeout=120)
+
+    def command_line(self, args, out=True, env=None, status=200, lost=(), overlaps=(), overflow=0, errors=(), fail="",
+                     film_failures=0, moved=False, links=(), grows=0):
         page = {"status": status, "matched": 0, "stops": [0], "ys": [0], "links": list(links), "lost": list(lost), "seen": [],
                 "overlaps": list(overlaps), "overflow": overflow, "words": True, "held": [], "apart": [], "more": [0] * grows}
         (self.root / "page.json").write_text(json.dumps(page))
         (self.root / "errors.json").write_text(json.dumps(list(errors)))
-        env = {"PATH": str(self.bin), "HOME": str(self.root), "STUB": str(self.root), "STUB_FAIL": fail,
-               "STUB_FILM_FAILURES": str(film_failures), "STUB_MOVED": json.dumps(moved), **(env or {})}
+        self.env = {"PATH": str(self.bin), "HOME": str(self.root), "STUB": str(self.root), "STUB_FAIL": fail,
+                    "STUB_FILM_FAILURES": str(film_failures), "STUB_MOVED": json.dumps(moved), **(env or {})}
         args = ["http://127.0.0.1:9/page", *(["--out", str(self.out)] if out else []), *args]
-        return subprocess.run([PYTHON, str(LOOK), *args], capture_output=True, text=True, env=env, timeout=120)
+        return [[PYTHON, str(LOOK), *args]]
 
     def calls(self):
         """(AGENT_BROWSER_ variables it was given, its arguments) for each call."""
@@ -190,6 +200,59 @@ class Stubbed(unittest.TestCase):
         result = self.look("--no-film", fail="close")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("the browser session did not close", result.stderr)
+
+    def test_a_run_that_is_killed_leaves_no_browser_and_no_work_folder(self):
+        # agent-browser's helper never reaches its idle limit when its client dies in the middle of a command.
+        work = self.root / "tmp"
+        work.mkdir()
+        run = subprocess.Popen(*self.command_line(["--no-film"], env={"STUB_HANG": "open", "TMPDIR": str(work)}),
+                               env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(run.wait)
+        self.addCleanup(run.kill)
+        self.until(lambda: self.commands("open"), "the page was never opened")
+        self.assertEqual(self.commands("close"), [])
+        run.kill()
+        self.until(lambda: self.commands("close"), "nothing closed the browser")
+        self.until(lambda: not list(work.iterdir()), "the work folder stayed")
+        self.assertEqual(self.commands("close")[0][:2], self.commands("open")[0][:2])
+
+    def until(self, true, what):
+        end = time.monotonic() + 20
+        while not true():
+            self.assertLess(time.monotonic(), end, what)
+            time.sleep(0.05)
+
+    def lose(self, how, times, at="eval"):
+        (self.root / "losses").unlink(missing_ok=True)
+        shutil.rmtree(self.out, True)
+        self.log.unlink(missing_ok=True)
+        return self.look("--no-film", env={"STUB_LOSE": at, "STUB_LOST": how, "STUB_LOSSES": str(times)})
+
+    # What agent-browser said when the browser or its page went away under a look, in saved runs and in its guide.
+    LOST = (("eval", "Evaluation error: ReferenceError: __look is not defined at <anonymous>:1:1"),
+            ("set", "Failed to read: Resource temporarily unavailable (os error 35) (the command reached the daemon but "
+                    "no response came back; it may or may not have run)"),
+            ("open", "Navigation failed: net::ERR_SOCKET_NOT_CONNECTED"), ("eval", "Target crashed"))
+
+    def test_a_browser_that_is_lost_once_is_started_again_and_said(self):
+        for at, how in self.LOST:
+            with self.subTest(how=how):
+                result = self.lose(how, 1, at)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("the browser was lost", result.stderr)
+                self.assertIn("The browser was lost once", (self.out / "SUMMARY.md").read_text())
+                self.assertEqual(len({argv[argv.index("--session") + 1] for _, argv in self.calls()}), 2)
+
+    def test_a_browser_that_is_lost_twice_is_not_called_a_fault_of_the_page(self):
+        result = self.lose("Target crashed", 2)
+        self.assert_could_not_look(result)
+        self.assertIn("lost twice, which says nothing about the page", result.stderr)
+        self.assertFalse(self.out.exists())
+
+    def test_a_page_that_does_not_answer_is_not_a_lost_browser(self):
+        result = self.lose("Navigation failed: net::ERR_CONNECTION_REFUSED", 1, "open")
+        self.assert_could_not_look(result)
+        self.assertNotIn("the browser was lost", result.stderr)
 
     def test_one_private_session_and_none_of_the_persons_browser_settings(self):
         mine = {"AGENT_BROWSER_AUTO_CONNECT": "1", "AGENT_BROWSER_PROFILE": "Default", "AGENT_BROWSER_CDP": "9222",
@@ -499,6 +562,10 @@ PAGES = {
 }
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 128  # with the default of 5, a burst from eight browsers at once is refused
+
+
 class Quiet(SimpleHTTPRequestHandler):
     asked = []
 
@@ -531,7 +598,7 @@ class InABrowser(unittest.TestCase):
                 f'<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width">'
                 f'<title>{name}</title><body>{body}')
         (site / "show.js").write_text("document.documentElement.className = ''")
-        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(site)))
+        server = Server(("127.0.0.1", 0), partial(Quiet, directory=str(site)))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         cls.addClassCleanup(server.server_close)
         cls.addClassCleanup(server.shutdown)

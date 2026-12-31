@@ -309,7 +309,16 @@ return {status: performance.getEntriesByType('navigation')[0].responseStatus || 
 KEPT = ("AGENT_BROWSER_EXECUTABLE_PATH", "AGENT_BROWSER_SOCKET_DIR")
 
 
+# What agent-browser says when the browser or its page went away under a command. None of it is about the page.
+LOST = re.compile(r"__look is not defined|Resource temporarily unavailable|ERR_SOCKET_NOT_CONNECTED|Target crashed|"
+                  r"Target closed|page_wedged", re.I)
+
+
 class CannotLook(Exception):
+    pass
+
+
+class LostBrowser(CannotLook):
     pass
 
 
@@ -332,6 +341,12 @@ class Browser:
                      "--config", str(work / "config.json"), "--json"]
         self.noscript = ["--profile", str(work / "noscript")]
         self.launch = []
+        # A run that is killed in the middle of a command leaves a browser that never reaches its idle limit. This
+        # shell outlives the run: its input ends however the run ends, and without a word on it, it cleans up.
+        self.watcher = subprocess.Popen(
+            ["/bin/sh", "-c", 'read -r word || { "$@" close; /bin/rm -rf "$0"; }', str(work), *self.base],
+            env=self.env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True)
 
     def run(self, *args, stdin=None):
         launch, self.launch = self.launch, []
@@ -339,11 +354,14 @@ class Browser:
             done = subprocess.run(self.base + launch + list(args), input=stdin, capture_output=True, text=True,
                                   env=self.env, timeout=180)
             out = json.loads(done.stdout)
-        except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+        except subprocess.TimeoutExpired as e:
+            raise LostBrowser(f"agent-browser {args[0]}: {e}")
+        except (OSError, ValueError) as e:
             raise CannotLook(f"agent-browser {args[0]}: {e}")
         for one in out if isinstance(out, list) else [out]:
             if not one["success"]:
-                raise CannotLook(f"agent-browser {args[0]}: {one['error']}")
+                kind = LostBrowser if LOST.search(f"{one['error']} {one.get('code')}") else CannotLook
+                raise kind(f"agent-browser {args[0]}: {one['error']}")
         return None if isinstance(out, list) else out["data"]
 
     def js(self, script):
@@ -358,6 +376,10 @@ class Browser:
             self.run("close")
         except Exception as e:
             print(f"look.py: the browser session did not close: {one_line(e)}", file=sys.stderr)
+
+    def done(self):
+        self.close()
+        self.watcher.communicate(b"closed\n")
 
 
 def one_line(e):
@@ -695,15 +717,8 @@ def write(run, filmed, quick):
     (run.out / "look.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
 
 
-def main():
-    parser = argparse.ArgumentParser(prog="look.py", description=__doc__.splitlines()[0], allow_abbrev=False)
-    parser.add_argument("url")
-    parser.add_argument("--out", required=True, metavar="FOLDER", help="a new or empty folder")
-    parser.add_argument("--step", metavar="SELECTOR", help="the elements whose moments to photograph")
-    parser.add_argument("--no-film", action="store_true")
-    parser.add_argument("--quick", action="store_true", help="two sizes, for use while building; not for acceptance")
-    args = parser.parse_args()
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(2))
+def once(parser, args, lost):
+    """One whole look in a browser of its own: (the look, what became of the film, the folder)."""
     out, made, work, browser, looked = None, [], None, None, False
     try:
         folder = Path(args.out).resolve()
@@ -717,19 +732,45 @@ def main():
         work = Path(tempfile.mkdtemp(prefix="mifal-look-"))
         browser = Browser(work)
         run = Look(browser, args.url, out, args.step)
+        if lost:
+            run.notes.append(f"The browser was lost once ({lost}); all of this is from a second, fresh one.")
         filmed = look(run, not args.no_film, args.quick)
         write(run, filmed, args.quick)
         looked = True
-    except Exception as e:
-        print(f"look.py: could not look: {one_line(e)}", file=sys.stderr)
-        return 2
+        return run, filmed, out
     finally:
         if browser:
-            browser.close()
+            browser.done()
         if work:
             shutil.rmtree(work, ignore_errors=True)
         if out and not looked:
             discard(out, made)
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="look.py", description=__doc__.splitlines()[0], allow_abbrev=False)
+    parser.add_argument("url")
+    parser.add_argument("--out", required=True, metavar="FOLDER", help="a new or empty folder")
+    parser.add_argument("--step", metavar="SELECTOR", help="the elements whose moments to photograph")
+    parser.add_argument("--no-film", action="store_true")
+    parser.add_argument("--quick", action="store_true", help="two sizes, for use while building; not for acceptance")
+    args = parser.parse_args()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(2))
+    lost = None
+    while True:
+        try:
+            run, filmed, out = once(parser, args, lost)
+            break
+        except LostBrowser as e:
+            if lost:
+                print("look.py: could not look: the browser was lost twice, which says nothing about the page: "
+                      f"{one_line(e)}", file=sys.stderr)
+                return 2
+            lost = one_line(e)
+            print(f"look.py: the browser was lost ({lost}); starting again in a fresh one", file=sys.stderr)
+        except Exception as e:
+            print(f"look.py: could not look: {one_line(e)}", file=sys.stderr)
+            return 2
     print(", ".join(f"{len(found)} {name}" for name, found in run.found.items()) +
           f", {len(run.apart)} listed apart (counted per mode and size)")
     print(filmed)

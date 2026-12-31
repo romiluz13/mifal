@@ -634,7 +634,7 @@ class RepositoryParts(unittest.TestCase):
                 self.assertEqual(sorted(path for part in parts for path in part), every)
 
     def test_the_table_names_only_files_that_exist(self):
-        self.assertEqual([name for name in run_files.SECONDS if not (REPO / name).is_file()], [])
+        self.assertEqual([name for name in (*run_files.SECONDS, *run_files.ALONE) if not (REPO / name).is_file()], [])
 
 
 class RunParts(Project):
@@ -710,6 +710,20 @@ class RunParts(Project):
         result = self.part("1/1", jobs="1")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(self.log.read_text().splitlines()[:2], ["tests/shipped/team-lead/test_flow_walk.py"] * 2)
+
+    def test_the_files_that_a_busy_computer_fails_run_last_and_alone(self):
+        spans = self.root / "spans.log"
+        alone = ["tests/shipped/herdr_adapter/test_event_loop.py", "tests/test_look.py"]
+        for rel in {*self.files(), *alone}:
+            self.write(rel, "import time\nimport unittest\n\n\ndef say(what):\n"
+                            f"    with open({str(spans)!r}, 'a') as f:\n        f.write({rel!r} + what)\n\n\n"
+                            "class T(unittest.TestCase):\n    def test_it(self):\n        say(' starts\\n')\n"
+                            "        time.sleep(0.3)\n        say(' ends\\n')\n")
+        result = self.part("1/1", jobs="4")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        last = spans.read_text().splitlines()[-8:]
+        self.assertEqual(sorted(last[::2]), sorted(f"{rel} starts" for rel in alone * 2))
+        self.assertEqual([line.replace(" starts", " ends") for line in last[::2]], last[1::2])
 
     def test_a_part_that_cannot_exist_is_refused(self):
         for value in ("0/2", "3/2", "2", "1/0", "a/b"):

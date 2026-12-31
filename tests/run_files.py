@@ -51,6 +51,9 @@ SECONDS = {
     "tests/shipped/team-lead/test_flow_screens.py": 304,
     "tests/shipped/team-lead/test_flow_places.py": 259,
 }
+# These measure time or start eight browsers at once. Beside other files on a busy computer they fail for its sake, not
+# for Mifal's, so they run last, one at a time. Their own limits stay as strict as they are.
+ALONE = ("tests/shipped/herdr_adapter/test_event_loop.py", "tests/test_look.py")
 
 
 def split(value):
@@ -125,22 +128,25 @@ def main(argv):
         sys.exit(f"tests/run.sh: part {part} has no test file")
     print(f"tests/run.sh: part {part}, {len(chosen)} files under each of {len(pythons)} Pythons, {jobs} at a time",
           flush=True)
-    failed, totals = [], {}
-    with ThreadPoolExecutor(jobs) as pool:
-        running = {pool.submit(run, repo, homes, python, path): python for path in chosen for python in pythons}
-        for done in as_completed(running):
-            python = running[done]
-            name, status, ran, output, seconds = done.result()
-            print(f"== {name} under {python}: exit {status}, {ran} tests, {seconds:.0f} s\n{output}", flush=True)
-            key = (python, name.rsplit("/", 1)[0])
-            totals[key] = totals.get(key, 0) + ran
-            if status or not ran:
-                failed.append(f"{name} under {python}: exit {status}, {ran} tests")
+    failed, totals, runs = [], {}, 0
+    alone = [path for path in chosen if path.relative_to(repo).as_posix() in ALONE]
+    for files, side in (([path for path in chosen if path not in alone], jobs), (alone, 1)):
+        with ThreadPoolExecutor(side) as pool:
+            running = {pool.submit(run, repo, homes, python, path): python for path in files for python in pythons}
+            runs += len(running)
+            for done in as_completed(running):
+                python = running[done]
+                name, status, ran, output, seconds = done.result()
+                print(f"== {name} under {python}: exit {status}, {ran} tests, {seconds:.0f} s\n{output}", flush=True)
+                key = (python, name.rsplit("/", 1)[0])
+                totals[key] = totals.get(key, 0) + ran
+                if status or not ran:
+                    failed.append(f"{name} under {python}: exit {status}, {ran} tests")
     for (python, suite), ran in sorted(totals.items()):
         print(f"tests/run.sh: part {part}: {suite} under {python}: {ran} tests")
     for line in failed:
         print(f"tests/run.sh: FAILED {line}")
-    print(f"tests/run.sh: part {part}: {len(running)} runs, {len(failed)} failed")
+    print(f"tests/run.sh: part {part}: {runs} runs, {len(failed)} failed")
     return 1 if failed else 0
 
 

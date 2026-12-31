@@ -47,6 +47,8 @@ def add_arguments(parser):
     flow_request.add_arguments(parser)
     parser.add_argument("--ticket", help="implementer, in a build of several tickets: the ticket's name or file")
     parser.add_argument("--seams", help="implementer: the seams settled for its tests; default: what the plan says")
+    parser.add_argument("--start-check", metavar="CMD", help="implementer: a smaller check to run before the first edit, "
+                        "when you know how the whole one stands; default: the repository's own")
     parser.add_argument("--screen", help="implementer: the screen this work finishes; adds frontend-design and "
                                          "ux-acceptance to this brief, and reminds of a judge (it never refuses for one)")
     parser.add_argument("--end", help="reviewer: the last commit to review; default: HEAD")
@@ -412,8 +414,8 @@ def run(ctx, args):
                                   and ctx.vc.workflow_value(check) for name, sep, check in claims)
                 and len({c[0] for c in claims}) == len(claims),
                 "--done needs 'CLAIM: CHECK', each part filled and each claim once", fix)
-    for flag in ("goal", "stop", "owner", "why", "start", "seams", "screen"):
-        value = getattr(args, flag)
+    for flag in ("goal", "stop", "owner", "why", "start", "seams", "start-check", "screen"):
+        value = getattr(args, flag.replace("-", "_"))
         rules.check("brief-line", value is None or (value.strip() and "\n" not in value),
                     f"--{flag} needs one non-empty line", fix)
     said = [args.goal.strip(), args.stop.strip(), (args.screen or "").strip(),
@@ -431,6 +433,8 @@ def run(ctx, args):
     rules.check("brief-review", args.role == "reviewer" or (args.end is None and args.of is None),
                 "--end and --of are the reviewer's", fix)
     rules.check("brief-seams", args.role == "implementer" or args.seams is None, "--seams is the implementer's", fix)
+    rules.check("brief-start-check", args.role == "implementer" or args.start_check is None,
+                "--start-check is the implementer's", fix)
     rules.check("brief-screen", args.role == "implementer" or args.screen is None, "--screen is the implementer's", fix)
     rules.check("brief-request", args.role == "griller" or args.request is None, "--request is the griller's; the last "
                 "reviewer's brief names what is saved", fix)
@@ -497,7 +501,8 @@ def run(ctx, args):
         how.append(seams_line(ctx, record, args.seams))
         agreed = record.at_start().get("check")
         named = f" (`{agreed}`)" if agreed else ""
-        how.append(f"Run the repository's own check{named} before your first edit. If it fails there, name that run " + (
+        first = f"`{args.start_check.strip()}`" if args.start_check else f"the repository's own check{named}"
+        how.append(f"Run {first} before your first edit. If it fails there, name that run " + (
             "on the Failed before line." if ticket else "under Evidence, for `--failed-before`."))
     if ticket:
         how += corrects_how(ctx, record, earlier, holds, others, start, given) + ticket_how(

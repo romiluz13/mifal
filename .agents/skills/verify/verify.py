@@ -115,8 +115,10 @@ def build(product):
     flow("load", "tdd")
     red = recorded("red", expect=1)
     (repo / "calc.py").write_text("def add(a, b):\n    return a + b\n")
+    (repo / "test_more.py").write_text("import unittest\n\n\n@unittest.skip('later')\nclass More(unittest.TestCase):\n    pass\n")
     green = recorded("green")
-    git("commit", "-qam", "fix")
+    git("add", "calc.py", "test_more.py")
+    git("commit", "-qm", "fix")
     flow("done", "implement", "--red", red, "--green", green, "--check", recorded("check"))
     flow("load", "code-review")
     findings = product.folder / "findings.md"
@@ -128,6 +130,8 @@ def build(product):
     report = flow("done", "retro", "--smooth", "the diff of calc.py", "--met", "sum: " + recorded("claim"))
     expect("flow", report, f"Report: {GOAL}")
     expect("flow", report, f"Claim sum: passed, `{' '.join(CHECK)}`")
+    # The list of lowered bars turns a fault of its own into a line and refuses nothing, so only this shows that it works.
+    expect("flow", report, "- New skip or only mark: test_more.py, line 4")
     return report
 
 
