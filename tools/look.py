@@ -353,6 +353,7 @@ class Browser:
 
     def run(self, *args, stdin=None):
         launch, self.launch = self.launch, []
+        started, self.started = self.started, False  # after a command that failed, a new Chrome is no surprise
         try:
             done = subprocess.run(self.base + launch + list(args), input=stdin, capture_output=True, text=True,
                                   env=self.env, timeout=180)
@@ -363,15 +364,13 @@ class Browser:
             if not one["success"]:
                 kind = LostBrowser if LOST.search(one["error"]) else CannotLook
                 raise kind(f"agent-browser {args[0]}: {one['error']}")
-        if isinstance(out, list):
-            return None
-        # When Chrome has died between two commands, agent-browser starts a new one with an empty page and says no more
-        # than this. A batch does not say it, but every batch here uses __look, which an empty page lacks.
-        if ((out["data"] or {}).get("lifecycle") or {}).get("launched"):
-            if self.started:
+            # When Chrome has died between two commands, agent-browser starts a new one with an empty page, and this is
+            # all it says. In a batch each answer is under another name.
+            said = one.get("result") if isinstance(out, list) else one["data"]
+            if started and isinstance(said, dict) and (said.get("lifecycle") or {}).get("launched"):
                 raise LostBrowser(f"agent-browser {args[0]}: Chrome was gone, and a new one was started")
-            self.started = True
-        return out["data"]
+        self.started = True
+        return None if isinstance(out, list) else out["data"]
 
     def js(self, script):
         return self.run("eval", "--stdin", stdin=script)["result"]

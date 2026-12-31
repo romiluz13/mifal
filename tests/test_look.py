@@ -24,22 +24,23 @@ MODES = ("", "reduced-", "noscript-")
 # only: a run calls it more than a hundred times, and starting Python each time made these tests take a minute.
 STUB = r"""#!/bin/bash
 echo "${!AGENT_BROWSER_@}|$*" >> "$STUB/log"
-launched=false; while [[ $1 == --* ]]; do if [[ $1 == --json ]]; then shift; else shift 2; fi; done
+[[ $* == *--profile* ]] && launched=true || launched=false  # another profile starts another Chrome
+while [[ $1 == --* ]]; do if [[ $1 == --json ]]; then shift; else shift 2; fi; done
 ok() { [[ $1 ]] && data=", ${1#?}" || data='}'  # with whether this command had to start a Chrome
   printf '{"success": true, "data": {"lifecycle": {"launched": %s}%s, "error": null}\n' "$launched" "$data"; exit 0; }
 fail() { printf '{"success": false, "data": null, "error": "%s"}\n' "$1"; exit 1; }
 [[ $1 == "$STUB_FAIL" ]] && fail "Failed to read: Resource temporarily unavailable"
 if [[ $1 == "$STUB_LOSE" ]]; then  # the browser goes away under this command, as many times as asked
   echo >> "$STUB/losses"; losses=0; while read -r _; do ((losses++)); done < "$STUB/losses"
-  if ((losses <= STUB_LOSSES)); then [[ $STUB_LOST ]] && fail "$STUB_LOST"; : > "$STUB/chrome"; fi; fi
+  if ((losses <= STUB_LOSSES)); then : > "$STUB/chrome"; [[ $STUB_LOST ]] && fail "$STUB_LOST"; fi; fi
 if [[ $1 == close ]]; then : > "$STUB/chrome"; ok; fi
-[[ -s $STUB/chrome ]] && launched=false || launched=true; echo up > "$STUB/chrome"
+[[ -s $STUB/chrome ]] || launched=true; echo up > "$STUB/chrome"
 [[ $1 == "$STUB_HANG" ]] && exec /bin/sleep 30
 case $1 in
   batch) read -r -d '' commands
     if [[ $STUB_FAIL == screenshot && $commands == *screenshot* ]]; then
       echo '[{"success": false, "error": "Failed to read: Resource temporarily unavailable"}]'; exit 1; fi
-    echo '[{"success": true, "error": null}]' ;;
+    echo '[{"success": true, "result": {"lifecycle": {"launched": '$launched'}}, "error": null}]' ;;
   eval) read -r -d '' script
     if [[ $script == *__pulse* ]]; then  # ten seconds pass between one feel of the page and the next
       echo >> "$STUB/pulses"; pulses=0; while read -r _; do ((pulses++)); done < "$STUB/pulses"
@@ -201,6 +202,13 @@ class Stubbed(unittest.TestCase):
         result = self.look("--no-film", fail="close")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("the browser session did not close", result.stderr)
+        self.assertNotIn("the browser was lost", result.stderr)
+
+    def test_a_chrome_that_dies_while_filming_costs_the_film_one_try(self):
+        result = self.look(env={"STUB_LOSE": "record", "STUB_LOST": "CDP response channel closed", "STUB_LOSSES": "1"})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("\nfilmed\n", result.stdout)
+        self.assertEqual(len(self.commands("start")), 2)
 
     def test_a_run_that_is_killed_leaves_no_browser_and_no_work_folder(self):
         # agent-browser closes an idle browser, but not while a command still runs, as when a look is killed during one.
@@ -252,7 +260,7 @@ class Stubbed(unittest.TestCase):
 
     def test_a_chrome_that_is_replaced_without_a_word_is_a_lost_browser(self):
         # When Chrome dies between two commands, the next one starts a new, empty Chrome and succeeds.
-        for at in ("eval", "open", "errors"):
+        for at in ("eval", "open", "errors", "batch"):
             with self.subTest(at=at):
                 result = self.lose("", 1, at)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
