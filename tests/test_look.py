@@ -24,13 +24,16 @@ MODES = ("", "reduced-", "noscript-")
 # only: a run calls it more than a hundred times, and starting Python each time made these tests take a minute.
 STUB = r"""#!/bin/bash
 echo "${!AGENT_BROWSER_@}|$*" >> "$STUB/log"
-while [[ $1 == --* ]]; do if [[ $1 == --json ]]; then shift; else shift 2; fi; done
-ok() { [[ $1 ]] && data=$1 || data='{}'; printf '{"success": true, "data": %s, "error": null}\n' "$data"; exit 0; }
+launched=false; while [[ $1 == --* ]]; do if [[ $1 == --json ]]; then shift; else shift 2; fi; done
+ok() { [[ $1 ]] && data=", ${1#?}" || data='}'  # with whether this command had to start a Chrome
+  printf '{"success": true, "data": {"lifecycle": {"launched": %s}%s, "error": null}\n' "$launched" "$data"; exit 0; }
 fail() { printf '{"success": false, "data": null, "error": "%s"}\n' "$1"; exit 1; }
 [[ $1 == "$STUB_FAIL" ]] && fail "Failed to read: Resource temporarily unavailable"
 if [[ $1 == "$STUB_LOSE" ]]; then  # the browser goes away under this command, as many times as asked
   echo >> "$STUB/losses"; losses=0; while read -r _; do ((losses++)); done < "$STUB/losses"
-  ((losses <= STUB_LOSSES)) && fail "$STUB_LOST"; fi
+  if ((losses <= STUB_LOSSES)); then [[ $STUB_LOST ]] && fail "$STUB_LOST"; : > "$STUB/chrome"; fi; fi
+if [[ $1 == close ]]; then : > "$STUB/chrome"; ok; fi
+[[ -s $STUB/chrome ]] && launched=false || launched=true; echo up > "$STUB/chrome"
 [[ $1 == "$STUB_HANG" ]] && exec /bin/sleep 30
 case $1 in
   batch) read -r -d '' commands
@@ -200,7 +203,7 @@ class Stubbed(unittest.TestCase):
         self.assertIn("the browser session did not close", result.stderr)
 
     def test_a_run_that_is_killed_leaves_no_browser_and_no_work_folder(self):
-        # agent-browser's helper never reaches its idle limit when its client dies in the middle of a command.
+        # agent-browser closes an idle browser, but not while a command still runs, as when a look is killed during one.
         work = self.root / "tmp"
         work.mkdir()
         run = subprocess.Popen(self.command_line("--no-film", env={"STUB_HANG": "open", "TMPDIR": str(work)}),
@@ -226,12 +229,17 @@ class Stubbed(unittest.TestCase):
         self.log.unlink(missing_ok=True)
         return self.look("--no-film", env={"STUB_LOSE": at, "STUB_LOST": how, "STUB_LOSSES": str(times)})
 
-    # What agent-browser said when the browser or its page went away under a look, in saved runs and in its guide.
+    # What agent-browser said when the browser or its page went away under a look, in saved runs, when its Chrome or its
+    # helper was killed in the middle of a command, and, for the last, in its own text.
     LOST = (("eval", "Evaluation error: ReferenceError: __look is not defined at <anonymous>:1:1"),
             ("set", "Failed to read: Resource temporarily unavailable (os error 35) (the command reached the daemon but "
                     "no response came back; it may or may not have run)"),
+            ("set", "Auto-launch failed: CDP WebSocket connect failed: WebSocket protocol error: Handshake not finished"),
             ("open", "Navigation failed: net::ERR_SOCKET_NOT_CONNECTED"), ("eval", "Target crashed"),
-            ("eval", "Target closed: CDP session detached"), ("eval", "page_wedged: the page stopped responding"))
+            ("eval", "Target closed: CDP session detached"), ("eval", "CDP response channel closed"),
+            ("eval", "Invalid response: EOF while parsing a value at line 1 column 0 (the command reached the daemon but "
+                     "no response came back; it may or may not have run, so it was not retried)"),
+            ("eval", "the active tab stopped responding and was replaced by a blank tab; navigate again to continue"))
 
     def test_a_browser_that_is_lost_once_is_started_again_and_said(self):
         for at, how in self.LOST:
@@ -242,6 +250,15 @@ class Stubbed(unittest.TestCase):
                 self.assertIn("The browser was lost once", (self.out / "SUMMARY.md").read_text())
                 self.assertEqual(len({argv[argv.index("--session") + 1] for _, argv in self.calls()}), 2)
 
+    def test_a_chrome_that_is_replaced_without_a_word_is_a_lost_browser(self):
+        # When Chrome dies between two commands, the next one starts a new, empty Chrome and succeeds.
+        for at in ("eval", "open", "errors"):
+            with self.subTest(at=at):
+                result = self.lose("", 1, at)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("the browser was lost", result.stderr)
+                self.assertIn("The browser was lost once", (self.out / "SUMMARY.md").read_text())
+
     def test_a_browser_that_is_lost_twice_blames_neither_the_page_nor_the_computer(self):
         result = self.lose("Target crashed", 2)
         self.assert_could_not_look(result)
@@ -250,10 +267,18 @@ class Stubbed(unittest.TestCase):
         self.assertFalse(self.out.exists())
 
     def test_a_file_that_appears_before_the_second_look_is_left_and_not_blamed_on_the_caller(self):
-        self.command("agent-browser", STUB.replace("case $1 in\n", 'case $1 in\n  close) echo > "$STUB/out/.DS_Store"; ok ;;\n', 1))
+        self.command("agent-browser", STUB.replace("if [[ $1 == close ]]; then", 'if [[ $1 == close ]]; then echo > "$STUB/out/.DS_Store";', 1))
         result = self.lose("Target crashed", 1)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue((self.out / ".DS_Store").is_file())
+
+    def test_a_look_that_cannot_make_its_work_folder_leaves_no_folder(self):
+        (self.root / "sitecustomize.py").write_text(
+            "import tempfile\ndef full(*a, **k): raise OSError(28, 'No space left on device')\ntempfile.mkdtemp = full\n")
+        result = self.look("--no-film", env={"PYTHONPATH": str(self.root)})
+        self.assert_could_not_look(result)
+        self.assertIn("No space left on device", result.stderr)
+        self.assertFalse(self.out.exists())
 
     def test_a_browser_that_does_not_close_is_closed_by_the_shell_beside_it(self):
         refused = self.lose("cannot close now", 99, "close").stderr.count("the browser session did not close")

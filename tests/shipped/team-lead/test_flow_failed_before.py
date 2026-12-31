@@ -159,7 +159,7 @@ class AgreedCheck(Routes):
 
     def test_the_lead_may_name_a_smaller_check_for_before_the_first_edit(self):
         build = Tickets(self, count=2)
-        hint = "--start-check CMD names a smaller one"
+        hint = "--start-check CMD names a smaller one: remove "
         self.assertNotIn(hint, build.ok("brief", "7", "--role", "implementer", *WORK, "--ticket", "01",
                                                "--start-check", "make quick"))
         text = build.brief_path(7).read_text(encoding="utf-8")

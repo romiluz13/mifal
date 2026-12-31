@@ -311,8 +311,9 @@ KEPT = ("AGENT_BROWSER_EXECUTABLE_PATH", "AGENT_BROWSER_SOCKET_DIR")
 
 # What agent-browser says when the browser or its page went away under a command. A busy computer does that, and so does
 # a page that crashes, hangs or leaves by itself: only a second look can tell them apart.
-LOST = re.compile(r"__look is not defined|Resource temporarily unavailable|ERR_SOCKET_NOT_CONNECTED|Target crashed|"
-                  r"Target closed|page_wedged", re.I)
+LOST = re.compile(r"__look is not defined|Resource temporarily unavailable|no response came back|ERR_SOCKET_NOT_CONNECTED|"
+                  r"Target crashed|Target closed|CDP (response channel|connection) closed|CDP WebSocket connect failed|"
+                  r"stopped responding", re.I)
 
 
 class CannotLook(Exception):
@@ -342,7 +343,7 @@ class Browser:
         self.base = ["agent-browser", "--session", "mifal-look-" + secrets.token_hex(4),
                      "--config", str(work / "config.json"), "--json"]
         self.noscript = ["--profile", str(work / "noscript")]
-        self.launch = []
+        self.launch, self.started = [], False
         # agent-browser closes an idle browser, but not while a command still runs, as when this run is killed in the
         # middle of one. This shell outlives the run: when its input ends without a word, it cleans up.
         self.watcher = subprocess.Popen(
@@ -360,9 +361,17 @@ class Browser:
             raise CannotLook(f"agent-browser {args[0]}: {e}")
         for one in out if isinstance(out, list) else [out]:
             if not one["success"]:
-                kind = LostBrowser if LOST.search(one["error"]) or one.get("code") == "page_wedged" else CannotLook
+                kind = LostBrowser if LOST.search(one["error"]) else CannotLook
                 raise kind(f"agent-browser {args[0]}: {one['error']}")
-        return None if isinstance(out, list) else out["data"]
+        if isinstance(out, list):
+            return None
+        # When Chrome has died between two commands, agent-browser starts a new one with an empty page and says no more
+        # than this. A batch does not say it, but every batch here uses __look, which an empty page lacks.
+        if ((out["data"] or {}).get("lifecycle") or {}).get("launched"):
+            if self.started:
+                raise LostBrowser(f"agent-browser {args[0]}: Chrome was gone, and a new one was started")
+            self.started = True
+        return out["data"]
 
     def js(self, script):
         return self.run("eval", "--stdin", stdin=script)["result"]
@@ -374,6 +383,7 @@ class Browser:
     def close(self):
         try:
             self.run("close")
+            self.started = False
             return True
         except Exception as e:
             print(f"look.py: the browser session did not close: {one_line(e)}", file=sys.stderr)
@@ -726,9 +736,10 @@ def write(run, filmed, quick):
 def once(args, out, lost):
     """One whole look in a browser of its own: (the look, what became of the film)."""
     made = [one for one in (out, *out.parents) if not one.exists()]
-    out.mkdir(parents=True, exist_ok=True)
-    work, browser, looked = Path(tempfile.mkdtemp(prefix="mifal-look-")), None, False
+    work, browser, looked = None, None, False
     try:
+        out.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix="mifal-look-"))
         browser = Browser(work)
         run = Look(browser, args.url, out, args.step)
         if lost:
@@ -740,7 +751,7 @@ def once(args, out, lost):
     finally:
         if browser:
             browser.done()
-        else:
+        elif work:
             shutil.rmtree(work, ignore_errors=True)
         if not looked:
             discard(out, made)

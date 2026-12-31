@@ -560,7 +560,8 @@ def run(ctx, args):
     if args.role == "implementer" and not ticket and flow_tickets.tickets(record):
         print("This brief names no --ticket, so accepting it closes none.")
     if args.role == "implementer" and not args.start_check:
-        print("It asks for the repository's whole check before the first edit; --start-check CMD names a smaller one.")
+        print("It asks for the repository's whole check before the first edit. --start-check CMD names a smaller one: remove "
+              f"{records.tilde(path)} and run the command again with it.")
     if args.role == "implementer" and record.applies("UX") and not screen:
         print(f"Does this work finish a screen? Then, before you hand the brief over, remove {records.tilde(path)} and run "
               "the command again with --screen \"WHAT\".")
