@@ -597,6 +597,28 @@ class WholeReviewTests(unittest.TestCase):
 class CloseTests(unittest.TestCase):
     """`done implement` closes a build of tickets on the merged branch."""
 
+    def test_a_lead_in_claude_code_in_herdr_desktop_is_told_at_each_phase_end_how_to_compact(self):
+        build = Tickets(self)
+        desktop = {"CLAUDECODE": "1", "HC_TERMINAL_ID": "t7"}
+        for number, name in ((7, 1), (8, 2), (9, 3)):
+            build.brief(number, f"{name:02}")
+            build.work(number, name)
+            if name < 3:
+                build.ok("accept", str(number))
+                build.merge(number)
+        for env, told in (({"HC_TERMINAL_ID": "t7"}, 0), ({"CLAUDECODE": "1", "HC_TERMINAL_ID": ""}, 0), (desktop, 1)):
+            with self.subTest(**env):
+                before = build.record.read_text()
+                out = build.env.flow("accept", "9", *build.named, env=env)
+                self.assertEqual(out.returncode, 0, out.stderr)
+                self.assertEqual(out.stdout.count('refresh-lead.sh "THE NEXT STEP"'), told)
+                if not told:
+                    build.record.write_text(before)
+        build.merge(9)
+        out = build.env.flow(*self.done(build), *build.named, env=desktop)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.count('refresh-lead.sh "THE NEXT STEP"'), 1)
+
     def done(self, build, *extra):
         return ["done", "implement", "--check", build.integration_check(), *extra]
 

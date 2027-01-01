@@ -1,6 +1,7 @@
 """The bare view: the step, what it needs and the next command, in at most LIMIT bytes besides the paths."""
 from __future__ import annotations
 
+import os
 import re
 
 import flow_kinds
@@ -21,6 +22,14 @@ PATHS = re.compile(r"(?<!\S)'[^'\n]*/[^'\n]*'|[^\s'\"(]*/[^\s'\")]+")
 
 def add_arguments(parser):
     pass
+
+
+def compact_now():
+    """How to compact between phases, where refresh-lead.sh can: a lead that had only read of it forgot it in time."""
+    if os.environ.get("CLAUDECODE") and os.environ.get("HC_TERMINAL_ID"):
+        print("Is your window past about 200k tokens, and nobody waits for your answer? Compact it now: save what only you "
+              "know in the record, then, as the last act of this turn, sh ~/.agents/mifal/tools/refresh-lead.sh "
+              "\"THE NEXT STEP\"")
 
 
 def team_record(ctx):
