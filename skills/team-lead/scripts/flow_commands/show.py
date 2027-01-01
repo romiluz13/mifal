@@ -26,8 +26,8 @@ def add_arguments(parser):
 
 def compact_now():
     """How to compact between phases, where refresh-lead.sh can: a lead that had only read of it forgot it in time."""
-    if os.environ.get("CLAUDECODE") and os.environ.get("HC_TERMINAL_ID"):
-        print("Is your window past about 200k tokens, and nobody waits for your answer? Compact it now: save what only you "
+    if os.environ.get("CLAUDE_CODE_ENTRYPOINT") == "cli" and os.environ.get("HC_TERMINAL_ID"):  # not `claude -p`
+        print("Is your window past about 150k tokens, and nobody waits for your answer? Compact it now: save what only you "
               "know in the record, then, as the last act of this turn, sh ~/.agents/mifal/tools/refresh-lead.sh "
               "\"THE NEXT STEP\"")
 

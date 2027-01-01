@@ -599,14 +599,15 @@ class CloseTests(unittest.TestCase):
 
     def test_a_lead_in_claude_code_in_herdr_desktop_is_told_at_each_phase_end_how_to_compact(self):
         build = Tickets(self)
-        desktop = {"CLAUDECODE": "1", "HC_TERMINAL_ID": "t7"}
+        desktop = {"CLAUDE_CODE_ENTRYPOINT": "cli", "HC_TERMINAL_ID": "t7"}
+        headless = {**desktop, "CLAUDE_CODE_ENTRYPOINT": "sdk-cli"}  # what `claude -p` says; its end of turn is its end
         for number, name in ((7, 1), (8, 2), (9, 3)):
             build.brief(number, f"{name:02}")
             build.work(number, name)
             if name < 3:
                 build.ok("accept", str(number))
                 build.merge(number)
-        for env, told in (({"HC_TERMINAL_ID": "t7"}, 0), ({"CLAUDECODE": "1", "HC_TERMINAL_ID": ""}, 0), (desktop, 1)):
+        for env, told in (({"HC_TERMINAL_ID": "t7"}, 0), ({**desktop, "HC_TERMINAL_ID": ""}, 0), (headless, 0), (desktop, 1)):
             with self.subTest(**env):
                 before = build.record.read_text()
                 out = build.env.flow("accept", "9", *build.named, env=env)
