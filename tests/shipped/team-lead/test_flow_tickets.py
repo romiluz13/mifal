@@ -623,6 +623,7 @@ class CloseTests(unittest.TestCase):
         self.assertIn("Standards: 1 finding; F1 later: t3.py:1 | a caller with an argument | it fails; ruling: its own ticket; "
                       "Spec (the ticket): no findings (", out)
         self.assertIn("step: review", out)
+        self.assertIn("told to start no agents", out)
         entry = [e for e in build.events("evidence") if e["step"] == "implement"][0]
         self.assertEqual(entry["repo"].replace("././../", f"{build.env.repo}/").rstrip("/"), str(build.env.repo))
         self.assertEqual(sorted(entry["changed"])[-6:], ["t1.py", "t2.py", "t3.py", "test_t1.py", "test_t2.py",

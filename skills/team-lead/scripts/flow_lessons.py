@@ -55,7 +55,7 @@ def candidates(ctx, record):
             continue
         # A record that Git tracks lies in every checkout.
         known = {candidate[:3] for candidate in found}
-        found += [(*one, path) for one in said if one not in known and all(isinstance(part, str) for part in one)]
+        found += [(*one, path) for one in said if all(isinstance(part, str) for part in one) and one not in known]
         if len(found) >= MOST:
             break
     return found[:MOST]

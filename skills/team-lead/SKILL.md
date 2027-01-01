@@ -116,9 +116,8 @@ ambiguous or consequential, or agents run in parallel; [messages](references/mes
    past its expected time, a reflection that's due.
 3. **Act** on that moment: open its section in [moments](references/moments.md) when it comes. On a return, say exactly
    what was good and what to change, and write it in `people/`.
-4. **Record** it in `state.md` in the same turn, a human's instruction and your own decision included. Between phases of a
-   long Claude Code session in Herdr Desktop, [compact your own window](references/herdr-desktop.md).
+4. **Record** it in `state.md` in the same turn, a human's instruction and your own decision included.
 5. **Wait** with a limit, never on a signal alone: every assignment has a deadline, and a bounded wait wakes you by then. Never poll in a bare loop.
 
 Moments: M3 working, quiet · M4 approval, question, STOP, capability gap · M5 return, review, CI · M6 challenge ·
-M7 failure · M8 milestone, 2/3 merged · M9 human · M10 cap, stop, outcome met, unattended.
+M7 failure · M8 milestone, 2/3 merged, compact · M9 human · M10 cap, stop, outcome met, unattended.

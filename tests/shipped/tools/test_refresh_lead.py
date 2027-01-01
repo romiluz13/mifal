@@ -8,13 +8,17 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve().parents[3] / "tools" / "refresh-lead.sh"
 # `run` starts its command at once, as hc does. `wait` exits 0 even when its time ran out, so only `get` tells how the
 # session stands: working at the first look, then as the test says. A session that ended a turn is "done", not "idle".
+# What a helper started with --rm prints is lost: its exit note never reaches the lead.
 HC = """#!/bin/sh
 printf '%s\\n' "$*" >> "$LOG"
 case "$1" in
 get) n=$(grep -c '^get' "$LOG"); [ "$n" = 1 ] && { AGENT=claude-code$FIRST; STATE=working; }
-    printf '{"address":"t7","agent":null,"status":{"app":"%s","state":"%s"}}\\n' "$AGENT" "$STATE" ;;
+    [ "$n" = 2 ] && [ -n "$LOST" ] && exit 3
+    grep -q "/compact" "$LOG" && STATE=${THEN:-$STATE}
+    printf '{"address":"t7","agent":null,"status":{"app":"%s","msg":"use {x} \\\\"state\\\\": \\\\"done\\\\"","state":"%s"},"records":{"a":{"app":"claude-code","state":"%s"}}}\\n' "$AGENT" "$STATE" "$OWN" ;;
 send) case "$*" in *" /compact "*) exit "$REFUSED" ;; esac ;;
-run) while [ "$1" != -- ]; do shift; done; shift; "$@" ;;
+run) case " $* " in *" --rm "*) exec >/dev/null ;; esac
+    while [ "$1" != -- ]; do shift; done; shift; "$@" ;;
 esac
 """
 
@@ -29,9 +33,9 @@ class RefreshLeadTests(unittest.TestCase):
             (self.tmp / name).write_text(text, encoding="utf-8")
             (self.tmp / name).chmod(0o755)
 
-    def refresh(self, *args, first="", agent="claude-code", state="done", terminal="t7", refused="0"):
-        env = {"PATH": f"{self.tmp}:/usr/bin:/bin", "LOG": str(self.log), "AGENT": agent, "STATE": state, "FIRST": first, "REFUSED": refused,
-               **({"HC_TERMINAL_ID": terminal} if terminal else {})}
+    def refresh(self, *args, first="", agent="claude-code", state="done", terminal="t7", **more):
+        env = {"PATH": f"{self.tmp}:/usr/bin:/bin", "LOG": str(self.log), "AGENT": agent, "STATE": state, "FIRST": first,
+               "REFUSED": "0", "OWN": "done", "LOST": "", "THEN": "", **more, **({"HC_TERMINAL_ID": terminal} if terminal else {})}
         done = subprocess.run(["sh", str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=30)
         calls = self.log.read_text(encoding="utf-8").splitlines() if self.log.exists() else []
         return done, [c for c in calls if c.startswith(("wait ", "send "))]
@@ -54,9 +58,27 @@ class RefreshLeadTests(unittest.TestCase):
                 self.assertIn("not refreshed", done.stdout)
 
     def test_a_refused_compaction_is_not_followed_by_a_note_that_says_it_ran(self):
-        done, calls = self.refresh("go on", refused="1")
+        done, calls = self.refresh("go on", REFUSED="1")
         self.assertEqual([c.split()[0] for c in calls], ["wait", "send"])
         self.assertIn("not refreshed", done.stdout)
+
+    def test_a_command_of_its_own_that_still_runs_keeps_it_from_rest(self):
+        done, calls = self.refresh("go on", OWN="working")
+        self.assertEqual({c.split()[0] for c in calls}, {"wait"})
+        self.assertIn("not refreshed", done.stdout)
+
+    def test_one_unanswered_question_to_herdr_does_not_end_the_wait(self):
+        done, calls = self.refresh("go on", LOST="1")
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertEqual(calls[-1].split()[0], "send")
+
+    def test_when_it_stops_after_the_compaction_it_does_not_say_to_run_it_again(self):
+        done, calls = self.refresh("go on", THEN="working")
+        self.assertEqual(len([c for c in calls if c.startswith("send")]), 1)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertNotIn("not refreshed", done.stdout)
+        self.assertNotIn("run it again", done.stdout)
+        self.assertIn("/compact was sent", done.stdout)
 
     def test_nothing_is_typed_into_the_shell_that_is_left_when_claude_ends(self):
         done, calls = self.refresh("it's time; touch RAN", agent="", state="")

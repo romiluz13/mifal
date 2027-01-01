@@ -55,6 +55,15 @@ class Lessons(test_flow_close.Closing):
         view = self.start(env, "--record", str(other / ".team" / "next" / "state.md"), cwd=other)
         self.assertEqual((view.count("lesson one"), view.count("lesson two")), (1, 1), view)
 
+    def test_a_lesson_that_is_no_text_never_stops_a_start(self):
+        env = self.team_closed(self.env(), "a wait had no limit")
+        state = env.repo / ".team" / "state.md"
+        text = state.read_text(encoding="utf-8")
+        self.assertIn('"a wait had no limit"', text)
+        state.write_text(text.replace('"a wait had no limit"', '["x"]'), encoding="utf-8")
+        env.commit("another program's record")
+        self.assertNotIn("- Lesson", self.start(env))
+
     def test_a_folder_that_cannot_be_read_never_stops_a_start(self):
         env = self.env()
         env.write(".team/lessons.md", "x\n")

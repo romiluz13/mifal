@@ -135,6 +135,15 @@ names the brief or setup, not the model. A lesson enters `lessons.md` dated, wit
 held on a later task, and a durable change the task did not ask for is proposed to the human.
 <!-- scar: 2026-10-16 — ticket 5: retros that named no asset changed nothing, and blaming the model hid the brief -->
 
+**Compact between phases.** Left alone, your window is compacted when it is nearly full, which can be mid-task. In
+Claude Code in Herdr Desktop, choose the moment: the tickets are cut, or a batch of returns is accepted, and the session
+is long. First `state.md` holds every decision, grant, teammate and open question, nobody waits for your answer, and you
+wait for nobody's. Then run `sh ~/.agents/mifal/tools/refresh-lead.sh "THE NEXT STEP"` as the last act of the turn. Once
+the turn has ended and no sub-agent or background command of yours runs, it compacts this session and sends you a note
+to go on; teammates in their own terminals keep working. After half an hour without that rest it gives up, and its exit
+note says so. When you still see the whole history, the compaction did not run: go on all the same, and do not claim it
+did.
+
 **Record:** the changes in `agreement.md` (versioned); the progress log.
 
 ## M9. Managing up

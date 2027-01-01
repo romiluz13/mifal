@@ -466,7 +466,7 @@ def commands(ctx, record):
         return flow_document.commands(ctx, record)
     import flow_screen  # it imports this module
     screen = flow_screen.owed(record)
-    owed = (f"a findings file: {form(ctx, record)}.{screen} Findings are ruled one by one; upheld ones are fixed, then "
+    owed = (f"a findings file: {form(ctx, record)}.{screen} Sub-agents that review are told to start no agents. Findings are ruled one by one; upheld ones are fixed, then "
             "looked at again")
     if record.route() == "review":
         owed = owed.replace("are fixed, then looked at again", "are reported, or fixed with --fix and looked at again")
