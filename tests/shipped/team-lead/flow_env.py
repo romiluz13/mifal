@@ -67,6 +67,7 @@ class Env:
         self.repo.mkdir()
         self.out.mkdir()
         self.environment = dict(os.environ, PATH=PATH, PYTHONDONTWRITEBYTECODE="1", GIT_CONFIG_COUNT="1",
+                                CLAUDE_CODE_ENTRYPOINT="",  # flow tells a lead in Claude Code more
                                 GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false",
                                 # Apple's Git sets its own defaults in a system file.
                                 GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)

@@ -22,6 +22,8 @@ FORMAT = ("'Reviewed: <commit>', 'Reviewer: self' or their name, 'Spec: PATH' or
           "'## Standards' and '## Spec', each with a '- F1 | where, or missing | trigger, rule, smell or spec line | "
           "consequence' line per finding, or one 'none: <what was examined>'")
 
+# Matt's page on code-review: a reviewer can find the skill again and start more; one report reached over 50.
+ALONE = "Sub-agents that review are told to start no agents."
 SAME_CAUSE = ". Look for the same cause elsewhere in this repository, and say in the findings file where you looked"
 
 
@@ -466,7 +468,7 @@ def commands(ctx, record):
         return flow_document.commands(ctx, record)
     import flow_screen  # it imports this module
     screen = flow_screen.owed(record)
-    owed = (f"a findings file: {form(ctx, record)}.{screen} Findings are ruled one by one; upheld ones are fixed, then "
+    owed = (f"a findings file: {form(ctx, record)}.{screen} {ALONE} Findings are ruled one by one; upheld ones are fixed, then "
             "looked at again")
     if record.route() == "review":
         owed = owed.replace("are fixed, then looked at again", "are reported, or fixed with --fix and looked at again")

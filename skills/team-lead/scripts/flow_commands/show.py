@@ -1,13 +1,16 @@
 """The bare view: the step, what it needs and the next command, in at most LIMIT bytes besides the paths."""
 from __future__ import annotations
 
+import os
 import re
 
 import flow_kinds
+import flow_lessons
 import flow_place
 import flow_record as records
 import flow_request
 from flow_kinds import grilling, review
+from flow_record import UNREADABLE, clip
 
 NAME = "show"
 ORDER = 0
@@ -21,8 +24,12 @@ def add_arguments(parser):
     pass
 
 
-# What a record nobody checked can raise: another program, or a person, may have written it.
-UNREADABLE = (records.Refused, OSError, UnicodeError, ValueError, TypeError, KeyError, AttributeError, RecursionError)
+def compact_now():
+    """How to compact between phases, where refresh-lead.sh can: a lead that had only read of it forgot it in time."""
+    if os.environ.get("CLAUDE_CODE_ENTRYPOINT") == "cli" and os.environ.get("HC_TERMINAL_ID"):  # not `claude -p`
+        print("Is your window past about 150k tokens, and nobody waits for your answer? Compact it now: save what only you "
+              "know in the record, then, as the last act of this turn, sh ~/.agents/mifal/tools/refresh-lead.sh "
+              "\"THE NEXT STEP\"")
 
 
 def team_record(ctx):
@@ -63,30 +70,6 @@ def run(ctx, args):
 
 def in_paths(text):
     return sum(len(p.encode("utf-8")) for p in PATHS.findall(text))
-
-
-def clip(text, size):
-    data = text.encode("utf-8")
-    return text if len(data) <= size else data[:size - 3].decode("utf-8", "ignore") + "..."
-
-
-def lessons(ctx, record):
-    """Up to three retro candidates of the newest closed records of this record's worktree, each with its record. An
-    old record that cannot be read is skipped."""
-    root, found = ctx.worktree(record.path.parent), []
-    folder = root / ".mifal" if root else record.path.parent
-    for path in sorted((folder / "done").glob("*.md"), reverse=True):
-        try:
-            old = records.Record(ctx, path, records.expanded(ctx.vc.regular_text(path), path))
-            found += [f"- {clip(ctx.vc.shown(f'{kind}: {what}'), 110)} ({ctx.vc.shown(records.tilde(path))})"
-                      for _, kind, what, _ in old.evidence().get("retro", {}).get("candidates", [])]
-        except UNREADABLE:
-            continue
-        if len(found) >= 3:
-            break
-    if found:
-        found[0] = "If one of these earlier lessons came back, say so and rank it higher:\n" + found[0]
-    return found[:3]
 
 
 def next_commands(ctx, record, step, row):
@@ -183,7 +166,7 @@ def view(ctx, record, moved=""):
     note = f"(more in {records.tilde(record.path)})"
     words = len(note.encode("utf-8")) - in_paths(note)
     extra, dropped = [], False
-    earlier = lessons(ctx, record) if step == "retro" else []
+    earlier = flow_lessons.at_retro(ctx, record) if step == "retro" else []
     for line in more + earlier + rest:
         # A lesson's record path is the user's folders too: it costs no lesson its place.
         size = len(line.encode("utf-8")) + 1 - (in_paths(line) if line in earlier else 0)

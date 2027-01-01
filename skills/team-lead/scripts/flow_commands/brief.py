@@ -9,6 +9,7 @@ from pathlib import Path
 
 import flow_briefs as briefs
 import flow_criteria
+import flow_lessons
 import flow_lowered
 import flow_place
 import flow_proof
@@ -233,6 +234,10 @@ def corrects_how(ctx, record, earlier, holds, others, start, given):
     return [said]
 
 
+# Matt's own page on code-review: a reviewer can find the skill again and start more; one report reached over 50.
+ALONE = "each told to start no agent or review skill"
+
+
 def ticket_how(ctx, record, number, ticket, start, holds, given):
     """What only a ticket's worker needs: the ticket, how it is proven and, by builder, its review or its merge."""
     folder = brief_path(record, number).with_suffix("")
@@ -249,7 +254,7 @@ def ticket_how(ctx, record, number, ticket, start, holds, given):
            "first two lines with `- No behaviour: WHY`."]
     how[1:1] = blocked_how(ctx, record, ticket, given)
     if flow_tickets.builder(record) == "implement":
-        how.append(f"Run code-review's two fresh sub-agents on your commits and write what they found to {folder}/"
+        how.append(f"Run code-review's two fresh sub-agents, {ALONE}, on your commits and write what they found to {folder}/"
                    f"findings.md: {flow_proof.FORM}. Under them add your ruling on each finding: `Ruling: F1 | upheld | WHY "
                    "| COMMIT` with the commit that fixes it, `Ruling: F2 | rejected | WHY` or `Ruling: F3 | later | WHY`. "
                    "Make the Check run after the last fix. If you cannot start sub-agents, say so on the Findings line; "
@@ -487,6 +492,9 @@ def run(ctx, args):
         own = flow_proof.claimed_commits(ctx, record, repo, built, start, end) if built.get("ticket") else None
         lowered = flow_lowered.lines(ctx, record, repo, start, end, own, squashed=not (args.of or args.start))
         how += ["Lowered bar in this range, for you to judge:", *[f"- {line}" for line in lowered]] if lowered else []
+        how.append(f"If your procedures call for sub-agents, start those yourself, {ALONE}.")
+    if args.role in ("implementer", "reviewer"):
+        how += flow_lessons.in_brief(ctx, record)
     if args.role == "griller":
         how += flow_request.griller_how(record)
     if args.role == "reviewer" and flow_request.last_review(ctx, record, args.of):
@@ -510,7 +518,7 @@ def run(ctx, args):
         how += [WAITS] * waits_for_human(ctx, record, ticket)
         proof = briefs.PROOF + (briefs.REVIEWED if flow_tickets.builder(record) == "implement" else ())
     elif args.role == "implementer" and any(p.endswith("/code-review/SKILL.md") for p in selected):
-        how.append("Run code-review's two fresh sub-agents on your diff, write their findings and your ruling on "
+        how.append(f"Run code-review's two fresh sub-agents, {ALONE}, on your diff, write their findings and your ruling on "
                    "each to a file beside this brief and name it under Evidence; if you cannot start sub-agents, "
                    "say so there.")
     boxes = flow_criteria.of_ticket(ctx, ticket["path"]) if ticket else []

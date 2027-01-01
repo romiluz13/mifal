@@ -106,6 +106,8 @@ def run(ctx, args):
     for quote in entry.get("quotes", []):
         print(f"{quote}. {implement.IF_NOTHING_RAN}")
     print(show.view(ctx, record))
+    if ends_phase(record, step):
+        show.compact_now()
     return 0
 
 

@@ -40,11 +40,6 @@ class Closing(Case):
         [path] = sorted((env.repo / ".mifal" / "done").glob("*.md"))
         return path
 
-
-class EarlierLessons(Closing):
-    """At the retro step the newest closed records of this worktree give back up to three of their candidates."""
-    SAID = "came back, say so and rank it higher"
-
     def closed_with(self, env, *findings):
         """A finished record whose retro holds these candidates."""
         env = self.reviewed(env)
@@ -58,6 +53,11 @@ class EarlierLessons(Closing):
     def undo(self, env):
         env.write("calc.py", "def add(a, b):\n    return 0\n")
         env.commit("undo")
+
+
+class EarlierLessons(Closing):
+    """At the retro step the newest closed records of this worktree give back up to three of their candidates."""
+    SAID = "came back, say so and rank it higher"
 
     def done(self, env):
         return sorted((env.repo / ".mifal" / "done").glob("*.md"))

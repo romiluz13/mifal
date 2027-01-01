@@ -120,6 +120,7 @@ def run(ctx, args):
         for number, text, kind, why in rows:
             print(ctx.vc.shown(f"- {kind}, C{number} {text}: {why}"))
         print_ticket(ctx, record, args.number, ticket)
+    show.compact_now()
     return 0
 
 
