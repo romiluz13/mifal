@@ -50,12 +50,13 @@ if [ "${1:-}" = --helper ]; then
     sleep 5
     # Again: when a person sent a message first, the /compact runs only after that turn.
     rest "$lead"
-    hc send "$lead" "Your own note from before the compaction, not from the human: do what your rules say after a compaction, then go on with: $next"
+    hc send "$lead" "Your own note from before the compaction, not from the human: do what your rules say after a compaction, then go on with: $next" ||
+        stop "Herdr refused it"
     exit
 fi
 
 next=${1:-}
-[ -n "$next" ] || { echo 'usage: refresh-lead.sh "THE NEXT STEP"' >&2; exit 2; }
+case $next in "" | -*) echo 'usage: refresh-lead.sh "THE NEXT STEP"' >&2; exit 2 ;; esac
 [ -n "${HC_TERMINAL_ID:-}" ] || { echo "refresh-lead.sh needs Herdr Desktop (HC_TERMINAL_ID is not set)" >&2; exit 2; }
 case $(status "$HC_TERMINAL_ID") in
     "claude-code "*) ;;

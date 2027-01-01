@@ -22,7 +22,9 @@ class Documents(Routes):
     def test_research_from_start_to_finished(self):
         env = self.env()
         result = self.researched(env)
-        self.assertIn(digest(result), self.ok(env))
+        owed = self.ok(env)
+        self.assertIn(digest(result), owed)
+        self.assertIn("told to start no agents", owed)
         self.ok(env, "done", "review", "--findings", self.findings(env, reviewed=f"sha256:{digest(result)}"))
         self.ok(env, "done", "verify", "--source", "https://example.invalid/reference")
         report = self.ok(env, "done", "report", "--met", WORDS)

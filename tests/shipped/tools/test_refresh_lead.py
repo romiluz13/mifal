@@ -16,7 +16,7 @@ get) n=$(grep -c '^get' "$LOG"); [ "$n" = 1 ] && { AGENT=claude-code$FIRST; STAT
     [ "$n" = 2 ] && [ -n "$LOST" ] && exit 3
     grep -q "/compact" "$LOG" && STATE=${THEN:-$STATE}
     printf '{"address":"t7","agent":null,"status":{"app":"%s","msg":"use {x} \\\\"state\\\\": \\\\"done\\\\"","state":"%s"},"records":{"a":{"app":"claude-code","state":"%s"}}}\\n' "$AGENT" "$STATE" "$OWN" ;;
-send) case "$*" in *" /compact "*) exit "$REFUSED" ;; esac ;;
+send) case "$*" in *" /compact "*) exit "$REFUSED" ;; *) exit "$UNSAID" ;; esac ;;
 run) case " $* " in *" --rm "*) exec >/dev/null ;; esac
     while [ "$1" != -- ]; do shift; done; shift; "$@" ;;
 esac
@@ -35,8 +35,8 @@ class RefreshLeadTests(unittest.TestCase):
 
     def refresh(self, *args, first="", agent="claude-code", state="done", terminal="t7", **more):
         env = {"PATH": f"{self.tmp}:/usr/bin:/bin", "LOG": str(self.log), "AGENT": agent, "STATE": state, "FIRST": first,
-               "REFUSED": "0", "OWN": "done", "LOST": "", "THEN": "", **more, **({"HC_TERMINAL_ID": terminal} if terminal else {})}
-        done = subprocess.run(["sh", str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=30)
+               "REFUSED": "0", "UNSAID": "0", "OWN": "done", "LOST": "", "THEN": "", **more, **({"HC_TERMINAL_ID": terminal} if terminal else {})}
+        done = subprocess.run(["sh", str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=300)
         calls = self.log.read_text(encoding="utf-8").splitlines() if self.log.exists() else []
         return done, [c for c in calls if c.startswith(("wait ", "send "))]
 
@@ -72,6 +72,11 @@ class RefreshLeadTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout)
         self.assertEqual(calls[-1].split()[0], "send")
 
+    def test_a_refused_note_is_told_as_one(self):
+        done, _ = self.refresh("go on", UNSAID="4")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("/compact was sent, but not the note", done.stdout)
+
     def test_when_it_stops_after_the_compaction_it_does_not_say_to_run_it_again(self):
         done, calls = self.refresh("go on", THEN="working")
         self.assertEqual(len([c for c in calls if c.startswith("send")]), 1)
@@ -86,7 +91,7 @@ class RefreshLeadTests(unittest.TestCase):
         self.assertIn("not refreshed", done.stdout)
 
     def test_it_refuses_outside_herdr_desktop_on_another_agent_and_without_a_next_step(self):
-        for args, more in ((["go on"], {"terminal": None}), (["go on"], {"first": "-not"}), ([], {}), ([""], {})):
+        for args, more in ((["go on"], {"terminal": None}), (["go on"], {"first": "-not"}), ([], {}), ([""], {}), (["--help"], {})):
             with self.subTest(args=args, **more):
                 done, calls = self.refresh(*args, **more)
                 self.assertNotEqual(done.returncode, 0)
